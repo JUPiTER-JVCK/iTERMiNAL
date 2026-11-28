@@ -129,10 +129,6 @@ final class NotesModel: ObservableObject {
         openIDs.compactMap { note($0) }
     }
 
-    var selectedNote: NoteDoc? {
-        selectedID.flatMap { note($0) }
-    }
-
     func isOpen(_ id: UUID) -> Bool {
         openIDs.contains(id)
     }

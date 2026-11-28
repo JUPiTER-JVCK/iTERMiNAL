@@ -48,6 +48,12 @@ targets:
         # AppIcon set alone leaves the Dock showing the generic placeholder.
         CFBundleIconName: AppIcon
         NSPrincipalClass: NSApplication
+        # On a Mac with two GPUs (Intel + AMD, as in the 2019 MacBook Pro), declaring
+        # this tells macOS the app can run on either, so it may keep the app on the
+        # integrated GPU instead of the discrete one, which costs battery and heat
+        # for a terminal. It is permission, not a guarantee: macOS still chooses.
+        # Macs with a single GPU, Apple Silicon included, ignore it.
+        NSSupportsAutomaticGraphicsSwitching: true
         # Shown when macOS asks whether this app may browse the local network.
         # It is asked for Bonjour discovery in Settings → Connections, which
         # only ever browses: nothing about this Mac is advertised, and no

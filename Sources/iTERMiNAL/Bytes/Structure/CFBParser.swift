@@ -142,11 +142,6 @@ enum CFBParser: FormatParser {
             return out
         }
 
-        /// Where byte `offset` of the stream is in the file.
-        func fileOffset(_ offset: Int64) -> Int64? {
-            pieces(offset..<(offset + 1)).first?.file
-        }
-
         /// Where `count` bytes from `offset` of the stream are in the file, if they are all in one run.
         func contiguous(_ offset: Int64, _ count: Int64) -> Int64? {
             let found = pieces(offset..<(offset + count))

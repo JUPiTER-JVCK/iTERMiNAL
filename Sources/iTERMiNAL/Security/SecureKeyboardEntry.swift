@@ -16,9 +16,6 @@ final class SecureKeyboardEntry {
 
     private var state = SecureInputState()
 
-    /// Whether this app has secure input on at the moment.
-    var isEngaged: Bool { state.engaged }
-
     /// Makes secure input match the setting and whether this app is active.
     /// Called when the setting changes and when the app gains or loses focus.
     func refresh(enabled: Bool) {

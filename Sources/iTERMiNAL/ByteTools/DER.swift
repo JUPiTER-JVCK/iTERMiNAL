@@ -183,12 +183,6 @@ enum ASN1 {
         }
     }
 
-    /// The tag byte as hex (the first byte, for a one-byte tag).
-    static func tagHex(of node: ASN1Node, in bytes: [UInt8]) -> String {
-        guard node.offset < bytes.count else { return "" }
-        return hex([bytes[node.offset]], limit: 1)
-    }
-
     /// What the value of a primitive element means, in words. Empty for
     /// elements that only hold others.
     static func summary(of node: ASN1Node) -> String {

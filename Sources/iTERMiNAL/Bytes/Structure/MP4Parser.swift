@@ -19,9 +19,6 @@ enum MP4Parser: FormatParser {
         "aART", "trkn", "disk", "covr", "cpil", "tmpo", "desc", "ldes"
     ]
 
-    /// Boxes whose contents are a version, flags, and then more boxes.
-    static let fullContainers: Set<String> = ["meta"]
-
     /// What a box is, in words.
     static let titles: [String: String] = [
         "ftyp": "File type and compatible brands", "moov": "Movie: all of the metadata", "mvhd": "Movie header",

@@ -237,8 +237,8 @@ A tour of the app in thirty-four pictures, in five groups.
 ## Features
 
 - **Real terminal emulation** — PTY-backed login shell, full ANSI/xterm
-  support, alternate-screen apps, configurable scrollback, cursor style and
-  cursor animation, inline images, and an opt-in Metal GPU renderer.
+  support, alternate-screen apps, configurable scrollback, cursor style,
+  inline images, and an opt-in Metal GPU renderer.
 - **Right-click menu** — right-click a terminal (or the margin around it) for
   Copy, Paste, Select All, Find… and Clear Scrollback, and, for a terminal that
   is a tab or a pane, Split Right, Split Down, New Tab and Close Pane. Copy is greyed out
@@ -324,12 +324,6 @@ A tour of the app in thirty-four pictures, in five groups.
   is on in Settings → AI, shows exactly what would go, sends only the selected
   text (secrets masked, cut to 6,000 characters) and, if that switch is on, the
   workspace name, and runs nothing.
-- **Cursor animations** — Settings → Terminal → Cursor has an Animation choice
-  beside the cursor style: Breathing, Heartbeat, Neon flicker, Pulse and Candle,
-  each a fixed table of opacities, so the cursor looks the same on every launch.
-  An animation takes the place of the blink while the terminal is the one you are
-  typing in. It needs the default renderer — with the opt-in GPU renderer on, the
-  cursor stays as its style says — and it is off while Reduce Motion is.
 - **Your own fonts** — Settings → Terminal → Font has an **Import Font…** button
   for `.ttf`, `.otf`, `.ttc` and `.otc` files. What you import appears in the
   picker under **Imported**, grouped by family — a family spread over several
@@ -1876,7 +1870,7 @@ Sources/
 │   ├── Terminal/    TerminalEngine protocol + SwiftTerm implementation,
 │   │                TerminalSession (PTY lifecycle, cwd/title/git metadata),
 │   │                the right-click menu and the colored-output environment,
-│   │                cursor animations, imported fonts, the bundled tools'
+│   │                imported fonts, the bundled tools'
 │   │                PATH and the editor command line — Foundation-only where
 │   │                it can be
 │   ├── Input/       the composer's input: shell tokenizer, completion, history

@@ -7,18 +7,6 @@ import Security
 enum KeychainStore {
     static let service = "com.jupiterjvck.iterminal"
 
-    enum KeychainError: LocalizedError {
-        case status(OSStatus)
-
-        var errorDescription: String? {
-            switch self {
-            case .status(let code):
-                let message = SecCopyErrorMessageString(code, nil) as String? ?? "code \(code)"
-                return "Keychain error: \(message)"
-            }
-        }
-    }
-
     @discardableResult
     static func set(_ value: String, for account: String) -> Bool {
         guard let data = value.data(using: .utf8) else { return false }

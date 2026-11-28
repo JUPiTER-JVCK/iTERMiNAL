@@ -286,11 +286,6 @@ struct FieldList {
         nextID(name)
     }
 
-    /// Marks the list as having run out of bytes, for a caller that found out for itself.
-    mutating func markTruncated() {
-        truncated = true
-    }
-
     // MARK: Inside
 
     private mutating func add(id: String, _ name: String, _ offset: Int64, _ length: Int64, _ kind: FieldNode.Kind,
