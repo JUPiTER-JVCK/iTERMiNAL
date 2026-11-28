@@ -156,18 +156,6 @@ struct TerminalSettingsView: View {
                         Text(style.label).tag(style.tag)
                     }
                 }
-                Picker("Animation", selection: $settings.cursorAnimationTag) {
-                    ForEach(CursorAnimation.allCases) { animation in
-                        Text(animation.label).tag(animation.rawValue)
-                    }
-                }
-                Text("An animation takes the place of the blink, while the terminal is the one you are typing in. It is drawn by the default renderer, so it does nothing with GPU rendering on, and it is off while Reduce Motion is. Applies to open terminals as they come into view.")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                Toggle("Flash a block cursor in HDR", isOn: $settings.hdrCursor)
-                Text("On a display with room above white, such as a MacBook Pro's XDR screen, a block cursor flashes brighter than the text around it, in the cursor's own color. Other displays, GPU rendering, bar and underline cursors, and Reduce Motion keep the plain cursor. The Dock draws its icon at normal brightness, so it cannot do this.")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
             }
             TerminalColorOverridesSection()
             TerminalLineSpacingSection()

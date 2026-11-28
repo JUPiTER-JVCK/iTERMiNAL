@@ -130,8 +130,6 @@ final class TerminalSession: ObservableObject, Identifiable {
         var backgroundOpacity: Double
         var gpuRequested: Bool
         var cursorStyleTag: String
-        var cursorAnimationTag: String
-        var hdrCursor: Bool
         var cursorColorHex: String
         var cursorTextColorHex: String
         var selectionColorHex: String
@@ -864,8 +862,6 @@ final class TerminalSession: ObservableObject, Identifiable {
             backgroundOpacity: effectiveBackgroundOpacity(settings),
             gpuRequested: settings.useGPURendering,
             cursorStyleTag: settings.cursorStyleTag,
-            cursorAnimationTag: settings.cursorAnimationTag,
-            hdrCursor: settings.hdrCursor,
             cursorColorHex: settings.cursorColorHex,
             cursorTextColorHex: settings.cursorTextColorHex,
             selectionColorHex: settings.selectionColorHex,
@@ -902,14 +898,9 @@ final class TerminalSession: ObservableObject, Identifiable {
                 self.isGPUAccelerated = active
             }
         }
-        // After the renderer is settled: an animation is only drawn on the CPU
-        // one. A bundled tool keeps the cursor it asks for.
+        // A bundled tool keeps the cursor it asks for.
         if !kind.isTool {
-            engine.applyCursor(
-                styleTag: settings.cursorStyleTag,
-                animation: CursorAnimation(rawValue: settings.cursorAnimationTag) ?? .none,
-                hdr: settings.hdrCursor
-            )
+            engine.applyCursor(styleTag: settings.cursorStyleTag)
         }
         // A bundled tool follows the palette the terminal just took on —
         // a theme picked in Settings, or the switch to or from dark mode.

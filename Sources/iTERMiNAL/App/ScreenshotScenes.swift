@@ -160,7 +160,6 @@ final class ScreenshotRun {
 
         await settingsWindows()
 
-        await scene("cursor-animation") { await self.cursorAnimation() }
         await scene("terminal-link-menu") { await self.linkMenu() }
         await scene("terminal-context-menu") { await self.contextMenu() }
     }
@@ -1235,74 +1234,6 @@ final class ScreenshotRun {
         await pause(1.5)
         store.closeTab(tab)
         return taken
-    }
-
-    // MARK: Cursor animation
-
-    /// Each cursor animation, on the cursor of the real terminal in the front
-    /// window with the keys going to it: whether the animation is on the
-    /// cursor's layer, and whether the opacity the screen shows is moving. A
-    /// still picture cannot tell a breathing cursor from a steady one.
-    private func cursorAnimation() async -> Bool {
-        await baseline()
-        guard let root = window.contentView,
-              let terminal = ScreenshotMode.firstView(ofType: InstrumentedTerminalView.self, in: root) else {
-            say("cursor: no terminal in the window")
-            return false
-        }
-        let before = settings.cursorAnimationTag
-        // The runner's app is never active, so no window of it is key, which is
-        // what an animated cursor waits for; see `CursorAnimator.assumeTypedInto`.
-        CursorAnimator.assumeTypedInto = true
-        defer {
-            settings.cursorAnimationTag = before
-            CursorAnimator.assumeTypedInto = false
-            CursorAnimator.reduceMotionOverride = nil
-        }
-        let systemReduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-        say("cursor: the window is key: \(window.isKeyWindow); the GPU renderer is on: \(settings.useGPURendering); the system's Reduce Motion is on: \(systemReduceMotion)")
-        window.makeFirstResponder(terminal)
-        await pause(0.6)
-        say("cursor: the terminal has the keys: \(window.firstResponder === terminal)")
-
-        func caret() -> CALayer? {
-            terminal.subviews.first { NSStringFromClass(type(of: $0)).hasSuffix(".CaretView") }?.layer
-        }
-        func look(_ animation: CursorAnimation) async -> (keys: [String], low: Float, high: Float)? {
-            settings.cursorAnimationTag = animation.rawValue
-            await pause(1.3)
-            guard let layer = caret() else {
-                say("cursor: \(animation.label): no caret view among \(terminal.subviews.map { NSStringFromClass(type(of: $0)) })")
-                return nil
-            }
-            var seen: [Float] = []
-            for _ in 0..<14 {
-                seen.append(layer.presentation()?.opacity ?? -1)
-                await pause(0.2)
-            }
-            return (layer.animationKeys() ?? [], seen.min() ?? -1, seen.max() ?? -1)
-        }
-
-        // As the system has it: where Reduce Motion is on, nothing may move.
-        var respected = true
-        if systemReduceMotion, let result = await look(.breathing) {
-            respected = result.keys.isEmpty && result.high - result.low < 0.05
-            say("cursor: with the system's Reduce Motion on, Breathing has animation keys \(result.keys) and the opacity seen is \(result.low) to \(result.high): respected \(respected)")
-        }
-
-        // With it off, each animation has to be on the cursor and moving.
-        CursorAnimator.reduceMotionOverride = false
-        var moving = 0
-        for animation in CursorAnimation.allCases where animation != .none {
-            guard let result = await look(animation) else { continue }
-            say("cursor: \(animation.label): animation keys \(result.keys); opacity seen from \(result.low) to \(result.high) over 14 looks, 2 s")
-            if result.high - result.low > 0.15 { moving += 1 }
-        }
-        settings.cursorAnimationTag = CursorAnimation.none.rawValue
-        await pause(1.3)
-        say("cursor: back to none: animation keys \(caret()?.animationKeys() ?? [])")
-        say("cursor: \(moving) of \(CursorAnimation.allCases.count - 1) animations were moving")
-        return respected && moving == CursorAnimation.allCases.count - 1
     }
 
     // MARK: A link under the pointer

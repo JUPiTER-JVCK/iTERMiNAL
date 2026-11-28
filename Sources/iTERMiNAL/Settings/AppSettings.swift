@@ -131,13 +131,6 @@ final class AppSettings: ObservableObject {
     @Published var terminalFontName: String { didSet { defaults.set(terminalFontName, forKey: "terminalFontName") } }
     @Published var terminalFontSize: Double { didSet { defaults.set(terminalFontSize, forKey: "terminalFontSize") } }
     @Published var cursorStyleTag: String { didSet { defaults.set(cursorStyleTag, forKey: "cursorStyleTag") } }
-    /// A `CursorAnimation` raw value. Kept as the string so a name this build
-    /// does not know (from a newer one) is read as "none" and not lost.
-    @Published var cursorAnimationTag: String { didSet { defaults.set(cursorAnimationTag, forKey: "cursorAnimationTag") } }
-    /// Whether a block cursor flashes above SDR white on a display with the
-    /// headroom for it (see `HDRCursor`). Off, or on a display without, the
-    /// cursor is SwiftTerm's own.
-    @Published var hdrCursor: Bool { didSet { defaults.set(hdrCursor, forKey: "hdrCursor") } }
     @Published var scrollbackLines: Int { didSet { defaults.set(scrollbackLines, forKey: "scrollbackLines") } }
     @Published var terminalThemeID: String { didSet { defaults.set(terminalThemeID, forKey: "terminalThemeID") } }
     /// `TerminalType` raw values for `TERM` in local shells and in remote
@@ -495,8 +488,6 @@ final class AppSettings: ObservableObject {
         terminalFontName = defaults.string(forKey: "terminalFontName") ?? ""
         terminalFontSize = defaults.object(forKey: "terminalFontSize") as? Double ?? 13
         cursorStyleTag = defaults.string(forKey: "cursorStyleTag") ?? "steadyBlock"
-        cursorAnimationTag = defaults.string(forKey: "cursorAnimationTag") ?? CursorAnimation.none.rawValue
-        hdrCursor = defaults.object(forKey: "hdrCursor") as? Bool ?? true
         scrollbackLines = defaults.object(forKey: "scrollbackLines") as? Int ?? 10_000
         terminalThemeID = defaults.string(forKey: "terminalThemeID") ?? "auto"
         localTerminalTypeTag = defaults.string(forKey: "localTerminalTypeTag") ?? TerminalType.default.rawValue
@@ -901,8 +892,6 @@ final class AppSettings: ObservableObject {
         terminalFontName = ""
         terminalFontSize = 13
         cursorStyleTag = "steadyBlock"
-        cursorAnimationTag = CursorAnimation.none.rawValue
-        hdrCursor = true
         scrollbackLines = 10_000
         terminalThemeID = "auto"
         localTerminalTypeTag = TerminalType.default.rawValue
