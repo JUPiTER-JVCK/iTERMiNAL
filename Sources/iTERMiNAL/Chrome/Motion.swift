@@ -98,21 +98,6 @@ enum Motion {
         reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity)
     }
 
-    /// A page arriving: it fades in while settling the last few points down
-    /// into place; the page it replaces simply fades. A short drift rather
-    /// than a full slide — the whole surface travelling across the window is
-    /// a lot of movement for changing what it shows. Downward, from under
-    /// the card's top edge, which clips it: drifting up from below would pass
-    /// over the dock and the status strip on the way.
-    static func pageTransition(reduceMotion: Bool) -> AnyTransition {
-        reduceMotion
-            ? .opacity
-            : .asymmetric(
-                insertion: .opacity.combined(with: .offset(y: -8)),
-                removal: .opacity
-            )
-    }
-
     /// A floating surface growing out of, or shrinking back into, the edge
     /// it is anchored to — the composer's card and its pill. The scale is
     /// slight: enough to read as the same object changing shape, not a zoom.

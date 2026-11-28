@@ -20,9 +20,6 @@ enum LocalStateStore {
         "Spaces and preferences are stored on this Mac. Export a snapshot to move them to another machine."
     }
 
-    /// Where the state file lives, for display in settings.
-    static var stateLocation: URL { WorkspaceStore.shared.stateFileURL }
-
     /// Flushes the debounced save so the file on disk matches the window.
     /// Export builds its archive from the live store rather than from disk, so
     /// this is for the user who wants to copy the file themselves.

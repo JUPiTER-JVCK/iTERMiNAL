@@ -284,13 +284,6 @@ enum JSONValue: Equatable {
         }
     }
 
-    var isScalar: Bool {
-        switch self {
-        case .object, .array: return false
-        default: return true
-        }
-    }
-
     // MARK: Looking
 
     subscript(key: String) -> JSONValue? {

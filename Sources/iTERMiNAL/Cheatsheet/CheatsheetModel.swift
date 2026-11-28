@@ -85,8 +85,6 @@ struct CheatLibrary {
         programs.first { $0.name == name }
     }
 
-    var exampleCount: Int { programs.reduce(0) { $0 + $1.examples.count } }
-
     /// The heading that tldr-pages' own examples sit under on a page that also
     /// has ones written for this app, so the two are not run together.
     static let moreExamplesHeading = "More examples"

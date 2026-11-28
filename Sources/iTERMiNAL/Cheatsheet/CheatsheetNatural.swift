@@ -121,8 +121,6 @@ struct CheatNaturalIndex {
         self.averageLength = lengths.isEmpty ? 1 : max(lengths.reduce(0, +) / Float(lengths.count), 1)
     }
 
-    var documentCount: Int { lengths.count }
-
     /// The examples that answer `terms` (stems; see `CheatText.queryTerms`), best
     /// first. Nothing if no term is anywhere. Stops and returns nothing if the
     /// token is cancelled.

@@ -35,8 +35,6 @@ final class HTMLNode {
         self.text = text
     }
 
-    var isElement: Bool { kind == .element }
-
     /// The value of an attribute (names are lower-case), if the element has it.
     func attribute(_ name: String) -> String? {
         for attribute in attributes where attribute.name == name { return attribute.value }
