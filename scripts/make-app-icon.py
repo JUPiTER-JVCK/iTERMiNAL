@@ -12,9 +12,10 @@ and writes:
   Resources/Assets.xcassets/AppIcon.appiconset/            the bundle icon (dark)
   Resources/Assets.xcassets/DockIconLight.imageset/        the Dock's icon while the app is light
 
-The icon (M9, "Status Line") is one terminal window on a charcoal (dark) or
-slate-grey (light) tile: phosphor-green output bars, a `$_` prompt, and a status
-line with `~/` and the exit code. No layer is pure black, which clips on XDR
+The icon (16-B, "Edge to Edge") is lines of grey terminal output on a graphite
+(dark) or slate-grey (light) tile: one line is selected, with a phosphor-green
+band running edge to edge across the tile, and a green cursor below. No layer
+is pure black, which clips on XDR
 screens. The SVGs are 1024x1024 masters on Apple's macOS icon grid (824pt body,
 100pt margin, shadow built in) with the text outlined, so rendering needs no
 font.
