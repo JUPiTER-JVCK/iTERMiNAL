@@ -254,10 +254,25 @@ private struct DockLeaf: View {
             }
             popOutButton
             expandButton
-            iconButton("xmark", help: "Close panel") { store.closeRightRegion() }
+            stripCloseButton
         }
         .padding(.horizontal, 8)
         .frame(height: 38)
+    }
+
+    /// The strip's close button always puts the region away; the `<` / `>` beside
+    /// the panels menu brings it back. A panel that is the only one open is also
+    /// closed, so the region does not come back with it still running behind.
+    /// While other panels are set aside behind a fill, closing the one in front
+    /// would be a surprise, so they are all kept.
+    private var stripCloseButton: some View {
+        let isAlone = store.panelsInReadingOrder.count <= 1
+        return iconButton("xmark", help: isAlone ? "Close \(panel.title)" : "Close panel") {
+            if isAlone {
+                store.closePanel(panel)
+            }
+            store.closeRightRegion()
+        }
     }
 
     /// This panel's own title, with its menu and close button. The title, and the
