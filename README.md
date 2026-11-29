@@ -281,7 +281,9 @@ A tour of the app in thirty-four pictures, in five groups.
   sits at the end of the line; click it, or press ⌥⌘/, for the full list, which
   you can search (Return types the first key found), and for a typed command a
   link to its Cheatsheet page. A program with no keys listed but a Cheatsheet
-  page — docker, say — opens that page instead.
+  page — docker, say — opens that page instead. While the [site
+  explorer](#site-explorer)'s prompt has the keyboard the line lists its
+  commands instead, in the same way: see there.
 
   On this Mac the program is found the way Terminal.app names its tabs, by
   asking the system which process has the terminal — `git log` is less, `sudo
@@ -2073,6 +2075,16 @@ example.com:/blog $ get 2024/post-1
 | `open <address>`, `refresh`, `info`, `clear`, `help` | map another site; read the declarations again; what was read and from where |
 
 Tab completes names from the map, ↑ ↓ recall earlier lines, Esc cancels.
+
+While the prompt has the keyboard, the quick reference line above the status bar
+lists these commands, with a few words on each — before a site is open, only the
+ones that work then (`open`, `clear`, `help`). Click one and it is added to the
+line, replacing the first word if one is typed, and the caret stays at the
+prompt; Return is still what runs it. Once a command is typed the line shows how
+it is written, and offers its flags (`ls -l`, `tree -L`). The program's name at
+the end, `explorer`, opens every command, searchable, as it does for a terminal's
+program. The line goes back to the terminal's the moment the prompt loses the
+keyboard.
 
 **What it reads, and what it never does.** The map is made only of what the
 site itself declares or you fetched: its `robots.txt` (every `Allow` and

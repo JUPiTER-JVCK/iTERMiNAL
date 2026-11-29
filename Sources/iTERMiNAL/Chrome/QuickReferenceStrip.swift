@@ -10,6 +10,8 @@ struct QuickReferenceContent {
         case terminal(ActiveProgram)
         /// A command typed in the composer's input.
         case composer(ActiveProgram.TypedCommand)
+        /// The site explorer's prompt, while it has the keyboard.
+        case explorer
     }
 
     /// How the strip is set up around what it shows: which prefix keys are
@@ -40,8 +42,14 @@ struct QuickReferenceContent {
     var cheatsheetName: String?
     /// A word after the hints, when there are none to click.
     var note: String?
+    /// What the list says above `commandEntries`, where the composer's table is
+    /// not where they came from.
+    var commandNote: String?
 
     var hasFullList: Bool { !sections.isEmpty || !commandEntries.isEmpty }
+
+    /// What the list holds, for the words around it.
+    var noun: String { source == .explorer ? "commands" : "keys" }
 
     /// The most hints the line holds; the full list has every one.
     ///
@@ -72,15 +80,35 @@ struct QuickReferenceContent {
         return content
     }
 
+    /// The site explorer's commands, while its prompt has the keyboard. Words to
+    /// add to the line, as a flag is at the composer: the program's name at the
+    /// end opens every command, and Return at the prompt is what runs one.
+    static func explorer(_ prompt: ExplorerQuickReference.Prompt) -> QuickReferenceContent {
+        let listing = ExplorerQuickReference.listing(for: prompt)
+        return QuickReferenceContent(
+            source: .explorer,
+            badge: "explorer",
+            hints: Array(listing.hints.compactMap(QuickReferenceHint.init(spec:)).prefix(mostHints)),
+            sections: [],
+            commandEntries: listing.all,
+            note: listing.note,
+            commandNote: "Click one to add it to the line. Nothing runs until you press Return."
+        )
+    }
+
     /// `isTool` for a bundled tool's panel, which is the program itself: there
-    /// is no shell behind it to suspend it to.
+    /// is no shell behind it to suspend it to. `explorer` is the site
+    /// explorer's prompt while it has the keyboard, which then comes before
+    /// everything else: the terminal is not the one being typed into.
     static func make(
         program: ActiveProgram,
         composer: ActiveProgram.TypedCommand?,
+        explorer: ExplorerQuickReference.Prompt? = nil,
         isRunning: Bool,
         isTool: Bool,
         context: Context = Context()
     ) -> QuickReferenceContent {
+        if let explorer { return Self.explorer(explorer) }
         if let composer, let fromComposer = typing(composer, source: .composer(composer)) {
             return fromComposer
         }
@@ -224,6 +252,31 @@ final class QuickReferenceModel: ObservableObject {
         let typed = focused ? ActiveProgram.typing(in: text) : nil
         if typed != composerTyping { composerTyping = typed }
     }
+
+    /// The site explorer's prompt, while it has the keyboard. Published only
+    /// when its command word, or whether a site is open, changes — a path typed
+    /// after the command is not in it.
+    @Published private(set) var explorerPrompt: ExplorerQuickReference.Prompt?
+
+    /// Where a click on one of its commands goes: the last explorer to have the
+    /// keyboard. Held weakly, and kept after it lets go, so the list the strip
+    /// opened still has somewhere to send a click while it is open.
+    private(set) weak var explorer: SiteExplorerModel?
+
+    /// `focused` is false when the prompt has lost the keyboard, or its view is
+    /// gone. A prompt letting go only counts if it is the one being shown: two
+    /// explorers may report in either order as the keyboard moves between them.
+    func noteExplorer(_ model: SiteExplorerModel, focused: Bool) {
+        if focused {
+            explorer = model
+        } else if explorer !== model {
+            return
+        }
+        let prompt = focused
+            ? ExplorerQuickReference.Prompt(line: model.input, siteIsOpen: model.origin != nil)
+            : nil
+        if prompt != explorerPrompt { explorerPrompt = prompt }
+    }
 }
 
 /// The line above the status bar with the keys for what is in front of the
@@ -258,6 +311,12 @@ private struct QuickReferenceSessionStrip: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.appThemeID) private var appThemeID
     @State private var showAll = false
+    /// What the open list was opened on. The list shows this, not what the strip
+    /// shows now: opening it moves the keyboard to its search field, and what is
+    /// in front can change as it does — the explorer's prompt has just let go —
+    /// which must not turn a list of its commands into the shell's keys under
+    /// the pointer, with a click on one of them typed into the terminal.
+    @State private var listContent: QuickReferenceContent?
 
     private var content: QuickReferenceContent {
         var context = QuickReferenceContent.Context()
@@ -268,6 +327,7 @@ private struct QuickReferenceSessionStrip: View {
         return QuickReferenceContent.make(
             program: session.activeProgram,
             composer: model.composerTyping,
+            explorer: model.explorerPrompt,
             isRunning: session.isRunning,
             isTool: session.kind.isTool,
             context: context
@@ -290,7 +350,7 @@ private struct QuickReferenceSessionStrip: View {
             ProgramButton(
                 name: content.badge, theme: theme,
                 action: content.hasFullList || content.cheatsheetName != nil ? { open(content) } : nil,
-                help: content.hasFullList ? "All keys for \(content.badge) (⌥⌘/)"
+                help: content.hasFullList ? "All \(content.noun) for \(content.badge) (⌥⌘/)"
                     : "Examples for \(content.badge) in the Cheatsheet"
             )
             // Above the line, over the terminal: the line is at the window's
@@ -299,13 +359,14 @@ private struct QuickReferenceSessionStrip: View {
             // this below the line and off the screen with either one.
             .background {
                 AnchoredPopover(isPresented: $showAll, edge: .top) {
+                    let shown = listContent ?? content
                     QuickReferenceFullList(
-                        content: content,
+                        content: shown,
                         run: { hintAction in
                             showAll = false
-                            run(hintAction, in: content)
+                            run(hintAction, in: shown)
                         },
-                        openCheatsheet: cheatsheetOpener(for: content.command)
+                        openCheatsheet: cheatsheetOpener(for: shown.command)
                     )
                     // Hosted on its own, it has none of this view's environment.
                     .environment(\.appThemeID, appThemeID)
@@ -330,6 +391,9 @@ private struct QuickReferenceSessionStrip: View {
         }
         .onChange(of: store.quickReferenceListPending) { _, pending in
             if pending { open(self.content) }
+        }
+        .onChange(of: showAll) { _, shown in
+            if !shown { listContent = nil }
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Quick reference for \(content.badge)")
@@ -362,6 +426,7 @@ private struct QuickReferenceSessionStrip: View {
     private func open(_ content: QuickReferenceContent) {
         if store.quickReferenceListPending { store.quickReferenceListPending = false }
         if content.hasFullList {
+            listContent = content
             showAll = true
         } else if let name = content.cheatsheetName {
             cheatsheetOpener(for: name)?()
@@ -399,6 +464,12 @@ private struct QuickReferenceSessionStrip: View {
             let gap = line.isEmpty || line.hasSuffix(" ") ? "" : " "
             session.typeProgramKeys(gap + word + (word.hasSuffix("=") ? "" : " "), expecting: program)
         case (.keys, .composer):
+            break
+        case (.word(let word), .explorer):
+            // Onto the explorer's line, which takes the caret back; only Return
+            // there runs it.
+            QuickReferenceModel.shared.explorer?.insert(word: word)
+        case (.keys, .explorer):
             break
         }
     }
@@ -634,7 +705,9 @@ private struct QuickReferenceFullList: View {
                         }
                     }
                     if !specEntries.isEmpty {
-                        header(content.badge, note: "From the composer's completion list, for the version macOS ships. Click one to add it to the line.",
+                        header(content.badge,
+                               note: content.commandNote
+                                   ?? "From the composer's completion list, for the version macOS ships. Click one to add it to the line.",
                                theme: theme)
                         ForEach(Array(specEntries.enumerated()), id: \.offset) { _, entry in
                             specRow(entry, theme: theme)
@@ -674,12 +747,20 @@ private struct QuickReferenceFullList: View {
         .onAppear { searchFocused = true }
     }
 
+    /// Return adds a command to the explorer's line and types a key into a
+    /// program, so the field says which.
+    private var searchPrompt: String {
+        content.source == .explorer
+            ? "Search commands — return adds the first"
+            : "Search \(content.badge)'s keys — return types the first"
+    }
+
     private func searchField(theme: Theme) -> some View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass")
                 .font(.system(size: 12))
                 .foregroundStyle(theme.textSecondary)
-            TextField("Search \(content.badge)'s keys — return types the first", text: $query)
+            TextField(searchPrompt, text: $query)
                 .textFieldStyle(.plain)
                 .font(.system(size: 13))
                 .focused($searchFocused)

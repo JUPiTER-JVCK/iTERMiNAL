@@ -523,3 +523,115 @@ enum ExplorerCompleter {
         return prefix
     }
 }
+
+// MARK: - Quick reference
+
+/// What the quick reference strip lists while the explorer's prompt has the
+/// keyboard: the commands, and once one is typed, how it goes. Foundation only,
+/// so the list is checked against the parser and the completer in CI — a command
+/// added to either and not here would otherwise never be offered.
+///
+/// It is a list of words to put on the line, never something that runs: a click
+/// adds the word and Return runs the line, as at the composer.
+enum ExplorerQuickReference {
+    /// What the strip needs to know about the prompt, and no more. The strip is
+    /// redrawn whenever this changes, so it holds the command word and not the
+    /// line: typing a path or an address changes nothing here.
+    struct Prompt: Equatable {
+        /// The line's first word, lowercased, once a space follows it. A word
+        /// still being typed is not yet a command.
+        var command: String?
+        var siteIsOpen: Bool
+
+        init(line: String, siteIsOpen: Bool) {
+            self.siteIsOpen = siteIsOpen
+            let start = line.drop(while: \.isWhitespace)
+            if let end = start.firstIndex(where: \.isWhitespace) {
+                command = start[..<end].lowercased()
+            } else {
+                command = nil
+            }
+        }
+    }
+
+    struct Command: Equatable {
+        var name: String
+        /// How it is written, as `help` has it: `ls [-l] [path]`.
+        var usage: String
+        /// A few words, for the strip: it has room for about as many as a flag's.
+        var summary: String
+        var flags: [SpecEntry] = []
+        /// False for the commands that work before any site is open.
+        var needsSite = true
+
+        /// The command as a list row, in the form the composer's flags use.
+        var entry: SpecEntry {
+            SpecEntry(names: [name], display: usage, detail: summary, takesSeparateValue: false)
+        }
+    }
+
+    /// In the order they matter once a site is open.
+    static let commands: [Command] = [
+        Command(name: "ls", usage: "ls [-l] [path]", summary: "list a directory", flags: [
+            SpecEntry(names: ["-l"], display: "-l", detail: "where each entry came from", takesSeparateValue: false),
+        ]),
+        Command(name: "cd", usage: "cd [path]", summary: "change directory"),
+        Command(name: "tree", usage: "tree [-L n] [path]", summary: "the map below a directory", flags: [
+            SpecEntry(names: ["-L"], display: "-L <n>", detail: "how many levels deep", takesSeparateValue: true),
+        ]),
+        Command(name: "find", usage: "find <text>", summary: "known paths with some text"),
+        Command(name: "get", usage: "get [path]", summary: "fetch one address"),
+        Command(name: "req", usage: "req [path]", summary: "load in the request builder"),
+        Command(name: "open", usage: "open <address>", summary: "map a site", needsSite: false),
+        Command(name: "info", usage: "info", summary: "what has been read"),
+        Command(name: "pwd", usage: "pwd", summary: "where you are"),
+        Command(name: "refresh", usage: "refresh", summary: "read the declarations again"),
+        Command(name: "clear", usage: "clear", summary: "clear the screen", needsSite: false),
+        Command(name: "help", usage: "help", summary: "list every command", needsSite: false),
+    ]
+
+    /// The other spellings the parser takes, by the command they mean.
+    static let aliases: [String: String] = [
+        "dir": "ls", "ll": "ls", "cat": "get", "request": "req", "sources": "info", "cls": "clear", "?": "help",
+    ]
+
+    static func command(named word: String) -> Command? {
+        let name = aliases[word] ?? word
+        return commands.first { $0.name == name }
+    }
+
+    struct Listing: Equatable {
+        /// What the strip shows, in the order that matters.
+        var hints: [SpecEntry]
+        /// Every command, for the list the program's name opens.
+        var all: [SpecEntry]
+        /// A word after the hints: how the command being typed goes.
+        var note: String?
+    }
+
+    /// With nothing typed, or a word that is not a command, the commands — and
+    /// before a site is open only the ones that do anything then, since the rest
+    /// would answer "no site open". Once a command is typed, its flags, and how
+    /// it is written.
+    static func listing(for prompt: Prompt) -> Listing {
+        let all = commands.map(\.entry)
+        if let typed = prompt.command, let command = command(named: typed) {
+            return Listing(hints: command.flags, all: all, note: command.usage + " — " + command.summary)
+        }
+        let shown = prompt.siteIsOpen ? commands : commands.filter { !$0.needsSite }
+        return Listing(hints: shown.map(\.entry), all: all, note: nil)
+    }
+
+    /// `line` with `word` put in by a click. A flag goes on the end. A command
+    /// takes the place of the first word and keeps whatever was typed after it,
+    /// so choosing another one for `ls docs` gives `get docs`; with nothing yet
+    /// typed, or a first word not finished, it is the first word.
+    static func inserting(_ word: String, into line: String) -> String {
+        if word.hasPrefix("-") {
+            let gap = line.isEmpty || line.last?.isWhitespace == true ? "" : " "
+            return line + gap + word + " "
+        }
+        let rest = line.drop(while: \.isWhitespace).drop(while: { !$0.isWhitespace })
+        return word + (rest.isEmpty ? " " : String(rest))
+    }
+}
