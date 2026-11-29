@@ -7,6 +7,10 @@ struct HTTPRequestBuilderView: View {
     @ObservedObject var model: HTTPClientModel
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.appThemeID) private var appThemeID
+    /// What is wrong with a JSON body, once it has been still for a moment.
+    @State private var jsonProblem: JSONBodyTools.Problem?
+
+    private var bodyKind: HTTPBodyKind? { HTTPBodyKind.detect(in: model.headerFields) }
 
     var body: some View {
         let theme = Theme.current(for: colorScheme, themeID: appThemeID)
@@ -22,6 +26,8 @@ struct HTTPRequestBuilderView: View {
         .background(theme.background)
     }
 
+    // MARK: Headers
+
     private func headersSection(theme: Theme) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text("Headers")
@@ -35,16 +41,29 @@ struct HTTPRequestBuilderView: View {
             ForEach(model.headerFields) { field in
                 let binding = $model.headerFields.element(matching: field)
                 HStack(spacing: 6) {
-                    TextField("Name", text: binding.name)
-                        .textFieldStyle(.plain)
-                        .font(.system(size: 12, design: .monospaced))
-                        .frame(maxWidth: .infinity)
+                    Toggle("Send", isOn: binding.isEnabled)
+                        .toggleStyle(.checkbox)
+                        .labelsHidden()
+                        .help(field.isEnabled ? "Sent with the request. Switch off to keep the row without sending it." : "Not sent")
+                    HStack(spacing: 2) {
+                        TextField("Name", text: binding.name)
+                            .textFieldStyle(.plain)
+                            .font(.system(size: 12, design: .monospaced))
+                            .frame(maxWidth: .infinity)
+                        suggestionMenu(HTTPHeaderCatalog.names, help: "Common header names") { binding.name.wrappedValue = $0 }
+                    }
                     Text(":")
                         .foregroundStyle(theme.textSecondary)
-                    TextField("Value", text: binding.value)
-                        .textFieldStyle(.plain)
-                        .font(.system(size: 12, design: .monospaced))
-                        .frame(maxWidth: .infinity)
+                    HStack(spacing: 2) {
+                        TextField("Value", text: binding.value)
+                            .textFieldStyle(.plain)
+                            .font(.system(size: 12, design: .monospaced))
+                            .frame(maxWidth: .infinity)
+                        let values = HTTPHeaderCatalog.values(for: field.name)
+                        if !values.isEmpty {
+                            suggestionMenu(values, help: "Common values for \(field.name)") { binding.value.wrappedValue = $0 }
+                        }
+                    }
                     Button {
                         model.headerFields.removeAll { $0.id == field.id }
                         if model.headerFields.isEmpty {
@@ -55,7 +74,10 @@ struct HTTPRequestBuilderView: View {
                     }
                     .buttonStyle(.plain)
                     .foregroundStyle(theme.textSecondary)
+                    .accessibilityLabel("Remove header")
                 }
+                // A row that is off reads as off.
+                .opacity(field.isEnabled ? 1 : 0.5)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 3)
             }
@@ -76,19 +98,106 @@ struct HTTPRequestBuilderView: View {
         }
     }
 
+    /// A small menu of words to put in a field. It fills the field; it never
+    /// sends anything.
+    private func suggestionMenu(_ items: [String], help: String, choose: @escaping (String) -> Void) -> some View {
+        Menu {
+            ForEach(items, id: \.self) { item in
+                Button(item) { choose(item) }
+            }
+        } label: {
+            Image(systemName: "chevron.down")
+                .font(.system(size: 9, weight: .semibold))
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help(help)
+        .accessibilityLabel(help)
+    }
+
+    // MARK: Body
+
     private func bodySection(theme: Theme) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text("Body")
-                .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(theme.textSecondary)
-                .padding(.horizontal, 10)
-                .padding(.top, 8)
+            HStack(spacing: 8) {
+                Text("Body")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(theme.textSecondary)
+                Menu {
+                    ForEach(HTTPBodyKind.allCases) { kind in
+                        Button(kind.title) {
+                            model.headerFields = HTTPBodyKind.applying(kind, to: model.headerFields)
+                        }
+                    }
+                } label: {
+                    Text(bodyKindLabel)
+                        .font(.system(size: 11))
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+                .help("Sets the Content-Type header to match the body")
+                Spacer(minLength: 0)
+                if bodyKind == .json {
+                    Button("Format JSON", action: formatJSON)
+                        .buttonStyle(.plain)
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(theme.textPrimary)
+                        .disabled(model.bodyText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        .help("Indent the body. Keys stay in the order typed.")
+                }
+            }
+            .padding(.horizontal, 10)
+            .padding(.top, 8)
 
             TextEditor(text: $model.bodyText)
                 .font(.system(size: 12, design: .monospaced))
                 .scrollContentBackground(.hidden)
+                // Smart quotes would turn a JSON body's quotes into curly ones.
+                .autocorrectionDisabled()
                 .padding(.horizontal, 6)
                 .frame(minHeight: 80)
+
+            if bodyKind == .json, let jsonProblem {
+                Label(jsonProblem.summary, systemImage: "exclamationmark.triangle")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.orange)
+                    .padding(.horizontal, 10)
+                    .padding(.bottom, 6)
+                    .textSelection(.enabled)
+            }
+        }
+        // Looked at once the body has been still for a moment, off the main
+        // thread, and not at all unless it is JSON: a long body is not parsed
+        // at every key.
+        .task(id: bodyKind == .json ? model.bodyText : "") {
+            guard bodyKind == .json else {
+                jsonProblem = nil
+                return
+            }
+            try? await Task.sleep(nanoseconds: 300_000_000)
+            if Task.isCancelled { return }
+            let text = model.bodyText
+            let problem = await Task.detached(priority: .utility) { JSONBodyTools.problem(in: text) }.value
+            if !Task.isCancelled { jsonProblem = problem }
+        }
+    }
+
+    private var bodyKindLabel: String {
+        if let kind = bodyKind { return "Content-Type: \(kind.title)" }
+        if let type = HTTPBodyKind.contentType(in: model.headerFields) {
+            return "Content-Type: \(HTTPAddress.mediaType(fromContentType: type) ?? type)"
+        }
+        return "Content-Type: none"
+    }
+
+    private func formatJSON() {
+        switch JSONBodyTools.formatted(model.bodyText) {
+        case .success(let tidy):
+            model.bodyText = tidy
+            jsonProblem = nil
+        case .failure(let problem):
+            jsonProblem = problem
         }
     }
 }

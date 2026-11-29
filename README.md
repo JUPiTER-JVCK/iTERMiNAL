@@ -593,6 +593,40 @@ A tour of the app in thirty-four pictures, in five groups.
   through this app's best-effort secret masking (values that look like
   credentials, not a guarantee) before it touches disk, and stays out of
   exported snapshots.
+
+  *Building a request.* The method menu's **Other…** takes any method
+  (`PROPFIND`, `REPORT`), refusing one with a space or other character that
+  could end the request line early. Each header row has a checkbox: switched
+  off, it stays in the builder and is not sent. The chevrons beside a header's
+  name and value offer common ones (`Content-Type`, `Bearer `…); choosing one
+  fills the field and sends nothing. The **Content-Type** menu above the body
+  picks JSON, text, XML or a URL-encoded form and writes that header. For
+  JSON, a mistake is shown with its line and column once the body has been
+  still for a moment, and **Format JSON** indents it keeping the keys in the
+  order typed and numbers as written. Pasting a `curl` command into the
+  address field — or **Paste cURL** in the ⋯ menu — loads it into the builder
+  and sends nothing; options this client does not apply (`-k`, a proxy, a
+  multipart form, a body read from a file) are named, not silently dropped.
+  What you were building (method, headers, body, and the address when it has
+  nothing to hide) is kept across a relaunch beside the history, under the
+  same masking, outside exported snapshots: a header whose value looks like a
+  credential comes back empty and switched off, and a note says so.
+
+  *Reading the response.* The status is coloured by class — a 3xx is blue,
+  not green — beside the content type, and a redirect shows where the
+  response came from. The body is searchable (**Find**, or ⌘F while it has the
+  keyboard) and wraps or scrolls sideways. A response that is not text says
+  what it is; a picture is drawn only when you press **Show Image**, within
+  the Extract tab's size and pixel limits, and **Open in Bytes** shows the
+  bytes in the Bytes panel. An error that has a fix offers it: **Use
+  https://** for a blocked plain-HTTP address (it changes the field; you
+  press Send), or a way to the setting for a timeout or a response over the
+  limit.
+
+  *History.* A filter box (every word must match: `post 404 api`), a pin that
+  keeps a request past the 200-entry limit and a Clear History, Delete for the
+  selected row, and an age on each row. The column hides itself in a narrow
+  pane, and the sidebar button at the left of the toolbar shows or hides it.
 - **Site explorer** — the HTTP pane's second mode (Request | Explore): type an
   address and walk what the site publishes like a directory, with `ls`, `cd`,
   `tree`, `find`, `get` and Tab completion. See

@@ -1064,6 +1064,8 @@ final class WorkspaceStore: ObservableObject {
         var live = Set(workspaces.flatMap { $0.tabs.flatMap { $0.root.allHTTPClients() } }.map(\.id))
         live.insert(HTTPClientModel.sidePanelHistoryID)
         HTTPHistoryStore.pruneAll(keeping: live)
+        // A pane's draft is as unreachable as its history once the pane is gone.
+        HTTPDraftStore.pruneAll(keeping: live)
     }
 
     func clearRecents() {
