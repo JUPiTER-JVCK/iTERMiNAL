@@ -167,6 +167,11 @@ jobs:
             Sources/iTERMiNAL/HTTP/HTTPMessage.swift \
             Sources/iTERMiNAL/HTTP/HTTPResponseFormatter.swift \
             Sources/iTERMiNAL/HTTP/HTTPRedaction.swift \
+            Sources/iTERMiNAL/HTTP/HTTPRequestTools.swift \
+            Sources/iTERMiNAL/HTTP/HTTPHeaderCatalog.swift \
+            Sources/iTERMiNAL/HTTP/CurlImport.swift \
+            Sources/iTERMiNAL/HTTP/HTTPDraft.swift \
+            Sources/iTERMiNAL/Panels/HTTPHistoryStore.swift \
             Sources/iTERMiNAL/HTTP/RobotsTxtParser.swift \
             Sources/iTERMiNAL/HTTP/SitemapParser.swift \
             Sources/iTERMiNAL/HTTP/ResponseLinkScanner.swift \

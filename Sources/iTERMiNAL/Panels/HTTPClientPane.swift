@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import Combine
 
 /// Which half of the pane is showing: composing a request, or walking a
 /// site's published paths from a command line.
@@ -69,7 +70,13 @@ final class HTTPClientModel: ObservableObject, Identifiable {
     /// field redraws it, because the view observes this same model.
     @Published private(set) var lastFormatted: HTTPResponseFormatter.FormattedBody?
     @Published private(set) var lastError: HTTPClientError?
+    /// The address the last response was asked of, as it was in the field: what a
+    /// redirect is told against, since `lastResponse` only knows where it ended up.
+    @Published private(set) var lastRequestedURL: String?
     @Published private(set) var history: [HTTPHistoryEntry]
+    /// A line under the toolbar until it is dismissed: a cURL command was loaded,
+    /// or a draft that was restored left something out.
+    @Published var builderNote: String?
 
     /// How much of a body is turned into on-screen text. Separate from
     /// `settings.httpMaxResponseBytes`, the real download-abort cap enforced
@@ -79,6 +86,13 @@ final class HTTPClientModel: ObservableObject, Identifiable {
 
     private let executor = HTTPRequestExecutor()
     private var sendTask: Task<Void, Never>?
+    private var draftSaver: AnyCancellable?
+    /// What the draft was last written as, so a change that comes to nothing
+    /// writes nothing. Touched only on `draftQueue`.
+    private var lastSavedDraft: HTTPDraft?
+    private let draftQueue = DispatchQueue(label: "iTERMiNAL.HTTPDraft", qos: .utility)
+    /// The file the last "Open in Bytes" wrote, removed when the next one is.
+    private var bytesFile: URL?
 
     init(id: UUID = UUID()) {
         self.id = id
@@ -106,6 +120,44 @@ final class HTTPClientModel: ObservableObject, Identifiable {
             self.mode = .request
             if send { self.send(settings: AppSettings.shared) }
         }
+        restoreDraft()
+        startSavingDraft()
+    }
+
+    // MARK: Draft
+
+    /// Puts back what was being built when the app last closed. A restored layout
+    /// sets the address itself afterwards, so this only fills the address in when
+    /// nothing else has.
+    private func restoreDraft() {
+        guard let draft = HTTPDraftStore.load(scope: id) else { return }
+        method = HTTPMethod.custom(from: draft.method) ?? .get
+        if urlText.isEmpty, let url = draft.url { urlText = url }
+        headerFields = draft.headers.isEmpty ? [HTTPHeaderField(name: "", value: "")] : draft.headers
+        bodyText = draft.body
+        if draft.leftOut {
+            builderNote = "Parts of this request weren't kept when the app closed: values that look like secrets, "
+                + "or a very large body. Header rows that lost a value are switched off — fill them in and switch them on."
+        }
+    }
+
+    /// Writes the draft a second after the last change to the pane, off the main
+    /// thread. Any published change wakes this; the write is skipped when what
+    /// would be written is what already was.
+    private func startSavingDraft() {
+        draftSaver = objectWillChange
+            .debounce(for: .seconds(1), scheduler: DispatchQueue.main)
+            .sink { [weak self] _ in self?.saveDraft() }
+    }
+
+    private func saveDraft() {
+        let (method, url, headers, body, scope) = (self.method, urlText, headerFields, bodyText, id)
+        draftQueue.async { [weak self] in
+            let draft = HTTPDraftStore.prepared(method: method, url: url, headers: headers, body: body)
+            guard draft != self?.lastSavedDraft else { return }
+            self?.lastSavedDraft = draft
+            HTTPDraftStore.save(draft, scope: scope)
+        }
     }
 
     /// Builds a request from the current fields and sends it, replacing any
@@ -117,7 +169,7 @@ final class HTTPClientModel: ObservableObject, Identifiable {
         let spec = HTTPRequestSpec(
             method: method,
             url: urlText,
-            headers: headerFields.filter { !$0.name.isEmpty },
+            headers: HTTPHeaderField.sendable(headerFields),
             body: HTTPMethod.bodylessByConvention.contains(method) ? nil : bodyText
         )
         isSending = true
@@ -138,6 +190,7 @@ final class HTTPClientModel: ObservableObject, Identifiable {
                     )
                 }.value
                 guard !Task.isCancelled else { return }
+                self.lastRequestedURL = spec.url
                 self.lastResponse = response
                 self.lastFormatted = formatted
                 self.extraction.attach(response)
@@ -181,9 +234,82 @@ final class HTTPClientModel: ObservableObject, Identifiable {
         bodyText = entry.body ?? ""
     }
 
+    /// Clears what is not pinned: a pin is how a request is kept.
     func clearHistory() {
-        history = []
-        HTTPHistoryStore.clear(scope: id)
+        history = history.filter(\.isPinned)
+        HTTPHistoryStore.clear(scope: id, keepingPinned: true)
+    }
+
+    func deleteHistory(_ entry: HTTPHistoryEntry) {
+        history.removeAll { $0.id == entry.id }
+        HTTPHistoryStore.remove(id: entry.id, scope: id)
+    }
+
+    func togglePin(_ entry: HTTPHistoryEntry) {
+        guard let index = history.firstIndex(where: { $0.id == entry.id }) else { return }
+        history[index].pinned = history[index].isPinned ? nil : true
+        HTTPHistoryStore.setPinned(history[index], scope: id)
+    }
+
+    /// Dismisses the error shown in place of a response.
+    func clearError() {
+        lastError = nil
+    }
+
+    // MARK: cURL
+
+    /// Every change to the address field comes through here. Several characters
+    /// arriving at once is a paste, and a paste that starts as a curl command is
+    /// loaded as one — typing `curl` a letter at a time never is.
+    func noteAddressEdit(from old: String, to new: String) {
+        guard new.count - old.count > 8, CurlImport.looksLikeCurl(new) else { return }
+        loadCurl(new)
+    }
+
+    /// Fills the builder from a curl command. Nothing is sent: the person looks at
+    /// what was read, and sends it.
+    func loadCurl(_ text: String) {
+        guard let imported = CurlImport.parse(text) else {
+            builderNote = "That looks like a cURL command, but no address could be read from it."
+            return
+        }
+        method = imported.spec.method
+        urlText = imported.spec.url
+        headerFields = imported.spec.headers.isEmpty ? [HTTPHeaderField(name: "", value: "")] : imported.spec.headers
+        bodyText = imported.spec.body ?? ""
+        mode = .request
+        var note = "Loaded from a cURL command. Nothing was sent."
+        if !imported.notApplied.isEmpty { note += " Not applied: " + imported.notApplied.joined(separator: "; ") + "." }
+        builderNote = note
+    }
+
+    /// "Paste cURL" in the menu: the clipboard, read as a command.
+    func pasteCurl() {
+        guard let text = NSPasteboard.general.string(forType: .string), CurlImport.looksLikeCurl(text) else {
+            builderNote = "The clipboard doesn't hold a cURL command."
+            return
+        }
+        loadCurl(text)
+    }
+
+    // MARK: Bytes
+
+    /// Shows the last response's bytes in the Bytes panel. The panel opens files,
+    /// so the body is written to one first: private to this user, and replaced by
+    /// the next one this pane writes.
+    func openResponseInBytes() {
+        guard let body = lastResponse?.body, !body.isEmpty else { return }
+        if let old = bytesFile { try? FileManager.default.removeItem(at: old) }
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("iTERMiNAL-response-\(UUID().uuidString).bin")
+        do {
+            try body.write(to: file, options: .atomic)
+            try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+        } catch {
+            builderNote = "The response couldn't be written out to open in Bytes: \(error.localizedDescription)"
+            return
+        }
+        bytesFile = file
+        WorkspaceStore.shared.openInBytes(path: file.path)
     }
 
     private func recordHistory(spec: HTTPRequestSpec, statusCode: Int?, errorDescription: String?) {
@@ -200,10 +326,9 @@ final class HTTPClientModel: ObservableObject, Identifiable {
         history.insert(entry, at: 0)
         // The store prunes its own on-disk copy to this same limit — this
         // keeps the in-memory list, which `append` never trims, from
-        // growing without bound for as long as the pane stays open.
-        if history.count > HTTPHistoryStore.maxEntries {
-            history.removeLast(history.count - HTTPHistoryStore.maxEntries)
-        }
+        // growing without bound for as long as the pane stays open. Pinned
+        // entries are not counted, and never dropped.
+        history = HTTPHistoryList.trimmed(history, limit: HTTPHistoryStore.maxEntries)
         HTTPHistoryStore.append(entry, scope: id)
 
         // Built as two separately-optional keys, not one boxed as `Any` —
@@ -236,6 +361,24 @@ struct HTTPClientPaneView: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.appThemeID) private var appThemeID
     @FocusState private var urlFieldFocused: Bool
+    /// "auto" shows the history when the pane is wide enough for it and the
+    /// builder both, and "shown" or "hidden" is a choice made with its button.
+    /// Kept across launches, and shared by every pane.
+    @AppStorage("httpHistoryPlacement") private var historyPlacement = "auto"
+    @State private var customMethodOpen = false
+    @State private var customMethodText = ""
+
+    /// Under this the history is left out unless it was asked for: at the
+    /// right-hand panel's narrowest it would take most of the room the request has.
+    private static let historyMinimumPaneWidth: CGFloat = 560
+
+    private func showsHistory(width: CGFloat) -> Bool {
+        switch historyPlacement {
+        case "shown": return true
+        case "hidden": return false
+        default: return width >= Self.historyMinimumPaneWidth
+        }
+    }
 
     var body: some View {
         let theme = Theme.current(for: colorScheme, themeID: appThemeID)
@@ -244,17 +387,29 @@ struct HTTPClientPaneView: View {
             FadedDivider()
             switch model.mode {
             case .request:
-                toolbar(theme: theme)
-                FadedDivider()
-                HSplitView {
-                    HTTPHistoryListView(model: model)
-                        .frame(minWidth: 180, idealWidth: 220, maxWidth: 320)
-                    VSplitView {
-                        HTTPRequestBuilderView(model: model)
-                            .frame(minHeight: 120)
-                        HTTPResponseView(model: model)
-                            .frame(minHeight: 120)
+                GeometryReader { proxy in
+                    let historyShown = showsHistory(width: proxy.size.width)
+                    VStack(spacing: 0) {
+                        toolbar(theme: theme, historyShown: historyShown)
+                        FadedDivider()
+                        if let note = model.builderNote {
+                            noteBanner(note, theme: theme)
+                            FadedDivider()
+                        }
+                        HSplitView {
+                            if historyShown {
+                                HTTPHistoryListView(model: model)
+                                    .frame(minWidth: 180, idealWidth: 220, maxWidth: 320)
+                            }
+                            VSplitView {
+                                HTTPRequestBuilderView(model: model)
+                                    .frame(minHeight: 120)
+                                HTTPResponseView(model: model)
+                                    .frame(minHeight: 120)
+                            }
+                        }
                     }
+                    .frame(width: proxy.size.width, height: proxy.size.height)
                 }
             case .explore:
                 SiteExplorerView(explorer: model.explorer)
@@ -290,25 +445,46 @@ struct HTTPClientPaneView: View {
         .padding(.vertical, 6)
     }
 
-    private func toolbar(theme: Theme) -> some View {
+    private func toolbar(theme: Theme, historyShown: Bool) -> some View {
         HStack(spacing: 8) {
+            Button {
+                historyPlacement = historyShown ? "hidden" : "shown"
+            } label: {
+                Image(systemName: "sidebar.left")
+            }
+            .buttonStyle(.plain)
+            .help(historyShown ? "Hide the history" : "Show the history")
+            .accessibilityLabel(historyShown ? "Hide history" : "Show history")
+
             Menu {
                 ForEach(HTTPMethod.common, id: \.self) { method in
                     Button(method.rawValue) { model.method = method }
                 }
+                Divider()
+                Button("Other…") {
+                    customMethodText = HTTPMethod.common.contains(model.method) ? "" : model.method.rawValue
+                    customMethodOpen = true
+                }
             } label: {
                 Text(model.method.rawValue)
                     .font(.system(size: 12, weight: .semibold, design: .monospaced))
-                    .frame(width: 64, alignment: .leading)
+                    .frame(minWidth: 64, alignment: .leading)
             }
             .menuStyle(.borderlessButton)
             .fixedSize()
+            .popover(isPresented: $customMethodOpen, arrowEdge: .bottom) {
+                customMethodEditor
+            }
 
             TextField("https://example.com", text: $model.urlText)
                 .textFieldStyle(.plain)
                 .font(.system(size: 12, design: .monospaced))
                 .focused($urlFieldFocused)
                 .onSubmit(send)
+                // A paste that is a curl command fills the builder instead.
+                .onChange(of: model.urlText) { old, new in
+                    model.noteAddressEdit(from: old, to: new)
+                }
 
             // Next to Send, so an address typed here can be mapped as well as
             // sent: Explore reads what the site publishes and lets you walk it.
@@ -334,6 +510,7 @@ struct HTTPClientPaneView: View {
             Menu {
                 Button("Map This Site", action: mapSite)
                 Button("Copy as cURL", action: copyAsCURL)
+                Button("Paste cURL", action: model.pasteCurl)
             } label: {
                 Image(systemName: "ellipsis.circle")
             }
@@ -356,6 +533,62 @@ struct HTTPClientPaneView: View {
         )
     }
 
+    /// What the "Other…" entry in the method menu opens: a method nobody listed,
+    /// like `PROPFIND`, which the request type has always carried and the picker
+    /// had no way to ask for.
+    private var customMethodEditor: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Method")
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(.secondary)
+            TextField("PROPFIND", text: $customMethodText)
+                .textFieldStyle(.roundedBorder)
+                .font(.system(size: 12, design: .monospaced))
+                .frame(width: 180)
+                .onSubmit(applyCustomMethod)
+            if !customMethodText.isEmpty, HTTPMethod.custom(from: customMethodText) == nil {
+                Text("Letters, digits and symbols such as - or _. No spaces.")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.red)
+            }
+            HStack {
+                Spacer()
+                Button("Use", action: applyCustomMethod)
+                    .disabled(HTTPMethod.custom(from: customMethodText) == nil)
+            }
+        }
+        .padding(12)
+    }
+
+    private func applyCustomMethod() {
+        guard let method = HTTPMethod.custom(from: customMethodText) else { return }
+        model.method = method
+        customMethodOpen = false
+    }
+
+    private func noteBanner(_ text: String, theme: Theme) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Image(systemName: "info.circle")
+                .foregroundStyle(theme.textSecondary)
+            Text(text)
+                .font(.system(size: 11))
+                .foregroundStyle(theme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            Button {
+                model.builderNote = nil
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 9, weight: .semibold))
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(theme.textSecondary)
+            .accessibilityLabel("Dismiss")
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+    }
+
     private func send() {
         model.send(settings: settings)
     }
@@ -368,7 +601,7 @@ struct HTTPClientPaneView: View {
         let spec = HTTPRequestSpec(
             method: model.method,
             url: model.urlText,
-            headers: model.headerFields.filter { !$0.name.isEmpty },
+            headers: HTTPHeaderField.sendable(model.headerFields),
             body: HTTPMethod.bodylessByConvention.contains(model.method) ? nil : model.bodyText
         )
         NSPasteboard.general.clearContents()

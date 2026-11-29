@@ -121,10 +121,27 @@ enum ImageThumbnail {
     }
 
     static func make(from file: URL) -> Result<NSImage, Failure> {
-        let unreadable = Failure(message: "not a picture this Mac can show")
         let sourceOptions: [CFString: Any] = [kCGImageSourceShouldCache: false]
-        guard let source = CGImageSourceCreateWithURL(file as CFURL, sourceOptions as CFDictionary),
-              CGImageSourceGetCount(source) > 0 else { return .failure(unreadable) }
+        guard let source = CGImageSourceCreateWithURL(file as CFURL, sourceOptions as CFDictionary) else {
+            return .failure(unreadable)
+        }
+        return make(from: source, longerSide: ImagePreviewPolicy.thumbnailPixels)
+    }
+
+    /// The same, for a picture already in hand — a response a person asked for —
+    /// at `longerSide` pixels, which is larger than a row's thumbnail.
+    static func make(from data: Data, longerSide: Int) -> Result<NSImage, Failure> {
+        let sourceOptions: [CFString: Any] = [kCGImageSourceShouldCache: false]
+        guard let source = CGImageSourceCreateWithData(data as CFData, sourceOptions as CFDictionary) else {
+            return .failure(unreadable)
+        }
+        return make(from: source, longerSide: longerSide)
+    }
+
+    private static let unreadable = Failure(message: "not a picture this Mac can show")
+
+    private static func make(from source: CGImageSource, longerSide: Int) -> Result<NSImage, Failure> {
+        guard CGImageSourceGetCount(source) > 0 else { return .failure(unreadable) }
 
         let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
         let width = (properties?[kCGImagePropertyPixelWidth] as? NSNumber)?.intValue ?? 0
@@ -138,7 +155,7 @@ enum ImageThumbnail {
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceCreateThumbnailWithTransform: true,
             kCGImageSourceShouldCacheImmediately: true,
-            kCGImageSourceThumbnailMaxPixelSize: ImagePreviewPolicy.thumbnailPixels,
+            kCGImageSourceThumbnailMaxPixelSize: longerSide,
         ]
         guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
             return .failure(unreadable)

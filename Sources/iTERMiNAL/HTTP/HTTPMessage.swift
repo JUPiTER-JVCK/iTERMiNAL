@@ -39,11 +39,29 @@ struct HTTPHeaderField: Identifiable, Equatable, Codable {
     let id: UUID
     var name: String
     var value: String
+    /// A row switched off stays in the builder, to be switched back on, and is
+    /// not sent.
+    var isEnabled: Bool
 
-    init(id: UUID = UUID(), name: String, value: String) {
+    init(id: UUID = UUID(), name: String, value: String, isEnabled: Bool = true) {
         self.id = id
         self.name = name
         self.value = value
+        self.isEnabled = isEnabled
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, name, value, isEnabled
+    }
+
+    /// By hand, because history files written before rows could be switched off
+    /// have no `isEnabled`, and the generated decoder would refuse every one.
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(UUID.self, forKey: .id)
+        name = try container.decode(String.self, forKey: .name)
+        value = try container.decode(String.self, forKey: .value)
+        isEnabled = try container.decodeIfPresent(Bool.self, forKey: .isEnabled) ?? true
     }
 }
 

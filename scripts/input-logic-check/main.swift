@@ -3063,6 +3063,318 @@ func checkSiteExplorerQuickReference() {
 }
 checkSiteExplorerQuickReference()
 
+// MARK: HTTP client: methods, statuses and addresses
+
+func checkHTTPClientRequestTools() {
+    check(HTTPMethod.isValid("PROPFIND") && HTTPMethod.isValid("M-SEARCH") && HTTPMethod.isValid("get"), "a method made of token characters is valid, in either case")
+    check(!HTTPMethod.isValid("") && !HTTPMethod.isValid("GET /x") && !HTTPMethod.isValid("A\nB") && !HTTPMethod.isValid("É")
+          && !HTTPMethod.isValid(String(repeating: "A", count: HTTPMethod.maxLength + 1)),
+          "an empty method, one with a space or a newline in it, a non-ASCII one and an over-long one are refused")
+    check(HTTPMethod.custom(from: "  propfind ")?.rawValue == "PROPFIND" && HTTPMethod.custom(from: "two words") == nil && HTTPMethod.custom(from: "  ") == nil,
+          "a typed method is trimmed and capitalised, or nil")
+
+    check([100, 199].allSatisfy { HTTPStatusClass(code: $0) == .informational } && [200, 204, 299].allSatisfy { HTTPStatusClass(code: $0) == .success },
+          "1xx is informational and 2xx a success")
+    check([300, 301, 399].allSatisfy { HTTPStatusClass(code: $0) == .redirect } && HTTPStatusClass(code: 404) == .clientError
+          && HTTPStatusClass(code: 500) == .serverError && HTTPStatusClass(code: 599) == .serverError,
+          "a 3xx is a redirect, not a success: it has a class of its own")
+    check([0, 99, 600, -1].allSatisfy { HTTPStatusClass(code: $0) == .unknown } && !HTTPStatusClass.redirect.summary.isEmpty, "a code outside 100–599 is unrecognised")
+
+    check(HTTPAddress.upgradedToHTTPS("http://example.com/a?b=1") == "https://example.com/a?b=1"
+          && HTTPAddress.upgradedToHTTPS("  HTTP://Example.com ") == "https://Example.com",
+          "http:// becomes https://, whatever its case, with the rest as typed")
+    check(HTTPAddress.upgradedToHTTPS("https://example.com") == nil && HTTPAddress.upgradedToHTTPS("example.com") == nil,
+          "an address that is not http:// has nothing to upgrade")
+
+    func moved(_ requested: String, _ final: String) -> Bool { HTTPAddress.redirectTarget(requested: requested, final: final) != nil }
+    check(!moved("example.com", "https://example.com/") && !moved("https://example.com", "https://example.com")
+          && !moved("https://EXAMPLE.com/a", "https://example.com/a") && !moved("https://example.com:443/a", "https://example.com/a"),
+          "the same place, spelled differently, is not a redirect")
+    check(moved("example.com", "https://www.example.com/") && moved("https://example.com/a", "https://example.com/b")
+          && moved("https://example.com/a?x=1", "https://example.com/a?x=2") && moved("http://localhost:3000/a", "https://localhost:3000/a"),
+          "another host, path, query or scheme is")
+    check(HTTPAddress.redirectTarget(requested: "example.com", final: "https://example.com/login") == "https://example.com/login"
+          && HTTPAddress.redirectTarget(requested: "", final: "https://example.com/") == nil,
+          "a redirect names where it ended up; with no request address there is nothing to compare")
+
+    check(HTTPAddress.mediaType(fromContentType: "Application/JSON; charset=utf-8") == "application/json"
+          && HTTPAddress.mediaType(fromContentType: "text/html") == "text/html",
+          "the media type is read from a Content-Type, without its parameters, in lower case")
+    check(HTTPAddress.mediaType(fromContentType: nil) == nil && HTTPAddress.mediaType(fromContentType: "") == nil
+          && HTTPAddress.mediaType(fromContentType: "; charset=x") == nil, "and is nil when there is none")
+
+    let rows = [HTTPHeaderField(name: "A", value: "1"), HTTPHeaderField(name: "B", value: "2", isEnabled: false),
+                HTTPHeaderField(name: "", value: "x"), HTTPHeaderField(name: "C", value: "")]
+    check(HTTPHeaderField.sendable(rows).map(\.name) == ["A", "C"], "a row switched off, or with no name, is not sent; one with no value is")
+
+    // A header saved before rows could be switched off still reads, switched on.
+    let saved = #"{"id":"\#(UUID().uuidString)","name":"Accept","value":"*/*"}"#
+    let old = try? JSONDecoder().decode(HTTPHeaderField.self, from: Data(saved.utf8))
+    check(old?.name == "Accept" && old?.isEnabled == true, "a header saved before rows had a switch decodes as switched on")
+    let off = HTTPHeaderField(name: "X", value: "1", isEnabled: false)
+    check((try? JSONDecoder().decode(HTTPHeaderField.self, from: JSONEncoder().encode(off))) == off, "and a row switched off stays off through a save")
+}
+checkHTTPClientRequestTools()
+
+// MARK: HTTP client: history
+
+func checkHTTPClientHistory() {
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("http-history-check-\(UUID().uuidString)")
+    HTTPHistoryStore.rootDirectory = folder
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let scope = UUID()
+    func entry(_ n: Int, url: String = "https://example.com/a", method: String = "GET", status: Int? = 200, pinned: Bool? = nil) -> HTTPHistoryEntry {
+        HTTPHistoryEntry(id: UUID(), sentAt: Date(timeIntervalSince1970: 1_700_000_000 + Double(n)), method: method, url: url,
+                         headers: [], body: nil, statusCode: status, errorDescription: nil, pinned: pinned)
+    }
+
+    // The store: pin, remove, clear, prune.
+    let first = entry(1), second = entry(2), third = entry(3)
+    for item in [first, second, third] { HTTPHistoryStore.append(item, scope: scope) }
+    check(HTTPHistoryStore.loadAll(scope: scope).map(\.id) == [third.id, second.id, first.id], "history loads newest first")
+    var pinnedFirst = first
+    pinnedFirst.pinned = true
+    HTTPHistoryStore.setPinned(pinnedFirst, scope: scope)
+    let afterPin = HTTPHistoryStore.loadAll(scope: scope)
+    check(afterPin.count == 3 && afterPin.first { $0.id == first.id }?.isPinned == true && afterPin.filter(\.isPinned).count == 1,
+          "pinning rewrites the entry, once, with its flag")
+    HTTPHistoryStore.setPinned(first, scope: scope)
+    check(HTTPHistoryStore.loadAll(scope: scope).count == 3 && HTTPHistoryStore.loadAll(scope: scope).allSatisfy { !$0.isPinned }, "unpinning puts it back, under one name")
+    HTTPHistoryStore.setPinned(pinnedFirst, scope: scope)
+
+    HTTPHistoryStore.remove(id: second.id, scope: scope)
+    check(Set(HTTPHistoryStore.loadAll(scope: scope).map(\.id)) == [first.id, third.id], "an entry can be removed")
+    HTTPHistoryStore.remove(id: first.id, scope: scope)
+    check(Set(HTTPHistoryStore.loadAll(scope: scope).map(\.id)) == [third.id], "even a pinned one")
+    HTTPHistoryStore.setPinned(pinnedFirst, scope: scope)
+
+    HTTPHistoryStore.clear(scope: scope, keepingPinned: true)
+    check(HTTPHistoryStore.loadAll(scope: scope).map(\.id) == [first.id], "clearing can leave what is pinned")
+    HTTPHistoryStore.clear(scope: scope)
+    check(HTTPHistoryStore.loadAll(scope: scope).isEmpty, "and otherwise clears it all")
+
+    // Pruning drops the oldest unpinned entries and never a pinned one.
+    let keep = [entry(1), entry(2), entry(3)].map { item -> HTTPHistoryEntry in var pinned = item; pinned.pinned = true; return pinned }
+    for item in keep { HTTPHistoryStore.setPinned(item, scope: scope) }
+    for n in 0..<(HTTPHistoryStore.maxEntries + 5) { HTTPHistoryStore.append(entry(10 + n), scope: scope) }
+    let pruned = HTTPHistoryStore.loadAll(scope: scope)
+    check(pruned.count == HTTPHistoryStore.maxEntries + keep.count && Set(keep.map(\.id)).isSubset(of: Set(pruned.map(\.id))),
+          "past the limit the unpinned are pruned and the pinned stay, uncounted")
+
+    // A file from before pinning existed.
+    let legacy = UUID()
+    let legacyFolder = folder.appendingPathComponent(scope.uuidString, isDirectory: true)
+    let legacyJSON = #"{"id":"\#(legacy.uuidString)","sentAt":"2023-11-14T22:13:20Z","method":"GET","url":"https://example.com","headers":[],"statusCode":200}"#
+    try? Data(legacyJSON.utf8).write(to: legacyFolder.appendingPathComponent("\(legacy.uuidString).json"))
+    check(HTTPHistoryStore.loadAll(scope: scope).first { $0.id == legacy }.map { !$0.isPinned } == true, "an entry saved before pinning existed loads, not pinned")
+
+    let secret = HTTPHistoryEntry(id: UUID(), sentAt: Date(), method: "GET", url: "https://example.com/?token=abc123&page=2",
+                                  headers: [HTTPHeaderField(name: "Authorization", value: "Bearer abc123def456", isEnabled: false)],
+                                  body: nil, statusCode: nil, errorDescription: nil, pinned: true)
+    let masked = HTTPHistoryStore.redacted(secret)
+    check(!masked.url.contains("abc123") && masked.url.contains("page=2") && masked.headers[0].value != "Bearer abc123def456" && masked.isPinned
+          && masked.headers[0].isEnabled == false, "what is written is masked, and keeps its pin and its switches")
+    check(HTTPHistoryStore.redacted(masked) == masked, "and masking what is masked changes nothing, so a loaded entry can be written again")
+
+    // The list as shown.
+    let api = entry(5, url: "https://example.com/api/users", method: "POST", status: 404)
+    check(HTTPHistoryList.matches(api, query: "post 404 api") && HTTPHistoryList.matches(api, query: "  API ") && HTTPHistoryList.matches(api, query: ""),
+          "a search needs every word, anywhere in the method, address or status, in any case")
+    check(!HTTPHistoryList.matches(api, query: "get") && !HTTPHistoryList.matches(api, query: "post 200"), "and finds nothing otherwise")
+    var failed = entry(6, status: nil)
+    failed.errorDescription = "The request took longer than 30 seconds and was stopped."
+    check(HTTPHistoryList.matches(failed, query: "longer than 30"), "the error is searched too")
+
+    var oldPinned = entry(1); oldPinned.pinned = true
+    let newest = entry(4), middle = entry(3), older = entry(2)
+    let order = HTTPHistoryList.visible([older, oldPinned, newest, middle], query: "")
+    check(order.map(\.id) == [oldPinned.id, newest.id, middle.id, older.id], "pinned entries come first, then the rest newest first")
+    check(HTTPHistoryList.visible([older, oldPinned, newest, middle], query: "nothing-matches").isEmpty, "a search that finds nothing shows nothing")
+
+    var pinnedOld1 = entry(1); pinnedOld1.pinned = true
+    var pinnedOld2 = entry(2); pinnedOld2.pinned = true
+    let many = [pinnedOld1, pinnedOld2] + (3...8).map { entry($0) }
+    let trimmed = HTTPHistoryList.trimmed(many, limit: 3)
+    check(trimmed.count == 5 && trimmed.filter(\.isPinned).count == 2
+          && Set(trimmed.filter { !$0.isPinned }.map(\.sentAt)) == Set([6, 7, 8].map { Date(timeIntervalSince1970: 1_700_000_000 + Double($0)) }),
+          "too many: the oldest unpinned go, the pinned stay and are not counted")
+    check(HTTPHistoryList.trimmed(many, limit: 100) == many, "under the limit nothing goes")
+
+    var utc = Calendar(identifier: .gregorian)
+    utc.timeZone = TimeZone(identifier: "UTC")!
+    let en = Locale(identifier: "en_US_POSIX")
+    let now = Date(timeIntervalSince1970: 1_700_000_000)
+    func age(_ seconds: Double) -> String { HTTPHistoryList.ageLabel(for: now.addingTimeInterval(-seconds), now: now, calendar: utc, locale: en) }
+    check(age(5) == "now" && age(-30) == "now" && age(59) == "now" && age(60) == "1m" && age(300) == "5m" && age(3_599) == "59m",
+          "a row sent a moment ago says now; later, minutes")
+    check(age(3_600) == "1h" && age(3 * 3_600) == "3h" && age(86_399) == "23h" && age(86_400) == "1d" && age(2 * 86_400) == "2d" && age(6 * 86_400) == "6d",
+          "then hours and days")
+    let week = age(10 * 86_400)
+    check(week.contains("Nov") && week.contains("4"), "and after a week, the date (got \(week))")
+}
+checkHTTPClientHistory()
+
+// MARK: HTTP client: pasting a cURL command
+
+func checkHTTPClientCurlImport() {
+    func parsed(_ text: String) -> CurlImport? { CurlImport.parse(text) }
+    func plain(_ spec: HTTPRequestSpec) -> [String] { spec.headers.map { "\($0.name): \($0.value)" } }
+
+    // What a browser's "Copy as cURL" gives.
+    let copied = #"""
+    curl 'https://api.example.com/v1/items?limit=10' \
+      -H 'accept: application/json' \
+      -H 'authorization: Bearer abc123' \
+      -H 'content-type: application/json' \
+      --data-raw '{"name":"a b","n":1}' \
+      --compressed
+    """#
+    let browser = parsed(copied)
+    check(browser?.spec.method == .post && browser?.spec.url == "https://api.example.com/v1/items?limit=10"
+          && browser?.spec.body == #"{"name":"a b","n":1}"#, "a command copied from a browser: POST, its address, its body")
+    check(browser.map { plain($0.spec) } == ["accept: application/json", "authorization: Bearer abc123", "content-type: application/json"]
+          && browser?.notApplied == [], "its headers as written, with no Content-Type added, and nothing unapplied")
+
+    check(parsed("curl https://example.com")?.spec == HTTPRequestSpec(method: .get, url: "https://example.com", headers: [], body: nil),
+          "a bare address is a GET")
+    let put = parsed("curl -X put https://x.test/y -d 'a=1' -d 'b=2'")
+    check(put?.spec.method == HTTPMethod("PUT") && put?.spec.body == "a=1&b=2" && put.map({ plain($0.spec) }) == ["Content-Type: application/x-www-form-urlencoded"],
+          "-X wins, -d parts are joined with &, and the form type curl would send is made visible")
+    check(parsed("curl -I https://x.test")?.spec.method == .head && parsed("curl -XDELETE https://x.test/1")?.spec.method == HTTPMethod("DELETE"),
+          "-I is a HEAD, and -XDELETE is read with its value attached")
+    check(parsed("curl -u user:pass https://x.test").map { plain($0.spec) } == ["Authorization: Basic dXNlcjpwYXNz"], "-u becomes a Basic header")
+    check(parsed("curl --oauth2-bearer tok https://x.test").map { plain($0.spec) } == ["Authorization: Bearer tok"], "--oauth2-bearer becomes a Bearer header")
+    let json = parsed(#"curl --json '{"a":1}' https://x.test"#)
+    check(json?.spec.method == .post && json?.spec.body == #"{"a":1}"# && json.map({ plain($0.spec) }) == ["Accept: application/json", "Content-Type: application/json"],
+          "--json sets the body and both headers")
+    let bundled = parsed("curl -sSL -H 'X-A: 1' https://x.test")
+    check(bundled?.spec.headers.map(\.name) == ["X-A"] && bundled?.notApplied == [], "short flags bundled together are read, and the harmless ones are not reported")
+    check(parsed("curl -k https://x.test")?.notApplied == ["-k (certificates are always checked)"], "-k is reported, never honoured")
+    check(parsed("curl -x http://proxy:3128 https://x.test")?.notApplied.first?.hasPrefix("-x") == true, "a proxy is reported")
+    check(parsed("curl -F 'a=@file' https://x.test")?.spec.method == .post && parsed("curl -F 'a=@file' https://x.test")?.spec.body == nil
+          && parsed("curl -F 'a=@file' https://x.test")?.notApplied.isEmpty == false, "a multipart form is reported, not faked")
+    let get = parsed("curl -G -d 'q=swift' -d 'n=2' https://x.test/s")
+    check(get?.spec.method == .get && get?.spec.url == "https://x.test/s?q=swift&n=2" && get?.spec.body == nil, "-G moves the data into the query")
+    check(parsed("curl --data-urlencode 'q=a b&c' https://x.test")?.spec.body == "q=a%20b%26c", "--data-urlencode encodes the value")
+    let file = parsed("curl -d @body.json https://x.test")
+    check(file?.spec.method == .post && file?.spec.body == nil && file?.notApplied == ["-d @body.json (reads a file)"],
+          "a body read from a file is reported, and the method is still POST")
+    check(parsed("curl https://x.test -H $'X-A: caf\\u00e9\\n'")?.spec.headers.first?.value == "café", "$'…' escapes are read")
+    let injected = parsed("curl https://x.test -H $'X-A: 1\\r\\nX-B: 2'")
+    check(injected?.spec.headers.isEmpty == true && injected?.notApplied == ["-H (a line break in a header)"],
+          "a header with a line break inside is not loaded: it would be two headers")
+    check(parsed("curl -b 'a=1; b=2' https://x.test").map { plain($0.spec) } == ["Cookie: a=1; b=2"], "-b with a cookie string is a Cookie header")
+    check(parsed("curl --foo bar https://x.test")?.spec.url == "https://x.test" && parsed("curl --foo bar https://x.test")?.notApplied == ["--foo"],
+          "an option this does not know is reported, and the address is still the one that looks like one")
+    check(parsed("curl --url=https://x.test --header='A: b'")?.spec.headers.map(\.name) == ["A"], "--name=value is read too")
+    check(parsed("curl -H 'X-Empty;' https://x.test")?.spec.headers.map { "\($0.name)=\($0.value)" } == ["X-Empty="], "a header sent with nothing in it")
+
+    check(parsed("wget https://x.test") == nil && parsed("curl") == nil && parsed("curl -H") == nil && parsed("curl 'https://x.test") == nil && parsed("curl -H 'A: b'") == nil,
+          "not curl, no address, a missing value, an open quote: nothing is loaded")
+    check(parsed("curl -X 'GET /x' https://x.test") == nil, "a method that cannot be sent is not loaded")
+    check(CurlImport.looksLikeCurl("curl https://x") && CurlImport.looksLikeCurl("  $ curl -I x") && CurlImport.looksLikeCurl("curl \\\n -I x")
+          && !CurlImport.looksLikeCurl("curling") && !CurlImport.looksLikeCurl("https://curl.se") && !CurlImport.looksLikeCurl("curl"),
+          "a paste is offered when it starts as a command does")
+    check(CurlImport.parse("curl 'https://x.test/a' \\\r\n  -H 'A: b'")?.spec.headers.first?.name == "A", "a line ending from Windows does not break a word")
+
+    // Copy as cURL and paste it back: the request comes through whole, quotes and all.
+    let spec = HTTPRequestSpec(method: .post, url: "https://example.com/a?b=1&c=2",
+                               headers: [HTTPHeaderField(name: "Content-Type", value: "application/json"), HTTPHeaderField(name: "X-T", value: "a'b \"c\" $d")],
+                               body: #"{"a":"it's","b":"\n"}"#)
+    let back = parsed(HTTPMessage.curlCommand(for: spec))
+    check(back?.spec.method == spec.method && back?.spec.url == spec.url && back?.spec.body == spec.body && back.map { plain($0.spec) } == plain(spec) && back?.notApplied == [],
+          "a request copied as cURL and pasted back is the same request")
+}
+checkHTTPClientCurlImport()
+
+// MARK: HTTP client: the request editor's catalogs and JSON checks
+
+func checkHTTPClientEditorCatalogs() {
+    check(HTTPHeaderCatalog.names == HTTPHeaderCatalog.names.sorted() && Set(HTTPHeaderCatalog.names).count == HTTPHeaderCatalog.names.count
+          && HTTPHeaderCatalog.names.contains("Content-Type"), "the header names are in order, none twice")
+    check(HTTPHeaderCatalog.values(for: "content-type").contains("application/json") && HTTPHeaderCatalog.values(for: " Authorization ").first == "Bearer "
+          && HTTPHeaderCatalog.values(for: "X-Anything").isEmpty, "values are offered by header name, in any case")
+    check(HTTPBodyKind.allCases.allSatisfy { HTTPBodyKind.kind(forContentType: $0.contentType) == $0 },
+          "each body kind's Content-Type reads back as that kind")
+    check(HTTPBodyKind.kind(forContentType: "application/vnd.api+json; charset=utf-8") == .json && HTTPBodyKind.kind(forContentType: "text/xml") == .xml
+          && HTTPBodyKind.kind(forContentType: "application/octet-stream") == nil && HTTPBodyKind.kind(forContentType: "multipart/form-data; boundary=x") == nil
+          && HTTPBodyKind.kind(forContentType: "text/csv") == .text, "a +json is JSON, text/xml is XML, a type that is none of them is none")
+
+    let off = HTTPHeaderField(name: "Content-Type", value: "application/json", isEnabled: false)
+    check(HTTPBodyKind.detect(in: [off]) == nil && HTTPBodyKind.detect(in: [HTTPHeaderField(name: "content-type", value: "text/plain")]) == .text,
+          "a Content-Type that is switched off is not the body's type")
+
+    let accept = HTTPHeaderField(name: "Accept", value: "*/*")
+    let changed = HTTPBodyKind.applying(.json, to: [accept, off])
+    check(changed.count == 2 && changed[1].id == off.id && changed[1].value == "application/json" && changed[1].isEnabled && changed[0] == accept,
+          "choosing a kind changes the Content-Type row there is, and switches it on")
+    let blank = HTTPHeaderField(name: "", value: "")
+    let usedBlank = HTTPBodyKind.applying(.xml, to: [accept, blank])
+    check(usedBlank.count == 2 && usedBlank[1].id == blank.id && usedBlank[1].name == "Content-Type" && usedBlank[1].value == "application/xml",
+          "with none, the builder's empty row is used")
+    let appended = HTTPBodyKind.applying(.form, to: [accept])
+    check(appended.count == 2 && appended[1].name == "Content-Type" && appended[1].value == "application/x-www-form-urlencoded", "and failing that a row is added")
+
+    check(JSONBodyTools.problem(in: "") == nil && JSONBodyTools.problem(in: " \n ") == nil && JSONBodyTools.problem(in: #"{"a": [1, 2.50, null]}"#) == nil,
+          "blank text and valid JSON have no problem")
+    let bad = JSONBodyTools.problem(in: "{\n  \"a\": 1,\n  \"b\": ]\n}")
+    check(bad?.line == 3 && (bad?.column ?? 0) >= 7 && !(bad?.message.isEmpty ?? true) && bad?.summary.hasPrefix("Line 3, column") == true,
+          "a mistake is reported with its line and column (got \(String(describing: bad)))")
+    check(JSONBodyTools.problem(in: #"{"a": 1} x"#) != nil && JSONBodyTools.problem(in: "{'a': 1}") != nil, "trailing text and single quotes are mistakes")
+    if case .success(let tidy) = JSONBodyTools.formatted(#"{"b":1,"a":[1,2.50,{"z":null}]}"#) {
+        check(tidy == "{\n  \"b\": 1,\n  \"a\": [\n    1,\n    2.50,\n    {\n      \"z\": null\n    }\n  ]\n}", "format indents, keeps the keys in the order typed and a number as written (got \(tidy))")
+    } else {
+        check(false, "valid JSON formats")
+    }
+    if case .failure(let problem) = JSONBodyTools.formatted("{\"a\":") { check(problem.line == 1, "bad JSON does not format, and says where") } else { check(false, "bad JSON does not format") }
+    let place = JSONBodyTools.location(ofByte: 3, in: "é\nx")
+    check(place.line == 2 && place.column == 1 && JSONBodyTools.location(ofByte: 2, in: "é\nx") == (1, 2) && JSONBodyTools.location(ofByte: 0, in: "") == (1, 1),
+          "a column counts characters, not bytes, and starts again after a newline")
+}
+checkHTTPClientEditorCatalogs()
+
+// MARK: HTTP client: the draft
+
+func checkHTTPClientDraft() {
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("http-draft-check-\(UUID().uuidString)")
+    HTTPDraftStore.rootDirectory = folder
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let accept = HTTPHeaderField(name: "Accept", value: "application/json")
+    let auth = HTTPHeaderField(name: "Authorization", value: "Bearer abc123def456ghi")
+    let blank = HTTPHeaderField(name: "", value: "")
+
+    let kept = HTTPDraftStore.prepared(method: .post, url: "https://example.com/a?page=2", headers: [accept, blank], body: #"{"n":1}"#)
+    check(kept.method == "POST" && kept.url == "https://example.com/a?page=2" && kept.headers == [accept, blank] && kept.body == #"{"n":1}"# && !kept.leftOut,
+          "a draft with nothing secret in it is kept as it is")
+    let hidden = HTTPDraftStore.prepared(method: .get, url: "https://example.com", headers: [accept, auth], body: "")
+    check(hidden.headers[0] == accept && hidden.headers[1].name == "Authorization" && hidden.headers[1].value.isEmpty && !hidden.headers[1].isEnabled
+          && hidden.headers[1].id == auth.id && hidden.leftOut, "a credential's value is left out and its row comes back switched off")
+    check(HTTPDraftStore.prepared(method: .get, url: "https://example.com/cb?code=abc", headers: [], body: "").url == nil
+          && HTTPDraftStore.prepared(method: .get, url: "", headers: [], body: "").url == nil, "an address with a secret in it, or none, is not kept")
+    let secretBody = #"{"password":"hunter2hunter2","n":1}"#
+    let maskedBody = HTTPDraftStore.prepared(method: .post, url: "", headers: [], body: secretBody)
+    check(maskedBody.body != secretBody && !maskedBody.body.contains("hunter2hunter2") && maskedBody.leftOut, "a secret in the body is masked, and said so (got \(maskedBody.body))")
+    let huge = HTTPDraftStore.prepared(method: .post, url: "", headers: [], body: String(repeating: "a", count: HTTPDraftStore.maxBodyBytes + 1))
+    check(huge.body.isEmpty && huge.leftOut, "a body past the limit is not kept")
+
+    let scope = UUID()
+    HTTPDraftStore.save(kept, scope: scope)
+    check(HTTPDraftStore.load(scope: scope) == kept, "a saved draft loads back the same")
+    let file = folder.appendingPathComponent(scope.uuidString + ".json")
+    check((try? FileManager.default.attributesOfItem(atPath: file.path)[.posixPermissions] as? NSNumber)?.intValue == 0o600, "and is readable by this user only")
+    HTTPDraftStore.save(HTTPDraft(headers: [blank]), scope: scope)
+    check(HTTPDraftStore.load(scope: scope) == nil, "saving a blank builder removes the file")
+    check(HTTPDraft(method: "GET").isBlank && !HTTPDraft(method: "POST").isBlank && !HTTPDraft(body: "x").isBlank && !HTTPDraft(headers: [accept]).isBlank, "what counts as blank")
+    check((try? JSONDecoder().decode(HTTPDraft.self, from: Data(#"{"method":"PUT"}"#.utf8)))?.method == "PUT", "a draft missing fields still reads")
+
+    let other = UUID()
+    HTTPDraftStore.save(kept, scope: scope)
+    HTTPDraftStore.save(kept, scope: other)
+    HTTPDraftStore.pruneAll(keeping: [other])
+    check(HTTPDraftStore.load(scope: scope) == nil && HTTPDraftStore.load(scope: other) == kept, "a closed pane's draft is removed, an open one's stays")
+}
+checkHTTPClientDraft()
+
 // MARK: Remote problems (SFTP)
 
 // What `sftp` says when it cannot do its job, said so that a person can act on

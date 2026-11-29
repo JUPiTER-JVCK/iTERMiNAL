@@ -11,6 +11,11 @@ enum HTTPClientError: LocalizedError {
     case plainHTTPBlocked(host: String)
     case transport(String)
     case responseTooLarge(Int)
+    /// The request ran out of the time Settings gives it, in seconds.
+    case timedOut(seconds: Int)
+    /// A method that has a space or other character in it that could end the
+    /// request line early.
+    case invalidMethod(String)
     case cancelled
 
     var errorDescription: String? {
@@ -26,6 +31,10 @@ enum HTTPClientError: LocalizedError {
             return "Request failed: \(message)"
         case .responseTooLarge(let limit):
             return "The response passed the configured limit (\(limit) bytes) and was cancelled."
+        case .timedOut(let seconds):
+            return "The request took longer than \(seconds) seconds and was stopped."
+        case .invalidMethod(let method):
+            return "“\(method)” can't be used as a method: it may only have letters, digits and a few symbols, no spaces."
         case .cancelled:
             return "The request was cancelled."
         }
@@ -70,6 +79,9 @@ final class HTTPRequestExecutor {
         acceptResponse: ((HTTPURLResponse) -> Bool)? = nil,
         followRedirectTo: ((URL) -> Bool)? = nil
     ) async throws -> HTTPResponseSummary {
+        guard HTTPMethod.isValid(spec.method.rawValue) else {
+            throw HTTPClientError.invalidMethod(spec.method.rawValue)
+        }
         guard let url = HTTPMessage.normalizedURL(from: spec.url), let host = url.host, !host.isEmpty else {
             throw HTTPClientError.invalidURL(spec.url)
         }
@@ -143,6 +155,7 @@ private final class SizeLimitingRedirectRunner: NSObject, URLSessionDataDelegate
     private let acceptResponse: ((HTTPURLResponse) -> Bool)?
     private let followRedirectTo: ((URL) -> Bool)?
     private var accumulated = Data()
+    private var timeoutSeconds = 0
     private var exceededLimit = false
     private var stoppedAtHeaders = false
     private var continuation: CheckedContinuation<(Data, HTTPURLResponse), Error>?
@@ -160,6 +173,7 @@ private final class SizeLimitingRedirectRunner: NSObject, URLSessionDataDelegate
     }
 
     func run(_ request: URLRequest, timeout: TimeInterval) async throws -> (Data, HTTPURLResponse) {
+        timeoutSeconds = Int(timeout)
         let configuration = URLSessionConfiguration.ephemeral
         // `timeoutIntervalForRequest` alone is an *inactivity* timeout — a
         // server that keeps trickling a byte every few seconds would never
@@ -225,8 +239,11 @@ private final class SizeLimitingRedirectRunner: NSObject, URLSessionDataDelegate
             return
         }
         if let error {
-            if (error as NSError).code == NSURLErrorCancelled {
+            let code = (error as NSError).code
+            if code == NSURLErrorCancelled {
                 continuation?.resume(throwing: HTTPClientError.cancelled)
+            } else if code == NSURLErrorTimedOut {
+                continuation?.resume(throwing: HTTPClientError.timedOut(seconds: timeoutSeconds))
             } else {
                 continuation?.resume(throwing: HTTPClientError.transport(error.localizedDescription))
             }
