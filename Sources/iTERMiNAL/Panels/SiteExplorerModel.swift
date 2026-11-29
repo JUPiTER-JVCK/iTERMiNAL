@@ -32,6 +32,10 @@ final class SiteExplorerModel: ObservableObject {
     @Published private(set) var isWorking = false
     /// The text being typed at the prompt.
     @Published var input = ""
+    /// Counts the times something outside the prompt — a click on a command in
+    /// the quick reference strip — changed `input` and wants the caret back in
+    /// the field. The view watches it; its value means nothing.
+    @Published private(set) var focusRequest = 0
 
     /// Set by the owning `HTTPClientModel`. Called for each request the
     /// person asked for by name (`get`), so it lands in the pane's history
@@ -117,6 +121,13 @@ final class SiteExplorerModel: ObservableObject {
         }
         append(.input, "\(prompt) open \(trimmed)")
         run(.open(trimmed), settings: settings)
+    }
+
+    /// A click on a command, or a flag, in the quick reference strip: put on the
+    /// line, never run — only Return runs it, as for anything typed here.
+    func insert(word: String) {
+        input = ExplorerQuickReference.inserting(word, into: input)
+        focusRequest += 1
     }
 
     /// ↑ at the prompt.

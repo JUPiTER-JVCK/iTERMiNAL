@@ -61,6 +61,24 @@ struct SiteExplorerView: View {
         .onChange(of: explorer.isWorking) { _, working in
             if !working { promptFocused = true }
         }
+        // The quick reference strip lists these commands while the prompt has
+        // the keyboard. It is told when that changes, and when what it shows
+        // for the line does: the command word, and whether a site is open —
+        // each a `String` compare per keystroke, and published only if changed.
+        .onChange(of: promptFocused) { _, _ in noteQuickReference() }
+        .onChange(of: explorer.input) { _, _ in noteQuickReference() }
+        .onChange(of: explorer.origin != nil) { _, _ in noteQuickReference() }
+        .onChange(of: settings.showQuickReference) { _, _ in noteQuickReference() }
+        // A click on one of those commands is on the strip, not here: the caret
+        // comes back to the prompt for the rest of the line.
+        .onChange(of: explorer.focusRequest) { _, _ in promptFocused = true }
+        // Leaving Explore, or closing the pane, ends it without the field
+        // ever reporting that it lost focus.
+        .onDisappear { QuickReferenceModel.shared.noteExplorer(explorer, focused: false) }
+    }
+
+    private func noteQuickReference() {
+        QuickReferenceModel.shared.noteExplorer(explorer, focused: promptFocused && settings.showQuickReference)
     }
 
     private func promptRow(theme: Theme) -> some View {

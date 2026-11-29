@@ -193,6 +193,46 @@ modes the program sets, nor anything with ⌘.
   is no longer what the strip showed: keys meant for Vim must not land at the
   shell it has just quit to. The terminal then takes the keyboard back.
 
+## The site explorer's prompt (`ExplorerQuickReference`)
+
+The HTTP pane's Explore mode is a command line that is not a terminal, so
+nothing above could see it. While its prompt has the keyboard the strip lists
+its commands, ahead of the terminal's and the composer's, since neither is being
+typed into. The program's name at the end reads `explorer`.
+
+- **How it knows.** The explorer's view reports its `@FocusState` to
+  `QuickReferenceModel`, the way the composer reports its own, and again when
+  its view goes away (leaving Explore, closing the pane). A prompt that lets go
+  only counts if it is the one being shown, so two explorers handing the
+  keyboard over report in either order without leaving the strip blank.
+- **What it costs.** Nothing is polled. The model holds the line's command word
+  and whether a site is open — not the line — and publishes only when one of
+  those changes, so typing a path redraws nothing. The strip keeps its height,
+  so the terminal above it is never resized. It still needs a terminal in the
+  window, as it always has: with none, there is no strip.
+- **What is listed.** With nothing typed, or a word that is no command, the
+  commands in the order they matter — before a site is open only `open`,
+  `clear` and `help`, because the rest would answer "no site open". Once a
+  command is typed, its flags where it has any (`ls -l`, `tree -L <n>`) and a
+  word after them on how it is written. The full list, from the program's name or
+  ⌥⌘/, always has every command and can be searched.
+- **A click adds, Return runs.** As at the composer, nothing a click does can
+  send a request. A flag goes on the end of the line; a command takes the place
+  of the first word and keeps what was typed after it (`ls docs` → `get docs`).
+  The caret goes back to the prompt.
+- **Tab completion is not repeated here.** Names from the map are Tab's, and
+  filtering the commands as the first word is typed would change the strip on
+  every key, which is what publishing only on a change avoids.
+- **The list stays what it was opened on.** Opening it moves the keyboard to
+  its search field, so the prompt that had it lets go, and without this the list
+  would turn into the terminal's keys with the pointer on it. This applies to
+  every list, not only this one.
+- **Kept in step with the parser by CI.** The commands are written by hand
+  beside `ExplorerCommandParser`, so `scripts/input-logic-check` checks that
+  every command Tab completes is listed, that each listed one and each alias is
+  one the parser takes, that the flags offered are ones it understands, and
+  what a click leaves on the line.
+
 ## Checked off a Mac
 
 The catalog, the key sending and the resolver are Foundation only and run in

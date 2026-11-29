@@ -2976,6 +2976,93 @@ func checkSiteExplorerLayoutAndCompletion() {
 }
 checkSiteExplorerLayoutAndCompletion()
 
+// MARK: Site explorer: the quick reference strip
+
+// What the strip lists while the explorer's prompt has the keyboard. The list is written by hand beside the
+// parser, so these are what keeps the two from drifting: a command that the parser takes and the strip never
+// offers, or one the strip offers that the parser would call not found.
+
+func checkSiteExplorerQuickReference() {
+    typealias Quick = ExplorerQuickReference
+    let listed = Quick.commands.map(\.name)
+
+    // The list and the parser agree.
+    check(Set(listed).count == listed.count, "no command is listed twice")
+    check(Set(listed).union(Set(Quick.aliases.keys).intersection(["ll", "cat"])) == Set(ExplorerCompleter.commandNames),
+          "every command Tab completes is listed, bar its aliases ll and cat — a new one must be added to the strip too")
+    for command in Quick.commands {
+        let parsed = ExplorerCommandParser.parse(command.name + " x", siteIsOpen: true)
+        var notFound = false
+        if case .invalid(let message) = parsed, message.hasPrefix("command not found") { notFound = true }
+        check(!notFound, "the strip offers `\(command.name)`, which the parser knows")
+        check(command.usage.hasPrefix(command.name), "`\(command.name)`'s usage starts with its name")
+        check(!command.summary.isEmpty && command.summary.count <= 28,
+              "`\(command.name)`'s few words are few enough for the strip, which gives a hint's about 170 points")
+    }
+    for (alias, name) in Quick.aliases {
+        var notFound = false
+        if case .invalid(let message) = ExplorerCommandParser.parse(alias + " x", siteIsOpen: true), message.hasPrefix("command not found") {
+            notFound = true
+        }
+        check(!notFound && listed.contains(name), "the alias `\(alias)` is one the parser takes, for a command that is listed")
+    }
+
+    // The flags offered are the ones the parser understands.
+    check(ExplorerCommandParser.parse("ls -l", siteIsOpen: true) == .ls(path: nil, long: true)
+          && Quick.command(named: "ls")?.flags.map(\.names) == [["-l"]], "ls offers -l, which makes it long")
+    check(ExplorerCommandParser.parse("tree -L 2", siteIsOpen: true) == .tree(path: nil, depth: 2)
+          && Quick.command(named: "tree")?.flags.map(\.names) == [["-L"]] && Quick.command(named: "tree")?.flags.first?.takesSeparateValue == true,
+          "tree offers -L, which takes a depth as the next word")
+    check(Quick.commands.filter { !$0.flags.isEmpty }.map(\.name) == ["ls", "tree"], "only ls and tree have flags to offer")
+    let flagNames = Quick.commands.flatMap(\.flags).flatMap(\.names)
+    check(flagNames.allSatisfy { $0.hasPrefix("-") }, "a flag starts with a dash — it is how a click tells one from a command")
+    check(Quick.commands.allSatisfy { !$0.name.hasPrefix("-") }, "and a command never does")
+
+    // What the prompt says about the line.
+    func prompt(_ line: String, open: Bool = true) -> Quick.Prompt { Quick.Prompt(line: line, siteIsOpen: open) }
+    check(prompt("").command == nil && prompt("l").command == nil && prompt("ls").command == nil,
+          "a word still being typed is not yet a command")
+    check(prompt("ls ").command == "ls" && prompt("LS -l").command == "ls" && prompt("  ls\tdocs").command == "ls",
+          "once a space follows, the first word is the command, in lower case, past any leading space")
+    check(prompt("ls docs/api") == prompt("ls docs/other") && prompt("ls docs/api") == prompt("ls "),
+          "what follows the command is not in the prompt, so typing it publishes nothing new")
+    check(prompt("ls ") != prompt("ls ", open: false), "whether a site is open is")
+
+    // What is listed.
+    func hints(_ line: String, open: Bool = true) -> [String] {
+        Quick.listing(for: prompt(line, open: open)).hints.flatMap(\.names)
+    }
+    check(hints("") == listed && hints("l") == listed && hints("nope ") == listed,
+          "with a site open: every command, in order, for nothing typed, a word half done, or one that is no command")
+    check(hints("", open: false) == ["open", "clear", "help"],
+          "before a site is open, only what works then — the rest would answer `no site open`")
+    check(Quick.commands.first?.name == "ls" && Quick.commands.contains { $0.name == "open" && !$0.needsSite }, "ls leads, and open needs no site")
+    check(hints("ls ") == ["-l"] && hints("dir ") == ["-l"] && hints("tree ") == ["-L"], "a command that has flags offers them, by any spelling")
+    check(hints("get ").isEmpty && hints("cd ").isEmpty && hints("open ").isEmpty, "one that has none offers nothing to click")
+    check(Quick.listing(for: prompt("get ")).note == "get [path] — fetch one address"
+          && Quick.listing(for: prompt("ls ")).note == "ls [-l] [path] — list a directory"
+          && Quick.listing(for: prompt("ls")).note == nil,
+          "but says how it is written, once it is typed")
+    check(Quick.listing(for: prompt("", open: false)).all.count == Quick.commands.count
+          && Quick.listing(for: prompt("ls ")).all.count == Quick.commands.count,
+          "the list the program's name opens always has every command")
+    check(Quick.listing(for: prompt("")).hints.count <= 16, "the strip builds a row for each count of hints up to this, so the commands must fit under its cap")
+
+    // What a click does to the line.
+    check(Quick.inserting("ls", into: "") == "ls " && Quick.inserting("ls", into: "l") == "ls " && Quick.inserting("tree", into: "  ") == "tree ",
+          "a command with nothing typed, or its first word half done, is the first word")
+    check(Quick.inserting("get", into: "ls docs") == "get docs" && Quick.inserting("get", into: "ls ") == "get "
+          && Quick.inserting("find", into: "ls  a b") == "find  a b",
+          "a command replaces the first word and keeps what was typed after it")
+    check(Quick.inserting("-l", into: "ls ") == "ls -l " && Quick.inserting("-L", into: "tree") == "tree -L "
+          && Quick.inserting("-l", into: "") == "-l ", "a flag goes on the end, with one space before it and one after")
+    check(Quick.inserting("-l", into: "ls docs") == "ls docs -l ", "even after a path")
+    check(ExplorerCommandParser.parse(Quick.inserting("-l", into: "ls "), siteIsOpen: true) == .ls(path: nil, long: true)
+          && ExplorerCommandParser.parse(Quick.inserting("-L", into: "tree ") + "2", siteIsOpen: true) == .tree(path: nil, depth: 2),
+          "and the line a click makes is one the parser takes")
+}
+checkSiteExplorerQuickReference()
+
 // MARK: Remote problems (SFTP)
 
 // What `sftp` says when it cannot do its job, said so that a person can act on
