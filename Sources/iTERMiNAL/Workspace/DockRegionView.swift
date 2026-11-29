@@ -260,20 +260,18 @@ private struct DockLeaf: View {
         .frame(height: 38)
     }
 
-    /// The strip's close button. A panel that is the only one open is closed
-    /// outright, like a panel in a split: the region stays up on the picker, and
-    /// the `<` / `>` beside the panels menu is what puts the region away and
-    /// brings it back. While other panels are set aside behind a fill, closing
-    /// the one in front would be a surprise, so this still puts the region away
-    /// and keeps them all.
+    /// The strip's close button always puts the region away; the `<` / `>` beside
+    /// the panels menu brings it back. A panel that is the only one open is also
+    /// closed, so the region does not come back with it still running behind.
+    /// While other panels are set aside behind a fill, closing the one in front
+    /// would be a surprise, so they are all kept.
     private var stripCloseButton: some View {
         let isAlone = store.panelsInReadingOrder.count <= 1
         return iconButton("xmark", help: isAlone ? "Close \(panel.title)" : "Close panel") {
             if isAlone {
                 store.closePanel(panel)
-            } else {
-                store.closeRightRegion()
             }
+            store.closeRightRegion()
         }
     }
 
