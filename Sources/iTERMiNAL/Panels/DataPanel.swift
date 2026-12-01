@@ -320,8 +320,8 @@ struct DataPanelView: View {
             if !query.trimmingCharacters(in: .whitespaces).isEmpty, let root = tab.expandedRoot {
                 let outcome = Self.run(query, on: root)
                 switch outcome {
-                case .failure(let message):
-                    Text(message).font(.system(size: 11)).foregroundStyle(.red)
+                case .failure(let problem):
+                    Text(problem.message).font(.system(size: 11)).foregroundStyle(.red)
                 case .success(let matches):
                     HStack {
                         Text("\(matches.count) match\(matches.count == 1 ? "" : "es")")
