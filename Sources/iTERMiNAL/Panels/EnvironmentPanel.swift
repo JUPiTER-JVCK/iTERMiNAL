@@ -1,5 +1,4 @@
 import AppKit
-import Combine
 import SwiftUI
 
 /// `PathAnalysis`'s questions, asked of this Mac.
@@ -67,6 +66,9 @@ struct EnvironmentPanelView: View {
     @State private var revealed: Set<String> = []
     /// A list-of-folders variable shown in the PATH section instead of PATH.
     @State private var pathVariable = "PATH"
+    /// The PATH section's folders, worked out when what they come from changes —
+    /// not on every redraw, since it lists the files in each folder.
+    @State private var entries: [PathAnalysis.Entry] = []
 
     struct Reading {
         let sessionID: UUID
@@ -118,11 +120,20 @@ struct EnvironmentPanelView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(theme.background)
+        .background {
+            // Reads again when the shell sends a new PATH. A view of its own, with
+            // `onChange`: an `onReceive` on `$livePath` was subscribed afresh on
+            // every redraw, got the current value each time, read, redrew, and
+            // so on for good.
+            if let session = store.focusedSession {
+                LivePathWatcher(session: session) {
+                    if reading?.sessionID == session.id { read() }
+                }
+            }
+        }
         .onAppear(perform: read)
         .onChange(of: store.focusedSessionID) { read() }
-        .onReceive(store.focusedSession?.$livePath.eraseToAnyPublisher() ?? Empty<String?, Never>().eraseToAnyPublisher()) { _ in
-            if reading?.sessionID == store.focusedSession?.id { read() }
-        }
+        .onChange(of: pathVariable) { analysePath() }
     }
 
     // MARK: Reading
@@ -130,6 +141,7 @@ struct EnvironmentPanelView: View {
     private func read() {
         guard let session = store.focusedSession else {
             reading = nil
+            entries = []
             return
         }
         let appEnvironment = ProcessInfo.processInfo.environment
@@ -149,6 +161,15 @@ struct EnvironmentPanelView: View {
             foreground: foreground,
             readAt: Date()
         )
+        analysePath()
+    }
+
+    private func analysePath() {
+        guard let reading else {
+            entries = []
+            return
+        }
+        entries = PathAnalysis.entries(of: currentPath(reading).value, fs: Self.fileSystem, toolsFolder: BundledCommand.directory?.path)
     }
 
     // MARK: Parts
@@ -216,7 +237,6 @@ struct EnvironmentPanelView: View {
     @ViewBuilder
     private func pathSection(_ reading: Reading, theme: Theme) -> some View {
         let path = currentPath(reading)
-        let entries = PathAnalysis.entries(of: path.value, fs: Self.fileSystem, toolsFolder: BundledCommand.directory?.path)
         VStack(alignment: .leading, spacing: 6) {
             HStack {
                 sectionTitle(pathVariable, note: path.source, theme: theme)
@@ -383,5 +403,17 @@ struct EnvironmentPanelView: View {
             .padding(.vertical, 1)
             .background(Capsule().fill(theme.surface))
             .foregroundStyle(theme.textSecondary)
+    }
+}
+
+/// Calls `changed` when the shell reports a new PATH — not for the one it has
+/// when this appears, which the panel has just read.
+private struct LivePathWatcher: View {
+    @ObservedObject var session: TerminalSession
+    let changed: () -> Void
+
+    var body: some View {
+        Color.clear
+            .onChange(of: session.livePath) { changed() }
     }
 }
