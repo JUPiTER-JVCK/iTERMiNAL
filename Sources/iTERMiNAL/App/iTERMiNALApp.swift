@@ -110,6 +110,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         LocalAPIServer.shared.applyEnabledState(AppSettings.shared.localAPIEnabled)
         // Forwards a person marked "start when iTERMiNAL opens".
         SavedTunnelRunner.shared.startAutomatic(settings: AppSettings.shared)
+        // The Automations panel's scheduled rules run from launch.
+        AutomationEngine.shared.start()
         // The Services menu's "New iTERMiNAL Tab at Folder".
         FinderIntegration.shared.register()
         // Not in any shipped build: only the Screenshots workflow defines this.

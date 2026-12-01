@@ -36,6 +36,7 @@ final class EventBus {
         "tool.started", "tool.stopped",
         "http.sent", "host.exec",
         "remote.service.opened",
+        "session.command.finished", "automation.fired",
     ]
 
     private var subscribers: [UUID: (names: Set<String>, deliver: (APIEvent) -> Void)] = [:]

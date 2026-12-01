@@ -73,6 +73,11 @@ final class TerminalSession: ObservableObject, Identifiable {
     /// is why it is taken only while a shell is in front, and never shown
     /// unless it names a program the strip lists.
     private var programLine: String?
+    /// The command now running, as the shell's own hook reported it — signed
+    /// with this shell's code, so never a line rebuilt from keys or printed by a
+    /// program. Only this is what an automation's command pattern is matched
+    /// against. Cleared when the prompt comes back.
+    private var signedCommandLine: String?
     /// The kernel's last answer about this terminal's foreground group, reused
     /// between keystrokes rather than asked again for each one.
     private var lastForeground: ActiveProgram.ForegroundGroup?
@@ -398,6 +403,7 @@ final class TerminalSession: ObservableObject, Identifiable {
         if RelativeTime.short(since: lastActivityAt, now: now) != "now" { objectWillChange.send() }
         lastActivityAt = now
         activity.send(now)
+        AutomationEngine.shared.outputArrived(session: self)
     }
 
     /// Records a command line, shortened for display to the program and its
@@ -459,9 +465,24 @@ final class TerminalSession: ObservableObject, Identifiable {
         // A command is starting: whatever the last one did is no longer the news.
         if case .commandStart = mark { lastCommandResult = nil }
         let now = Date()
-        guard let finished = commandTracker.handle(mark, at: now) else { return }
+        guard let finished = commandTracker.handle(mark, at: now) else {
+            if case .promptStart = mark { signedCommandLine = nil }
+            return
+        }
         lastCommandResult = CommandResult(exitCode: finished.exitCode, seconds: finished.seconds, finishedAt: now)
         announceIfLong(finished)
+        // The status and how long it took — never the command line, which
+        // stays where a typed line stays.
+        var data: [String: Any] = ["session": id.uuidString, "exitCode": finished.exitCode ?? -1]
+        if let seconds = finished.seconds { data["seconds"] = seconds }
+        EventBus.shared.publish(APIEvent("session.command.finished", data))
+        AutomationEngine.shared.commandFinished(
+            session: self,
+            exitCode: finished.exitCode,
+            seconds: finished.seconds,
+            commandLine: signedCommandLine
+        )
+        signedCommandLine = nil
     }
 
     /// The command zsh is about to run, as its own hook reports it (the first
@@ -474,6 +495,7 @@ final class TerminalSession: ObservableObject, Identifiable {
     /// anywhere a typed line is not.
     private func noteShellCommandLine(_ line: String) {
         programLine = line
+        signedCommandLine = line
         if let label = EnteredLine.label(for: line) { lastCommand = label }
     }
 
@@ -1059,6 +1081,10 @@ final class TerminalSession: ObservableObject, Identifiable {
         // `iterminalctl subscribe events=*`.
         let mode = AttentionSettings.shared.mode
         guard mode != .off else { return }
+        // Rules about attention follow the same switch: off means off for them
+        // too. A rule's own banner, which arrives here, does not count (see
+        // `AutomationEngine.acting`).
+        AutomationEngine.shared.attention(session: self)
 
         let focused = WorkspaceStore.shared.focusedSessionID == id
 
@@ -1107,6 +1133,15 @@ final class TerminalSession: ObservableObject, Identifiable {
         // when the user has actually asked for system banners.
         if mode == .inAppAndSystem {
             AttentionNotifier.shared.maybeNotify(attention, session: self, sessionFocused: focused)
+        }
+    }
+
+    /// Marks this terminal in the sidebar for an automation, quietly: no banner,
+    /// no event, and — as for a bell — not while the person is looking at it.
+    func markForAutomation() {
+        let focused = WorkspaceStore.shared.focusedSessionID == id
+        if !focused || !NSApp.isActive {
+            needsAttention = true
         }
     }
 
@@ -1252,6 +1287,7 @@ extension TerminalSession: TerminalEngineDelegate {
             "exitCode": code ?? -1,
             "remote": isRemote,
         ]))
+        AutomationEngine.shared.sessionEnded(session: self, exitCode: code)
         // The last of what ssh printed is still on its way from the pty, and the
         // decision reads it, so the decision waits a moment for it.
         let launched = launchedAt

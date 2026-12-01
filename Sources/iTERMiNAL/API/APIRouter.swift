@@ -29,6 +29,7 @@ final class APIRouter {
         "browser.click", "browser.fill", "browser.text", "browser.html",
         "browser.wait", "browser.screenshot",
         "files.list",
+        "automation.list", "automation.setEnabled",
     ]
 
     func handle(_ request: APIRequest, completion: @escaping (APIResponse) -> Void) {
@@ -130,6 +131,37 @@ final class APIRouter {
                     fail(failure.message)
                 }
             }
+
+        // MARK: Automations
+
+        // Listing and switching rules on or off only. Rules are not created
+        // over the API: that would let any local script queue text for a tab's
+        // input, and is left for a deliberate decision (docs/design/automations.md).
+        case "automation.list":
+            let skills = settings.skills
+            ok(["rules": settings.automationRules.map { rule in
+                [
+                    "id": rule.id.uuidString,
+                    "name": rule.displayName,
+                    "enabled": rule.enabled,
+                    "trigger": rule.trigger.kindName,
+                    "action": rule.action.kindName,
+                    "summary": rule.summary(skillName: { id in skills.first { $0.id == id }?.displayName }),
+                ] as [String: Any]
+            }])
+
+        case "automation.setEnabled":
+            guard let identifier = request.string("id"), let id = UUID(uuidString: identifier),
+                  let index = settings.automationRules.firstIndex(where: { $0.id == id }) else {
+                return fail("No such rule.")
+            }
+            let enabled = request.bool("enabled", default: true)
+            if enabled {
+                let problems = settings.automationRules[index].problems(skills: Set(settings.skills.map(\.id)))
+                if let first = problems.first { return fail("That rule cannot be switched on: \(first)") }
+            }
+            settings.automationRules[index].enabled = enabled
+            ok(["id": id.uuidString, "enabled": enabled])
 
         case "connection.list":
             ok(["connections": settings.sshConnections.map { connection in

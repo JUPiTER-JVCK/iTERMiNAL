@@ -298,6 +298,12 @@ final class AppSettings: ObservableObject {
     @Published var skills: [Skill] {
         didSet { persistSkills() }
     }
+    /// The Automations panel's rules (see `AutomationRule`). Kept on this Mac,
+    /// like skills, and not in exported snapshots: a rule can name a saved host
+    /// or a skill that another Mac does not have.
+    @Published var automationRules: [AutomationRule] {
+        didSet { persistAutomationRules() }
+    }
 
     @Published var composerSuggestFromShellHistory: Bool {
         didSet { defaults.set(composerSuggestFromShellHistory, forKey: "composerSuggestFromShellHistory") }
@@ -571,6 +577,8 @@ final class AppSettings: ObservableObject {
         } else {
             skills = []
         }
+        // One rule at a time, so a rule that cannot be read does not cost the rest.
+        automationRules = defaults.data(forKey: "automationRules").map(AutomationRule.decodeList) ?? []
         composerAutoClose = defaults.object(forKey: "composerAutoClose") as? Bool ?? false
         composerShowNotes = defaults.object(forKey: "composerShowNotes") as? Bool ?? true
         composerKeepHistory = defaults.object(forKey: "composerKeepHistory") as? Bool ?? true
@@ -655,6 +663,12 @@ final class AppSettings: ObservableObject {
     private func persistSkills() {
         if let data = try? JSONEncoder().encode(skills) {
             defaults.set(data, forKey: "skills")
+        }
+    }
+
+    private func persistAutomationRules() {
+        if let data = try? JSONEncoder().encode(automationRules) {
+            defaults.set(data, forKey: "automationRules")
         }
     }
 

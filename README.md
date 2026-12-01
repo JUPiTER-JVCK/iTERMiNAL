@@ -541,7 +541,26 @@ A tour of the app in thirty-four pictures, in five groups.
   over it — and nothing more: it is not sent, and Return is still what runs it,
   with the warnings about risky commands applying as they do to anything typed.
   Text with a control character in it (an escape, say) is refused. Skills stay
-  on this Mac. Automations, the panel next to it, is still to come.
+  on this Mac.
+- **Automations** — the panel next to Skills: rules of the form *when* something
+  happens, *only if* some conditions hold, *do* something. When: a command
+  finishes (needs [shell integration](#shell-integration)), a terminal ends, a
+  terminal asks for attention, a line of output contains some text, or a time of
+  day or interval while the app is running. Only if: it succeeded or failed, it
+  ran at least so long, the command matches a wildcard (`make *`), the terminal
+  is local, over ssh or to one saved host, and you are not looking at it. Do:
+  notify (through Pane attention, so its setting is the master switch), mark the
+  tab, offer a skill, or — on a schedule — open a tab with a skill's text at its
+  prompt. **Nothing a rule does runs a command**: an offered skill waits under
+  Activity until you press Use, which puts it in the composer's input, and a
+  tab's prompt is left for Return. A rule started by output can only notify or
+  mark, because output is text anyone can write — a file you `cat`, a page you
+  `curl`, a server at the far end of ssh. Each rule waits at least ten seconds
+  between firings, all of them together fire at most twenty times a minute, and
+  a scheduled time missed while the Mac slept is listed as missed, not run late.
+  The Activity list is kept in memory and names rules and tabs, never output or
+  commands. Rules stay on this Mac and are not in exported snapshots. Design:
+  [`docs/design/automations.md`](docs/design/automations.md).
 - **Cheatsheet** — a panel on the right, from the rail's `···` menu (pin it to
   the rail, or open it from the panels menu or the command palette): programs on the left and, for the one you
   pick, its flags and the commands people reach for, each with a line on what it
@@ -1183,6 +1202,7 @@ iterminalctl exec web1 uptime
 | `host.exec` | `host`, and `command` (a line, used as written) or `argv` (a list of words, each quoted for the host), `timeout` — see [Running a command on a host](#running-a-command-on-a-host) |
 | `terminal.reconnect` | `session` |
 | `subscribe` / `unsubscribe` | `events` |
+| `automation.list`, `automation.setEnabled` | `id`, `enabled` — rules are listed and switched on or off; they are not created over the API |
 
 The wire protocol is newline-delimited JSON over a Unix socket, so any language
 can speak it:
@@ -1267,6 +1287,8 @@ iterminalctl subscribe events=session.exited,tab.created
 | `session.directory` / `session.title` | the shell reports a new cwd or title |
 | `session.activity` | a session repaints (debounced to 4/sec) |
 | `session.attention` | bell / OSC 9 / 777 from a pane (debounced ~1s; separate from activity) |
+| `session.command.finished` | a command ended in a tab with shell integration — `exitCode` and `seconds`, never the command |
+| `automation.fired` | an Automations rule did something — `rule`, `name`, `action`, and `session` when it was about a terminal |
 | `session.link` | the user clicks a link in a terminal |
 | `tab.created` / `tab.closed` / `tab.selected` | tab lifecycle |
 | `workspace.created`, `pane.split`, `pane.closed` | layout changes |

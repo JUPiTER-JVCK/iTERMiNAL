@@ -685,12 +685,13 @@ final class WorkspaceStore: ObservableObject {
     /// A new tab on this Mac with `text` typed at its prompt and not run. The
     /// person reads it, and Return is what runs it — nothing is sent after the
     /// text, and a line break or any other control character in it becomes a
-    /// space, so what is typed can only ever sit on the line.
-    func newTab(typing text: String) {
+    /// space, so what is typed can only ever sit on the line. `directory`, when
+    /// given, is where the tab's shell starts.
+    func newTab(typing text: String, directory: String? = nil) {
         let line = String(text.map { character -> Character in
             character.unicodeScalars.allSatisfy { $0.value >= 0x20 && $0.value != 0x7F } ? character : " "
         })
-        let tab = newTab()
+        let tab = newTab(directory: directory)
         guard let session = tab.root.firstTerminal() else { return }
         // The shell has to be up and reading. Typed any earlier, the line is
         // held by the terminal and arrives anyway, but a shell that clears its

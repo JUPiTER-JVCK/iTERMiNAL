@@ -1066,54 +1066,6 @@ private struct TaskRow: View {
     }
 }
 
-/// A sidebar section rendered as a real page: left-aligned title and
-/// subtitle at the top, content below — the shape the reference app uses for
-/// its own sections rather than a centred placeholder.
-struct SectionPageView: View {
-    let title: String
-    let subtitle: String
-    let icon: String
-    let emptyTitle: String
-    let emptyCaption: String
-
-    @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.appThemeID) private var appThemeID
-
-    var body: some View {
-        let theme = Theme.current(for: colorScheme, themeID: appThemeID)
-        VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: 6) {
-                Text(title)
-                    .font(.system(size: 26, weight: .semibold))
-                    .foregroundStyle(theme.textPrimary)
-                Text(subtitle)
-                    .font(.system(size: 13))
-                    .foregroundStyle(theme.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .padding(.horizontal, 28)
-            .padding(.top, 26)
-            .padding(.bottom, 22)
-
-            VStack(spacing: 8) {
-                Spacer()
-                Image(systemName: icon)
-                    .font(.system(size: 26, weight: .light))
-                    .foregroundStyle(theme.textSecondary)
-                Text(emptyTitle)
-                    .font(.system(size: 14, weight: .medium))
-                    .foregroundStyle(theme.textPrimary)
-                Text(emptyCaption)
-                    .font(.system(size: 12))
-                    .foregroundStyle(theme.textSecondary)
-                Spacer()
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-    }
-}
-
 /// The trailing region. Every open panel is in it at once, arranged as the
 /// person has set them up (see `DockRegionView`), so opening Files no longer
 /// pushes the browser out of the way. Empty, it offers the panel picker.

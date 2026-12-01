@@ -1,6 +1,7 @@
 # Design: the Automations panel
 
-Status: design only — not implemented yet.
+Status: **implemented**. Kept as the design record; see *What shipped
+differently* at the end.
 
 ## Goal
 
@@ -219,3 +220,39 @@ broken, is a follow-up.
 - Rules in snapshots (§5) and rules created over the API (§6).
 - bash and fish for command triggers. They need integration scripts of their
   own, which is shell integration's work, not this panel's.
+
+## What shipped differently
+
+- **Offer a skill does not touch the composer when it fires.** Putting text in
+  the composer at the moment a rule fired would take focus from whatever the
+  person was doing and add to a line they might be typing. An offer is listed
+  under Activity instead, and its terminal is marked. **Use** brings that
+  terminal to the front and puts the skill's text in the composer's input,
+  where Return is still theirs.
+- **Open a tab takes a skill of one line.** `newTab(typing:)` turns line breaks
+  into spaces, which would make two commands into one different command, so
+  the editor refuses a skill of several lines for this action, and the engine
+  opens nothing if the skill gains a second line later. `newTab(typing:)` takes
+  a folder now, for the rule's *in folder*.
+- **Rules about attention follow Pane attention.** With it off, they never
+  fire, as the mark, the event and the banner never do; the panel says so. A
+  scheduled rule's *Notify* shows a system banner only when Pane attention
+  allows banners (`AttentionNotifier.notifyAutomation`), and is otherwise listed
+  under Activity alone.
+- **Starter rules are templates in the New Rule menu**, not rules installed
+  switched off: choosing one opens the editor already filled in.
+- **The editor offers only the actions a trigger allows** (output: notify or
+  mark; a schedule: notify or open a tab; the rest: notify, mark or offer), and
+  `AutomationRule.problems` refuses the others anyway, for a rule that reaches
+  the list another way.
+- **Output is read once a second at most per terminal, not on a debounce.** A
+  debounce never fires for a build that never stops printing. Terminals running
+  btop or superfile are never read, and terminals no output rule's *Where* can
+  match are never read either.
+- **The command pattern reads a field of its own** (`signedCommandLine`): the
+  line the zsh hook sent, signed with the shell's code. `programLine`, which the
+  quick reference uses, can also come from keystrokes.
+- **`SectionPageView`**, the placeholder's view, had no other use and is gone.
+- No Settings → Panels page for Automations: everything it would hold is on the
+  panel itself.
+
