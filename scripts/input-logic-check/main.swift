@@ -19925,5 +19925,75 @@ func checkStructuredSelection() {
 }
 checkStructuredSelection()
 
+// MARK: Containers
+
+func checkContainers() {
+    let webID = String(repeating: "a1", count: 32)
+    let dbID = String(repeating: "b2", count: 32)
+    let oddID = String(repeating: "c3", count: 32)
+    let docker = """
+    {"Command":"\\"nginx -g\\"","CreatedAt":"2026-12-01 10:00:00 +0000 UTC","ID":"\(webID)","Image":"nginx:1.27","Labels":"com.docker.compose.project=shop,com.docker.compose.service=web,note=a,b","LocalVolumes":"0","Mounts":"","Names":"shop-web-1","Networks":"shop_default","Ports":"0.0.0.0:8080->80/tcp, :::8080->80/tcp, 443/tcp","RunningFor":"2 hours ago","Size":"0B","State":"running","Status":"Up 2 hours"}
+    {"ID":"\(dbID)","Image":"postgres:16","Labels":"com.docker.compose.project=shop,com.docker.compose.service=db","Names":"shop-db-1","Ports":"0.0.0.0:6000-6001->6000-6001/udp","State":"exited","Status":"Exited (1) 3 minutes ago"}
+    {"ID":"\(oddID)","Image":"busybox","Labels":"","Names":"x;rm -rf ~","Ports":"","State":"created","Status":"Created"}
+    not json at all
+    {"ID":"NOT-HEX","Image":"x","Names":"y","State":"running","Status":"Up"}
+    """
+    let list = ContainerEngine.docker.list(docker)
+    check(list.count == 3, "three containers, the lines that are not one left out: \(list.count)")
+    guard list.count == 3 else { return }
+    let web = list[0], db = list[1], odd = list[2]
+    check(web.id == webID && web.name == "shop-web-1" && web.image == "nginx:1.27" && web.state == .running, "a running one")
+    check(web.project == "shop" && web.service == "web" && web.labels["note"] == "a,b", "Compose labels, and a value with a comma in it")
+    check(web.ports == [Container.Port(hostIP: "0.0.0.0", hostPort: 8080, containerPort: 80, proto: "tcp"),
+                        Container.Port(hostIP: "::", hostPort: 8080, containerPort: 80, proto: "tcp"),
+                        Container.Port(hostIP: nil, hostPort: nil, containerPort: 443, proto: "tcp")],
+          "ports, v4 and v6 and unpublished: \(web.ports)")
+    check(web.publishedPorts.map(\.hostPort) == [8080], "one chip per host port")
+    check(db.state == .exited(code: 1) && db.state.label == "exited (1)", "an exit status from the status line")
+    check(db.ports.map(\.hostPort) == [6000, 6001] && db.ports.map(\.proto) == ["udp", "udp"], "a port range")
+    check(odd.state == .created && odd.name == "x;rm -rf ~", "a name is just text")
+
+    let podman = """
+    [{"Id":"\(webID)","Image":"docker.io/library/redis:7","Names":["cache"],"State":"running","Status":"Up 5 minutes",
+      "Ports":[{"host_ip":"","container_port":6379,"host_port":16379,"range":1,"protocol":"tcp"}],
+      "Labels":{"io.podman.compose.project":"x"}},
+     {"Id":"\(dbID)","Image":"alpine","Names":["job"],"State":"exited","Status":"Exited (0) 1 hour ago","Ports":null,"Labels":null}]
+    """
+    let pods = ContainerEngine.podman.list(podman)
+    check(pods.count == 2 && pods[0].name == "cache" && pods[0].ports == [Container.Port(hostIP: nil, hostPort: 16379, containerPort: 6379, proto: "tcp")],
+          "Podman's array, its ports as objects: \(pods)")
+    check(pods[1].state == .exited(code: 0) && pods[1].ports.isEmpty && pods[1].labels.isEmpty, "nulls are none")
+    check(ContainerEngine.podman.list("not json").isEmpty, "Podman output that is not JSON gives none")
+
+    let nerdctl = #"{"Command":"sleep","CreatedAt":"x","ID":"0123456789ab","Image":"alpine","Names":"sleepy","Ports":"","Status":"Up","Labels":""}"#
+    let n = ContainerEngine.nerdctl.list(nerdctl)
+    check(n.first?.id == "0123456789ab" && n.first?.state == .running, "nerdctl's short ID, and a state read from Up")
+
+    // Grouping.
+    let groups = ContainerListing.groups(list)
+    check(groups.map(\.project) == ["shop", nil] && groups[0].containers.map(\.name) == ["shop-web-1", "shop-db-1"],
+          "by project, running first, loose ones last: \(groups.map(\.project))")
+
+    // Commands: arrays, and an ID — never a name.
+    check(ContainerListing.arguments(.stop, id: webID) == ["stop", webID] && ContainerListing.arguments(.remove, id: webID) == ["rm", webID],
+          "actions as arguments; remove never forces")
+    check(ContainerListing.arguments(.stop, id: "x;rm -rf ~") == nil && ContainerListing.arguments(.stop, id: webID.uppercased()) == nil
+          && ContainerListing.arguments(.stop, id: "abc") == nil, "nothing that is not a hex ID")
+    let shell = ContainerListing.shellLine(binary: "/usr/local/bin/docker", id: webID)
+    check(shell == "/usr/local/bin/docker exec -it \(webID) sh -c 'command -v bash >/dev/null && exec bash || exec sh'", "a shell, by ID: \(shell ?? "nil")")
+    check(ContainerListing.shellLine(binary: "/Users/a b/.orbstack/bin/docker", id: webID)?.hasPrefix("'/Users/a b/.orbstack/bin/docker' exec") == true,
+          "the tool's path is quoted")
+    check(ContainerListing.shellLine(binary: "docker", id: webID) == nil && ContainerListing.shellLine(binary: "/x", id: odd.name) == nil,
+          "only a full path, and only an ID")
+    check(ContainerListing.logsLine(binary: "/usr/local/bin/docker", id: dbID) == "/usr/local/bin/docker logs -f --tail 500 \(dbID)", "logs")
+    check(ContainerListing.composeArguments(.stop, project: "shop") == ["compose", "-p", "shop", "stop"]
+          && ContainerListing.composeArguments(.stop, project: "Shop;x") == nil && ContainerListing.composeArguments(.remove, project: "shop") == nil,
+          "a whole project: start, stop or restart, a name Compose would make")
+    check(ContainerListing.isNotRunning("Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?")
+          && !ContainerListing.isNotRunning("Error: No such container: x"), "a daemon that is not running is told from other errors")
+    check(ContainerEngine.docker.extraCandidates(home: "/Users/a").contains("/Users/a/.orbstack/bin/docker"), "OrbStack's tool is looked for")
+}
+checkContainers()
+
 print("\(checks - failures)/\(checks) checks passed")
 exit(failures == 0 ? 0 : 1)

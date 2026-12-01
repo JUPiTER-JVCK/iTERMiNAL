@@ -660,6 +660,23 @@ A tour of the app in thirty-four pictures, in five groups.
   line. TOML is read in full, with its rules on redefining keys and tables.
   Documents are kept in memory, ten at most, and written only by Save As.
   Design: [`docs/design/data-explorer.md`](docs/design/data-explorer.md).
+- **Containers panel** — the containers Docker, Podman or nerdctl knows about,
+  grouped by Compose project, with a state dot, the image, the tool's own status
+  line and a chip per published port (it opens `http://localhost:<port>` in the
+  browser panel, or in the HTTP client from its menu). It finds the tool on
+  PATH, in the usual folders, and where OrbStack, Docker Desktop and Rancher
+  Desktop keep theirs, offers a picker when there is more than one, and names
+  the tool and Docker context in use in its footer. While the panel is on
+  screen it follows the engine's `events` and lists again when something
+  changes; when it isn't, nothing runs. **Start**, **Stop**, **Restart**,
+  **Pause** and **Resume** run the tool directly, and so do a Compose
+  project's **Start / Stop / Restart All**. **Logs** and **Shell** open a new
+  tab running `logs -f` or `exec -it … sh`, so find, copy and scrollback work
+  as in any terminal. Those commands name the container by its ID, checked to
+  be hex, never by its name. **Inspect** opens the result in the Data panel.
+  **Remove** asks first and only offers a stopped container. An engine that
+  isn't running is reported, never started. No prune, no images or volumes.
+  Design: [`docs/design/containers-panel.md`](docs/design/containers-panel.md).
 - **Notes panel** — a scratchpad beside the terminal (⌥⌘N), saved as you type
   and kept out of exported snapshots.
 - **HTTP client** — a request builder and response viewer, as a split pane or

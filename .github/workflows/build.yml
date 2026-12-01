@@ -222,6 +222,7 @@ jobs:
             Sources/iTERMiNAL/Files/SSHDefaults.swift \
             Sources/iTERMiNAL/Files/SSHControlSocket.swift \
             Sources/iTERMiNAL/Files/RemoteProblem.swift \
+            Sources/iTERMiNAL/Remote/ContainerListing.swift \
             Sources/iTERMiNAL/Files/PortForward.swift \
             Sources/iTERMiNAL/Files/SSHKeys.swift \
             Sources/iTERMiNAL/Remote/ListeningPorts.swift \

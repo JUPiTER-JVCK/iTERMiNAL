@@ -380,6 +380,8 @@ struct SidePanelContent: View {
             EnvironmentPanelView()
         case .data:
             DataPanelView(model: store.panelData)
+        case .containers:
+            ContainersPanelView(model: store.panelContainers)
         }
     }
 }

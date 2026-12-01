@@ -1,6 +1,7 @@
 # Design: the Containers panel
 
-Status: design only — not implemented yet.
+Status: **implemented** (the local list; remote hosts and stats are not).
+Kept as the design record; see *What shipped differently* at the end.
 
 ## Goal
 
@@ -157,3 +158,27 @@ and the README's table together.
 - Building images, editing Compose files, or `compose up` with a file picker.
 - Talking to the Docker socket's HTTP API directly.
 - Starting an engine that isn't running.
+
+## What shipped differently
+
+- **Local only.** Remote hosts (§5) were not built; the panel lists what the
+  tool on this Mac reaches, through whatever context or connection it is set to.
+- **No stats.** `stats --no-stream` on a row's expansion was left out; rows do
+  not expand.
+- **Logs open in a new tab,** like Shell, not a dock terminal: both go through
+  `newTab(directory:running:)` with a line `ContainerListing` built from the
+  tool's path (shell-quoted) and the container's hex ID.
+- **Inspect opens in the Data panel** as a JSON document named after the
+  container.
+- **The events process stops when the panel leaves the screen,** not when the
+  app goes to the background. If `events` exits (an engine that isn't running,
+  for one), the panel lists every 5 s while it is on screen instead.
+- **The footer names the Docker context** (`docker context show`); Podman's
+  default connection is not shown.
+- **No Settings → Panels page.** The engine picker in the header is remembered;
+  **Running** is a toggle in the header and is not saved.
+- **Remove's confirmation** says the image and volumes stay: `rm` without `-v`
+  keeps anonymous volumes too, so there is none to name.
+- **Compose group actions** are Start, Stop and Restart All, run as
+  `compose -p <project> …` only for a project name Compose would have made.
+- The image is shown whole, its tag not dimmed.

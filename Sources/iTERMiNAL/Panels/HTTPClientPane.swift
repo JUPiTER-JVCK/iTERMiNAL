@@ -528,6 +528,17 @@ final class HTTPClientModel: ObservableObject, Identifiable {
         builderNote = note
     }
 
+    /// A plain GET of an address, ready to send. Nothing is sent.
+    func loadURL(_ url: String) {
+        opened = nil
+        method = .get
+        urlText = url
+        headerFields = [HTTPHeaderField(name: "", value: "")]
+        bodyText = ""
+        mode = .request
+        builderNote = nil
+    }
+
     /// "Paste cURL" in the menu: the clipboard, read as a command.
     func pasteCurl() {
         guard let text = NSPasteboard.general.string(forType: .string), CurlImport.looksLikeCurl(text) else {

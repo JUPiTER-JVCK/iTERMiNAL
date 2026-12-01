@@ -9,7 +9,7 @@ enum SidePanel: String, CaseIterable, Identifiable {
     /// with it — and an older build, which has no such case, drops it.
     case tasks, automations, skills, cheatsheet
     /// Panels that came after the rail's pages; saved by raw value like the rest.
-    case environment, data
+    case environment, data, containers
     var id: String { rawValue }
 
     /// The bundled program this panel runs, for the two that are one.
@@ -21,7 +21,7 @@ enum SidePanel: String, CaseIterable, Identifiable {
         case .superfile: return .superfile
         case .btop: return .btop
         case .browser, .files, .notes, .http, .bytes, .byteTools,
-             .tasks, .automations, .skills, .cheatsheet, .environment, .data: return nil
+             .tasks, .automations, .skills, .cheatsheet, .environment, .data, .containers: return nil
         }
     }
 
@@ -43,6 +43,7 @@ enum SidePanel: String, CaseIterable, Identifiable {
         case .cheatsheet: return RailItem.cheatsheet.title
         case .environment: return "Environment"
         case .data: return "Data"
+        case .containers: return "Containers"
         }
     }
     var icon: String {
@@ -61,6 +62,7 @@ enum SidePanel: String, CaseIterable, Identifiable {
         case .cheatsheet: return RailItem.cheatsheet.icon
         case .environment: return "dollarsign.square"
         case .data: return "curlybraces"
+        case .containers: return "shippingbox"
         }
     }
 
@@ -78,7 +80,7 @@ enum SidePanel: String, CaseIterable, Identifiable {
         case .bytes: return "⌥⌘Y"
         case .byteTools: return "⌥⌘K"
         case .tasks: return "⌥⌘T"
-        case .automations, .skills, .cheatsheet, .environment, .data: return nil
+        case .automations, .skills, .cheatsheet, .environment, .data, .containers: return nil
         }
     }
 
@@ -121,6 +123,7 @@ enum SidePanel: String, CaseIterable, Identifiable {
         case .cheatsheet: return DockSize(width: 560, height: 360)
         case .environment: return DockSize(width: 340, height: 260)
         case .data: return DockSize(width: 380, height: 320)
+        case .containers: return DockSize(width: 360, height: 300)
         case .superfile, .btop: return DockSize(width: minimumWidth ?? 640, height: 360)
         }
     }
@@ -344,6 +347,8 @@ final class WorkspaceStore: ObservableObject {
     lazy var panelHTTPClient = HTTPClientModel(id: HTTPClientModel.sidePanelHistoryID)
     /// The Data panel's documents, in memory for this session.
     lazy var panelData = DataPanelModel()
+    /// The Containers panel's engine, list and event watch.
+    lazy var panelContainers = ContainersModel()
     /// Kept for as long as the app runs, so closing the panel puts the file away
     /// without letting go of it or what was selected in it.
     lazy var panelBytes = BytesViewerModel()
