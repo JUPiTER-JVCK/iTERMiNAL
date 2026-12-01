@@ -58,10 +58,24 @@ final class TerminalSession: ObservableObject, Identifiable {
     @Published private(set) var lastCommand: String?
     /// True after a bell / OSC attention while this pane was not in front of
     /// the user. Cleared when the session (or its tab) becomes focused.
-    @Published private(set) var needsAttention = false
+    @Published private(set) var needsAttention = false {
+        didSet {
+            // For whatever counts marks across every terminal — the menu bar
+            // item — without watching each session.
+            if oldValue != needsAttention {
+                NotificationCenter.default.post(name: TerminalSession.attentionDidChange, object: self)
+            }
+        }
+    }
+    static let attentionDidChange = Notification.Name("iTERMiNAL.TerminalSession.attentionDidChange")
     /// What the last command did, when this shell reports it (Settings →
     /// Terminal → Shell integration). Cleared when the next command starts.
     @Published private(set) var lastCommandResult: CommandResult?
+    /// The shell's PATH as its own hook last reported it, after its startup
+    /// files — only from a zsh with shell integration, and only PATH.
+    @Published private(set) var livePath: String?
+    /// When `livePath` last arrived.
+    private(set) var livePathAt: Date?
     /// What is in front of this terminal, for the quick reference strip: a
     /// program it has keys for, a command being typed, the prompt. Kept up to
     /// date only while the strip is switched on (Settings → Appearance →
@@ -73,6 +87,11 @@ final class TerminalSession: ObservableObject, Identifiable {
     /// is why it is taken only while a shell is in front, and never shown
     /// unless it names a program the strip lists.
     private var programLine: String?
+    /// The command now running, as the shell's own hook reported it — signed
+    /// with this shell's code, so never a line rebuilt from keys or printed by a
+    /// program. Only this is what an automation's command pattern is matched
+    /// against. Cleared when the prompt comes back.
+    private var signedCommandLine: String?
     /// The kernel's last answer about this terminal's foreground group, reused
     /// between keystrokes rather than asked again for each one.
     private var lastForeground: ActiveProgram.ForegroundGroup?
@@ -354,6 +373,12 @@ final class TerminalSession: ObservableObject, Identifiable {
                 WorkspaceStore.shared.sendToByteTools(selectedBytes)
             })
         }
+        // Structured text — an object or a list in JSON, YAML or TOML — as a tree.
+        if let format = DataParsing.structuredFormat(of: text) {
+            items.append(TerminalMenuAction(title: "Open in Data", modifiers: []) {
+                WorkspaceStore.shared.openInData(text: text, title: "Selection", format: format)
+            })
+        }
         items.append(TerminalMenuAction(title: "Explain Selection", modifiers: []) {
             WorkspaceStore.shared.requestComposerHelp(.explainSelection, selection: text)
         })
@@ -381,7 +406,19 @@ final class TerminalSession: ObservableObject, Identifiable {
             TerminalMenuAction(title: "Close Pane", key: "w", modifiers: [.command, .shift]) {
                 store.closeFocusedPane()
             },
-        ]
+        ] + environmentMenuAction(store)
+    }
+
+    /// "Inspect Environment" for a shell on this Mac: the Environment panel,
+    /// about this terminal. Not for a remote one, whose environment is on
+    /// another machine.
+    private func environmentMenuAction(_ store: WorkspaceStore) -> [TerminalMenuAction] {
+        guard !isRemote else { return [] }
+        let sessionID = id
+        return [TerminalMenuAction(title: "Inspect Environment", modifiers: []) {
+            store.focusedSessionID = sessionID
+            store.openPanel(.environment)
+        }]
     }
 
     var isRemote: Bool { kind.isRemote }
@@ -398,6 +435,7 @@ final class TerminalSession: ObservableObject, Identifiable {
         if RelativeTime.short(since: lastActivityAt, now: now) != "now" { objectWillChange.send() }
         lastActivityAt = now
         activity.send(now)
+        AutomationEngine.shared.outputArrived(session: self)
     }
 
     /// Records a command line, shortened for display to the program and its
@@ -453,15 +491,35 @@ final class TerminalSession: ObservableObject, Identifiable {
             noteShellCommandLine(line)
             return
         }
+        if case .path(let value) = mark {
+            livePath = value
+            livePathAt = Date()
+            return
+        }
         // A command starting or a prompt coming back is the moment what is in
         // front changes.
         refreshActiveProgram()
         // A command is starting: whatever the last one did is no longer the news.
         if case .commandStart = mark { lastCommandResult = nil }
         let now = Date()
-        guard let finished = commandTracker.handle(mark, at: now) else { return }
+        guard let finished = commandTracker.handle(mark, at: now) else {
+            if case .promptStart = mark { signedCommandLine = nil }
+            return
+        }
         lastCommandResult = CommandResult(exitCode: finished.exitCode, seconds: finished.seconds, finishedAt: now)
         announceIfLong(finished)
+        // The status and how long it took — never the command line, which
+        // stays where a typed line stays.
+        var data: [String: Any] = ["session": id.uuidString, "exitCode": finished.exitCode ?? -1]
+        if let seconds = finished.seconds { data["seconds"] = seconds }
+        EventBus.shared.publish(APIEvent("session.command.finished", data))
+        AutomationEngine.shared.commandFinished(
+            session: self,
+            exitCode: finished.exitCode,
+            seconds: finished.seconds,
+            commandLine: signedCommandLine
+        )
+        signedCommandLine = nil
     }
 
     /// The command zsh is about to run, as its own hook reports it (the first
@@ -474,6 +532,7 @@ final class TerminalSession: ObservableObject, Identifiable {
     /// anywhere a typed line is not.
     private func noteShellCommandLine(_ line: String) {
         programLine = line
+        signedCommandLine = line
         if let label = EnteredLine.label(for: line) { lastCommand = label }
     }
 
@@ -1059,6 +1118,10 @@ final class TerminalSession: ObservableObject, Identifiable {
         // `iterminalctl subscribe events=*`.
         let mode = AttentionSettings.shared.mode
         guard mode != .off else { return }
+        // Rules about attention follow the same switch: off means off for them
+        // too. A rule's own banner, which arrives here, does not count (see
+        // `AutomationEngine.acting`).
+        AutomationEngine.shared.attention(session: self)
 
         let focused = WorkspaceStore.shared.focusedSessionID == id
 
@@ -1107,6 +1170,35 @@ final class TerminalSession: ObservableObject, Identifiable {
         // when the user has actually asked for system banners.
         if mode == .inAppAndSystem {
             AttentionNotifier.shared.maybeNotify(attention, session: self, sessionFocused: focused)
+        }
+    }
+
+    // MARK: Environment (see `ProcessEnvironment`)
+
+    /// The environment this terminal's shell started with, for a shell on this
+    /// Mac. Nil for a remote one — its far end is out of the kernel's sight — a
+    /// tool, or a shell that has gone.
+    func startEnvironment() -> [(name: String, value: String)]? {
+        guard !isRemote, !kind.isTool, isRunning else { return nil }
+        return ForegroundProcess.environment(of: engine.shellPID)
+    }
+
+    /// The program in front of the shell, and the environment it started with —
+    /// which, unlike the shell's, has everything the shell had exported by then.
+    /// Nil at a prompt, and for a remote terminal or a tool.
+    func foregroundEnvironment() -> (program: String, variables: [(name: String, value: String)])? {
+        guard !isRemote, !kind.isTool, isRunning,
+              let group = engine.foregroundGroup(reusing: nil), group.id > 0, let leader = group.names.first,
+              let variables = ForegroundProcess.environment(of: group.id) else { return nil }
+        return (leader, variables)
+    }
+
+    /// Marks this terminal in the sidebar for an automation, quietly: no banner,
+    /// no event, and — as for a bell — not while the person is looking at it.
+    func markForAutomation() {
+        let focused = WorkspaceStore.shared.focusedSessionID == id
+        if !focused || !NSApp.isActive {
+            needsAttention = true
         }
     }
 
@@ -1252,6 +1344,7 @@ extension TerminalSession: TerminalEngineDelegate {
             "exitCode": code ?? -1,
             "remote": isRemote,
         ]))
+        AutomationEngine.shared.sessionEnded(session: self, exitCode: code)
         // The last of what ssh printed is still on its way from the pty, and the
         // decision reads it, so the decision waits a moment for it.
         let launched = launchedAt

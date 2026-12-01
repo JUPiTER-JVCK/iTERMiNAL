@@ -1244,7 +1244,6 @@ struct MetricReadout: View {
     let label: String
     let value: String
     let theme: Theme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         HStack(spacing: 4) {
@@ -1255,9 +1254,6 @@ struct MetricReadout: View {
                 .font(.system(size: 11, weight: .medium))
                 .monospacedDigit()
                 .foregroundStyle(theme.textPrimary)
-                // The digits roll to the new figure instead of being swapped.
-                .contentTransition(reduceMotion ? .identity : .numericText())
-                .animation(reduceMotion ? nil : Motion.hover, value: value)
         }
     }
 }

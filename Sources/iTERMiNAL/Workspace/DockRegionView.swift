@@ -371,17 +371,17 @@ struct SidePanelContent: View {
         case .tasks:
             TaskManagerView()
         case .automations:
-            SectionPageView(
-                title: "Automations",
-                subtitle: "Run commands on a schedule, or when something in a session changes.",
-                icon: "clock",
-                emptyTitle: "No automations yet",
-                emptyCaption: "Scheduled commands and triggers are coming soon."
-            )
+            AutomationsView()
         case .skills:
             SkillsView()
         case .cheatsheet:
             CheatsheetView()
+        case .environment:
+            EnvironmentPanelView()
+        case .data:
+            DataPanelView(model: store.panelData)
+        case .containers:
+            ContainersPanelView(model: store.panelContainers)
         }
     }
 }

@@ -10,6 +10,14 @@ struct GeneralSettingsView: View {
                 Toggle("Launch at login", isOn: $settings.launchAtLogin)
                 Toggle("Restore spaces on launch", isOn: $settings.restoreSession)
             }
+            Section("Menu bar") {
+                Toggle("Show in menu bar", isOn: $settings.showMenuBarItem)
+                Toggle("Keep running with no window", isOn: $settings.menuBarKeepsRunning)
+                    .disabled(!settings.showMenuBarItem)
+                Text("The menu bar item lists what needs attention, what is running, your tunnels and saved hosts. With the second switch on, closing the window also hides the Dock icon; shells and tunnels go on running until you quit from the menu bar item.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
             Section("Shell") {
                 Picker("Shell", selection: $settings.shellPath) {
                     Text("Automatic (login shell)").tag("")

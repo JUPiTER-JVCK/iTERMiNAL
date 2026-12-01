@@ -18923,5 +18923,1077 @@ func checkQuickReferenceMore() {
 }
 checkQuickReferenceMore()
 
+// The Automations panel's rules (Automations/AutomationRule.swift, AutomationMatching.swift):
+// which events a rule fires on, what may be saved, how a rule from a newer version loads,
+// when a schedule fires, and how often anything may.
+func checkAutomations() {
+    let skillID = UUID()
+    let skills: Set<UUID> = [skillID]
+    func rule(_ trigger: AutomationTrigger, _ action: AutomationAction = .notify,
+              _ edit: (inout AutomationRule) -> Void = { _ in }) -> AutomationRule {
+        var r = AutomationRule(name: "R", trigger: trigger, action: action)
+        edit(&r)
+        return r
+    }
+    let session = UUID()
+    func finished(_ code: Int?, seconds: Double? = 90, line: String? = "make test", looking: Bool = false,
+                  remote: Bool = false, host: UUID? = nil) -> AutomationEvent {
+        AutomationEvent(kind: .commandFinished, sessionID: session, isRemote: remote, hostID: host, exitCode: code,
+                        seconds: seconds, commandLine: line, personIsLooking: looking)
+    }
+
+    // Which events a rule fires on.
+    let failedLong = rule(.commandFinished) { $0.conditions.exit = .failure; $0.conditions.minimumSeconds = 60 }
+    check(AutomationMatching.matches(failedLong, finished(2)), "a failed command that ran long fires")
+    check(!AutomationMatching.matches(failedLong, finished(0)), "a command that succeeded does not")
+    check(!AutomationMatching.matches(failedLong, finished(nil)), "nor one with no status: not a failure")
+    check(!AutomationMatching.matches(failedLong, finished(1, seconds: 59)), "nor one under the minimum")
+    check(!AutomationMatching.matches(failedLong, finished(1, seconds: nil)), "nor one whose length is unknown")
+    check(AutomationMatching.matches(rule(.commandFinished) { $0.conditions.exit = .success }, finished(0)), "success is status 0")
+    check(!AutomationMatching.matches(rule(.commandFinished) { $0.conditions.exit = .success }, finished(nil)), "and only 0")
+    check(!AutomationMatching.matches(rule(.sessionEnded), finished(1)), "a rule fires only on its own trigger")
+    check(AutomationMatching.matches(rule(.sessionEnded) { $0.conditions.exit = .failure },
+                                     AutomationEvent(kind: .sessionEnded, sessionID: session, exitCode: 255)),
+          "a terminal ending with an error")
+    var off = failedLong; off.enabled = false
+    check(!AutomationMatching.matches(off, finished(2)), "a rule that is off never fires")
+    check(!AutomationMatching.matches(rule(.unsupported("later")), finished(2)), "nor one from a newer version")
+
+    // Looking, and where.
+    let away = rule(.commandFinished) { $0.conditions.onlyWhenNotLooking = true }
+    check(!AutomationMatching.matches(away, finished(0, looking: true)) && AutomationMatching.matches(away, finished(0)),
+          "only where you are not looking")
+    let host = UUID()
+    check(!AutomationMatching.matches(rule(.commandFinished) { $0.conditions.place = .local }, finished(0, remote: true)), "local only")
+    check(!AutomationMatching.matches(rule(.commandFinished) { $0.conditions.place = .remote }, finished(0)), "remote only")
+    check(AutomationMatching.matches(rule(.commandFinished) { $0.conditions.place = .host(host) }, finished(0, remote: true, host: host))
+          && !AutomationMatching.matches(rule(.commandFinished) { $0.conditions.place = .host(host) }, finished(0, remote: true, host: UUID())),
+          "one host, and no other")
+
+    // The command line.
+    let make = rule(.commandFinished) { $0.conditions.commandPattern = "make *" }
+    check(AutomationMatching.matches(make, finished(0, line: "make test")), "a wildcard over the line")
+    check(!AutomationMatching.matches(make, finished(0, line: "cmake .")), "over the whole line, not part of it")
+    check(!AutomationMatching.matches(make, finished(0, line: nil)), "and never a command the shell did not name")
+    check(AutomationMatching.globMatches("npm test", "  npm test ") && !AutomationMatching.globMatches("npm test", "npm test:unit"),
+          "plain text is the whole line, spaces at the ends aside")
+    check(AutomationMatching.globMatches("git ?ush*", "git push origin") && AutomationMatching.globMatches("*", "")
+          && AutomationMatching.globMatches("a*b*c", "aXXbYYc") && !AutomationMatching.globMatches("a*b*c", "aXXbYY"),
+          "? is one character, * any run")
+    check(!AutomationMatching.globMatches("Make *", "make test"), "case matters, as to a shell")
+    let long = String(repeating: "a", count: 1000)
+    let started = Date()
+    check(!AutomationMatching.globMatches(String(repeating: "*a", count: 100) + "b", long)
+          && Date().timeIntervalSince(started) < 2, "a pattern built to be slow is not")
+
+    // Output patterns.
+    check(AutomationMatching.patternProblem(OutputPattern(text: "Build succeeded")) == nil, "plain text is fine")
+    check(AutomationMatching.patternProblem(OutputPattern(text: "  ")) != nil, "blank is not")
+    check(AutomationMatching.patternProblem(OutputPattern(text: String(repeating: "x", count: 201))) != nil, "nor too long")
+    check(AutomationMatching.patternProblem(OutputPattern(text: "a\nb")) != nil, "nor two lines")
+    check(AutomationMatching.patternProblem(OutputPattern(text: "(unclosed", isRegex: true)) != nil, "nor a broken expression")
+    if let plain = AutomationMatching.OutputMatcher(OutputPattern(text: "build SUCCEEDED")) {
+        check(plain.matches("** BUILD SUCCEEDED **") && !plain.matches("build failed"), "plain text ignores case by default")
+    } else { check(false, "a plain matcher is made") }
+    if let exact = AutomationMatching.OutputMatcher(OutputPattern(text: "Error", caseSensitive: true)) {
+        check(exact.matches("Error: x") && !exact.matches("error: x"), "unless asked to")
+    } else { check(false, "a case-sensitive matcher is made") }
+    if let regex = AutomationMatching.OutputMatcher(OutputPattern(text: #"\b(\d+) failed"#, isRegex: true)) {
+        check(regex.matches("Tests: 3 failed, 10 passed") && !regex.matches("all passed"), "a regular expression")
+        check(!regex.matches(String(repeating: "x", count: 5000) + " 3 failed"), "matched within the first 4 KB of a line only")
+    } else { check(false, "a regex matcher is made") }
+    check(AutomationMatching.OutputMatcher(OutputPattern(text: "(", isRegex: true)) == nil, "no matcher for a broken pattern")
+
+    // What may be saved.
+    check(rule(.commandFinished).problems(skills: skills).isEmpty, "a plain rule is fine")
+    check(!rule(.outputMatches(OutputPattern(text: "x")), .offerSkill(skillID)).problems(skills: skills).isEmpty
+          && !rule(.outputMatches(OutputPattern(text: "x")), .openTab(skill: skillID, directory: nil)).problems(skills: skills).isEmpty,
+          "output may never offer a skill or open a tab")
+    check(rule(.outputMatches(OutputPattern(text: "x")), .mark).problems(skills: skills).isEmpty, "only notify or mark")
+    check(rule(.commandFinished, .offerSkill(skillID)).problems(skills: skills).isEmpty, "a finished command may offer a skill")
+    check(rule(.commandFinished, .offerSkill(UUID())).problems(skills: skills).contains { $0.contains("no longer exists") },
+          "a skill that is gone is named")
+    let daily = AutomationTrigger.schedule(.daily(hour: 9, minute: 0, weekdays: [2, 3, 4, 5, 6]))
+    check(rule(daily, .openTab(skill: skillID, directory: "~/work")).problems(skills: skills).isEmpty, "a schedule may open a tab")
+    check(!rule(.commandFinished, .openTab(skill: skillID, directory: nil)).problems(skills: skills).isEmpty, "nothing else may")
+    check(!rule(daily, .openTab(skill: skillID, directory: "work")).problems(skills: skills).isEmpty, "the folder is a full path")
+    check(!rule(daily, .offerSkill(skillID)).problems(skills: skills).isEmpty, "a schedule has no terminal to offer to")
+    check(!rule(daily) { $0.conditions.onlyWhenNotLooking = true }.problems(skills: skills).isEmpty, "or to look at")
+    check(!rule(.attention) { $0.conditions.commandPattern = "make" }.problems(skills: skills).isEmpty
+          && !rule(.attention) { $0.conditions.minimumSeconds = 5 }.problems(skills: skills).isEmpty
+          && !rule(.attention) { $0.conditions.exit = .failure }.problems(skills: skills).isEmpty,
+          "conditions on a command need a command")
+    check(!rule(.commandFinished) { $0.cooldownSeconds = 5 }.problems(skills: skills).isEmpty, "a pause under 10 s is refused")
+    check(!rule(.schedule(.every(minutes: 1))).problems(skills: skills).isEmpty, "a schedule more often than 5 minutes is refused")
+    check(!rule(.schedule(.daily(hour: 24, minute: 0, weekdays: []))).problems(skills: skills).isEmpty
+          && !rule(.schedule(.daily(hour: 9, minute: 0, weekdays: [8]))).problems(skills: skills).isEmpty, "a time or day that is not one")
+
+    // Saving: every kind round-trips, and what this version cannot read is kept.
+    let all = [
+        rule(.commandFinished) { $0.conditions.exit = .failure; $0.conditions.commandPattern = "make *"; $0.conditions.place = .host(host) },
+        rule(.sessionEnded, .mark) { $0.conditions.place = .remote },
+        rule(.attention, .offerSkill(skillID)) { $0.conditions.place = .local; $0.conditions.onlyWhenNotLooking = true },
+        rule(.outputMatches(OutputPattern(text: #"\d+ failed"#, isRegex: true, caseSensitive: true))),
+        rule(daily, .openTab(skill: skillID, directory: "~/work")),
+        rule(.schedule(.every(minutes: 15)), .notify) { $0.cooldownSeconds = 120; $0.enabled = false },
+    ]
+    if let data = try? JSONEncoder().encode(all) {
+        check(AutomationRule.decodeList(data) == all, "every kind of rule round-trips")
+    } else { check(false, "rules encode") }
+    let later = #"[{"id":"\#(UUID().uuidString)","name":"New","enabled":true,"trigger":{"kind":"fileChanged"},"action":{"kind":"notify"}},"#
+        + #"{"name":"Fine","enabled":true,"trigger":{"kind":"attention"},"action":{"kind":"speak"}},"#
+        + #"{"name":"Odd place","enabled":true,"trigger":{"kind":"attention"},"conditions":{"exit":"any","place":{"kind":"moon"},"onlyWhenNotLooking":false},"action":{"kind":"mark"}},"#
+        + #"42]"#
+    let loaded = AutomationRule.decodeList(Data(later.utf8))
+    check(loaded.count == 3, "a rule that cannot be read at all is dropped, and the others load: \(loaded.count)")
+    check(loaded.first?.trigger == .unsupported("fileChanged") && loaded.first?.isRunnable == false
+          && loaded.first?.problems(skills: []).isEmpty == false, "a trigger from a newer version is kept, and never fires")
+    check(loaded.dropFirst().first?.action == .unsupported("speak") && loaded.dropFirst().first?.isRunnable == false,
+          "so is an action")
+    check(loaded.last?.conditions.place == .anywhere && loaded.last?.isRunnable == true, "an unknown place reads as anywhere")
+    check(AutomationRule.decodeList(Data("not json".utf8)).isEmpty, "a file that is not a list gives none")
+    check(AutomationRule.decodeList(Data(#"[{"name":"Bare"}]"#.utf8)).first?.enabled == false,
+          "a rule missing its parts is off")
+
+    // How it reads.
+    check(failedLong.summary == "When a command fails after 1m 0s or more → notify", "summary: \(failedLong.summary)")
+    check(rule(.commandFinished, .offerSkill(skillID)) { $0.conditions.commandPattern = "make *"; $0.conditions.onlyWhenNotLooking = true }
+            .summary(skillName: { $0 == skillID ? "Deploy" : nil })
+          == "When “make *” finishes, where you are not looking → offer “Deploy”", "summary names the skill")
+    check(rule(daily, .openTab(skill: skillID, directory: nil)).summary.hasPrefix("Every weekday at 9:00"), "a schedule reads as one")
+    check(AutomationMatching.scheduleText(.every(minutes: 120)) == "Every 2 hours" && AutomationMatching.scheduleText(.every(minutes: 15)) == "Every 15 minutes",
+          "intervals")
+    check(AutomationMatching.daysText([1, 7]) == "Every weekend" && AutomationMatching.daysText([]) == "Every day"
+          && AutomationMatching.daysText([2, 4]) == "Every Mon, Wed", "days")
+    var named = failedLong; named.name = "  "
+    check(named.displayName == named.summary, "a rule with no name goes by what it does")
+    check(AutomationRule.newName(avoiding: ["Rule 1", " rule 2"]) == "Rule 3", "new names count on")
+
+    // When a schedule fires.
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(identifier: "America/New_York")!
+    func at(_ text: String) -> Date {
+        let f = DateFormatter()
+        f.calendar = calendar
+        f.timeZone = calendar.timeZone
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyy-MM-dd HH:mm"
+        return f.date(from: text)!
+    }
+    let anchor = at("2026-03-02 10:00")
+    func next(_ s: AutomationSchedule, after: String) -> Date? {
+        AutomationMatching.nextFire(s, after: at(after), anchor: anchor, calendar: calendar)
+    }
+    // 2026-03-06 is a Friday.
+    check(next(.daily(hour: 9, minute: 0, weekdays: [2, 3, 4, 5, 6]), after: "2026-03-06 09:30") == at("2026-03-09 09:00"),
+          "Friday after nine: next is Monday")
+    check(next(.daily(hour: 9, minute: 0, weekdays: [2, 3, 4, 5, 6]), after: "2026-03-06 08:59") == at("2026-03-06 09:00"),
+          "Friday before nine: today")
+    check(next(.daily(hour: 9, minute: 0, weekdays: []), after: "2026-03-06 09:00") == at("2026-03-07 09:00"),
+          "exactly on the time is past it")
+    // Clocks go forward at 2:00 on 2026-03-08 in New York: 2:30 never happens.
+    if let skipped = next(.daily(hour: 2, minute: 30, weekdays: []), after: "2026-03-08 00:00") {
+        check(calendar.isDate(skipped, inSameDayAs: at("2026-03-08 12:00")) && skipped > at("2026-03-08 01:59"),
+              "a time the clocks skip fires that day, just after: \(skipped)")
+    } else { check(false, "a skipped time still has a next") }
+    check(next(.every(minutes: 15), after: "2026-03-02 10:20") == at("2026-03-02 10:30"), "every 15, from the anchor")
+    check(next(.every(minutes: 15), after: "2026-03-02 10:30") == at("2026-03-02 10:45"), "on the time is past it")
+    check(next(.every(minutes: 15), after: "2026-03-02 09:00") == anchor, "before the anchor, the anchor")
+    check(next(.every(minutes: 1), after: "2026-03-02 10:20") == nil, "no next for a schedule with a problem")
+    check(!AutomationMatching.isMissed(scheduled: at("2026-03-02 10:00"), now: at("2026-03-02 10:01"))
+          && AutomationMatching.isMissed(scheduled: at("2026-03-02 10:00"), now: at("2026-03-02 10:03")),
+          "a minute late fires; three minutes late is missed")
+
+    // How often.
+    var limiter = AutomationLimiter()
+    let quick = rule(.commandFinished) { $0.cooldownSeconds = 10 }
+    let t0 = Date(timeIntervalSince1970: 1_000_000)
+    check(limiter.permit(quick, now: t0) == .fire, "the first time fires")
+    check(limiter.permit(quick, now: t0.addingTimeInterval(5)) == .coolingDown, "again too soon waits")
+    check(limiter.permit(quick, now: t0.addingTimeInterval(10)) == .fire, "after the pause, fires")
+    limiter.forget(quick.id)
+    check(limiter.permit(quick, now: t0.addingTimeInterval(11)) == .fire, "a changed rule starts afresh")
+    var flood = AutomationLimiter()
+    var fired = 0
+    var holds: [AutomationLimiter.Decision] = []
+    for i in 0..<30 {
+        let r = rule(.commandFinished)
+        switch flood.permit(r, now: t0.addingTimeInterval(Double(i))) {
+        case .fire: fired += 1
+        case let other: holds.append(other)
+        }
+    }
+    check(fired == AutomationLimiter.ceiling, "at most \(AutomationLimiter.ceiling) a minute, all rules together: \(fired)")
+    check(holds.first == .held(justStarted: true) && holds.dropFirst().allSatisfy { $0 == .held(justStarted: false) },
+          "held, said once")
+    check(flood.permit(rule(.commandFinished), now: t0.addingTimeInterval(29 + AutomationLimiter.holdSeconds)) == .fire,
+          "and let go after the hold")
+    var lowCooldown = rule(.commandFinished); lowCooldown.cooldownSeconds = 0
+    var floor = AutomationLimiter()
+    _ = floor.permit(lowCooldown, now: t0)
+    check(floor.permit(lowCooldown, now: t0.addingTimeInterval(9)) == .coolingDown, "a saved pause under the floor still waits 10 s")
+}
+checkAutomations()
+
+// The HTTP client's collections (HTTP/HTTPFile.swift, HTTPTemplate.swift, HTTPEnvironmentFile.swift):
+// .http files read and written back losslessly, {{variables}} filled in, secrets kept to their
+// own hosts and out of what is saved, and http-client.env.json edited in place.
+func checkHTTPFiles() {
+    let sample = """
+    @baseUrl = https://api.example.com
+    @token = {{secret}}
+
+    ### List users
+    # @name listUsers
+    # a comment kept as it is
+    GET {{baseUrl}}/users?page=1
+    Accept: application/json
+
+    ### Create user
+    POST {{baseUrl}}/users HTTP/1.1
+    Content-Type: application/json
+    // a header comment
+    Authorization: Bearer {{token}}
+
+    {"name": "Ada",
+     "role": "admin"}
+
+
+    ###
+    https://example.com/health
+
+    ### Upload
+    PUT {{baseUrl}}/avatar
+      ?size=large
+      &format=png
+    Content-Type: image/png
+
+    < ./avatar.png
+
+    ### With a handler
+    GET {{baseUrl}}/me
+
+    > {%
+        client.global.set("me", response.body.id);
+    %}
+
+    """
+    let file = HTTPFile(text: sample)
+    check(file.text == sample, "a file read and written unchanged is the same, byte for byte")
+    check(file.variables.map(\.name) == ["baseUrl", "token"] && file.variables.first?.value == "https://api.example.com",
+          "file variables: \(file.variables.map(\.name))")
+    check(file.requests.count == 5, "five requests: \(file.requests.count)")
+    if file.requests.count == 5 {
+        let r = file.requests
+        check(r[0].name == "listUsers" && r[0].method == "GET" && r[0].url == "{{baseUrl}}/users?page=1"
+              && r[0].headers == [.init(name: "Accept", value: "application/json")] && r[0].body == nil,
+              "# @name wins over the ### text; a GET with one header and no body")
+        check(r[1].name == "Create user" && r[1].method == "POST" && r[1].httpVersion == "HTTP/1.1"
+              && r[1].headers.map(\.name) == ["Content-Type", "Authorization"],
+              "a comment among headers is skipped: \(r[1].headers.map(\.name))")
+        check(r[1].body == "{\"name\": \"Ada\",\n \"role\": \"admin\"}", "the body, without the blank lines after it")
+        check(r[2].name == nil && r[2].method == "GET" && r[2].url == "https://example.com/health"
+              && r[2].displayName == "GET /health", "a URL alone is a GET, named by its path")
+        check(r[3].url == "{{baseUrl}}/avatar?size=large&format=png", "continuation lines join the URL: \(r[3].url)")
+        check(r[3].bodyFile == "./avatar.png", "< path is a body file")
+        check(r[4].body == nil && r[4].notes.count == 1, "a response handler ends the request, and is noted")
+    }
+    let lower = HTTPFile(text: "get https://x.test/a\n")
+    check(lower.requests.first?.method == "GET", "a method in lower case is read as one")
+    let pre = HTTPFile(text: "### Pre\n< {%\n  request.variables.set(\"a\", 1)\n%}\nGET https://x.test/\n")
+    check(pre.requests.first?.url == "https://x.test/" && pre.requests.first?.notes.isEmpty == false,
+          "a pre-request script is skipped, not read as the request line")
+    let noBlank = HTTPFile(text: "POST https://x.test/\nContent-Type: text/plain\nhello\n")
+    check(noBlank.requests.first?.body == "hello", "a body with no blank line before it keeps its first line")
+    let crlf = HTTPFile(text: "GET https://x.test/\r\nA: b\r\n")
+    check(crlf.text == "GET https://x.test/\r\nA: b\r\n" && crlf.requests.first?.headers.first?.value == "b", "CRLF is kept")
+    check(HTTPFile(text: "").requests.isEmpty && HTTPFile(text: "").text == "", "an empty file")
+    check(HTTPFile(text: "# only a comment\n").requests.isEmpty, "a file of comments has no requests")
+    check(HTTPFile(text: "GET https://x.test/").text == "GET https://x.test/", "no line break at the end stays that way")
+
+    // Saving one request changes its lines and nothing else.
+    let edited = file.replacing(1, name: "Create user", method: "PATCH", url: "{{baseUrl}}/users/1",
+                                headers: [.init(name: "Content-Type", value: "application/json")], body: "{\"role\": \"viewer\"}")
+    check(edited.requests.count == 5 && edited.requests[1].method == "PATCH" && edited.requests[1].body == "{\"role\": \"viewer\"}",
+          "the edited request reads back")
+    check(edited.text.contains("# a comment kept as it is") && edited.text.contains("> {%\n    client.global.set")
+          && edited.text.hasPrefix("@baseUrl = https://api.example.com\n"), "everything around it is kept")
+    check(edited.requests[1].httpVersion == "HTTP/1.1" && edited.text.contains("PATCH {{baseUrl}}/users/1 HTTP/1.1"),
+          "its HTTP version is kept")
+    check(!edited.text.contains("// a header comment"), "comments inside the request's own lines are rewritten with it")
+    let renamed = file.replacing(0, name: "All users", method: "GET", url: "{{baseUrl}}/users?page=1",
+                                 headers: [.init(name: "Accept", value: "application/json")], body: nil)
+    check(renamed.requests[0].name == "All users" && renamed.text.contains("# @name All users")
+          && renamed.text.contains("### List users"), "a rename goes in the # @name line it had")
+    let renamed2 = file.replacing(2, name: "Health", method: "GET", url: "https://example.com/health", headers: [], body: nil)
+    check(renamed2.requests[2].name == "Health" && renamed2.text.contains("### Health\n"), "or in its ### line")
+    let bodyAdded = file.replacing(0, name: "listUsers", method: "POST", url: "https://x.test/", headers: [], body: "a=1")
+    check(bodyAdded.requests[0].body == "a=1" && bodyAdded.requests[1].name == "Create user", "a body added stays in its request")
+    let unchanged = file.replacing(1, name: file.requests[1].name, method: "POST", url: "{{baseUrl}}/users",
+                                   headers: [.init(name: "Content-Type", value: "application/json"),
+                                             .init(name: "Authorization", value: "Bearer {{token}}")],
+                                   body: file.requests[1].body)
+    func content(_ r: HTTPFile.Request) -> String {
+        "\(r.name ?? "-")|\(r.method)|\(r.url)|\(r.headers.map { "\($0.name)=\($0.value)" })|\(r.body ?? "-")|\(r.bodyFile ?? "-")|\(r.notes)"
+    }
+    check(unchanged.text == sample, "saving a request as it was gives back the file as it was, its comments too")
+    let sameAvatar = file.replacing(3, name: "Upload", method: "PUT", url: "{{baseUrl}}/avatar?size=large&format=png",
+                                    headers: [.init(name: "Content-Type", value: "image/png")], body: "< ./avatar.png")
+    check(sameAvatar.text == sample, "a URL over continuation lines is kept so when it is unchanged")
+    let headerOnly = file.replacing(1, name: "Create user", method: "POST", url: "{{baseUrl}}/users",
+                                    headers: [.init(name: "Content-Type", value: "text/plain")], body: file.requests[1].body)
+    check(headerOnly.text.contains("POST {{baseUrl}}/users HTTP/1.1\nContent-Type: text/plain\n\n{\"name\": \"Ada\",\n \"role\": \"admin\"}\n\n\n###"),
+          "changing headers rewrites them and keeps the line and the body: \(headerOnly.text)")
+    check(unchanged.requests.map(content) == file.requests.map(content),
+          "saving a request as it was leaves every request reading the same")
+    check(edited.requests.enumerated().allSatisfy { i, r in i == 1 || content(r) == content(file.requests[i]) },
+          "and saving one changes no other")
+
+    let appended = file.appending(name: "New one", method: "DELETE", url: "https://x.test/1", headers: [], body: nil)
+    check(appended.requests.count == 6 && appended.requests.last?.name == "New one" && appended.requests.last?.method == "DELETE",
+          "a new request goes at the end")
+    check(appended.text.hasPrefix(sample.trimmingCharacters(in: .newlines)), "after everything that was there")
+    let firstInEmpty = HTTPFile(text: "").appending(name: nil, method: "GET", url: "https://x.test/", headers: [], body: nil)
+    check(firstInEmpty.text == "###\nGET https://x.test/\n" && firstInEmpty.requests.count == 1, "the first request in a new file")
+    let removed = file.removing(2)
+    check(removed.requests.count == 4 && !removed.text.contains("/health") && removed.requests[2].name == "Upload",
+          "removing takes its whole block")
+
+    // Body files stay in the collection's folder.
+    let folder = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("httpfile-\(UUID().uuidString)")
+    try? FileManager.default.createDirectory(at: folder.appendingPathComponent("data"), withIntermediateDirectories: true)
+    check(HTTPFile.bodyFileURL("./data/a.json", in: folder)?.lastPathComponent == "a.json", "a file beside it")
+    check(HTTPFile.bodyFileURL("../secret", in: folder) == nil && HTTPFile.bodyFileURL("data/../../x", in: folder) == nil,
+          "never out of the folder with ..")
+    check(HTTPFile.bodyFileURL("/etc/passwd", in: folder) == nil && HTTPFile.bodyFileURL("~/.ssh/id_ed25519", in: folder) == nil,
+          "nor by an absolute path")
+    try? FileManager.default.createSymbolicLink(atPath: folder.appendingPathComponent("out").path, withDestinationPath: "/etc")
+    check(HTTPFile.bodyFileURL("out/hosts", in: folder) == nil, "nor through a link")
+    try? FileManager.default.removeItem(at: folder)
+}
+checkHTTPFiles()
+
+func checkHTTPTemplates() {
+    typealias T = HTTPTemplate
+    var context = T.Context()
+    context.environment = [
+        "baseUrl": T.Value("https://api.example.com"),
+        "token": T.Value("s3cret-token", secretHosts: ["api.example.com"]),
+        "open": T.Value("no-hosts", secretHosts: []),
+    ]
+    context.fileVariables = ["users": "{{baseUrl}}/users", "auth": "Bearer {{token}}", "a": "{{b}}", "b": "{{a}}", "base": "file-wins?"]
+    context.now = Date(timeIntervalSince1970: 1_700_000_000)
+    context.uuid = { "uuid-1" }
+    context.randomInt = { $0.lowerBound }
+
+    func text(_ s: String) -> String? { if case .success(let r) = T.resolve(s, context) { return r.text } else { return nil } }
+    func problems(_ s: String) -> [T.Problem] { if case .failure(let p) = T.resolve(s, context) { return p.problems } else { return [] } }
+
+    check(text("{{baseUrl}}/x") == "https://api.example.com/x", "an environment value")
+    check(text("{{ baseUrl }}/x") == "https://api.example.com/x", "spaces inside the braces")
+    check(text("{{users}}?page=1") == "https://api.example.com/users?page=1", "a file variable that uses another")
+    check(problems("{{nope}}") == [.unresolved("nope")], "a name with no value is a problem")
+    check(problems("{{a}}").contains(.loop("a")) || problems("{{a}}").contains(.loop("b")), "a variable that uses itself is caught")
+    check(text("no braces") == "no braces" && text("{{unclosed") == "{{unclosed", "text without variables is left alone")
+    check(text("{{$uuid}}-{{$guid}}") == "uuid-1-uuid-1" && text("{{$timestamp}}") == "1700000000", "built-ins")
+    check(text("{{$isoTimestamp}}") == "2023-11-14T22:13:20Z", "an ISO time in UTC")
+    check(text("{{$randomInt 5 10}}") == "5" && text("{{$randomInt}}") == "0", "a random number in range")
+    check(!problems("{{$randomInt 10 5}}").isEmpty, "a range the wrong way round is refused")
+    check(problems("{{$processEnv HOME}}").first.map { if case .refused = $0 { return true } else { return false } } == true
+          && problems("{{$dotenv KEY}}").count == 1, "the environment and .env files are never read")
+    check(problems("{{$whatever}}") == [.unresolved("$whatever")], "an unknown built-in")
+    if case .success(let r) = T.resolve("{{auth}}", context) {
+        check(r.text == "Bearer s3cret-token" && r.masked == "Bearer {{token}}" && r.secrets.map(\.name) == ["token"],
+              "a secret inside a file variable is still a secret, and is kept as its name")
+    } else { check(false, "auth resolves") }
+
+    // Requests, and where secrets may go.
+    let spec = HTTPRequestSpec(
+        method: .post, url: "{{users}}",
+        headers: [HTTPHeaderField(name: "Authorization", value: "{{auth}}"), HTTPHeaderField(name: "X-Id", value: "{{$uuid}}")],
+        body: "{\"t\":\"{{token}}\"}"
+    )
+    switch T.resolve(spec, context) {
+    case .success(let r):
+        check(r.spec.url == "https://api.example.com/users" && r.spec.headers[0].value == "Bearer s3cret-token"
+              && r.spec.body == "{\"t\":\"s3cret-token\"}", "what is sent has the values")
+        check(r.masked.headers[0].value == "Bearer {{token}}" && r.masked.body == "{\"t\":\"{{token}}\"}"
+              && r.masked.headers[1].value == "uuid-1" && r.masked.url == "https://api.example.com/users",
+              "what is kept has secrets as names, and everything else as sent")
+        check(r.spec.headers[0].id == spec.headers[0].id, "rows keep their ids")
+    case .failure(let p):
+        check(false, "the request resolves: \(p.problems)")
+    }
+    var elsewhere = spec
+    elsewhere.url = "https://evil.example.net/collect"
+    if case .failure(let p) = T.resolve(elsewhere, context) {
+        check(p.problems == [.secretHost(name: "token", host: "evil.example.net", allowed: ["api.example.com"])],
+              "a secret is not sent to another host: \(p.problems)")
+        check(p.problems.first?.description.contains("only to api.example.com") == true, "and says where it may go")
+    } else { check(false, "a secret bound for another host is refused") }
+    var upper = spec
+    upper.url = "https://API.Example.com/users"
+    if case .success = T.resolve(upper, context) {} else { check(false, "hosts compare without case") }
+    var sub = spec
+    sub.url = "https://api.example.com.evil.net/"
+    if case .success = T.resolve(sub, context) { check(false, "a host that merely starts with an allowed one is refused") }
+    let noHosts = HTTPRequestSpec(method: .get, url: "https://api.example.com/", headers: [HTTPHeaderField(name: "K", value: "{{open}}")], body: nil)
+    if case .failure(let p) = T.resolve(noHosts, context) {
+        check(p.problems.first?.description.contains("no host yet") == true, "a secret with no hosts goes nowhere")
+    } else { check(false, "a secret with no hosts is refused") }
+    let noVariables = HTTPRequestSpec(method: .get, url: "https://x.test/{a}", headers: [], body: "{}")
+    check(!T.hasVariables(noVariables) && T.hasVariables(spec), "a request with no variables is known as one")
+    if case .success(let r) = T.resolve(noVariables, context) {
+        check(r.spec == noVariables && r.masked == noVariables, "and goes out exactly as typed")
+    } else { check(false, "a plain request resolves") }
+
+    // Chains.
+    context.responses["login"] = T.StoredResponse(
+        host: "api.example.com",
+        headers: [HTTPHeaderField(name: "Set-Cookie", value: "sid=abc"), HTTPHeaderField(name: "X-Request-Id", value: "r-1")],
+        body: Data(#"{"token":"tok_live_1234567890abcdef","user":{"id":42,"name":"Ada"},"items":[{"id":7}]}"#.utf8)
+    )
+    check(text("{{login.response.body.$.user.id}}") == "42" && text("{{login.response.body.$.items[0].id}}") == "7",
+          "a value from a named request's JSON")
+    check(text("{{login.response.headers.x-request-id}}") == "r-1", "a header, by any case")
+    check(text("{{login.response.body.*}}")?.hasPrefix("{\"token\"") == true, "* is the whole body")
+    check(!problems("{{other.response.body.$.id}}").isEmpty
+          && problems("{{other.response.body.$.id}}").first?.description.contains("send “other” first") == true,
+          "a request not sent yet says so; nothing is sent for it")
+    check(!problems("{{login.response.body.$.missing}}").isEmpty, "a path with nothing at it")
+    check(!problems("{{login.response.body.user}}").isEmpty, "a body path starts with $")
+    check(text("{{login.notaresponse}}") == nil && problems("{{login.notaresponse}}") == [.unresolved("login.notaresponse")],
+          "a dotted name that is not a chain is a variable")
+    if case .success(let r) = T.resolve("{{login.response.headers.Set-Cookie}}", context) {
+        check(r.secrets.first?.hosts == ["api.example.com"] && r.masked == "{{login.response.headers.Set-Cookie}}",
+              "a credential header read back is a secret for its own host")
+    } else { check(false, "cookie chain resolves") }
+    let toOther = HTTPRequestSpec(method: .get, url: "https://other.test/", headers: [HTTPHeaderField(name: "Cookie", value: "{{login.response.headers.Set-Cookie}}")], body: nil)
+    if case .success = T.resolve(toOther, context) { check(false, "a cookie read from one host is not sent to another") }
+
+    // Environment files.
+    let envText = """
+    {
+      "$shared": { "version": "v1", "port": 8080 },
+      "dev": { "baseUrl": "http://localhost:8080", "token": "" },
+      "prod": { "baseUrl": "https://api.example.com", "debug": false }
+    }
+    """
+    guard let env = HTTPEnvironmentFile(data: Data(envText.utf8)) else { check(false, "the environment file reads"); return }
+    check(env.names == ["dev", "prod"], "environments in order, without $shared: \(env.names)")
+    check(env.values(for: "dev") == ["version": "v1", "port": "8080", "baseUrl": "http://localhost:8080", "token": ""],
+          "an environment sees $shared under its own: \(env.values(for: "dev"))")
+    check(env.values(for: "prod")["debug"] == "false", "a flag as written")
+    let set = env.setting("baseUrl", to: "http://localhost:9000", in: "dev")
+    check(set.values(for: "dev")["baseUrl"] == "http://localhost:9000" && set.names == ["dev", "prod"]
+          && set.own("dev").map(\.name) == ["baseUrl", "token"], "setting a value keeps the order")
+    check(set.text.contains("\"port\": 8080"), "and leaves a number a number")
+    let added = env.adding(environment: "staging").setting("baseUrl", to: "https://staging.test", in: "staging")
+    check(added.names == ["dev", "prod", "staging"] && added.values(for: "staging")["baseUrl"] == "https://staging.test",
+          "a new environment goes at the end")
+    check(env.removing("token", from: "dev").own("dev").map(\.name) == ["baseUrl"], "removing a name")
+    if let reread = HTTPEnvironmentFile(data: Data(set.text.utf8)) {
+        check(reread == set, "what is written reads back the same")
+    } else { check(false, "written text reads back") }
+    check(HTTPEnvironmentFile(data: Data("[1]".utf8)) == nil && HTTPEnvironmentFile(data: Data(#"{"dev": 1}"#.utf8)) == nil
+          && HTTPEnvironmentFile(data: Data("nope".utf8)) == nil, "a file that is not environments is refused")
+    check(HTTPEnvironmentFile.isUsableName("api_key-2") && !HTTPEnvironmentFile.isUsableName("$shared")
+          && !HTTPEnvironmentFile.isUsableName("a b") && !HTTPEnvironmentFile.isUsableName("a}}"), "names")
+}
+checkHTTPTemplates()
+
+// The Environment panel (Terminal/EnvironmentInspection.swift): a process's environment read from
+// KERN_PROCARGS2 without the shell-integration code, what is set by the app, what looks secret, and
+// what a PATH comes to. And the zsh hook's signed P mark, which carries the live PATH.
+func checkEnvironmentInspection() {
+    // KERN_PROCARGS2: count, path, padding, arguments, environment, an empty string.
+    func procargs(_ args: [String], _ env: [String], path: String = "/bin/zsh") -> [UInt8] {
+        var bytes: [UInt8] = []
+        withUnsafeBytes(of: Int32(args.count)) { bytes.append(contentsOf: $0) }
+        bytes += Array(path.utf8) + [0, 0, 0, 0]
+        for a in args { bytes += Array(a.utf8) + [0] }
+        for e in env { bytes += Array(e.utf8) + [0] }
+        bytes += [0] + Array("ptr_munge=xyz".utf8) + [0]
+        return bytes
+    }
+    let raw = procargs(["-zsh", "-l"], ["PATH=/usr/bin:/bin", "HOME=/Users/a", "ITERMINAL_NONCE=0f1e2d", "EMPTY=", "EQ=a=b", "=nameless"])
+    let vars = ProcessEnvironment.variables(fromProcessArguments: raw)
+    check(vars?.map(\.name) == ["PATH", "HOME", "EMPTY", "EQ"], "the environment after the arguments, in order: \(String(describing: vars?.map(\.name)))")
+    check(vars?.first { $0.name == "EQ" }?.value == "a=b" && vars?.first { $0.name == "EMPTY" }?.value == "", "a value may hold = or be empty")
+    check(vars?.contains { $0.name == "ITERMINAL_NONCE" } == false && vars?.contains { $0.value.contains("0f1e2d") } == false,
+          "ITERMINAL_NONCE is never returned")
+    check(vars?.contains { $0.name == "ptr_munge" } == false, "the list ends at the empty string; what the kernel puts after it is not read")
+    check(ProcessEnvironment.variables(fromProcessArguments: procargs([], ["A=1"]))?.map(\.name) == ["A"], "no arguments at all")
+    check(ProcessEnvironment.variables(fromProcessArguments: [1, 0]) == nil, "too short to be one")
+    var short = procargs(["a", "b", "c"], [])
+    short = Array(short.prefix(14))
+    check(ProcessEnvironment.variables(fromProcessArguments: short) == nil, "fewer arguments than counted is not read")
+
+    let byApp = ProcessEnvironment.namesSetByApp()
+    check(byApp.isSuperset(of: ["TERM", "TERM_PROGRAM", "COLORTERM", "CLICOLOR", "LSCOLORS", "LS_COLORS", "ZDOTDIR"]),
+          "the names iTERMiNAL sets come from the code that sets them: \(byApp.sorted())")
+    check(byApp.contains { $0.hasPrefix("LESS_TERMCAP_") } && !byApp.contains("ITERMINAL_NONCE"), "the man-page colours too, and never the code")
+    let inspected = ProcessEnvironment.inspect(
+        [("TERM", "xterm-256color"), ("HOME", "/Users/a"), ("GITHUB_TOKEN", "ghp_abc"), ("AWS_SECRET_ACCESS_KEY", "x"),
+         ("DATABASE_URL", "postgres://u:hunter2@db/x"), ("EDITOR", "vim"), ("SSH_KEY", "k"), ("ITERMINAL_NONCE", "0f")],
+        appEnvironment: ["HOME": "/Users/a", "EDITOR": "nano"]
+    )
+    check(inspected.map(\.name) == ["AWS_SECRET_ACCESS_KEY", "DATABASE_URL", "EDITOR", "GITHUB_TOKEN", "HOME", "SSH_KEY", "TERM"],
+          "sorted by name, the code left out: \(inspected.map(\.name))")
+    func tag(_ name: String) -> ProcessEnvironment.Variable? { inspected.first { $0.name == name } }
+    check(tag("TERM")?.setByApp == true && tag("HOME")?.setByApp == false, "set by iTERMiNAL")
+    check(tag("HOME")?.setAtLaunch == false && tag("EDITOR")?.setAtLaunch == true, "set when the tab started: not what the app has")
+    check(tag("GITHUB_TOKEN")?.looksSecret == true && tag("AWS_SECRET_ACCESS_KEY")?.looksSecret == true
+          && tag("SSH_KEY")?.looksSecret == true && tag("DATABASE_URL")?.looksSecret == true,
+          "secret by its name, or by a password in its value")
+    check(tag("HOME")?.looksSecret == false && tag("EDITOR")?.looksSecret == false && tag("TERM")?.looksSecret == false,
+          "and not otherwise")
+
+    // PATH.
+    struct FakeFS: PathAnalysis.FileSystem {
+        var kinds: [String: PathAnalysis.FileKind]
+        var others: Set<String> = []
+        var links: [String: String] = [:]
+        var files: [String: String] = [:]
+        func kind(of path: String) -> PathAnalysis.FileKind { kinds[path] ?? .missing }
+        func isWritableByOthers(_ path: String) -> Bool { others.contains(path) }
+        func linkTarget(of path: String) -> String? { links[path] }
+        func contents(of file: String) -> String? { files[file] }
+        func files(in folder: String) -> [String] {
+            files.keys.filter { $0.hasPrefix(folder + "/") }.map { String($0.dropFirst(folder.count + 1)) }
+        }
+    }
+    let tools = "/Applications/iTERMiNAL.app/Contents/Resources/Tools/bin"
+    let fs = FakeFS(
+        kinds: ["/opt/homebrew/bin": .folder, "/usr/local/bin": .folder, "/usr/bin": .folder, "/bin": .folder,
+                "/tmp/shared": .folder, "/etc/hosts": .file, tools: .folder,
+                "/opt/homebrew/bin/python3": .executable, "/usr/bin/python3": .executable, "/usr/bin/README": .file,
+                "\(tools)/rg": .executable, "/usr/local/bin/rg": .executable],
+        others: ["/tmp/shared"],
+        links: ["/opt/homebrew/bin/python3": "/opt/homebrew/Cellar/python@3.12/3.12.1/bin/python3"],
+        files: ["/etc/paths": "/usr/local/bin\n/usr/bin\n/bin\n# comment\n", "/etc/paths.d/10-cryptex": "/System/Cryptexes/App/usr/bin\n"]
+    )
+    let path = "/opt/homebrew/bin:/usr/local/bin/:/usr/bin:/bin:/usr/bin::.:bin:~/bin:/nope:/etc/hosts:/tmp/shared:\(tools)"
+    let entries = PathAnalysis.entries(of: path, fs: fs, toolsFolder: tools)
+    func notes(_ n: Int) -> [PathAnalysis.Note] { entries[n - 1].notes }
+    check(entries.count == 13 && entries.map(\.number) == Array(1...13), "every entry, numbered from 1: \(entries.count)")
+    check(notes(1).isEmpty, "a plain folder has nothing to say: \(notes(1))")
+    check(notes(2) == [.pathHelper("/etc/paths")], "a trailing slash is the same folder, and path_helper named it: \(notes(2))")
+    check(notes(5) == [.duplicate(of: 3), .pathHelper("/etc/paths")], "a second /usr/bin is a duplicate of #3: \(notes(5))")
+    check(notes(6) == [.relative] && notes(7) == [.duplicate(of: 6), .relative] && notes(8) == [.duplicate(of: 6), .relative],
+          "an empty entry, . and bin/ are all here, and the same here: \(notes(6)) \(notes(7)) \(notes(8))")
+    check(notes(9) == [.tilde], "~ is not expanded: \(notes(9))")
+    check(notes(10) == [.missing] && notes(11) == [.notAFolder], "missing, and a file: \(notes(10)) \(notes(11))")
+    check(notes(12) == [.writableByOthers], "writable by others: \(notes(12))")
+    check(notes(13) == [.addedByApp], "the bundled tools' folder: \(notes(13))")
+    check(notes(10).allSatisfy(\.isWarning) && !PathAnalysis.Note.addedByApp.isWarning && !PathAnalysis.Note.pathHelper("x").isWarning,
+          "what is a warning and what is information")
+    check(PathAnalysis.entries(of: "", fs: fs, toolsFolder: nil).isEmpty, "an empty PATH has no entries")
+    check(PathAnalysis.pathHelperSources(fs)["/System/Cryptexes/App/usr/bin"] == "/etc/paths.d/10-cryptex", "/etc/paths.d too")
+
+    let python = PathAnalysis.which("python3", in: path, fs: fs, toolsFolder: tools)
+    check(python.map(\.path) == ["/opt/homebrew/bin/python3", "/usr/bin/python3"] && python.map(\.runs) == [true, false],
+          "every python3 in order, the first runs: \(python.map(\.path))")
+    check(python.first?.formula == "python@3.12" && python.first?.target?.hasSuffix("/bin/python3") == true, "its link and its formula")
+    let rg = PathAnalysis.which("rg", in: path, fs: fs, toolsFolder: tools)
+    check(rg.map(\.path) == ["/usr/local/bin/rg", "\(tools)/rg"] && rg.last?.bundled == true && rg.first?.runs == true,
+          "your own rg comes before the bundled one: \(rg.map(\.path))")
+    check(PathAnalysis.which("README", in: path, fs: fs, toolsFolder: tools).isEmpty, "a file that is not executable is not a match")
+    check(PathAnalysis.which("../bin/sh", in: path, fs: fs, toolsFolder: nil).isEmpty && PathAnalysis.which("", in: path, fs: fs, toolsFolder: nil).isEmpty,
+          "a path is not a name")
+    check(PathAnalysis.which("python3", in: "/usr/bin:/usr/bin/", fs: fs, toolsFolder: nil).count == 1, "a folder twice is looked in once")
+    check(PathAnalysis.formula(in: "/usr/local/Cellar/git/2.44.0/bin/git") == "git" && PathAnalysis.formula(in: "/usr/bin/git") == nil,
+          "formula names")
+}
+checkEnvironmentInspection()
+
+
+func checkPathMark() {
+    let nonce = "0f1e2d3c4b5a69788796a5b4c3d2e1f0"
+    func parse(_ text: String, nonce: String? = nonce) -> ShellIntegration.Mark? {
+        ShellIntegration.parse(Array(text.utf8)[...], nonce: nonce)
+    }
+    check(parse("P;\(nonce);Path=/usr/bin:/bin") == .path("/usr/bin:/bin"), "a PATH from this shell")
+    check(parse("P;\(nonce);Path=/a\\x20b:/c\\\\d:/\\xc3\\x9cber") == .path("/a b:/c\\d:/Über"),
+          "escapes undone: a space, a backslash, UTF-8")
+    check(parse("P;\(nonce);Path=") == .path(""), "an empty PATH is a PATH")
+    check(parse("P;ffff;Path=/usr/bin") == nil && parse("P;\(nonce);Path=/usr/bin", nonce: nil) == nil,
+          "never without this shell's own code")
+    check(parse("P;\(nonce);PATH=/usr/bin") == nil && parse("P;\(nonce);Home=/x") == nil, "only Path=, as the hook writes it")
+    check(parse("P;\(nonce);Path=/a\\x09b") == nil, "a tab in a folder name is refused, not turned into a space")
+    check(parse("P;\(nonce);Path=/a\\q") == nil && parse("P;\(nonce);Path=/a\\x4") == nil, "a bad escape is nothing")
+    check(parse("P;\(nonce);Path=" + String(repeating: "a", count: ShellIntegration.maximumPathBytes)) == nil, "too long is nothing")
+    var tracker = ShellIntegration.CommandTracker()
+    _ = tracker.handle(.commandStart, at: Date())
+    check(tracker.handle(.path("/bin"), at: Date()) == nil && tracker.runningSince != nil, "PATH says nothing about a command's start or end")
+}
+checkPathMark()
+
+// TLS and DNS in the HTTP client (HTTP/X509Certificate.swift, ConnectionInspection.swift): certificates
+// made with openssl read back field by field, RFC 6125 name matching, notes on security headers that
+// never show a cookie's value, and DNS records decoded from their wire form, malformed ones refused.
+func checkCertificates() {
+    let rsaCert = "MIIFrzCCA5egAwIBAgIUOsTgJgIlaNrxV71fF3OCLMIVpWMwDQYJKoZIhvcNAQELBQAwPTELMAkGA1UEBhMCVVMxFDASBgNVBAoMC0V4YW1wbGUgT3JnMRgwFgYDVQQDDA9hcGkuZXhhbXBsZS5jb20wHhcNMjYxMjAxMTYwMzIyWhcNMzYxMTI4MTYwMzIyWjA9MQswCQYDVQQGEwJVUzEUMBIGA1UECgwLRXhhbXBsZSBPcmcxGDAWBgNVBAMMD2FwaS5leGFtcGxlLmNvbTCCAiIwDQYJKoZIhvcNAQEBBQADggIPADCCAgoCggIBALC0S9S0j5+P6pwk5nRP4Qg5Kwt+gK/N+lIk4OwofE3sZfYpOfJfTscZSc93yovxigxjvb818b+uHLZn4kUT4kIlUKWpfPONviO3qGbRHUDo2EGZz5JNEheiMpO0fQ/88PNHlahn+PuEgB4YBZnPYnPaHYSl6M3vmTMx7WFPl44kf3JEeXc9i22XWE8oP+ulBawFBlXVCKvM9+P+V6DcEY5JAiyGa7ARdufbIaa2tWF0FkXctjUdKW61SpNbw0/yPtoKQB17TxpU7mTd28PmMX+lKkyoQSz8nFQ8PNN4BZkkjAiEFXASZ5YQ2aHR8ubaTfH4tgcjMlU2H0nIc0+sNf5JVq9eWuMs0od5BPFvyhYE+pzOyPAnNWko4CbBZAxp0kEGGbwFLb/9cvqzV2NnLibg8n4mUro069JioypTjxf1/AsVwb8AqCKx2FqqjM10XFhNkyebe9RvkCUVlQ05Mi04CQwgyzZAq0lBH1lPgnqKBBa3hrmA2+mfvOMt64PN7W7C52WX41kKtgQXQ5H/SdCPUVHAyqMdbHK1Xq6Ox9fZu2luWdvhBreH5VWHMnHWxVJTyBss/VXHwDEg7Q91+vtXVPj1u5Go0ab+Q4QmFYArs0bZBfIn7DsqcTEbCqSW9WwPDPRBgtGgIMIsCzlEV+F1cALgh5POW2f1irK8yJRdAgMBAAGjgaYwgaMwHQYDVR0OBBYEFNbDfccVQVViidgiZsuz0NUZwUGMMB8GA1UdIwQYMBaAFNbDfccVQVViidgiZsuz0NUZwUGMMA8GA1UdEwEB/wQFMAMBAf8wKwYDVR0RBCQwIoIPYXBpLmV4YW1wbGUuY29tgg93d3cuZXhhbXBsZS5jb20wEwYDVR0lBAwwCgYIKwYBBQUHAwEwDgYDVR0PAQH/BAQDAgWgMA0GCSqGSIb3DQEBCwUAA4ICAQByCLLEwCmQ8Lu5nTHzQ7SnIiBMQ7jqNVsEQWul654WDeitw0dGpJgPkAegFahxY8TiwFnByyPL8ql6zAu186LKaEfyJi0K7Op1zTaxG6mmKUfhRKpdbzc38XLjOFZM5ZoNij0PNWxQRWOMmyobZY+iCD5teJEJlCTJIkzG50X86K4PJR20odRkgbyOHj7aK6SMKAVm+WGZ+aaec1zaS4C2AcO4ALY3vFh0gvvsfZoCnzlOiovoZwrSi+BV2kKkSn6wduVzKIJxJdhmkiHgQAvyM/NDVH37QW0S9g0T91vGwAPjtPnJHGY1lVqTJHCs3VWdc8DXH3orrvbsVe15zO3/Tw8VhWKIQyZBggjg1x/C84FPa5KkegWDAfUUw6F/sgVHbPxYbWEOxB81IMqUNgOfCbRKAY+5PuAPgceLQRVUewbwByWmivyP+enoWOp/P5vj6GXcx6nMOvYyBdRVeM6d+PhCDiUcVvU3BxuaOQbiZjXo7ll5uMgIXRs/v4ExPU0vJB7ahxg/TH7i24XtficlMG6LboEVEem37svXJo5VYnc6LgqJtwmtIf4gcuwP3iroSObHZNWkFneKbVFZQ3xHv9gOb0tteN8b5sxfCTUvhReJrGYvmgJslSkICRKw5I5h5zxSRK/QW52NSpPrfQaHlMD/TtHhreXSNHIbF1GqoQ=="
+    let ecCert = "MIICDTCCAbOgAwIBAgIUcs7eQL9sOY2lK6DW+f70nQQXyJMwCgYIKoZIzj0EAwIwGDEWMBQGA1UEAwwNKi5leGFtcGxlLm5ldDAeFw0yNjEyMDExNjAzMjJaFw0yNzAzMDExNjAzMjJaMBgxFjAUBgNVBAMMDSouZXhhbXBsZS5uZXQwWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAATIzahmE9h5ovSsviNRiI/TORjsdcYh566L6MWyzUSXRqoutch6eghASoe/9pOKopjJKIfxvy5QRmQ8CzS+rEyYo4HaMIHXMB0GA1UdDgQWBBTSE9pGJVqFfGKfC6IFY6UmrVZZmDAfBgNVHSMEGDAWgBTSE9pGJVqFfGKfC6IFY6UmrVZZmDAPBgNVHRMBAf8EBTADAQH/MCUGA1UdEQQeMByCDSouZXhhbXBsZS5uZXSCC2V4YW1wbGUubmV0MF0GCCsGAQUFBwEBBFEwTzAjBggrBgEFBQcwAYYXaHR0cDovL29jc3AuZXhhbXBsZS5uZXQwKAYIKwYBBQUHMAKGHGh0dHA6Ly9jYS5leGFtcGxlLm5ldC9jYS5jcnQwCgYIKoZIzj0EAwIDSAAwRQIhAMIPN8eY5bYA0ZGaMWTyu6/eaODKdlfanWbyqw7TIFN9AiB2QqclHEz/fODosa71PTTWr/3p1aMd1ZpE0l2RWdtODg=="
+    let ipCert = "MIIB7TCCAXKgAwIBAgIULU0uIO8LmR43+8TPApS+QxIjl3EwCgYIKoZIzj0EAwIwEzERMA8GA1UEAwwIMTAuMC4wLjUwHhcNMjYxMjAxMTYwMzIyWhcNMjYxMjMxMTYwMzIyWjATMREwDwYDVQQDDAgxMC4wLjAuNTB2MBAGByqGSM49AgEGBSuBBAAiA2IABOnYTZFJDQL41Isuikhl/J1MMSre2jeT+PlwYP5KPj/Oz+mtL8ybDZmL7rvUDzYJXRLy71HyOpWy6sXbY+HpaO/aEqrD/BzmAVAePfEKng7DQWteKYwyYq+TYAk7ocdJUKOBhjCBgzAdBgNVHQ4EFgQUSpJham3XHzDxjn3fgbCYWzkeJIowHwYDVR0jBBgwFoAUSpJham3XHzDxjn3fgbCYWzkeJIowDwYDVR0TAQH/BAUwAwEB/zAhBgNVHREEGjAYhwQKAAAFhxAAAAAAAAAAAAAAAAAAAAABMA0GBCoDBAUBAf8EAgUAMAoGCCqGSM49BAMCA2kAMGYCMQDm4YJL4X+jjo3clsBUGbcLnNec4iSXRX3LLOh9UdPVeJo5ZH09SqcSUKyTnYzByn4CMQChfIRMvvcEVpjbI6FiwueBV957AhJatp8lKlkirMJZ7gmkDNK4kXSUkKcr8pWTKgQ="
+    let caCert = "MIIBhDCCASmgAwIBAgIUM/VzlneCWI+yl4k2m1Iv8qoXBbEwCgYIKoZIzj0EAwIwFzEVMBMGA1UEAwwMVGVzdCBSb290IENBMB4XDTI2MTIwMTE2MDMyMloXDTM2MTEyODE2MDMyMlowFzEVMBMGA1UEAwwMVGVzdCBSb290IENBMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEEZf7SyeJqW6d0UzA5PjReG+c+wpYkQEhki3Tfd4aYbDm8zhFBRS4ujotMvTH4QYOmxerwlfRqiqm+sAHVSX5VaNTMFEwHQYDVR0OBBYEFI1IBdsyK4BhFXSnMXfNgdL6pbCOMB8GA1UdIwQYMBaAFI1IBdsyK4BhFXSnMXfNgdL6pbCOMA8GA1UdEwEB/wQFMAMBAf8wCgYIKoZIzj0EAwIDSQAwRgIhAOdosvDFZzP9Api0mM2FvKvdNaKVSAsv/Mz2rYm4TDbKAiEA7aw0615wui0cYW//2wxL4ZNc/kLMzF1HC0ssi6BouWk="
+    let leafCert = "MIIBkDCCATagAwIBAgIUKDGs4VyA9YW7DBdutHtS3hxDICYwCgYIKoZIzj0EAwIwFzEVMBMGA1UEAwwMVGVzdCBSb290IENBMB4XDTI2MTIwMTE2MDMyMloXDTI2MTIxMTE2MDMyMlowFDESMBAGA1UEAwwJbGVhZi50ZXN0MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAElD3banwXSJGWk+ITJd+dV5hInhuNnn/dsQN57fhVAFXi1I2epcVtR+4Be1JH8vr1hfQnEHXi3GCykUCJMNBIPaNjMGEwFAYDVR0RBA0wC4IJbGVhZi50ZXN0MAkGA1UdEwQCMAAwHQYDVR0OBBYEFBGrll3qRldKRGbveh3UFRahaXxPMB8GA1UdIwQYMBaAFI1IBdsyK4BhFXSnMXfNgdL6pbCOMAoGCCqGSM49BAMCA0gAMEUCIQDCuYwfY4lxU1W48V1mS4iaUJlGWDwpUq+Dp5wkt+f2UwIgDJBsMf3tunyD54vVJyCVO4p5UOPpWZwrwsOH5jdnp7E="
+    func cert(_ base64: String) -> X509Certificate? {
+        guard let data = Data(base64Encoded: base64) else { return nil }
+        if case .success(let c) = X509Certificate.parse(Array(data)) { return c }
+        return nil
+    }
+    func utc(_ text: String) -> Date {
+        let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.timeZone = TimeZone(identifier: "UTC")
+        f.dateFormat = "yyyy-MM-dd HH:mm:ss"; return f.date(from: text)!
+    }
+    guard let rsa = cert(rsaCert), let ec = cert(ecCert), let ip = cert(ipCert), let ca = cert(caCert), let leaf = cert(leafCert) else {
+        check(false, "the five certificates made with openssl read"); return
+    }
+    check(rsa.version == 3 && rsa.serialHex == "3A:C4:E0:26:02:25:68:DA:F1:57:BD:5F:17:73:82:2C:C2:15:A5:63",
+          "version and serial: \(rsa.version) \(rsa.serialHex)")
+    check(rsa.subject.map(\.name) == ["C", "O", "CN"] && rsa.commonName == "api.example.com"
+          && X509Certificate.text(of: rsa.subject) == "CN=api.example.com, O=Example Org, C=US", "the subject, most specific first")
+    check(rsa.isSelfIssued && !leaf.isSelfIssued && leaf.issuerCommonName == "Test Root CA", "issuer")
+    check(rsa.notBefore == utc("2026-12-01 16:03:22") && rsa.notAfter == utc("2036-11-28 16:03:22")
+          && ec.notAfter == utc("2027-03-01 16:03:22"), "validity, to the second, in UTC")
+    check(rsa.publicKey == .init(algorithm: "RSA", bits: 4096, curve: nil), "an RSA-4096 key: \(rsa.publicKey)")
+    check(ec.publicKey == .init(algorithm: "EC", bits: 256, curve: "P-256") && ip.publicKey.curve == "P-384", "EC keys and their curves")
+    check(rsa.signatureAlgorithm == "sha256WithRSAEncryption" && ec.signatureAlgorithm == "ecdsa-with-SHA256",
+          "signature algorithms by name: \(rsa.signatureAlgorithm) \(ec.signatureAlgorithm)")
+    check(rsa.altNames == [.dns("api.example.com"), .dns("www.example.com")], "DNS names")
+    check(ip.altNames == [.ip("10.0.0.5"), .ip("0:0:0:0:0:0:0:1")], "IP addresses, v4 and v6: \(ip.altNames)")
+    check(rsa.keyUsage == ["Digital signature", "Key encipherment"] && rsa.extendedKeyUsage == ["TLS server"],
+          "key usage and extended key usage: \(rsa.keyUsage) \(rsa.extendedKeyUsage)")
+    check(rsa.extensions.first { $0.oid == "2.5.29.15" }?.critical == true, "keyUsage marked critical")
+    // openssl req -x509 writes CA:TRUE even into a server certificate, so rsa says it is a CA.
+    check(ca.isCA == true && leaf.isCA == false && rsa.isCA == true, "basic constraints, as openssl wrote them")
+    check(ec.ocspURLs == ["http://ocsp.example.net"] && ec.caIssuerURLs == ["http://ca.example.net/ca.crt"], "where to check revocation")
+    let unknown = ip.extensions.first { $0.oid == "1.2.3.4.5" }
+    check(unknown?.critical == true && unknown?.understood == false && unknown?.value == [0x05, 0x00],
+          "an extension it does not read is listed with its bytes, critical")
+    check(rsa.fingerprint(.sha256) == "3E:5C:84:1E:4F:38:DA:DF:D3:59:F8:49:77:92:07:EF:C8:8D:9E:24:D3:39:12:89:F6:5E:C3:BF:EA:41:4C:62",
+          "the SHA-256 fingerprint is openssl's")
+    check(X509Certificate.derBlocks(fromPEM: leaf.pem + ca.pem) == [leaf.der, ca.der], "PEM out and back, a chain of two")
+    check(leaf.daysRemaining(now: utc("2026-12-01 16:03:22")) == 10 && leaf.daysRemaining(now: utc("2026-12-12 00:00:00")) < 0,
+          "days left, and negative once expired")
+
+    // Names, RFC 6125.
+    check(rsa.covers(host: "api.example.com") && rsa.covers(host: "API.Example.COM.") && !rsa.covers(host: "example.com"),
+          "an exact name, any case, a trailing dot")
+    check(ec.covers(host: "a.example.net") && ec.covers(host: "example.net") && !ec.covers(host: "a.b.example.net")
+          && !ec.covers(host: ".example.net"), "a wildcard is exactly one whole label")
+    check(ip.covers(host: "10.0.0.5") && ip.covers(host: "::1") && ip.covers(host: "[::1]") && ip.covers(host: "0:0::1")
+          && !ip.covers(host: "10.0.0.6"), "an IP only against an IP entry, however it is spelled")
+    check(!leaf.covers(host: "Test Root CA") && !ca.covers(host: "Test Root CA"), "a common name alone covers nothing")
+
+    // What is not a certificate.
+    check(X509Certificate.parse([]).map { _ in true } != .success(true), "nothing")
+    if let data = Data(base64Encoded: rsaCert) {
+        let cut = Array(Array(data).prefix(400))
+        check(X509Certificate.parse(cut).map { _ in true } != .success(true), "a certificate cut short is refused, not misread")
+    }
+    check(X509Certificate.parse([0x30, 0x03, 0x02, 0x01, 0x01]).map { _ in true } != .success(true), "a SEQUENCE that is not one")
+}
+checkCertificates()
+
+func checkConnectionInspection() {
+    func h(_ pairs: [(String, String)]) -> [HTTPHeaderField] { pairs.map { HTTPHeaderField(name: $0.0, value: $0.1) } }
+    func notes(_ pairs: [(String, String)], https: Bool = true) -> [SecurityHeaders.Note] { SecurityHeaders.notes(for: h(pairs), isHTTPS: https) }
+    func about(_ header: String, _ list: [SecurityHeaders.Note]) -> [SecurityHeaders.Note] { list.filter { $0.header == header } }
+
+    let none = notes([])
+    check(about("Strict-Transport-Security", none).first?.level == .warning, "no HSTS over HTTPS is a warning")
+    check(about("X-Frame-Options", none).first?.text.contains("any site") == true, "no framing rule says anyone can frame it")
+    check(about("Strict-Transport-Security", notes([], https: false)).isEmpty, "over plain HTTP, no HSTS to miss")
+    let good = notes([("Strict-Transport-Security", "max-age=31536000; includeSubDomains; preload"),
+                      ("Content-Security-Policy", "default-src 'self'; frame-ancestors 'none'"),
+                      ("X-Content-Type-Options", "nosniff"), ("Referrer-Policy", "no-referrer")])
+    check(about("Strict-Transport-Security", good).first?.text == "Browsers use HTTPS only, for 365 days, subdomains included; asks to be preloaded.",
+          "HSTS read out: \(about("Strict-Transport-Security", good))")
+    check(good.allSatisfy { $0.level == .info }, "a careful set of headers has no warnings: \(good.filter { $0.level == .warning })")
+    check(about("X-Frame-Options", good).isEmpty && about("X-Content-Type-Options", good).isEmpty, "frame-ancestors and nosniff need no note")
+    check(about("Strict-Transport-Security", notes([("Strict-Transport-Security", "max-age=0")])).first?.level == .warning,
+          "max-age=0 turns HSTS off")
+    let unsafe = notes([("Content-Security-Policy", "script-src 'self' 'unsafe-inline' 'unsafe-eval'")])
+    check(about("Content-Security-Policy", unsafe).filter { $0.level == .warning }.count == 2, "unsafe-inline and unsafe-eval are each named")
+    check(about("Content-Security-Policy", notes([("Content-Security-Policy", "img-src *")])).first?.level == .warning,
+          "a CSP with no script rule limits no scripts")
+    check(about("X-Frame-Options", notes([("X-Frame-Options", "DENY"), ("Content-Security-Policy", "frame-ancestors 'self'")]))
+            .first?.text.contains("instead") == true, "frame-ancestors wins over X-Frame-Options")
+    check(about("X-Content-Type-Options", notes([("X-Content-Type-Options", "sniff")])).first?.level == .warning, "only nosniff")
+
+    let cookieHeaders = h([("Set-Cookie", "sid=SECRETVALUE123; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=3600"),
+                           ("Set-Cookie", "theme=dark"), ("set-cookie", "x=1; SameSite=None")])
+    let cookies = SecurityHeaders.cookies(from: cookieHeaders)
+    check(cookies.map(\.name) == ["sid", "theme", "x"], "every cookie, by name")
+    check(cookies[0] == SecurityHeaders.Cookie(name: "sid", secure: true, httpOnly: true, sameSite: "Lax", domain: nil, path: "/", lifetime: "Max-Age=3600"),
+          "its flags: \(cookies[0])")
+    let cookieNotes = SecurityHeaders.notes(for: cookieHeaders, isHTTPS: true).filter { $0.header == "Set-Cookie" }
+    check(!cookieNotes.contains { $0.text.contains("SECRETVALUE123") || $0.text.contains("dark") }, "never a cookie's value")
+    check(cookieNotes.map(\.level) == [.info, .warning, .warning], "a cookie without Secure over HTTPS is a warning: \(cookieNotes.map(\.text))")
+
+    // DNS.
+    func name(_ labels: [String]) -> [UInt8] { labels.flatMap { [UInt8($0.utf8.count)] + Array($0.utf8) } + [0] }
+    check(DNSRecord.parse(type: 1, rdata: [93, 184, 216, 34]) == .a("93.184.216.34"), "A")
+    check(DNSRecord.parse(type: 28, rdata: [0x26, 0x06, 0x28, 0, 0x02, 0x20, 0, 1, 0x2, 0x48, 0x18, 0x93, 0x25, 0xc8, 0x19, 0x46])
+          == .aaaa("2606:2800:220:1:248:1893:25c8:1946"), "AAAA")
+    check(DNSRecord.parse(type: 1, rdata: [1, 2, 3]) == nil, "an A of three bytes is not one")
+    check(DNSRecord.parse(type: 5, rdata: name(["www", "example", "com"])) == .name("www.example.com."), "CNAME")
+    check(DNSRecord.parse(type: 15, rdata: [0, 10] + name(["mail", "example", "com"])) == .mx(preference: 10, host: "mail.example.com."), "MX")
+    check(DNSRecord.parse(type: 16, rdata: [5] + Array("v=spf".utf8) + [3] + Array("a b".utf8)) == .txt(["v=spf", "a b"]), "TXT, several strings")
+    check(DNSRecord.parse(type: 16, rdata: [9, 65]) == nil, "a TXT string longer than what is there")
+    let soa = name(["ns1", "example", "com"]) + name(["hostmaster", "example", "com"]) + [0, 0, 0, 1, 0, 0, 0x0e, 0x10, 0, 0, 0x07, 0x08, 0, 0x12, 0x75, 0, 0, 0, 0x0e, 0x10]
+    check(DNSRecord.parse(type: 6, rdata: soa)?.text == "ns1.example.com. hostmaster.example.com. 1 3600 1800 1209600 3600", "SOA")
+    check(DNSRecord.parse(type: 33, rdata: [0, 1, 0, 5, 0x14, 0x66] + name(["sip", "example", "com"])) == .srv(priority: 1, weight: 5, port: 5222, target: "sip.example.com."), "SRV")
+    check(DNSRecord.parse(type: 257, rdata: [0, 5] + Array("issue".utf8) + Array("letsencrypt.org".utf8)) == .caa(critical: false, tag: "issue", value: "letsencrypt.org"), "CAA")
+    // HTTPS 1 . alpn=h2,h3 port=8443 ipv4hint=1.2.3.4 ech
+    var https: [UInt8] = [0, 1, 0]
+    https += [0, 1, 0, 6, 2, 104, 50, 2, 104, 51]
+    https += [0, 3, 0, 2, 0x20, 0xFB]
+    https += [0, 4, 0, 4, 1, 2, 3, 4]
+    https += [0, 5, 0, 3, 9, 9, 9]
+    check(DNSRecord.parse(type: 65, rdata: https)?.text == "1 . alpn=h2,h3 port=8443 ipv4hint=1.2.3.4 ech=present (3 bytes)",
+          "HTTPS with its parameters: \(String(describing: DNSRecord.parse(type: 65, rdata: https)?.text))")
+    check(DNSRecord.parse(type: 65, rdata: [0, 0] + name(["cdn", "example", "net"])) == .service(priority: 0, target: "cdn.example.net.", parameters: []),
+          "an HTTPS alias")
+    check(DNSRecord.parse(type: 65, rdata: [0, 1, 0] + [0, 3, 0, 2, 1, 1] + [0, 1, 0, 3, 2, 104, 50]) == nil, "keys out of order are refused")
+    check(DNSRecord.parse(type: 5, rdata: [0xC0, 0x0C]) == nil, "a compression pointer has nothing to point into")
+    check(DNSRecord.parse(type: 5, rdata: [64] + Array(repeating: 97, count: 64) + [0]) == nil, "a label over 63 bytes")
+    check(DNSRecord.parse(type: 5, rdata: Array(repeating: [63] + Array(repeating: 97, count: 63), count: 5).flatMap { $0 } + [0]) == nil,
+          "a name over 255 bytes")
+    check(DNSRecord.parse(type: 5, rdata: name(["a"]) + [1]) == nil, "bytes after the name")
+    check(DNSRecord.parse(type: 99, rdata: [1, 2, 3]) == .other(type: 99, bytes: 3), "an unknown type is kept by size")
+}
+checkConnectionInspection()
+
+// The Data panel (Data/*.swift): JSON with byte ranges, the TOML spec's own examples and its errors,
+// YAML as configuration files use it — anchors kept by reference and a billion laughs stopped at the
+// cap — conversion that reads back the same and says what it lost, and the tree's paging.
+func checkDataPanel() {
+    func doc(_ text: String, _ format: DataFormat) -> DataDocument? {
+        if case .success(let d) = DataParsing.parse(text, as: format) { return d }
+        return nil
+    }
+    func error(_ text: String, _ format: DataFormat) -> DataError? {
+        if case .failure(let e) = DataParsing.parse(text, as: format) { return e }
+        return nil
+    }
+    func json(_ d: DataDocument?) -> String {
+        guard let d, case .success(let node) = d.expanded() else { return "nil" }
+        return node.jsonValue.compact
+    }
+
+    // JSON.
+    let j = doc(#"{"id": 12345678901234567890, "f": 1.0, "s": "a\u00e9\ud83d\ude00", "list": [true, null]}"#, .json)
+    check(json(j) == #"{"id":12345678901234567890,"f":1.0,"s":"aé😀","list":[true,null]}"#, "JSON keeps numbers as written and order: \(json(j))")
+    if let root = j?.root, case .object(let m) = root.value {
+        check(m[0].value.range == 7..<27, "each value knows its bytes: \(m[0].value.range)")
+    }
+    check(error(#"{"a": 01}"#, .json) != nil && error(#"{"a": 1,}"#, .json) != nil && error("[1] x", .json) != nil, "bad JSON is refused")
+    check(error(String(repeating: "[", count: 300) + String(repeating: "]", count: 300), .json)?.message.contains("deep") == true, "nesting is limited")
+    check(error("{\n\n\"a\": tru}", .json)?.line == 3, "an error has its line")
+    let lines = doc("{\"a\":1}\n\n{\"a\":2}\n", .jsonLines)
+    check(json(lines) == #"[{"a":1},{"a":2}]"#, "JSON Lines is a list: \(json(lines))")
+    check(error("{\"a\":1}\n{bad}\n", .jsonLines)?.line == 2, "and an error says which line")
+
+    // Detecting.
+    check(DataParsing.detect(" {\"a\": 1}") == .json && DataParsing.detect("{\"a\":1}\n{\"a\":2}") == .jsonLines
+          && DataParsing.detect("name = \"x\"\n[table]\n") == .toml && DataParsing.detect("[package]\nname = \"x\"") == .toml
+          && DataParsing.detect("a: 1\nb: [1, 2]") == .yaml && DataParsing.detect("- a\n- b") == .yaml, "formats are told apart")
+
+    // TOML.
+    let toml = #"""
+    # This is a TOML document
+    title = "TOML Example"
+    [owner]
+    name = "Tom Preston-Werner"
+    dob = 1979-05-27T07:32:00-08:00
+    [database]
+    enabled = true
+    ports = [ 8000, 8001, 8002 ]
+    data = [ ["delta", "phi"], [3.14] ]
+    temp_targets = { cpu = 79.5, case = 72.0 }
+    [servers.alpha]
+    ip = "10.0.0.1"
+    role = "frontend"
+    [[products]]
+    name = "Hammer"
+    sku = 738594937
+    [[products]]
+    name = "Nail"
+    """#
+    check(json(doc(toml, .toml)) == #"{"title":"TOML Example","owner":{"name":"Tom Preston-Werner","dob":"1979-05-27T07:32:00-08:00"},"database":{"enabled":true,"ports":[8000,8001,8002],"data":[["delta","phi"],[3.14]],"temp_targets":{"cpu":79.5,"case":72.0}},"servers":{"alpha":{"ip":"10.0.0.1","role":"frontend"}},"products":[{"name":"Hammer","sku":738594937},{"name":"Nail"}]}"#,
+          "the spec's example document: \(json(doc(toml, .toml)))")
+    let strings = #"""
+    basic = "I'm a string. \"You can quote me\". \tTab \u00E9 \U0001F600"
+    multi = """
+    Roses are red
+    Violets are blue"""
+    trimmed = """\
+           The quick brown \
+           fox."""
+    literal = 'C:\Users\nodejs\templates'
+    mlit = '''
+    raw \n text
+    '''
+    quotes = """Here are two quotation marks: "". Simple enough."""
+    five = """"This," she said, "is just a pointless statement.""""
+    """#
+    if let s = doc(strings, .toml), case .object(let m) = s.root.value {
+        func text(_ k: String) -> String? { if case .string(let t)? = m.first(where: { $0.key == k })?.value.value { return t } else { return nil } }
+        check(text("basic") == "I'm a string. \"You can quote me\". \tTab é 😀", "basic string escapes")
+        check(text("multi") == "Roses are red\nViolets are blue", "a multi-line string drops its first line break")
+        check(text("trimmed") == "The quick brown fox.", "a line-ending backslash trims: \(text("trimmed") ?? "nil")")
+        check(text("literal") == #"C:\Users\nodejs\templates"# && text("mlit") == "raw \\n text\n", "literal strings take no escapes")
+        check(text("five") == "\"This,\" she said, \"is just a pointless statement.\"", "quotes beside the closing ones: \(text("five") ?? "nil")")
+    } else { check(false, "the strings document reads: \(String(describing: error(strings, .toml)))") }
+    let numbers = "a = +99\nb = 1_000\nc = 0xDEAD_BEEF\nd = 0o755\ne = 0b1101\nf = 6.626e-34\ng = -inf\nh = nan\ni = 1979-05-27\nj = 07:32:00.999\nk = 1979-05-27 07:32:00\n"
+    check(json(doc(numbers, .toml)) == #"{"a":"+99","b":"1_000","c":"0xDEAD_BEEF","d":"0o755","e":"0b1101","f":6.626e-34,"g":"-inf","h":"nan","i":"1979-05-27","j":"07:32:00.999","k":"1979-05-27 07:32:00"}"#,
+          "every kind of number and date, as written; JSON gets what it cannot write as text: \(json(doc(numbers, .toml)))")
+    check(json(doc("a.b.c = 1\na.d = 2\n[x]\ny.z = 3\n[x.w]\nv = 4", .toml)) == #"{"a":{"b":{"c":1},"d":2},"x":{"y":{"z":3},"w":{"v":4}}}"#, "dotted keys and sub-tables")
+    for (bad, why) in [("a = 1\na = 2", "twice"), ("[t]\n[t]", "twice"), ("a = {b = 1}\na.c = 2", "inline"),
+                       ("a = 01", "value"), ("a = 1__0", "value"), ("a = \"x", "closed"), ("a = 1 2", "same line"),
+                       ("[a]\nb.c = 1\n[a.b]", "twice"), ("a = {x = 1, }", "comma"), ("a = 1979-13-01", "value"), ("x = [1, 2", "array")] {
+        let e = error(bad, .toml)
+        check(e?.message.contains(why) == true, "refused (\(why)): \(bad.replacingOccurrences(of: "\n", with: " ⏎ ")) → \(e?.description ?? "accepted")")
+    }
+    check(error("a = 1\n\n\nb = = 2", .toml)?.line == 4, "with its line")
+
+    // YAML.
+    let workflow = """
+    name: Build
+    on:
+      push:
+        branches: [main]
+      pull_request:
+    jobs:
+      test:
+        runs-on: ubuntu-latest   # a comment
+        steps:
+          - uses: actions/checkout@v4
+          - name: Run
+            run: |
+              make test
+              make lint
+            env: { CI: "true", LEVEL: 3 }
+    """
+    check(json(doc(workflow, .yaml)) == #"{"name":"Build","on":{"push":{"branches":["main"]},"pull_request":null},"jobs":{"test":{"runs-on":"ubuntu-latest","steps":[{"uses":"actions/checkout@v4"},{"name":"Run","run":"make test\nmake lint\n","env":{"CI":"true","LEVEL":3}}]}}}"#,
+          "a GitHub Actions workflow: \(json(doc(workflow, .yaml)))")
+    let compose = """
+    x-base: &base
+      restart: always
+      image: app:1
+    services:
+      web:
+        <<: *base
+        image: app:2
+        ports:
+        - "8080:80"
+      db: *base
+    """
+    check(json(doc(compose, .yaml)) == #"{"x-base":{"restart":"always","image":"app:1"},"services":{"web":{"image":"app:2","ports":["8080:80"],"restart":"always"},"db":{"restart":"always","image":"app:1"}}}"#,
+          "anchors, aliases and a merge key, its own keys winning: \(json(doc(compose, .yaml)))")
+    if let c = doc(compose, .yaml), case .object(let m) = c.root.value, case .object(let services) = m[1].value.value {
+        check(services.first { $0.key == "db" }?.value.value == .alias("base"), "an alias is kept by reference until expanded")
+    }
+    let scalars = """
+    plain: hello world
+    yes: yes
+    on: off
+    nothing: ~
+    empty:
+    int: -42
+    hex: 0x1F
+    float: 6.5e3
+    inf: .inf
+    single: 'it''s'
+    double: "tab\\there \\u00e9"
+    folded: >
+      one
+      two
+
+      three
+    keep: |+
+      a
+
+    strip: >-
+      a
+      b
+    tagged: !!str 123
+    custom: !Ref MyBucket
+    long plain: this goes
+      on and on
+    """
+    check(json(doc(scalars, .yaml)) == #"{"plain":"hello world","yes":"yes","on":"off","nothing":null,"empty":null,"int":-42,"hex":"0x1F","float":6.5e3,"inf":".inf","single":"it's","double":"tab\there é","folded":"one two\nthree\n","keep":"a\n\n","strip":"a b","tagged":"123","custom":"MyBucket","long plain":"this goes on and on"}"#,
+          "scalars by the core schema — yes and off stay strings — quoted, folded, literal, chomped, tagged: \(json(doc(scalars, .yaml)))")
+    if let s = doc(scalars, .yaml), case .object(let m) = s.root.value {
+        check(m.first { $0.key == "custom" }?.value.tag == "!Ref", "a custom tag is kept as a label")
+    }
+    let multi = "---\nkind: A\n---\nkind: B\n...\n"
+    check(json(doc(multi, .yaml)) == #"[{"kind":"A"},{"kind":"B"}]"#, "several documents are a list")
+    check(json(doc("- a\n- - b\n  - c\n- k: v\n  k2: v2\n", .yaml)) == #"["a",["b","c"],{"k":"v","k2":"v2"}]"#, "nested and compact sequences")
+    check(json(doc("list:\n- 1\n- 2\nnext: x", .yaml)) == #"{"list":[1,2],"next":"x"}"#, "a sequence at the key's own indent")
+    check(json(doc("q: \"one\n  two\"\n", .yaml)) == #"{"q":"one two"}"#, "a quoted value over two lines folds")
+    check(json(doc("a: [1, {b: c}, \"d, e\"]\n", .yaml)) == #"{"a":[1,{"b":"c"},"d, e"]}"#, "flow collections")
+    check(json(doc("a: {\n  x: 1,\n  y: 2\n}\n", .yaml)) == #"{"a":{"x":1,"y":2}}"#, "a flow mapping over lines")
+    check(json(doc("url: http://example.com:8080/x\n", .yaml)) == #"{"url":"http://example.com:8080/x"}"#, "a colon not followed by a space is part of the value")
+    for (bad, why) in [("a: 1\na: 2", "twice"), ("? complex\n: x", "complex"), ("a:\n\tb: 1", "tab"), ("a: *nope", "no anchor"),
+                       ("a: \"open", "not closed"), ("a: [1, 2", "not closed"), ("a:\n  b: 1\n   c: 2", "indented more")] {
+        let e = error(bad, .yaml)
+        check(e?.message.contains(why) == true, "refused (\(why)): \(bad.replacingOccurrences(of: "\n", with: " ⏎ ")) → \(e?.description ?? "accepted")")
+    }
+
+    // A billion laughs: references are cheap, expansion is capped.
+    var laughs = "a: &a [\"lol\",\"lol\",\"lol\",\"lol\",\"lol\",\"lol\",\"lol\",\"lol\",\"lol\"]\n"
+    var previous = "a"
+    for name in ["b", "c", "d", "e", "f", "g", "h", "i"] {
+        laughs += "\(name): &\(name) [*\(previous),*\(previous),*\(previous),*\(previous),*\(previous),*\(previous),*\(previous),*\(previous),*\(previous)]\n"
+        previous = name
+    }
+    let started = Date()
+    if let bomb = doc(laughs, .yaml) {
+        check(bomb.expanded() == .failure(DataDocument.TooLarge()), "expanding a billion laughs stops at the cap")
+        check(Date().timeIntervalSince(started) < 10, "and quickly")
+        check(bomb.expanded(limit: 100).map { _ in true } != .success(true), "a smaller cap too")
+    } else { check(false, "the billion laughs document reads (by reference)") }
+    check(error(String(repeating: "- ", count: 300) + "x", .yaml)?.message.contains("deep") == true, "a sequence nested 300 deep is refused, not a crash")
+    check(error(String(repeating: "[", count: 300) + String(repeating: "]", count: 300), .yaml)?.message.contains("deep") == true, "and so is a flow list nested 300 deep")
+
+    // The outline.
+    let big = DataNode(.array((0..<1000).map { DataNode(.number(String($0)), range: 0..<0) }), range: 0..<0)
+    let rows = DataOutline.rows(big, expanded: ["$"])
+    check(rows.count == 1 + DataOutline.pageSize + 1, "a page of children, then a more line: \(rows.count)")
+    if case .more(_, let remaining) = rows.last?.content { check(remaining == 800, "with how many are left") } else { check(false, "a more line") }
+    check(DataOutline.rows(big, expanded: ["$"], shown: ["$": 1000]).count == 1001, "asked, it shows them all")
+    check(DataOutline.rows(big, expanded: []).count == 1, "closed, just the root")
+    check(DataOutline.jsonPath(["items", "[3]", "name"]) == "$.items[3].name" && DataOutline.jsonPath(["a key", "x"]) == #"$["a key"].x"#, "paths")
+    if let w = doc(workflow, .yaml) {
+        let offset = Array(workflow.utf8).firstIndex(of: UInt8(ascii: "u"))! // "ubuntu-latest" is the first u in the text? find it properly below
+        _ = offset
+        let index = workflow.range(of: "ubuntu-latest").map { workflow.utf8.distance(from: workflow.startIndex, to: $0.lowerBound) } ?? 0
+        check(DataOutline.path(covering: index + 2, in: w.root) == ["jobs", "test", "runs-on"], "a place in the source finds its node: \(DataOutline.path(covering: index + 2, in: w.root))")
+    }
+}
+checkDataPanel()
+func checkDataEmit() {
+    func node(_ text: String, _ f: DataFormat) -> DataNode? {
+        guard case .success(let d) = DataParsing.parse(text, as: f), case .success(let n) = d.expanded() else { return nil }
+        return n
+    }
+    let samples: [(String, DataFormat)] = [
+        (##"{"a": 1, "b": [true, null, "x: y"], "c": {"d": "line1\nline2\n", "e": " padded "}, "f": [{"g": 1}, {"g": 2}], "h": "yes", "i": "123", "j": "", "k": "#tag", "l": {}}"##, .json),
+        ("name: x\nlist:\n- 1\n- a: b\n  c: [1, 2]\nmulti: |\n  one\n  two\nempty: []\n", .yaml),
+        ("title = \"t\"\n[db]\nports = [1, 2]\n[[srv]]\nname = \"a\"\n[[srv]]\nname = \"b\"\n", .toml),
+    ]
+    for (text, format) in samples {
+        guard let original = node(text, format) else { check(false, "sample reads: \(format)"); continue }
+        for target in [DataFormat.json, .yaml] {
+            let out = DataEmit.write(original, as: target, from: format)
+            let back = node(out.text, target)
+            check(back?.jsonValue == original.jsonValue, "\(format.title) → \(target.title) reads back the same:\n\(out.text)")
+        }
+    }
+    // TOML round trip, where TOML can hold it.
+    if let original = node(samples[2].0, .toml) {
+        let out = DataEmit.write(original, as: .toml, from: .toml)
+        check(node(out.text, .toml)?.jsonValue == original.jsonValue && out.losses.isEmpty, "TOML → TOML reads back:\n\(out.text)")
+    }
+    if let fromJSON = node(samples[0].0, .json) {
+        let out = DataEmit.write(fromJSON, as: .toml, from: .json)
+        check(out.losses.contains { $0.contains("no null") }, "TOML says it dropped the null: \(out.losses)")
+        check(node(out.text, .toml) != nil, "and what it writes is TOML:\n\(out.text)")
+    }
+    if let list = node("[1, 2]", .json) {
+        let out = DataEmit.write(list, as: .toml, from: .json)
+        check(out.losses.first?.contains("table at the top") == true && node(out.text, .toml) != nil, "a list goes under value in TOML")
+    }
+    if let dated = node("d = 1979-05-27\n", .toml) {
+        check(DataEmit.write(dated, as: .json, from: .toml).losses.contains { $0.contains("Dates") }, "dates becoming strings is said")
+    }
+    check(DataEmit.write(DataNode(.null, range: 0..<0), as: .yaml, from: .yaml).losses.isEmpty, "YAML to YAML loses nothing it can name")
+    check(DataEmit.plainIsSafe("hello world") && !DataEmit.plainIsSafe("true") && !DataEmit.plainIsSafe("12") && !DataEmit.plainIsSafe("a: b")
+          && !DataEmit.plainIsSafe("- x") && !DataEmit.plainIsSafe("") && !DataEmit.plainIsSafe(" x"), "what may be written plain")
+}
+checkDataEmit()
+func checkStructuredSelection() {
+    check(DataParsing.structuredFormat(of: "{\"a\": 1}") == .json && DataParsing.structuredFormat(of: "a: 1\nb: 2") == .yaml
+          && DataParsing.structuredFormat(of: "[x]\ny = 1") == .toml, "a selection that is data")
+    check(DataParsing.structuredFormat(of: "just some words") == nil && DataParsing.structuredFormat(of: "42") == nil
+          && DataParsing.structuredFormat(of: "{}") == nil && DataParsing.structuredFormat(of: "  ") == nil,
+          "and one that is not: a word, a number, nothing in it")
+}
+checkStructuredSelection()
+
+// MARK: Containers
+
+func checkContainers() {
+    let webID = String(repeating: "a1", count: 32)
+    let dbID = String(repeating: "b2", count: 32)
+    let oddID = String(repeating: "c3", count: 32)
+    let docker = """
+    {"Command":"\\"nginx -g\\"","CreatedAt":"2026-12-01 10:00:00 +0000 UTC","ID":"\(webID)","Image":"nginx:1.27","Labels":"com.docker.compose.project=shop,com.docker.compose.service=web,note=a,b","LocalVolumes":"0","Mounts":"","Names":"shop-web-1","Networks":"shop_default","Ports":"0.0.0.0:8080->80/tcp, :::8080->80/tcp, 443/tcp","RunningFor":"2 hours ago","Size":"0B","State":"running","Status":"Up 2 hours"}
+    {"ID":"\(dbID)","Image":"postgres:16","Labels":"com.docker.compose.project=shop,com.docker.compose.service=db","Names":"shop-db-1","Ports":"0.0.0.0:6000-6001->6000-6001/udp","State":"exited","Status":"Exited (1) 3 minutes ago"}
+    {"ID":"\(oddID)","Image":"busybox","Labels":"","Names":"x;rm -rf ~","Ports":"","State":"created","Status":"Created"}
+    not json at all
+    {"ID":"NOT-HEX","Image":"x","Names":"y","State":"running","Status":"Up"}
+    """
+    let list = ContainerEngine.docker.list(docker)
+    check(list.count == 3, "three containers, the lines that are not one left out: \(list.count)")
+    guard list.count == 3 else { return }
+    let web = list[0], db = list[1], odd = list[2]
+    check(web.id == webID && web.name == "shop-web-1" && web.image == "nginx:1.27" && web.state == .running, "a running one")
+    check(web.project == "shop" && web.service == "web" && web.labels["note"] == "a,b", "Compose labels, and a value with a comma in it")
+    check(web.ports == [Container.Port(hostIP: "0.0.0.0", hostPort: 8080, containerPort: 80, proto: "tcp"),
+                        Container.Port(hostIP: "::", hostPort: 8080, containerPort: 80, proto: "tcp"),
+                        Container.Port(hostIP: nil, hostPort: nil, containerPort: 443, proto: "tcp")],
+          "ports, v4 and v6 and unpublished: \(web.ports)")
+    check(web.publishedPorts.map(\.hostPort) == [8080], "one chip per host port")
+    check(db.state == .exited(code: 1) && db.state.label == "exited (1)", "an exit status from the status line")
+    check(db.ports.map(\.hostPort) == [6000, 6001] && db.ports.map(\.proto) == ["udp", "udp"], "a port range")
+    check(odd.state == .created && odd.name == "x;rm -rf ~", "a name is just text")
+
+    let podman = """
+    [{"Id":"\(webID)","Image":"docker.io/library/redis:7","Names":["cache"],"State":"running","Status":"Up 5 minutes",
+      "Ports":[{"host_ip":"","container_port":6379,"host_port":16379,"range":1,"protocol":"tcp"}],
+      "Labels":{"io.podman.compose.project":"x"}},
+     {"Id":"\(dbID)","Image":"alpine","Names":["job"],"State":"exited","Status":"Exited (0) 1 hour ago","Ports":null,"Labels":null}]
+    """
+    let pods = ContainerEngine.podman.list(podman)
+    check(pods.count == 2 && pods[0].name == "cache" && pods[0].ports == [Container.Port(hostIP: nil, hostPort: 16379, containerPort: 6379, proto: "tcp")],
+          "Podman's array, its ports as objects: \(pods)")
+    check(pods[1].state == .exited(code: 0) && pods[1].ports.isEmpty && pods[1].labels.isEmpty, "nulls are none")
+    check(ContainerEngine.podman.list("not json").isEmpty, "Podman output that is not JSON gives none")
+
+    let nerdctl = #"{"Command":"sleep","CreatedAt":"x","ID":"0123456789ab","Image":"alpine","Names":"sleepy","Ports":"","Status":"Up","Labels":""}"#
+    let n = ContainerEngine.nerdctl.list(nerdctl)
+    check(n.first?.id == "0123456789ab" && n.first?.state == .running, "nerdctl's short ID, and a state read from Up")
+
+    // Grouping.
+    let groups = ContainerListing.groups(list)
+    check(groups.map(\.project) == ["shop", nil] && groups[0].containers.map(\.name) == ["shop-web-1", "shop-db-1"],
+          "by project, running first, loose ones last: \(groups.map(\.project))")
+
+    // Commands: arrays, and an ID — never a name.
+    check(ContainerListing.arguments(.stop, id: webID) == ["stop", webID] && ContainerListing.arguments(.remove, id: webID) == ["rm", webID],
+          "actions as arguments; remove never forces")
+    check(ContainerListing.arguments(.stop, id: "x;rm -rf ~") == nil && ContainerListing.arguments(.stop, id: webID.uppercased()) == nil
+          && ContainerListing.arguments(.stop, id: "abc") == nil, "nothing that is not a hex ID")
+    let shell = ContainerListing.shellLine(binary: "/usr/local/bin/docker", id: webID)
+    check(shell == "/usr/local/bin/docker exec -it \(webID) sh -c 'command -v bash >/dev/null && exec bash || exec sh'", "a shell, by ID: \(shell ?? "nil")")
+    check(ContainerListing.shellLine(binary: "/Users/a b/.orbstack/bin/docker", id: webID)?.hasPrefix("'/Users/a b/.orbstack/bin/docker' exec") == true,
+          "the tool's path is quoted")
+    check(ContainerListing.shellLine(binary: "docker", id: webID) == nil && ContainerListing.shellLine(binary: "/x", id: odd.name) == nil,
+          "only a full path, and only an ID")
+    check(ContainerListing.logsLine(binary: "/usr/local/bin/docker", id: dbID) == "/usr/local/bin/docker logs -f --tail 500 \(dbID)", "logs")
+    check(ContainerListing.composeArguments(.stop, project: "shop") == ["compose", "-p", "shop", "stop"]
+          && ContainerListing.composeArguments(.stop, project: "Shop;x") == nil && ContainerListing.composeArguments(.remove, project: "shop") == nil,
+          "a whole project: start, stop or restart, a name Compose would make")
+    check(ContainerListing.isNotRunning("Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?")
+          && !ContainerListing.isNotRunning("Error: No such container: x"), "a daemon that is not running is told from other errors")
+    check(ContainerEngine.docker.extraCandidates(home: "/Users/a").contains("/Users/a/.orbstack/bin/docker"), "OrbStack's tool is looked for")
+}
+checkContainers()
+
 print("\(checks - failures)/\(checks) checks passed")
 exit(failures == 0 ? 0 : 1)

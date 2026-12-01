@@ -5,7 +5,21 @@ import AppKit
 struct ITerminalApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @StateObject private var settings = AppSettings.shared
-    @StateObject private var store = WorkspaceStore.shared
+    /// Not watched here: nothing in `body` reads the store, and every view that
+    /// does is given it as an environment object and watches it itself. Watched,
+    /// each change to it — many while a panel or the sidebar opens or closes —
+    /// rebuilt every scene, the menu bar item's included.
+    private let store = WorkspaceStore.shared
+
+    /// Passes on only a change. With the item off, SwiftUI can write `false`
+    /// back; `@Published` announces every write, equal or not, so the scenes
+    /// are rebuilt, it writes again, and the main thread never gets free.
+    private var menuBarItemInserted: Binding<Bool> {
+        Binding(
+            get: { settings.showMenuBarItem },
+            set: { if settings.showMenuBarItem != $0 { settings.showMenuBarItem = $0 } }
+        )
+    }
 
     var body: some Scene {
         // A single Window scene: terminal views are live AppKit views owned
@@ -24,6 +38,13 @@ struct ITerminalApp: App {
                 .tint(settings.accentColor)
                 // Nil for System, which leaves every font as it was drawn.
                 .fontDesign(settings.uiFontDesign.design)
+                // The root of this window goes only when the window closes:
+                // what the menu bar item's "Keep running with no window" acts on.
+                .onAppear { MenuBarPresence.mainWindowAppeared() }
+                .onDisappear { MenuBarPresence.mainWindowClosed() }
+                // Keeps this window's `openWindow` for Shortcuts actions, which
+                // run outside any view and may need to open it again.
+                .background(WindowOpenerCapture())
         }
         // Hides the title and makes the bar transparent. It does not remove
         // the title-bar-height safe area SwiftUI still insets content below —
@@ -85,6 +106,18 @@ struct ITerminalApp: App {
         .windowStyle(.hiddenTitleBar)
         .handlesExternalEvents(matching: [])
 
+        // The menu bar item, while Settings → General → Show in menu bar is on.
+        MenuBarExtra(isInserted: menuBarItemInserted) {
+            MenuBarPanelHost()
+                .environmentObject(settings)
+                .environmentObject(store)
+                .environment(\.appThemeID, settings.appThemeID)
+                .tint(settings.accentColor)
+        } label: {
+            MenuBarLabel()
+        }
+        .menuBarExtraStyle(.window)
+
         Settings {
             SettingsRootView()
                 .environmentObject(settings)
@@ -110,6 +143,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         LocalAPIServer.shared.applyEnabledState(AppSettings.shared.localAPIEnabled)
         // Forwards a person marked "start when iTERMiNAL opens".
         SavedTunnelRunner.shared.startAutomatic(settings: AppSettings.shared)
+        // The Automations panel's scheduled rules run from launch.
+        AutomationEngine.shared.start()
         // The Services menu's "New iTERMiNAL Tab at Folder".
         FinderIntegration.shared.register()
         // Not in any shipped build: only the Screenshots workflow defines this.

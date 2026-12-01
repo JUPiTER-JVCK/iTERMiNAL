@@ -1,4 +1,5 @@
 import Foundation
+import Security
 
 /// Things that stop a request from completing at all. A non-2xx status is
 /// *not* one of these — showing a 404 or a 500 is the whole point of an
@@ -117,6 +118,8 @@ final class HTTPRequestExecutor {
         )
         let (data, http) = try await runner.run(request, timeout: settings.httpRequestTimeout)
         let duration = Date().timeIntervalSince(startedAt)
+        var connection = runner.connection
+        if let status = connection.hops.indices.last { connection.hops[status].status = http.statusCode }
 
         let headers = http.allHeaderFields.compactMap { key, value -> HTTPHeaderField? in
             guard let name = key as? String else { return nil }
@@ -129,7 +132,8 @@ final class HTTPRequestExecutor {
             body: data,
             finalURL: http.url?.absoluteString ?? url.absoluteString,
             startedAt: startedAt,
-            duration: duration
+            duration: duration,
+            connection: connection
         )
     }
 }
@@ -159,6 +163,8 @@ private final class SizeLimitingRedirectRunner: NSObject, URLSessionDataDelegate
     private var exceededLimit = false
     private var stoppedAtHeaders = false
     private var continuation: CheckedContinuation<(Data, HTTPURLResponse), Error>?
+    /// What the connection was, recorded as it happened: read once `run` returns.
+    private(set) var connection = ConnectionDetails()
 
     init(
         followRedirects: Bool, sameOriginRedirectsOnly: Bool, maxResponseBytes: Int,
@@ -214,6 +220,54 @@ private final class SizeLimitingRedirectRunner: NSObject, URLSessionDataDelegate
             return
         }
         completionHandler(.allow)
+    }
+
+    /// Records the certificates the server presented and the system's verdict on
+    /// them, then answers exactly as `URLSession` does with no delegate at all:
+    /// `.performDefaultHandling`. Nothing here changes whether a connection is
+    /// trusted — Proxmox's pinned certificates are not consulted by the HTTP
+    /// client, and nothing is ever accepted that the system refuses.
+    func urlSession(
+        _ session: URLSession,
+        didReceive challenge: URLAuthenticationChallenge,
+        completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void
+    ) {
+        if challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust,
+           let trust = challenge.protectionSpace.serverTrust {
+            let chain = (SecTrustCopyCertificateChain(trust) as? [SecCertificate]) ?? []
+            var error: CFError?
+            let trusted = SecTrustEvaluateWithError(trust, &error)
+            connection.host = challenge.protectionSpace.host
+            connection.certificates = chain.map { Array(SecCertificateCopyData($0) as Data) }
+            connection.trust = trusted
+                ? .trusted
+                : .refused(error.map { CFErrorCopyDescription($0) as String } ?? "The system did not trust this certificate.")
+        }
+        completionHandler(.performDefaultHandling, nil)
+    }
+
+    /// Each hop's protocol, TLS, address and timings.
+    func urlSession(_ session: URLSession, task: URLSessionTask, didFinishCollecting metrics: URLSessionTaskMetrics) {
+        connection.hops = metrics.transactionMetrics.map { t in
+            ConnectionDetails.Hop(
+                url: t.request.url?.absoluteString ?? "",
+                status: (t.response as? HTTPURLResponse)?.statusCode,
+                protocolName: t.networkProtocolName,
+                tlsVersion: t.negotiatedTLSProtocolVersion.map { ConnectionDetails.tlsVersionName($0.rawValue) },
+                cipherSuite: t.negotiatedTLSCipherSuite.map { ConnectionDetails.cipherSuiteName($0.rawValue) },
+                remoteAddress: t.remoteAddress,
+                remotePort: t.remotePort,
+                reusedConnection: t.isReusedConnection,
+                proxy: t.isProxyConnection,
+                timing: .from(
+                    fetchStart: t.fetchStartDate, dnsStart: t.domainLookupStartDate, dnsEnd: t.domainLookupEndDate,
+                    connectStart: t.connectStartDate, connectEnd: t.connectEndDate,
+                    secureStart: t.secureConnectionStartDate, secureEnd: t.secureConnectionEndDate,
+                    requestStart: t.requestStartDate, requestEnd: t.requestEndDate,
+                    responseStart: t.responseStartDate, responseEnd: t.responseEndDate
+                )
+            )
+        }
     }
 
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {

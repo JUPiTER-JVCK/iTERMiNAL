@@ -86,6 +86,9 @@ struct HTTPResponseSummary: Equatable {
     var finalURL: String
     var startedAt: Date
     var duration: TimeInterval
+    /// The connection it came over: hops, timings, certificates, the system's
+    /// verdict. Nil where nothing was recorded.
+    var connection: ConnectionDetails? = nil
 }
 
 /// Free helpers over a request that don't belong to the struct itself.

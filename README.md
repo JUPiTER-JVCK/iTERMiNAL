@@ -462,6 +462,25 @@ A tour of the app in thirty-four pictures, in five groups.
 - **Task manager** — a panel on the right (⌥⌘T): every shell the app is running, wherever it lives: tab
   panes, the terminal dock, and the composer. Uptime while alive, exit code
   once it isn't, and one click to jump to it or stop it.
+- **Menu bar item** — Settings → General → **Show in menu bar** (off by
+  default) adds a terminal icon to the menu bar, filled while a terminal wants
+  attention. Its panel lists the terminals that need attention, every running
+  shell with its uptime (Go to, Stop — the Task manager's own), saved tunnels
+  with a switch each and the app's own forwards, and saved hosts to connect to;
+  then New Tab, New Tab at Folder…, Open iTERMiNAL, Settings and Quit. Nothing in
+  it polls while it is closed. **Keep running with no window**, beside it, takes
+  the Dock icon away when the main window is closed, while shells and tunnels go
+  on; opening the window brings it back.
+- **Shortcuts actions** — Open iTERMiNAL, New Tab (in a folder), New Tab with
+  Text, Connect to Host, Open Workspace, Start / Stop Saved Tunnel and Get
+  Running Tasks, for the Shortcuts app and Spotlight; the first three are there
+  without setting anything up. **None of them runs a command or types into a
+  terminal**: a shortcut can be shared from a link, so an action that ran one
+  could arrive inside a shortcut and run unread. *New Tab with Text* puts the
+  text at a new tab's prompt for you to read and run. A host is offered by its
+  name and address only. Whether Shortcuts lists these actions for the builds on
+  the Releases page, which are ad-hoc signed rather than signed with a
+  Developer ID, has not been checked yet.
 - **System monitor** — live CPU, memory, GPU and network for the machine along
   the bottom right of the window; hover for the detail, including the app's own
   footprint. Switch it off in Settings → Appearance and the sampling stops too.
@@ -541,7 +560,26 @@ A tour of the app in thirty-four pictures, in five groups.
   over it — and nothing more: it is not sent, and Return is still what runs it,
   with the warnings about risky commands applying as they do to anything typed.
   Text with a control character in it (an escape, say) is refused. Skills stay
-  on this Mac. Automations, the panel next to it, is still to come.
+  on this Mac.
+- **Automations** — the panel next to Skills: rules of the form *when* something
+  happens, *only if* some conditions hold, *do* something. When: a command
+  finishes (needs [shell integration](#shell-integration)), a terminal ends, a
+  terminal asks for attention, a line of output contains some text, or a time of
+  day or interval while the app is running. Only if: it succeeded or failed, it
+  ran at least so long, the command matches a wildcard (`make *`), the terminal
+  is local, over ssh or to one saved host, and you are not looking at it. Do:
+  notify (through Pane attention, so its setting is the master switch), mark the
+  tab, offer a skill, or — on a schedule — open a tab with a skill's text at its
+  prompt. **Nothing a rule does runs a command**: an offered skill waits under
+  Activity until you press Use, which puts it in the composer's input, and a
+  tab's prompt is left for Return. A rule started by output can only notify or
+  mark, because output is text anyone can write — a file you `cat`, a page you
+  `curl`, a server at the far end of ssh. Each rule waits at least ten seconds
+  between firings, all of them together fire at most twenty times a minute, and
+  a scheduled time missed while the Mac slept is listed as missed, not run late.
+  The Activity list is kept in memory and names rules and tabs, never output or
+  commands. Rules stay on this Mac and are not in exported snapshots. Design:
+  [`docs/design/automations.md`](docs/design/automations.md).
 - **Cheatsheet** — a panel on the right, from the rail's `···` menu (pin it to
   the rail, or open it from the panels menu or the command palette): programs on the left and, for the one you
   pick, its flags and the commands people reach for, each with a line on what it
@@ -583,6 +621,62 @@ A tour of the app in thirty-four pictures, in five groups.
   screen-sharing endpoints, and whatever the local network is advertising right
   now. VNC and RDP open through the system's own client; SSH, SFTP and web open
   in the app.
+- **Environment panel** — from the panels menu, the command palette, or
+  **Inspect Environment** on a terminal's right-click menu: for the terminal in
+  focus, every folder on its `PATH` in order, with what is wrong with each — a
+  folder that is not there, a duplicate that never decides anything, `.` or an
+  empty entry (wherever the shell is, so a program in a project folder can stand
+  in for a system one), a `~` PATH does not expand, a folder others can write to
+  — and where each came from (`/etc/paths`, `/etc/paths.d/…`, iTERMiNAL's own
+  tools folder, added last on purpose). **Which runs** takes a name and lists
+  every executable of it along `PATH`, the first marked as the one that runs,
+  links followed to their Homebrew formula. Then the environment the shell
+  started with, read from the kernel, each variable marked when iTERMiNAL set it
+  or the tab's launch did, and — when a program is running in front of the
+  shell — the environment *it* started with, which has everything the shell had
+  exported by then. Each part says how current it is: the shell's own
+  environment is as it started, so a later `export` and anything `.zshrc` did
+  are not in it; with [shell integration](#shell-integration) on, `PATH` is the
+  live one. Values that look like credentials are hidden until **Show**, and the
+  filter matches only values that are shown. The shell integration's code is
+  never shown. A remote tab's environment is on another machine and is not read.
+  Design: [`docs/design/environment-inspector.md`](docs/design/environment-inspector.md).
+- **Data panel** — JSON (and JSON Lines), YAML and TOML as a tree: paste it,
+  drop a file on it, or choose **Open in Data** on an HTTP response, a terminal
+  selection that is an object or a list, or a file in the file browser
+  (`iterminalctl data.open path=…` too). The tree opens a page of a level at a
+  time, so an array of a hundred thousand items opens at once; ⌥-click opens or
+  closes everything below. **Source** shows the text with the selected value
+  selected, and a click in the text finds its value. A **JSONPath** box lists
+  what matches, to copy or open as a document of its own, and the path of what
+  is selected is one click to copy. **Convert** writes it as JSON, YAML or TOML
+  in a new tab and says what did not survive — TOML has no null, comments do not
+  carry over, dates become strings in JSON. YAML is read as configuration files
+  write it: block and flow collections, every kind of scalar, anchors and
+  aliases (kept as references; expanding them stops at a million nodes, so a
+  "billion laughs" file cannot run the Mac out of memory), merge keys, tags
+  shown as labels, and the core schema's types, under which `yes` and `on` stay
+  strings. What it does not read, such as complex `?` keys, is an error with its
+  line. TOML is read in full, with its rules on redefining keys and tables.
+  Documents are kept in memory, ten at most, and written only by Save As.
+  Design: [`docs/design/data-explorer.md`](docs/design/data-explorer.md).
+- **Containers panel** — the containers Docker, Podman or nerdctl knows about,
+  grouped by Compose project, with a state dot, the image, the tool's own status
+  line and a chip per published port (it opens `http://localhost:<port>` in the
+  browser panel, or in the HTTP client from its menu). It finds the tool on
+  PATH, in the usual folders, and where OrbStack, Docker Desktop and Rancher
+  Desktop keep theirs, offers a picker when there is more than one, and names
+  the tool and Docker context in use in its footer. While the panel is on
+  screen it follows the engine's `events` and lists again when something
+  changes; when it isn't, nothing runs. **Start**, **Stop**, **Restart**,
+  **Pause** and **Resume** run the tool directly, and so do a Compose
+  project's **Start / Stop / Restart All**. **Logs** and **Shell** open a new
+  tab running `logs -f` or `exec -it … sh`, so find, copy and scrollback work
+  as in any terminal. Those commands name the container by its ID, checked to
+  be hex, never by its name. **Inspect** opens the result in the Data panel.
+  **Remove** asks first and only offers a stopped container. An engine that
+  isn't running is reported, never started. No prune, no images or volumes.
+  Design: [`docs/design/containers-panel.md`](docs/design/containers-panel.md).
 - **Notes panel** — a scratchpad beside the terminal (⌥⌘N), saved as you type
   and kept out of exported snapshots.
 - **HTTP client** — a request builder and response viewer, as a split pane or
@@ -593,6 +687,49 @@ A tour of the app in thirty-four pictures, in five groups.
   through this app's best-effort secret masking (values that look like
   credentials, not a guarantee) before it touches disk, and stays out of
   exported snapshots.
+
+  *Connection.* Beside Body and Extract, the **Connection** tab says how the
+  response came: each hop's protocol (HTTP/1.1, h2, h3), TLS version and cipher,
+  the address reached and what kind it is, and a bar of where the time went —
+  DNS, connect, TLS, request, waiting, download, a part that did not happen
+  shown as such. Then the certificates the server presented, the server's own
+  first, read field by field (names covered, validity, key, usages, where to
+  check revocation, Certificate Transparency timestamps counted), whether they
+  cover the host asked for, the system's verdict in its own words, fingerprints,
+  and PEM to copy or save or open in the Bytes panel. The verdict is recorded and
+  never changed: the request is trusted or refused exactly as before. Last, notes
+  on the response's security headers — HSTS, CSP, framing, `nosniff`, cookies by
+  name and flags, never their values — which are notes, not a grade. A padlock
+  beside the status (`TLS 1.3 · 61 days`) opens the tab. All of it is held in
+  memory with the response and never written down.
+
+  *Collections.* The column beside the builder switches between **History**
+  and **Collections**: folders of `.http` files — the format JetBrains' HTTP
+  Client and VS Code's REST Client share — chosen with **Add Folder…**, or
+  **Open in HTTP Client** on a `.http` file in the file browser, plus *Saved
+  Requests*, the app's own. A click loads a request into the builder and sends
+  nothing. **Save** — or **⌘S** while the HTTP client has focus — writes it back into its file, changing only that request's
+  lines: comments, spacing and anything not understood — a JetBrains response
+  script, which is kept and never run — come back exactly as they were, and a
+  request saved unchanged leaves the file byte for byte the same. **Save to
+  Collection…** adds a request to the end of a file, or starts a new one.
+  `{{variables}}` are filled in when a request is sent, from the chosen
+  environment (`http-client.env.json` in the collection's folder, JetBrains'
+  file), the file's own `@name = value` lines, and `{{$uuid}}`,
+  `{{$timestamp}}`, `{{$isoTimestamp}}` and `{{$randomInt}}`;
+  `{{login.response.body.$.token}}` and `{{login.response.headers.X-Token}}`
+  read the last response of a named request in the same file, held in memory
+  only. A name with no value stops the request, with the reason; it is never
+  sent as braces. **A secret's value is kept in the Keychain**, its name in the
+  environment file with an empty value, and **it is sent only to the hosts
+  listed for it**: a `.http` file pulled from a repository with a new address in
+  it cannot carry your token there. History keeps `{{token}}` where a secret was
+  sent, not its value. `{{$processEnv}}` and `{{$dotenv}}` are refused, so a
+  file from elsewhere cannot read this Mac's environment. A body of
+  `< ./file` sends a text file beside the `.http` file, never one outside its
+  folder. **Copy as cURL** copies the request as written; **Copy as cURL,
+  Variables Filled In** copies it as it would be sent, secrets and all, and says
+  so. Design: [`docs/design/http-collections.md`](docs/design/http-collections.md).
 
   *Building a request.* The method menu's **Other…** takes any method
   (`PROPFIND`, `REPORT`), refusing one with a space or other character that
@@ -986,7 +1123,10 @@ as it starts and taken back out of its environment at once, so nothing the shell
 runs inherits it and nothing printed to the terminal — a file you `cat`, a
 program over ssh — can pass for a command. iTERMiNAL keeps it in memory where a
 typed line goes, under the same rules: the tab's name and the quick reference's
-record of what ran. They use OSC 633, the code VS Code's integration uses,
+record of what ran. Before a prompt, when it has changed, the hooks also send
+`PATH` — only `PATH`, nothing else from the environment, signed with the same
+code, and not at all when it is over 4000 characters — for the Environment
+panel, which can then show `PATH` as it is after your `.zshrc`. They use OSC 633, the code VS Code's integration uses,
 because SwiftTerm already handles OSC 133 itself and keeps no exit status; and
 the marks are believed only from a tab started with the hooks. A program running
 in such a tab can still print a start, an end or a status, which could change
@@ -1183,6 +1323,8 @@ iterminalctl exec web1 uptime
 | `host.exec` | `host`, and `command` (a line, used as written) or `argv` (a list of words, each quoted for the host), `timeout` — see [Running a command on a host](#running-a-command-on-a-host) |
 | `terminal.reconnect` | `session` |
 | `subscribe` / `unsubscribe` | `events` |
+| `automation.list`, `automation.setEnabled` | `id`, `enabled` — rules are listed and switched on or off; they are not created over the API |
+| `data.open` | `text` or `path`, `format` (`json`, `jsonLines`, `yaml`, `toml`), `title` — opens it in the Data panel |
 
 The wire protocol is newline-delimited JSON over a Unix socket, so any language
 can speak it:
@@ -1267,6 +1409,8 @@ iterminalctl subscribe events=session.exited,tab.created
 | `session.directory` / `session.title` | the shell reports a new cwd or title |
 | `session.activity` | a session repaints (debounced to 4/sec) |
 | `session.attention` | bell / OSC 9 / 777 from a pane (debounced ~1s; separate from activity) |
+| `session.command.finished` | a command ended in a tab with shell integration — `exitCode` and `seconds`, never the command |
+| `automation.fired` | an Automations rule did something — `rule`, `name`, `action`, and `session` when it was about a terminal |
 | `session.link` | the user clicks a link in a terminal |
 | `tab.created` / `tab.closed` / `tab.selected` | tab lifecycle |
 | `workspace.created`, `pane.split`, `pane.closed` | layout changes |
@@ -1572,6 +1716,15 @@ the button, which names the service (default `ipwho.is`; any https service
 that takes the address in its URL can be put in its place). Only the address
 is sent — never the name you typed — and a private, loopback or reserved
 address is never sent at all.
+
+For a name, Lookup also lists its **DNS records** — A, AAAA, CNAME, NS, MX,
+TXT, SOA, SRV, CAA and HTTPS/SVCB, with an HTTPS record's ALPN, port, address
+hints and whether it offers Encrypted Client Hello — asked of the same resolver
+in the same way. **Check Certificate** makes a TLS handshake with the name, on
+443 or a port you give, and shows the chain it presents and what this Mac makes
+of it, with no request sent. A certificate the system refuses is shown and the
+handshake ends there; nothing is ever accepted that the system would not accept,
+so an expired or self-signed certificate can be looked at, never used.
 
 ### Remote ports
 
@@ -2549,7 +2702,7 @@ tab will run.
 - [x] HTTP client pane: request builder, response viewer, history
 - [x] HTTP client: declared-site explorer (`robots.txt` / `sitemap.xml` / links in fetched pages), command-line navigation
 - [x] HTTP client: Extract tab — parsers, queries, downloads, image previews, a bounded same-site crawl, assistant-read rows
-- [ ] HTTP client: saved `.http` collections
+- [x] HTTP client: saved `.http` collections and environments
 - [ ] Optional libghostty engine
 - [ ] Developer ID signed and notarized releases (builds are ad-hoc signed today)
 

@@ -388,6 +388,15 @@ struct CommandPaletteView: View {
             PaletteAction(id: "panel.byteTools", title: "Toggle Byte Tools Panel", subtitle: "Convert between bases, encodings and formats; hashes, floats, URLs, ASN.1", systemImage: "sidebar.right", shortcut: "⌥⌘K") {
                 store.togglePanel(.byteTools)
             },
+            PaletteAction(id: "panel.environment", title: "Toggle Environment Panel", subtitle: "The focused terminal's PATH, which program a name runs, and its environment", systemImage: "sidebar.right") {
+                store.togglePanel(.environment)
+            },
+            PaletteAction(id: "panel.data", title: "Toggle Data Panel", subtitle: "JSON, YAML and TOML as a tree, with a JSONPath query and conversion", systemImage: "sidebar.right") {
+                store.togglePanel(.data)
+            },
+            PaletteAction(id: "panel.containers", title: "Toggle Containers Panel", subtitle: "Docker, Podman or nerdctl containers by Compose project: start, stop, logs, a shell", systemImage: "sidebar.right") {
+                store.togglePanel(.containers)
+            },
             PaletteAction(id: "dock.toggle", title: "Toggle Terminal Dock", systemImage: "rectangle.bottomthird.inset.filled", shortcut: "⌘J") {
                 store.toggleBottomDock()
             },

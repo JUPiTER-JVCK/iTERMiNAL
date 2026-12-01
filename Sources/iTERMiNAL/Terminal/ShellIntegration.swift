@@ -32,8 +32,12 @@ private let zshEnvScript = #"""
 # for this shell alone, which is taken out of the environment below, so nothing this shell
 # starts inherits it and nothing printed to the terminal can pass for it. Each byte outside
 # plain ASCII is written as \xHH and a backslash as \\.
+#
+# Before each prompt, PATH (P) when it changed since the last one, signed and written the
+# same way, so the app's Environment panel can say what PATH really is now, after .zshrc.
+# Only PATH: nothing else in the environment is sent. A PATH over 4000 characters is not sent.
 if [[ -o interactive ]]; then
-  typeset -g __iterminal_ran= __iterminal_nonce=${ITERMINAL_NONCE-}
+  typeset -g __iterminal_ran= __iterminal_nonce=${ITERMINAL_NONCE-} __iterminal_path=
   __iterminal_preexec() {
     emulate -L zsh
     __iterminal_ran=1
@@ -53,6 +57,15 @@ if [[ -o interactive ]]; then
     if [[ -n $__iterminal_ran ]]; then
       print -n -- $'\e]633;D;'$ec$'\a'
       __iterminal_ran=
+    fi
+    if [[ -n $__iterminal_nonce && $PATH != $__iterminal_path ]] && (( ${#PATH} <= 4000 )); then
+      __iterminal_path=$PATH
+      setopt extended_glob
+      local value=$PATH
+      local LC_ALL=C
+      value=${value//\\/\\\\}
+      value=${value//(#m)[^ -~]/\\x${(l:2::0:)$(( [##16] #MATCH ))}}
+      print -rn -- $'\e]633;P;'$__iterminal_nonce';Path='$value$'\a'
     fi
     print -n -- $'\e]633;A\a'
   }
@@ -103,6 +116,9 @@ enum ShellIntegration {
         /// any `!!` already expanded and its aliases not. Sent just before
         /// `commandStart`, only by a shell holding the code (`parse(_:nonce:)`).
         case commandLine(String)
+        /// The shell's `PATH`, sent before a prompt when it changed: what it is
+        /// now, after the shell's startup files. Only from a shell holding the code.
+        case path(String)
     }
 
     /// Reads what follows `633;` in the sequence: `A`, `C`, `D`, `D;<status>`,
@@ -129,6 +145,8 @@ enum ShellIntegration {
             return .commandFinished(exitCode: code)
         case UInt8(ascii: "E"):
             return commandLine(in: bytes, nonce: nonce).map(Mark.commandLine)
+        case UInt8(ascii: "P"):
+            return path(in: bytes, nonce: nonce).map(Mark.path)
         default:
             return nil
         }
@@ -191,6 +209,53 @@ enum ShellIntegration {
         return result.trimmingCharacters(in: .whitespaces).isEmpty ? nil : result
     }
 
+    /// The most a `PATH` may take on the wire: the hook sends one of up to 4000
+    /// characters, at four bytes each written as four characters each.
+    static let maximumPathBytes = 64_100
+
+    /// The value in `P;<nonce>;Path=<value>`, under the same rules as a command
+    /// line: this shell's code, printable ASCII on the wire with `\\` and
+    /// `\xHH`, UTF-8 once decoded — and no control character at all, a tab
+    /// included, since no folder name on `PATH` has one by accident.
+    static func path(in bytes: [UInt8], nonce: String?) -> String? {
+        guard let nonce, !nonce.isEmpty else { return nil }
+        let head = Array("P;\(nonce);Path=".utf8)
+        guard bytes.count <= maximumPathBytes, bytes.starts(with: head) else { return nil }
+        guard let text = unescaped(bytes[head.count...]) else { return nil }
+        guard !text.unicodeScalars.contains(where: { $0.value < 0x20 || (0x7F...0x9F).contains($0.value) }) else { return nil }
+        return text
+    }
+
+    /// `\\` and `\xHH` undone, then read as UTF-8. Nil for anything that is not
+    /// printable ASCII on the wire, a bad escape, or bytes that are not UTF-8.
+    private static func unescaped(_ bytes: ArraySlice<UInt8>) -> String? {
+        var decoded: [UInt8] = []
+        var index = bytes.startIndex
+        while index < bytes.endIndex {
+            let byte = bytes[index]
+            guard byte >= 0x20, byte <= 0x7E else { return nil }
+            guard byte == UInt8(ascii: "\\") else {
+                decoded.append(byte)
+                index += 1
+                continue
+            }
+            guard index + 1 < bytes.endIndex else { return nil }
+            switch bytes[index + 1] {
+            case UInt8(ascii: "\\"):
+                decoded.append(byte)
+                index += 2
+            case UInt8(ascii: "x"):
+                guard index + 3 < bytes.endIndex,
+                      let high = hexDigit(bytes[index + 2]), let low = hexDigit(bytes[index + 3]) else { return nil }
+                decoded.append(high << 4 | low)
+                index += 4
+            default:
+                return nil
+            }
+        }
+        return String(bytes: decoded, encoding: .utf8)
+    }
+
     private static func hexDigit(_ byte: UInt8) -> UInt8? {
         switch byte {
         case UInt8(ascii: "0")...UInt8(ascii: "9"): return byte - UInt8(ascii: "0")
@@ -244,8 +309,9 @@ enum ShellIntegration {
                 defer { runningSince = nil }
                 let seconds = runningSince.map { max(0, now.timeIntervalSince($0)) }
                 return Finished(exitCode: exitCode, seconds: seconds)
-            case .commandLine:
+            case .commandLine, .path:
                 // What the command is, not when: the start is the C after it.
+                // And PATH says nothing about a command's start or end.
                 return nil
             }
         }

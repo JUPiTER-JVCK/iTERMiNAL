@@ -141,6 +141,8 @@ jobs:
             Sources/iTERMiNAL/Input/CommandSpecs.swift \
             Sources/iTERMiNAL/Input/OptionCompleter.swift \
             Sources/iTERMiNAL/Input/Skill.swift \
+            Sources/iTERMiNAL/Automations/AutomationRule.swift \
+            Sources/iTERMiNAL/Automations/AutomationMatching.swift \
             Sources/iTERMiNAL/Cheatsheet/CheatsheetModel.swift \
             Sources/iTERMiNAL/Cheatsheet/CheatsheetCurated.swift \
             Sources/iTERMiNAL/Cheatsheet/CheatsheetCuratedData.swift \
@@ -165,8 +167,17 @@ jobs:
             Sources/iTERMiNAL/AI/ErrorHelp.swift \
             Sources/iTERMiNAL/AI/LogAnalysis.swift \
             Sources/iTERMiNAL/HTTP/HTTPMessage.swift \
+            Sources/iTERMiNAL/HTTP/ConnectionInspection.swift \
+            Sources/iTERMiNAL/HTTP/X509Certificate.swift \
+            Sources/iTERMiNAL/Data/DataNode.swift \
+            Sources/iTERMiNAL/Data/TOMLParser.swift \
+            Sources/iTERMiNAL/Data/YAMLParser.swift \
+            Sources/iTERMiNAL/Data/DataEmit.swift \
             Sources/iTERMiNAL/HTTP/HTTPResponseFormatter.swift \
             Sources/iTERMiNAL/HTTP/HTTPRedaction.swift \
+            Sources/iTERMiNAL/HTTP/HTTPFile.swift \
+            Sources/iTERMiNAL/HTTP/HTTPTemplate.swift \
+            Sources/iTERMiNAL/HTTP/HTTPEnvironmentFile.swift \
             Sources/iTERMiNAL/HTTP/HTTPRequestTools.swift \
             Sources/iTERMiNAL/HTTP/HTTPHeaderCatalog.swift \
             Sources/iTERMiNAL/HTTP/CurlImport.swift \
@@ -211,6 +222,7 @@ jobs:
             Sources/iTERMiNAL/Files/SSHDefaults.swift \
             Sources/iTERMiNAL/Files/SSHControlSocket.swift \
             Sources/iTERMiNAL/Files/RemoteProblem.swift \
+            Sources/iTERMiNAL/Remote/ContainerListing.swift \
             Sources/iTERMiNAL/Files/PortForward.swift \
             Sources/iTERMiNAL/Files/SSHKeys.swift \
             Sources/iTERMiNAL/Remote/ListeningPorts.swift \
@@ -234,6 +246,7 @@ jobs:
             Sources/iTERMiNAL/Terminal/TerminalProfile.swift \
             Sources/iTERMiNAL/Terminal/GhosttyThemeFile.swift \
             Sources/iTERMiNAL/Terminal/ShellIntegration.swift \
+            Sources/iTERMiNAL/Terminal/EnvironmentInspection.swift \
             Sources/iTERMiNAL/Terminal/ActiveProgram.swift \
             Sources/iTERMiNAL/Terminal/TmuxQuery.swift \
             Sources/iTERMiNAL/Terminal/ShellIntegrationFiles.swift \

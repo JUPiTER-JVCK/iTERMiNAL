@@ -36,6 +36,18 @@ final class AppSettings: ObservableObject {
         }
     }
     @Published var restoreSession: Bool { didSet { defaults.set(restoreSession, forKey: "restoreSession") } }
+    /// The menu bar item: what is running and what wants attention, one click
+    /// away. Off by default.
+    @Published var showMenuBarItem: Bool {
+        didSet {
+            defaults.set(showMenuBarItem, forKey: "showMenuBarItem")
+            if !showMenuBarItem && menuBarKeepsRunning { menuBarKeepsRunning = false }
+        }
+    }
+    /// With the menu bar item on: once the main window is closed, the Dock icon
+    /// goes too, while shells and tunnels keep running. Off by default, since a
+    /// process with no Dock icon is easy to forget.
+    @Published var menuBarKeepsRunning: Bool { didSet { defaults.set(menuBarKeepsRunning, forKey: "menuBarKeepsRunning") } }
     @Published var shellPath: String { didSet { defaults.set(shellPath, forKey: "shellPath") } }
     @Published var loginShell: Bool { didSet { defaults.set(loginShell, forKey: "loginShell") } }
     @Published var defaultDirectory: String { didSet { defaults.set(defaultDirectory, forKey: "defaultDirectory") } }
@@ -298,6 +310,12 @@ final class AppSettings: ObservableObject {
     @Published var skills: [Skill] {
         didSet { persistSkills() }
     }
+    /// The Automations panel's rules (see `AutomationRule`). Kept on this Mac,
+    /// like skills, and not in exported snapshots: a rule can name a saved host
+    /// or a skill that another Mac does not have.
+    @Published var automationRules: [AutomationRule] {
+        didSet { persistAutomationRules() }
+    }
 
     @Published var composerSuggestFromShellHistory: Bool {
         didSet { defaults.set(composerSuggestFromShellHistory, forKey: "composerSuggestFromShellHistory") }
@@ -455,6 +473,8 @@ final class AppSettings: ObservableObject {
     private init() {
         launchAtLogin = defaults.bool(forKey: "launchAtLogin")
         restoreSession = defaults.object(forKey: "restoreSession") as? Bool ?? true
+        showMenuBarItem = defaults.bool(forKey: "showMenuBarItem")
+        menuBarKeepsRunning = defaults.bool(forKey: "menuBarKeepsRunning")
         shellPath = defaults.string(forKey: "shellPath") ?? ""
         loginShell = defaults.object(forKey: "loginShell") as? Bool ?? true
         editorChoiceTag = defaults.string(forKey: "editorChoiceTag") ?? EditorChoice.automatic.rawValue
@@ -571,6 +591,8 @@ final class AppSettings: ObservableObject {
         } else {
             skills = []
         }
+        // One rule at a time, so a rule that cannot be read does not cost the rest.
+        automationRules = defaults.data(forKey: "automationRules").map(AutomationRule.decodeList) ?? []
         composerAutoClose = defaults.object(forKey: "composerAutoClose") as? Bool ?? false
         composerShowNotes = defaults.object(forKey: "composerShowNotes") as? Bool ?? true
         composerKeepHistory = defaults.object(forKey: "composerKeepHistory") as? Bool ?? true
@@ -655,6 +677,12 @@ final class AppSettings: ObservableObject {
     private func persistSkills() {
         if let data = try? JSONEncoder().encode(skills) {
             defaults.set(data, forKey: "skills")
+        }
+    }
+
+    private func persistAutomationRules() {
+        if let data = try? JSONEncoder().encode(automationRules) {
+            defaults.set(data, forKey: "automationRules")
         }
     }
 
@@ -873,6 +901,8 @@ final class AppSettings: ObservableObject {
     func resetToDefaults() {
         launchAtLogin = false
         restoreSession = true
+        showMenuBarItem = false
+        menuBarKeepsRunning = false
         shellPath = ""
         loginShell = true
         defaultProfileID = ""

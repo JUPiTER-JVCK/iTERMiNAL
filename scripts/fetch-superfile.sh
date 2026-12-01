@@ -44,7 +44,10 @@ for pair in "arm64:${SUPERFILE_SHA256_ARM64}" "amd64:${SUPERFILE_SHA256_AMD64}";
   want="${pair#*:}"
   name="superfile-darwin-v${SUPERFILE_VERSION}-${arch}.tar.gz"
 
-  curl -fsSL --retry 3 -o "$work/$name" "$base/$name"
+  # --retry-all-errors: GitHub's download servers sometimes answer with an error
+  # that plain --retry does not cover (a 618, once, failed a build). Retrying any
+  # error is safe because the download is checked below before it is used.
+  curl -fsSL --retry 4 --retry-all-errors -o "$work/$name" "$base/$name"
   got="$(sha256 "$work/$name")"
   if [ "$got" != "$want" ]; then
     echo "error: $name hash mismatch" >&2
@@ -88,7 +91,10 @@ codesign --force --sign - "$out/spf"
 xattr -c "$out/spf" 2>/dev/null || true
 chmod 755 "$out/spf"
 
-curl -fsSL --retry 3 \
+# --retry-all-errors: GitHub's download servers sometimes answer with an error
+# that plain --retry does not cover (a 618, once, failed a build). Retrying any
+# error is safe because the download is checked below before it is used.
+curl -fsSL --retry 4 --retry-all-errors \
   -o "$out/licenses/superfile-LICENSE.txt" \
   "https://raw.githubusercontent.com/yorukot/superfile/v${SUPERFILE_VERSION}/LICENSE"
 if ! grep -q "MIT" "$out/licenses/superfile-LICENSE.txt"; then

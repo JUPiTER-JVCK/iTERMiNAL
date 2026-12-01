@@ -69,6 +69,24 @@ final class AttentionNotifier {
         }
     }
 
+    /// A banner for an automation that is not about a terminal — a scheduled
+    /// rule. Shown only when Pane attention is set to system banners, like
+    /// every other banner. One identifier per rule, so a rule that fires again
+    /// replaces its own banner.
+    func notifyAutomation(ruleID: UUID, title: String, body: String) {
+        guard AttentionSettings.shared.mode == .inAppAndSystem else { return }
+        let content = UNMutableNotificationContent()
+        content.title = Self.truncate(title)
+        content.body = Self.truncate(body)
+        content.sound = .default
+        let request = UNNotificationRequest(identifier: "automation-\(ruleID.uuidString)", content: content, trigger: nil)
+        center.add(request) { error in
+            if let error {
+                NSLog("Automation notification failed: \(error.localizedDescription)")
+            }
+        }
+    }
+
     private static func notificationTitle(
         _ attention: TerminalAttention,
         session: TerminalSession
