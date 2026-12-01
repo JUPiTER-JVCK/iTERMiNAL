@@ -5,7 +5,11 @@ import AppKit
 struct ITerminalApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @StateObject private var settings = AppSettings.shared
-    @StateObject private var store = WorkspaceStore.shared
+    /// Not watched here: nothing in `body` reads the store, and every view that
+    /// does is given it as an environment object and watches it itself. Watched,
+    /// each change to it — many while a panel or the sidebar opens or closes —
+    /// rebuilt every scene, the menu bar item's included.
+    private let store = WorkspaceStore.shared
 
     /// Passes on only a change. With the item off, SwiftUI can write `false`
     /// back; `@Published` announces every write, equal or not, so the scenes
@@ -104,7 +108,7 @@ struct ITerminalApp: App {
 
         // The menu bar item, while Settings → General → Show in menu bar is on.
         MenuBarExtra(isInserted: menuBarItemInserted) {
-            MenuBarPanel()
+            MenuBarPanelHost()
                 .environmentObject(settings)
                 .environmentObject(store)
                 .environment(\.appThemeID, settings.appThemeID)

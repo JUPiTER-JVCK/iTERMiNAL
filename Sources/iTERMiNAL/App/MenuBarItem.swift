@@ -71,6 +71,28 @@ enum MenuBarPresence {
     }
 }
 
+/// Builds the panel only while it is open. SwiftUI may keep a window-style
+/// menu bar extra's content alive while it is closed, and the panel watches the
+/// store, so it would otherwise be worked out again at every change to it.
+struct MenuBarPanelHost: View {
+    @State private var isOpen = false
+
+    var body: some View {
+        // A ZStack, not a Group: a Group's modifiers apply to each child, so
+        // swapping the placeholder for the panel would itself call
+        // onDisappear and swap it back.
+        ZStack {
+            if isOpen {
+                MenuBarPanel()
+            } else {
+                Color.clear.frame(width: 340, height: 120)
+            }
+        }
+        .onAppear { isOpen = true }
+        .onDisappear { isOpen = false }
+    }
+}
+
 /// The panel the menu bar item opens: what needs attention, what is running,
 /// tunnels, saved hosts, and a few ways in. Each row acts through the store's
 /// own methods — the ones the sidebar, the Task manager and Settings use — so
