@@ -1,7 +1,6 @@
 import AppIntents
 import AppKit
 import SwiftUI
-import UniformTypeIdentifiers
 
 // Actions for the Shortcuts app, Spotlight and Siri: open the app, a tab, a
 // saved host, a workspace; start or stop a saved tunnel; list what is running.
@@ -27,6 +26,18 @@ enum WindowOpener {
         MenuBarPresence.mainWindowAppeared()
         if let open = openWindow { open(id: "main") }
         NSApp.activate()
+    }
+}
+
+extension WindowOpener {
+    /// The folder a Shortcuts file parameter stands for: itself when it is a
+    /// folder on this Mac, the folder holding it when it is a file, and nil when
+    /// it is neither — the tab then opens where new tabs do.
+    static func folder(of file: IntentFile?) -> String? {
+        guard let url = file?.fileURL, url.isFileURL else { return nil }
+        var isFolder: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isFolder) else { return nil }
+        return isFolder.boolValue ? url.path : url.deletingLastPathComponent().path
     }
 }
 
@@ -145,13 +156,16 @@ struct NewTabIntent: AppIntent {
     static let description = IntentDescription("Opens a terminal tab on this Mac, in a folder if you give one. Nothing is run.")
     static let openAppWhenRun = true
 
-    @Parameter(title: "Folder", supportedContentTypes: [.folder])
+    // Not limited to folders with `supportedContentTypes`, which needs macOS 15:
+    // a file given here opens a tab in the folder it is in, as one dropped on
+    // the Dock icon does.
+    @Parameter(title: "Folder")
     var folder: IntentFile?
 
     @MainActor
     func perform() async throws -> some IntentResult {
         WindowOpener.showMain()
-        _ = WorkspaceStore.shared.newTab(directory: folder?.fileURL?.path)
+        _ = WorkspaceStore.shared.newTab(directory: WindowOpener.folder(of: folder))
         return .result()
     }
 }
@@ -166,13 +180,16 @@ struct NewTabWithTextIntent: AppIntent {
     @Parameter(title: "Text")
     var text: String
 
-    @Parameter(title: "Folder", supportedContentTypes: [.folder])
+    // Not limited to folders with `supportedContentTypes`, which needs macOS 15:
+    // a file given here opens a tab in the folder it is in, as one dropped on
+    // the Dock icon does.
+    @Parameter(title: "Folder")
     var folder: IntentFile?
 
     @MainActor
     func perform() async throws -> some IntentResult {
         WindowOpener.showMain()
-        WorkspaceStore.shared.newTab(typing: text, directory: folder?.fileURL?.path)
+        WorkspaceStore.shared.newTab(typing: text, directory: WindowOpener.folder(of: folder))
         return .result()
     }
 }

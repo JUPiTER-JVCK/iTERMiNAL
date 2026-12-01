@@ -198,4 +198,7 @@ So:
 - **Get Running Tasks returns lines of text** (title, place, uptime), not task
   entities: a task has no identity worth keeping between two runs of a shortcut.
 - **New Tab takes a folder, not a profile.** A profile parameter can follow.
+  The folder parameter accepts any file: limiting it to folders
+  (`supportedContentTypes`) needs macOS 15, and the app supports 14, so a file
+  opens a tab in the folder holding it, as a file dropped on the Dock icon does.
 
