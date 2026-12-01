@@ -32,7 +32,10 @@ trap 'rm -rf "$work"' EXIT
 # tldr-convert.py refuses the archive, before it writes anything, unless they
 # hash to TLDR_CONTENT_SHA256.
 url="https://github.com/tldr-pages/tldr/archive/${TLDR_COMMIT}.zip"
-curl -fsSL --retry 3 -o "$work/tldr.zip" "$url"
+# --retry-all-errors: GitHub's download servers sometimes answer with an error
+# that plain --retry does not cover (a 618, once, failed a build). Retrying any
+# error is safe because the download is checked below before it is used.
+curl -fsSL --retry 4 --retry-all-errors -o "$work/tldr.zip" "$url"
 
 mkdir -p "$out"
 python3 "$root/scripts/tldr-convert.py" "$work/tldr.zip" "$out" "$TLDR_VERSION" "$TLDR_CONTENT_SHA256"

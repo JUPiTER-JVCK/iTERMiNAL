@@ -39,7 +39,10 @@ sha256() {
 
 name="NerdFontsSymbolsOnly.tar.xz"
 url="https://github.com/ryanoasis/nerd-fonts/releases/download/v${NERD_FONTS_VERSION}/${name}"
-curl -fsSL --retry 3 -o "$work/$name" "$url"
+# --retry-all-errors: GitHub's download servers sometimes answer with an error
+# that plain --retry does not cover (a 618, once, failed a build). Retrying any
+# error is safe because the download is checked below before it is used.
+curl -fsSL --retry 4 --retry-all-errors -o "$work/$name" "$url"
 got="$(sha256 "$work/$name")"
 if [ "$got" != "$NERD_FONTS_SYMBOLS_SHA256" ]; then
   echo "error: $name hash mismatch" >&2
