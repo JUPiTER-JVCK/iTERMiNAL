@@ -190,6 +190,18 @@ def command_line(mark):
     return out.decode("utf-8")
 
 
+def path_value(mark):
+    """Reads P;<nonce>;Path=<value> as the app does: the same escapes as a command line,
+    and no control character at all. None if it is not one, or not this shell's."""
+    head = f"P;{NONCE};Path="
+    if not mark.startswith(head):
+        return None
+    value = command_line(f"E;{NONCE};" + mark[len(head):])
+    if value is None or any(ord(ch) < 0x20 or 0x7F <= ord(ch) <= 0x9F for ch in value):
+        return None
+    return value
+
+
 failures = []
 
 
@@ -373,8 +385,16 @@ def scenario_hostile_options(wrapper: Path):
             session.wait_for_marks("A", 1)
             run_commands(session, ["false", "true Über"], 1)
             marks = session.marks()
-            plain = [m for m in marks if not m.startswith("E;")]
+            plain = [m for m in marks if not m.startswith(("E;", "P;"))]
             check(plain == ["A"] + cycle(1) + cycle(0), f"marks and statuses are right: {plain}", session)
+            sent = [path_value(m) for m in marks if m.startswith("P;")]
+            # Split in two, so only the answer has PATHIS= in it and not the echo of the command.
+            session.send('print -r -- "PATH""IS=$PATH="')
+            session.pump(lambda: re.search(rb"PATHIS=[^=\r\n]*=", bytes(session.buffer)) is not None, "the PATH probe")
+            found = re.search(rb"PATHIS=([^=\r\n]*)=", bytes(session.buffer))
+            actual = found.group(1).decode() if found else None
+            check(len(sent) == 1 and sent[0] is not None and sent[0] == actual,
+                  f"PATH comes once and reads back exactly as the shell has it, whatever options they set: {sent} vs {actual}", session)
             lines = [command_line(m) for m in marks if m.startswith("E;")]
             check(lines == ["false", "true Über"], f"and so are the command lines: {lines!r}", session)
         finally:
@@ -449,7 +469,9 @@ def scenario_command_line(wrapper: Path):
             raw = [m for m in session.marks() if m.startswith("E;")]
             check(all(all(0x20 <= ord(ch) <= 0x7E for ch in m) for m in raw),
                   "and as printable ASCII throughout, so nothing in the line can end the sequence early")
-            marks = session.marks()
+            # PATH (P) comes before a prompt when it changed; what is checked here is
+            # each command's own marks, so it is set aside (scenario_path checks it).
+            marks = [m for m in session.marks() if not m.startswith("P;")]
             order = [m if not m.startswith("E;") else "E" for m in marks]
             check(order[:5] == ["A", "E", "C", "D;0", "A"] and order.count("E") == order.count("C"),
                   f"each comes just before its command's start: {order[:9]}")
@@ -460,8 +482,46 @@ def scenario_command_line(wrapper: Path):
                   f"the code is out of the environment: nothing the shell starts inherits it: {found.groups()[:3] if found else None}", session)
             check(found is not None and found.group(4) == b"<unset>",
                   f"and the C locale the hook writes in stays inside it: LC_ALL is {found.group(4) if found else None}")
-            check(NONCE.encode() not in bytes(session.buffer).replace(f"\x1b]633;E;{NONCE};".encode(), b""),
+            check(NONCE.encode() not in bytes(session.buffer).replace(f"\x1b]633;E;{NONCE};".encode(), b"")
+                  .replace(f"\x1b]633;P;{NONCE};".encode(), b""),
                   "and it is never printed but in the marks")
+        finally:
+            session.finish()
+    finally:
+        shutil.rmtree(home, ignore_errors=True)
+
+
+def scenario_path(wrapper: Path):
+    print("\nPATH, signed, before a prompt when it changed")
+    home = Path(tempfile.mkdtemp(prefix="itm-zsh-"))
+    try:
+        # As a .zshrc does: PATH after startup is not the PATH the shell was started with.
+        (home / ".zshrc").write_text(QUIET + 'PATH="$HOME/tools:$PATH"\n')
+        locale = utf8_locale()
+        session = Session(base_env(home, {"ZDOTDIR": str(wrapper), "ITERMINAL_NONCE": NONCE, "LANG": locale or "en_US.UTF-8"}))
+        try:
+            session.wait_for_marks("A", 1)
+            def paths():
+                return [path_value(m) for m in session.marks() if m.startswith("P;")]
+            first = paths()
+            check(len(first) == 1 and first[0] is not None and first[0].startswith(f"{home}/tools:"),
+                  f"the first prompt brings PATH as .zshrc left it: {first}", session)
+            check(session.marks()[:2] == [m for m in session.marks() if m.startswith("P;")][:1] + ["A"],
+                  "just before that prompt's A")
+            prompts = run_commands(session, ["true", "true"], 1)
+            check(len(paths()) == 1, f"nothing more while PATH stays the same: {len(paths())}")
+            weird = f"{home}/sp ace:{home}/back\\slash:{home}/Über:{home}/semi;colon"
+            prompts = run_commands(session, [f"PATH='{weird}:/usr/bin:/bin'"], prompts)
+            check(paths()[-1:] == [f"{weird}:/usr/bin:/bin"] and len(paths()) == 2,
+                  f"a changed PATH comes once, exactly — spaces, backslashes, UTF-8 and semicolons: {paths()[-1:]}", session)
+            raw = [m for m in session.marks() if m.startswith("P;")]
+            check(all(all(0x20 <= ord(ch) <= 0x7E for ch in m) for m in raw), "as printable ASCII on the wire")
+            prompts = run_commands(session, ['PATH="/usr/bin:/bin:${(l:4100::x:)}"'], prompts)
+            check(len(paths()) == 2, f"a PATH over 4000 characters is not sent: {len(paths())}")
+            prompts = run_commands(session, ['PATH=/usr/bin:/bin'], prompts)
+            check(paths()[-1:] == ["/usr/bin:/bin"], f"and a short one after it is: {paths()[-1:]}")
+            check(len([m for m in session.marks() if m.startswith("P;") and path_value(m) is None]) == 0,
+                  "every P mark reads back")
         finally:
             session.finish()
     finally:
@@ -533,6 +593,7 @@ def main() -> int:
         scenario_hostile_options(wrapper)
         scenario_hostile_options_in_zshenv(wrapper)
         scenario_command_line(wrapper)
+        scenario_path(wrapper)
         scenario_not_interactive(wrapper)
         scenario_control_without_wrapper()
     except TimeoutError as error:
