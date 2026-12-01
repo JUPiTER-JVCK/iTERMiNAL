@@ -462,6 +462,25 @@ A tour of the app in thirty-four pictures, in five groups.
 - **Task manager** — a panel on the right (⌥⌘T): every shell the app is running, wherever it lives: tab
   panes, the terminal dock, and the composer. Uptime while alive, exit code
   once it isn't, and one click to jump to it or stop it.
+- **Menu bar item** — Settings → General → **Show in menu bar** (off by
+  default) adds a terminal icon to the menu bar, filled while a terminal wants
+  attention. Its panel lists the terminals that need attention, every running
+  shell with its uptime (Go to, Stop — the Task manager's own), saved tunnels
+  with a switch each and the app's own forwards, and saved hosts to connect to;
+  then New Tab, New Tab at Folder…, Open iTERMiNAL, Settings and Quit. Nothing in
+  it polls while it is closed. **Keep running with no window**, beside it, takes
+  the Dock icon away when the main window is closed, while shells and tunnels go
+  on; opening the window brings it back.
+- **Shortcuts actions** — Open iTERMiNAL, New Tab (in a folder), New Tab with
+  Text, Connect to Host, Open Workspace, Start / Stop Saved Tunnel and Get
+  Running Tasks, for the Shortcuts app and Spotlight; the first three are there
+  without setting anything up. **None of them runs a command or types into a
+  terminal**: a shortcut can be shared from a link, so an action that ran one
+  could arrive inside a shortcut and run unread. *New Tab with Text* puts the
+  text at a new tab's prompt for you to read and run. A host is offered by its
+  name and address only. Whether Shortcuts lists these actions for the builds on
+  the Releases page, which are ad-hoc signed rather than signed with a
+  Developer ID, has not been checked yet.
 - **System monitor** — live CPU, memory, GPU and network for the machine along
   the bottom right of the window; hover for the detail, including the app's own
   footprint. Switch it off in Settings → Appearance and the sampling stops too.
@@ -618,7 +637,7 @@ A tour of the app in thirty-four pictures, in five groups.
   Client and VS Code's REST Client share — chosen with **Add Folder…**, or
   **Open in HTTP Client** on a `.http` file in the file browser, plus *Saved
   Requests*, the app's own. A click loads a request into the builder and sends
-  nothing. **⌘S** saves it back into its file, changing only that request's
+  nothing. **Save** — or **⌘S** while the HTTP client has focus — writes it back into its file, changing only that request's
   lines: comments, spacing and anything not understood — a JetBrains response
   script, which is kept and never run — come back exactly as they were, and a
   request saved unchanged leaves the file byte for byte the same. **Save to
@@ -1921,7 +1940,6 @@ bind:
 | Explain the last output / suggest a fix | ⌥⌘E / ⌥⌘X |
 | Task manager | ⌥⌘T |
 | Send the request (HTTP client) | ⌘↩ |
-| Save the request to its collection (HTTP client) | ⌘S |
 | Settings | ⌘, |
 
 The composer and the site explorer's prompt have keys of their own — ↑ ↓ for

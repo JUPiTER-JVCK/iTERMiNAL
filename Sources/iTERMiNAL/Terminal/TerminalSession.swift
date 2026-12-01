@@ -58,7 +58,16 @@ final class TerminalSession: ObservableObject, Identifiable {
     @Published private(set) var lastCommand: String?
     /// True after a bell / OSC attention while this pane was not in front of
     /// the user. Cleared when the session (or its tab) becomes focused.
-    @Published private(set) var needsAttention = false
+    @Published private(set) var needsAttention = false {
+        didSet {
+            // For whatever counts marks across every terminal — the menu bar
+            // item — without watching each session.
+            if oldValue != needsAttention {
+                NotificationCenter.default.post(name: TerminalSession.attentionDidChange, object: self)
+            }
+        }
+    }
+    static let attentionDidChange = Notification.Name("iTERMiNAL.TerminalSession.attentionDidChange")
     /// What the last command did, when this shell reports it (Settings →
     /// Terminal → Shell integration). Cleared when the next command starts.
     @Published private(set) var lastCommandResult: CommandResult?

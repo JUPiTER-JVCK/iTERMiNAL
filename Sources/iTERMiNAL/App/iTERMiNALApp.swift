@@ -24,6 +24,13 @@ struct ITerminalApp: App {
                 .tint(settings.accentColor)
                 // Nil for System, which leaves every font as it was drawn.
                 .fontDesign(settings.uiFontDesign.design)
+                // The root of this window goes only when the window closes:
+                // what the menu bar item's "Keep running with no window" acts on.
+                .onAppear { MenuBarPresence.mainWindowAppeared() }
+                .onDisappear { MenuBarPresence.mainWindowClosed() }
+                // Keeps this window's `openWindow` for Shortcuts actions, which
+                // run outside any view and may need to open it again.
+                .background(WindowOpenerCapture())
         }
         // Hides the title and makes the bar transparent. It does not remove
         // the title-bar-height safe area SwiftUI still insets content below —
@@ -84,6 +91,18 @@ struct ITerminalApp: App {
         .defaultSize(width: 820, height: 520)
         .windowStyle(.hiddenTitleBar)
         .handlesExternalEvents(matching: [])
+
+        // The menu bar item, while Settings → General → Show in menu bar is on.
+        MenuBarExtra(isInserted: $settings.showMenuBarItem) {
+            MenuBarPanel()
+                .environmentObject(settings)
+                .environmentObject(store)
+                .environment(\.appThemeID, settings.appThemeID)
+                .tint(settings.accentColor)
+        } label: {
+            MenuBarLabel()
+        }
+        .menuBarExtraStyle(.window)
 
         Settings {
             SettingsRootView()

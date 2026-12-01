@@ -1,6 +1,7 @@
 # Design: a menu bar item, and actions for the Shortcuts app
 
-Status: design only — not implemented yet.
+Status: **implemented**, apart from the spike in §3, which needs a Mac. Kept as
+the design record; see *What shipped differently* at the end.
 
 ## Goal
 
@@ -170,3 +171,31 @@ So:
   could open such a URL, so it would need its own threat model before any
   action is put behind it.
 - Focus filters beyond what entities give for free.
+
+## What shipped differently
+
+- **The spike (§3) has not been run.** It needs a Mac to install a release build
+  on and look in Shortcuts, which the session that built this did not have. The
+  actions were built anyway, since they cost nothing if Shortcuts does not list
+  them, and the README says plainly that this is unchecked. Whoever runs the
+  spike should record the result here and in the README.
+- **The icon has one change of state, not two:** a terminal, filled while
+  something wants attention. Running tunnels are counted in its accessibility
+  label and shown in the panel; a third look at menu bar size was not readable.
+- **Attention is counted from a notification**, posted by
+  `TerminalSession.needsAttention`'s `didSet` (`attentionDidChange`), so the
+  icon follows every terminal's mark without the item watching each session.
+- **A Quit item** is in the panel's footer. With the Dock icon gone it is the
+  plainest way out.
+- **Keep running with no window only changes the activation policy.** Closing
+  the main window already leaves the app running — it has other scenes — so the
+  switch takes the Dock icon away and nothing else; the main window's root
+  view appearing and disappearing is what sets it, rather than a guess at
+  SwiftUI's window identifier.
+- **Actions open the main window through `WindowOpener`**: the window's own
+  `openWindow`, kept when it first appears, since an action runs outside any
+  view.
+- **Get Running Tasks returns lines of text** (title, place, uptime), not task
+  entities: a task has no identity worth keeping between two runs of a shortcut.
+- **New Tab takes a folder, not a profile.** A profile parameter can follow.
+

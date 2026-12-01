@@ -36,6 +36,18 @@ final class AppSettings: ObservableObject {
         }
     }
     @Published var restoreSession: Bool { didSet { defaults.set(restoreSession, forKey: "restoreSession") } }
+    /// The menu bar item: what is running and what wants attention, one click
+    /// away. Off by default.
+    @Published var showMenuBarItem: Bool {
+        didSet {
+            defaults.set(showMenuBarItem, forKey: "showMenuBarItem")
+            if !showMenuBarItem { menuBarKeepsRunning = false }
+        }
+    }
+    /// With the menu bar item on: once the main window is closed, the Dock icon
+    /// goes too, while shells and tunnels keep running. Off by default, since a
+    /// process with no Dock icon is easy to forget.
+    @Published var menuBarKeepsRunning: Bool { didSet { defaults.set(menuBarKeepsRunning, forKey: "menuBarKeepsRunning") } }
     @Published var shellPath: String { didSet { defaults.set(shellPath, forKey: "shellPath") } }
     @Published var loginShell: Bool { didSet { defaults.set(loginShell, forKey: "loginShell") } }
     @Published var defaultDirectory: String { didSet { defaults.set(defaultDirectory, forKey: "defaultDirectory") } }
@@ -461,6 +473,8 @@ final class AppSettings: ObservableObject {
     private init() {
         launchAtLogin = defaults.bool(forKey: "launchAtLogin")
         restoreSession = defaults.object(forKey: "restoreSession") as? Bool ?? true
+        showMenuBarItem = defaults.bool(forKey: "showMenuBarItem")
+        menuBarKeepsRunning = defaults.bool(forKey: "menuBarKeepsRunning")
         shellPath = defaults.string(forKey: "shellPath") ?? ""
         loginShell = defaults.object(forKey: "loginShell") as? Bool ?? true
         editorChoiceTag = defaults.string(forKey: "editorChoiceTag") ?? EditorChoice.automatic.rawValue
@@ -887,6 +901,8 @@ final class AppSettings: ObservableObject {
     func resetToDefaults() {
         launchAtLogin = false
         restoreSession = true
+        showMenuBarItem = false
+        menuBarKeepsRunning = false
         shellPath = ""
         loginShell = true
         defaultProfileID = ""
