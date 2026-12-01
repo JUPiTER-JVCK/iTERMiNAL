@@ -7,6 +7,16 @@ struct ITerminalApp: App {
     @StateObject private var settings = AppSettings.shared
     @StateObject private var store = WorkspaceStore.shared
 
+    /// Passes on only a change. With the item off, SwiftUI can write `false`
+    /// back; `@Published` announces every write, equal or not, so the scenes
+    /// are rebuilt, it writes again, and the main thread never gets free.
+    private var menuBarItemInserted: Binding<Bool> {
+        Binding(
+            get: { settings.showMenuBarItem },
+            set: { if settings.showMenuBarItem != $0 { settings.showMenuBarItem = $0 } }
+        )
+    }
+
     var body: some Scene {
         // A single Window scene: terminal views are live AppKit views owned
         // by their sessions and cannot appear in two windows at once.
@@ -93,7 +103,7 @@ struct ITerminalApp: App {
         .handlesExternalEvents(matching: [])
 
         // The menu bar item, while Settings → General → Show in menu bar is on.
-        MenuBarExtra(isInserted: $settings.showMenuBarItem) {
+        MenuBarExtra(isInserted: menuBarItemInserted) {
             MenuBarPanel()
                 .environmentObject(settings)
                 .environmentObject(store)

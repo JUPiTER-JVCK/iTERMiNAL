@@ -41,7 +41,7 @@ final class AppSettings: ObservableObject {
     @Published var showMenuBarItem: Bool {
         didSet {
             defaults.set(showMenuBarItem, forKey: "showMenuBarItem")
-            if !showMenuBarItem { menuBarKeepsRunning = false }
+            if !showMenuBarItem && menuBarKeepsRunning { menuBarKeepsRunning = false }
         }
     }
     /// With the menu bar item on: once the main window is closed, the Dock icon
