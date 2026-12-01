@@ -150,6 +150,19 @@ struct HTTPResponseView: View {
                 .labelsHidden()
                 .fixedSize()
                 .help("Body: the response as it came · Extract: links, images, media, files, tables, text, and a query box · Connection: protocol, TLS, timing, certificates and security headers")
+                if let format = Self.dataFormat(of: response) {
+                    Button("Open in Data") {
+                        WorkspaceStore.shared.openInData(
+                            text: String(decoding: response.body, as: UTF8.self),
+                            title: URL(string: response.finalURL)?.lastPathComponent ?? "Response",
+                            format: format
+                        )
+                    }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(theme.textPrimary)
+                    .help("Read the body as a tree in the Data panel")
+                }
                 Button("Save…") { model.extraction.saveBody(response) }
                     .buttonStyle(.plain)
                     .font(.system(size: 11, weight: .medium))
@@ -173,6 +186,18 @@ struct HTTPResponseView: View {
                 ConnectionTabView(response: response)
             }
         }
+    }
+
+    /// JSON, YAML or TOML, by the response's declared type — the Data panel's
+    /// way in for a response. Nil for anything else, or a body over its limit.
+    static func dataFormat(of response: HTTPResponseSummary) -> DataFormat? {
+        guard !response.body.isEmpty, response.body.count <= DataParsing.maxBytes else { return nil }
+        let type = (response.headers.first { $0.name.lowercased() == "content-type" }?.value ?? "").lowercased()
+        if type.contains("ndjson") || type.contains("jsonl") { return .jsonLines }
+        if type.contains("json") { return .json }
+        if type.contains("yaml") { return .yaml }
+        if type.contains("toml") { return .toml }
+        return nil
     }
 
     private func contentType(of response: HTTPResponseSummary) -> String? {

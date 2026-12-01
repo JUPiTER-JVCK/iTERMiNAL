@@ -30,6 +30,7 @@ final class APIRouter {
         "browser.wait", "browser.screenshot",
         "files.list",
         "automation.list", "automation.setEnabled",
+        "data.open",
     ]
 
     func handle(_ request: APIRequest, completion: @escaping (APIResponse) -> Void) {
@@ -162,6 +163,22 @@ final class APIRouter {
             }
             settings.automationRules[index].enabled = enabled
             ok(["id": id.uuidString, "enabled": enabled])
+
+        // Structured text into the Data panel, as a new document: `text`, or a
+        // `path` on this Mac. `format` (json, jsonLines, yaml, toml) when the
+        // guess would be wrong. Nothing is written.
+        case "data.open":
+            let format = request.string("format").flatMap(DataFormat.init(rawValue:))
+            if let text = request.string("text") {
+                guard text.utf8.count <= DataParsing.maxBytes else { return fail("Over 50 MB: too large for the Data panel.") }
+                store.openInData(text: text, title: request.string("title") ?? "From a script", format: format)
+                return ok()
+            }
+            guard let path = request.string("path") else { return fail("Give text or path.") }
+            let expanded = (path as NSString).expandingTildeInPath
+            guard FileManager.default.isReadableFile(atPath: expanded) else { return fail("No readable file at \(path).") }
+            store.openDataFile(at: expanded)
+            ok()
 
         case "connection.list":
             ok(["connections": settings.sshConnections.map { connection in

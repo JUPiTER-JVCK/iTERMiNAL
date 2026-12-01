@@ -373,6 +373,12 @@ final class TerminalSession: ObservableObject, Identifiable {
                 WorkspaceStore.shared.sendToByteTools(selectedBytes)
             })
         }
+        // Structured text — an object or a list in JSON, YAML or TOML — as a tree.
+        if let format = DataParsing.structuredFormat(of: text) {
+            items.append(TerminalMenuAction(title: "Open in Data", modifiers: []) {
+                WorkspaceStore.shared.openInData(text: text, title: "Selection", format: format)
+            })
+        }
         items.append(TerminalMenuAction(title: "Explain Selection", modifiers: []) {
             WorkspaceStore.shared.requestComposerHelp(.explainSelection, selection: text)
         })

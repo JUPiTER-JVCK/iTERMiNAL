@@ -1,6 +1,7 @@
 # Design: the Data panel (JSON, YAML, TOML)
 
-Status: design only — not implemented yet.
+Status: **implemented**. Kept as the design record; see *What shipped
+differently* at the end.
 
 ## Goal
 
@@ -184,3 +185,26 @@ and this panel has no reason to keep it even locally.
 - `jq`'s language, and JSONPath functions (`length()`, `match()`).
 - Diffing two documents. That belongs with the diff viewer idea, which has its
   own design.
+
+## What shipped differently
+
+- **JSON has a reader of its own here** (`JSONReader`), not a mode of
+  `JSONValue`'s: the same rules — numbers as written, the same depth limit — and
+  a byte range for every value, without touching the reader Extract depends on.
+- **YAML is typed by the core schema exactly**, so YAML 1.1's `yes`/`no`/`on`/
+  `off` booleans and its timestamps are strings, as YAML 1.2 has them; dates are
+  `DataNode.Value.dateTime` only in TOML.
+- **A flow collection's nodes share its range**: the source view selects the
+  whole `[…]` or `{…}` for a value inside one.
+- **Conversion checks are round trips**: JSON, YAML and TOML samples are written
+  out and read back to the same value in the logic check. YAML is written in
+  block style with a literal block for multi-line strings; TOML puts plain keys
+  first, then `[tables]`, then `[[arrays of tables]]`.
+- **"Open in Data" on an HTTP response** goes by its `Content-Type` (JSON, JSON
+  Lines, YAML, TOML); on a terminal selection, by whether it parses as an object
+  or a list in some format (`DataParsing.structuredFormat`), at most a megabyte.
+- **The source view shows at most 5 MB of text**; the tree has all of a document
+  up to the 50 MB limit.
+- `iterminalctl` still reads nothing from stdin, so `data.open` takes `text=` or
+  `path=`; `text=-` is left for a change to the CLI of its own.
+

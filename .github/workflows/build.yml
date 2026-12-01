@@ -169,6 +169,10 @@ jobs:
             Sources/iTERMiNAL/HTTP/HTTPMessage.swift \
             Sources/iTERMiNAL/HTTP/ConnectionInspection.swift \
             Sources/iTERMiNAL/HTTP/X509Certificate.swift \
+            Sources/iTERMiNAL/Data/DataNode.swift \
+            Sources/iTERMiNAL/Data/TOMLParser.swift \
+            Sources/iTERMiNAL/Data/YAMLParser.swift \
+            Sources/iTERMiNAL/Data/DataEmit.swift \
             Sources/iTERMiNAL/HTTP/HTTPResponseFormatter.swift \
             Sources/iTERMiNAL/HTTP/HTTPRedaction.swift \
             Sources/iTERMiNAL/HTTP/HTTPFile.swift \

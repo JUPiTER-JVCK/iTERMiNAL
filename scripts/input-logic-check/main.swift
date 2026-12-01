@@ -19667,5 +19667,263 @@ func checkConnectionInspection() {
 }
 checkConnectionInspection()
 
+// The Data panel (Data/*.swift): JSON with byte ranges, the TOML spec's own examples and its errors,
+// YAML as configuration files use it — anchors kept by reference and a billion laughs stopped at the
+// cap — conversion that reads back the same and says what it lost, and the tree's paging.
+func checkDataPanel() {
+    func doc(_ text: String, _ format: DataFormat) -> DataDocument? {
+        if case .success(let d) = DataParsing.parse(text, as: format) { return d }
+        return nil
+    }
+    func error(_ text: String, _ format: DataFormat) -> DataError? {
+        if case .failure(let e) = DataParsing.parse(text, as: format) { return e }
+        return nil
+    }
+    func json(_ d: DataDocument?) -> String {
+        guard let d, case .success(let node) = d.expanded() else { return "nil" }
+        return node.jsonValue.compact
+    }
+
+    // JSON.
+    let j = doc(#"{"id": 12345678901234567890, "f": 1.0, "s": "a\u00e9\ud83d\ude00", "list": [true, null]}"#, .json)
+    check(json(j) == #"{"id":12345678901234567890,"f":1.0,"s":"aé😀","list":[true,null]}"#, "JSON keeps numbers as written and order: \(json(j))")
+    if let root = j?.root, case .object(let m) = root.value {
+        check(m[0].value.range == 7..<27, "each value knows its bytes: \(m[0].value.range)")
+    }
+    check(error(#"{"a": 01}"#, .json) != nil && error(#"{"a": 1,}"#, .json) != nil && error("[1] x", .json) != nil, "bad JSON is refused")
+    check(error(String(repeating: "[", count: 300) + String(repeating: "]", count: 300), .json)?.message.contains("deep") == true, "nesting is limited")
+    check(error("{\n\n\"a\": tru}", .json)?.line == 3, "an error has its line")
+    let lines = doc("{\"a\":1}\n\n{\"a\":2}\n", .jsonLines)
+    check(json(lines) == #"[{"a":1},{"a":2}]"#, "JSON Lines is a list: \(json(lines))")
+    check(error("{\"a\":1}\n{bad}\n", .jsonLines)?.line == 2, "and an error says which line")
+
+    // Detecting.
+    check(DataParsing.detect(" {\"a\": 1}") == .json && DataParsing.detect("{\"a\":1}\n{\"a\":2}") == .jsonLines
+          && DataParsing.detect("name = \"x\"\n[table]\n") == .toml && DataParsing.detect("[package]\nname = \"x\"") == .toml
+          && DataParsing.detect("a: 1\nb: [1, 2]") == .yaml && DataParsing.detect("- a\n- b") == .yaml, "formats are told apart")
+
+    // TOML.
+    let toml = #"""
+    # This is a TOML document
+    title = "TOML Example"
+    [owner]
+    name = "Tom Preston-Werner"
+    dob = 1979-05-27T07:32:00-08:00
+    [database]
+    enabled = true
+    ports = [ 8000, 8001, 8002 ]
+    data = [ ["delta", "phi"], [3.14] ]
+    temp_targets = { cpu = 79.5, case = 72.0 }
+    [servers.alpha]
+    ip = "10.0.0.1"
+    role = "frontend"
+    [[products]]
+    name = "Hammer"
+    sku = 738594937
+    [[products]]
+    name = "Nail"
+    """#
+    check(json(doc(toml, .toml)) == #"{"title":"TOML Example","owner":{"name":"Tom Preston-Werner","dob":"1979-05-27T07:32:00-08:00"},"database":{"enabled":true,"ports":[8000,8001,8002],"data":[["delta","phi"],[3.14]],"temp_targets":{"cpu":79.5,"case":72.0}},"servers":{"alpha":{"ip":"10.0.0.1","role":"frontend"}},"products":[{"name":"Hammer","sku":738594937},{"name":"Nail"}]}"#,
+          "the spec's example document: \(json(doc(toml, .toml)))")
+    let strings = #"""
+    basic = "I'm a string. \"You can quote me\". \tTab \u00E9 \U0001F600"
+    multi = """
+    Roses are red
+    Violets are blue"""
+    trimmed = """\
+           The quick brown \
+           fox."""
+    literal = 'C:\Users\nodejs\templates'
+    mlit = '''
+    raw \n text
+    '''
+    quotes = """Here are two quotation marks: "". Simple enough."""
+    five = """"This," she said, "is just a pointless statement.""""
+    """#
+    if let s = doc(strings, .toml), case .object(let m) = s.root.value {
+        func text(_ k: String) -> String? { if case .string(let t)? = m.first(where: { $0.key == k })?.value.value { return t } else { return nil } }
+        check(text("basic") == "I'm a string. \"You can quote me\". \tTab é 😀", "basic string escapes")
+        check(text("multi") == "Roses are red\nViolets are blue", "a multi-line string drops its first line break")
+        check(text("trimmed") == "The quick brown fox.", "a line-ending backslash trims: \(text("trimmed") ?? "nil")")
+        check(text("literal") == #"C:\Users\nodejs\templates"# && text("mlit") == "raw \\n text\n", "literal strings take no escapes")
+        check(text("five") == "\"This,\" she said, \"is just a pointless statement.\"", "quotes beside the closing ones: \(text("five") ?? "nil")")
+    } else { check(false, "the strings document reads: \(String(describing: error(strings, .toml)))") }
+    let numbers = "a = +99\nb = 1_000\nc = 0xDEAD_BEEF\nd = 0o755\ne = 0b1101\nf = 6.626e-34\ng = -inf\nh = nan\ni = 1979-05-27\nj = 07:32:00.999\nk = 1979-05-27 07:32:00\n"
+    check(json(doc(numbers, .toml)) == #"{"a":"+99","b":"1_000","c":"0xDEAD_BEEF","d":"0o755","e":"0b1101","f":6.626e-34,"g":"-inf","h":"nan","i":"1979-05-27","j":"07:32:00.999","k":"1979-05-27 07:32:00"}"#,
+          "every kind of number and date, as written; JSON gets what it cannot write as text: \(json(doc(numbers, .toml)))")
+    check(json(doc("a.b.c = 1\na.d = 2\n[x]\ny.z = 3\n[x.w]\nv = 4", .toml)) == #"{"a":{"b":{"c":1},"d":2},"x":{"y":{"z":3},"w":{"v":4}}}"#, "dotted keys and sub-tables")
+    for (bad, why) in [("a = 1\na = 2", "twice"), ("[t]\n[t]", "twice"), ("a = {b = 1}\na.c = 2", "inline"),
+                       ("a = 01", "value"), ("a = 1__0", "value"), ("a = \"x", "closed"), ("a = 1 2", "same line"),
+                       ("[a]\nb.c = 1\n[a.b]", "twice"), ("a = {x = 1, }", "comma"), ("a = 1979-13-01", "value"), ("x = [1, 2", "array")] {
+        let e = error(bad, .toml)
+        check(e?.message.contains(why) == true, "refused (\(why)): \(bad.replacingOccurrences(of: "\n", with: " ⏎ ")) → \(e?.description ?? "accepted")")
+    }
+    check(error("a = 1\n\n\nb = = 2", .toml)?.line == 4, "with its line")
+
+    // YAML.
+    let workflow = """
+    name: Build
+    on:
+      push:
+        branches: [main]
+      pull_request:
+    jobs:
+      test:
+        runs-on: ubuntu-latest   # a comment
+        steps:
+          - uses: actions/checkout@v4
+          - name: Run
+            run: |
+              make test
+              make lint
+            env: { CI: "true", LEVEL: 3 }
+    """
+    check(json(doc(workflow, .yaml)) == #"{"name":"Build","on":{"push":{"branches":["main"]},"pull_request":null},"jobs":{"test":{"runs-on":"ubuntu-latest","steps":[{"uses":"actions/checkout@v4"},{"name":"Run","run":"make test\nmake lint\n","env":{"CI":"true","LEVEL":3}}]}}}"#,
+          "a GitHub Actions workflow: \(json(doc(workflow, .yaml)))")
+    let compose = """
+    x-base: &base
+      restart: always
+      image: app:1
+    services:
+      web:
+        <<: *base
+        image: app:2
+        ports:
+        - "8080:80"
+      db: *base
+    """
+    check(json(doc(compose, .yaml)) == #"{"x-base":{"restart":"always","image":"app:1"},"services":{"web":{"image":"app:2","ports":["8080:80"],"restart":"always"},"db":{"restart":"always","image":"app:1"}}}"#,
+          "anchors, aliases and a merge key, its own keys winning: \(json(doc(compose, .yaml)))")
+    if let c = doc(compose, .yaml), case .object(let m) = c.root.value, case .object(let services) = m[1].value.value {
+        check(services.first { $0.key == "db" }?.value.value == .alias("base"), "an alias is kept by reference until expanded")
+    }
+    let scalars = """
+    plain: hello world
+    yes: yes
+    on: off
+    nothing: ~
+    empty:
+    int: -42
+    hex: 0x1F
+    float: 6.5e3
+    inf: .inf
+    single: 'it''s'
+    double: "tab\\there \\u00e9"
+    folded: >
+      one
+      two
+
+      three
+    keep: |+
+      a
+
+    strip: >-
+      a
+      b
+    tagged: !!str 123
+    custom: !Ref MyBucket
+    long plain: this goes
+      on and on
+    """
+    check(json(doc(scalars, .yaml)) == #"{"plain":"hello world","yes":"yes","on":"off","nothing":null,"empty":null,"int":-42,"hex":"0x1F","float":6.5e3,"inf":".inf","single":"it's","double":"tab\there é","folded":"one two\nthree\n","keep":"a\n\n","strip":"a b","tagged":"123","custom":"MyBucket","long plain":"this goes on and on"}"#,
+          "scalars by the core schema — yes and off stay strings — quoted, folded, literal, chomped, tagged: \(json(doc(scalars, .yaml)))")
+    if let s = doc(scalars, .yaml), case .object(let m) = s.root.value {
+        check(m.first { $0.key == "custom" }?.value.tag == "!Ref", "a custom tag is kept as a label")
+    }
+    let multi = "---\nkind: A\n---\nkind: B\n...\n"
+    check(json(doc(multi, .yaml)) == #"[{"kind":"A"},{"kind":"B"}]"#, "several documents are a list")
+    check(json(doc("- a\n- - b\n  - c\n- k: v\n  k2: v2\n", .yaml)) == #"["a",["b","c"],{"k":"v","k2":"v2"}]"#, "nested and compact sequences")
+    check(json(doc("list:\n- 1\n- 2\nnext: x", .yaml)) == #"{"list":[1,2],"next":"x"}"#, "a sequence at the key's own indent")
+    check(json(doc("q: \"one\n  two\"\n", .yaml)) == #"{"q":"one two"}"#, "a quoted value over two lines folds")
+    check(json(doc("a: [1, {b: c}, \"d, e\"]\n", .yaml)) == #"{"a":[1,{"b":"c"},"d, e"]}"#, "flow collections")
+    check(json(doc("a: {\n  x: 1,\n  y: 2\n}\n", .yaml)) == #"{"a":{"x":1,"y":2}}"#, "a flow mapping over lines")
+    check(json(doc("url: http://example.com:8080/x\n", .yaml)) == #"{"url":"http://example.com:8080/x"}"#, "a colon not followed by a space is part of the value")
+    for (bad, why) in [("a: 1\na: 2", "twice"), ("? complex\n: x", "complex"), ("a:\n\tb: 1", "tab"), ("a: *nope", "no anchor"),
+                       ("a: \"open", "not closed"), ("a: [1, 2", "not closed"), ("a:\n  b: 1\n   c: 2", "indented more")] {
+        let e = error(bad, .yaml)
+        check(e?.message.contains(why) == true, "refused (\(why)): \(bad.replacingOccurrences(of: "\n", with: " ⏎ ")) → \(e?.description ?? "accepted")")
+    }
+
+    // A billion laughs: references are cheap, expansion is capped.
+    var laughs = "a: &a [\"lol\",\"lol\",\"lol\",\"lol\",\"lol\",\"lol\",\"lol\",\"lol\",\"lol\"]\n"
+    var previous = "a"
+    for name in ["b", "c", "d", "e", "f", "g", "h", "i"] {
+        laughs += "\(name): &\(name) [*\(previous),*\(previous),*\(previous),*\(previous),*\(previous),*\(previous),*\(previous),*\(previous),*\(previous)]\n"
+        previous = name
+    }
+    let started = Date()
+    if let bomb = doc(laughs, .yaml) {
+        check(bomb.expanded() == .failure(DataDocument.TooLarge()), "expanding a billion laughs stops at the cap")
+        check(Date().timeIntervalSince(started) < 10, "and quickly")
+        check(bomb.expanded(limit: 100).map { _ in true } != .success(true), "a smaller cap too")
+    } else { check(false, "the billion laughs document reads (by reference)") }
+    check(error(String(repeating: "- ", count: 300) + "x", .yaml)?.message.contains("deep") == true, "a sequence nested 300 deep is refused, not a crash")
+    check(error(String(repeating: "[", count: 300) + String(repeating: "]", count: 300), .yaml)?.message.contains("deep") == true, "and so is a flow list nested 300 deep")
+
+    // The outline.
+    let big = DataNode(.array((0..<1000).map { DataNode(.number(String($0)), range: 0..<0) }), range: 0..<0)
+    let rows = DataOutline.rows(big, expanded: ["$"])
+    check(rows.count == 1 + DataOutline.pageSize + 1, "a page of children, then a more line: \(rows.count)")
+    if case .more(_, let remaining) = rows.last?.content { check(remaining == 800, "with how many are left") } else { check(false, "a more line") }
+    check(DataOutline.rows(big, expanded: ["$"], shown: ["$": 1000]).count == 1001, "asked, it shows them all")
+    check(DataOutline.rows(big, expanded: []).count == 1, "closed, just the root")
+    check(DataOutline.jsonPath(["items", "[3]", "name"]) == "$.items[3].name" && DataOutline.jsonPath(["a key", "x"]) == #"$["a key"].x"#, "paths")
+    if let w = doc(workflow, .yaml) {
+        let offset = Array(workflow.utf8).firstIndex(of: UInt8(ascii: "u"))! // "ubuntu-latest" is the first u in the text? find it properly below
+        _ = offset
+        let index = workflow.range(of: "ubuntu-latest").map { workflow.utf8.distance(from: workflow.startIndex, to: $0.lowerBound) } ?? 0
+        check(DataOutline.path(covering: index + 2, in: w.root) == ["jobs", "test", "runs-on"], "a place in the source finds its node: \(DataOutline.path(covering: index + 2, in: w.root))")
+    }
+}
+checkDataPanel()
+func checkDataEmit() {
+    func node(_ text: String, _ f: DataFormat) -> DataNode? {
+        guard case .success(let d) = DataParsing.parse(text, as: f), case .success(let n) = d.expanded() else { return nil }
+        return n
+    }
+    let samples: [(String, DataFormat)] = [
+        (##"{"a": 1, "b": [true, null, "x: y"], "c": {"d": "line1\nline2\n", "e": " padded "}, "f": [{"g": 1}, {"g": 2}], "h": "yes", "i": "123", "j": "", "k": "#tag", "l": {}}"##, .json),
+        ("name: x\nlist:\n- 1\n- a: b\n  c: [1, 2]\nmulti: |\n  one\n  two\nempty: []\n", .yaml),
+        ("title = \"t\"\n[db]\nports = [1, 2]\n[[srv]]\nname = \"a\"\n[[srv]]\nname = \"b\"\n", .toml),
+    ]
+    for (text, format) in samples {
+        guard let original = node(text, format) else { check(false, "sample reads: \(format)"); continue }
+        for target in [DataFormat.json, .yaml] {
+            let out = DataEmit.write(original, as: target, from: format)
+            let back = node(out.text, target)
+            check(back?.jsonValue == original.jsonValue, "\(format.title) → \(target.title) reads back the same:\n\(out.text)")
+        }
+    }
+    // TOML round trip, where TOML can hold it.
+    if let original = node(samples[2].0, .toml) {
+        let out = DataEmit.write(original, as: .toml, from: .toml)
+        check(node(out.text, .toml)?.jsonValue == original.jsonValue && out.losses.isEmpty, "TOML → TOML reads back:\n\(out.text)")
+    }
+    if let fromJSON = node(samples[0].0, .json) {
+        let out = DataEmit.write(fromJSON, as: .toml, from: .json)
+        check(out.losses.contains { $0.contains("no null") }, "TOML says it dropped the null: \(out.losses)")
+        check(node(out.text, .toml) != nil, "and what it writes is TOML:\n\(out.text)")
+    }
+    if let list = node("[1, 2]", .json) {
+        let out = DataEmit.write(list, as: .toml, from: .json)
+        check(out.losses.first?.contains("table at the top") == true && node(out.text, .toml) != nil, "a list goes under value in TOML")
+    }
+    if let dated = node("d = 1979-05-27\n", .toml) {
+        check(DataEmit.write(dated, as: .json, from: .toml).losses.contains { $0.contains("Dates") }, "dates becoming strings is said")
+    }
+    check(DataEmit.write(DataNode(.null, range: 0..<0), as: .yaml, from: .yaml).losses.isEmpty, "YAML to YAML loses nothing it can name")
+    check(DataEmit.plainIsSafe("hello world") && !DataEmit.plainIsSafe("true") && !DataEmit.plainIsSafe("12") && !DataEmit.plainIsSafe("a: b")
+          && !DataEmit.plainIsSafe("- x") && !DataEmit.plainIsSafe("") && !DataEmit.plainIsSafe(" x"), "what may be written plain")
+}
+checkDataEmit()
+func checkStructuredSelection() {
+    check(DataParsing.structuredFormat(of: "{\"a\": 1}") == .json && DataParsing.structuredFormat(of: "a: 1\nb: 2") == .yaml
+          && DataParsing.structuredFormat(of: "[x]\ny = 1") == .toml, "a selection that is data")
+    check(DataParsing.structuredFormat(of: "just some words") == nil && DataParsing.structuredFormat(of: "42") == nil
+          && DataParsing.structuredFormat(of: "{}") == nil && DataParsing.structuredFormat(of: "  ") == nil,
+          "and one that is not: a word, a number, nothing in it")
+}
+checkStructuredSelection()
+
 print("\(checks - failures)/\(checks) checks passed")
 exit(failures == 0 ? 0 : 1)

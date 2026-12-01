@@ -378,6 +378,8 @@ struct SidePanelContent: View {
             CheatsheetView()
         case .environment:
             EnvironmentPanelView()
+        case .data:
+            DataPanelView(model: store.panelData)
         }
     }
 }

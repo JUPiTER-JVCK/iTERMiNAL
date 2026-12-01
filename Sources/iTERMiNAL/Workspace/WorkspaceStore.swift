@@ -9,7 +9,7 @@ enum SidePanel: String, CaseIterable, Identifiable {
     /// with it — and an older build, which has no such case, drops it.
     case tasks, automations, skills, cheatsheet
     /// Panels that came after the rail's pages; saved by raw value like the rest.
-    case environment
+    case environment, data
     var id: String { rawValue }
 
     /// The bundled program this panel runs, for the two that are one.
@@ -21,7 +21,7 @@ enum SidePanel: String, CaseIterable, Identifiable {
         case .superfile: return .superfile
         case .btop: return .btop
         case .browser, .files, .notes, .http, .bytes, .byteTools,
-             .tasks, .automations, .skills, .cheatsheet, .environment: return nil
+             .tasks, .automations, .skills, .cheatsheet, .environment, .data: return nil
         }
     }
 
@@ -42,6 +42,7 @@ enum SidePanel: String, CaseIterable, Identifiable {
         case .skills: return RailItem.skills.title
         case .cheatsheet: return RailItem.cheatsheet.title
         case .environment: return "Environment"
+        case .data: return "Data"
         }
     }
     var icon: String {
@@ -59,6 +60,7 @@ enum SidePanel: String, CaseIterable, Identifiable {
         case .skills: return RailItem.skills.icon
         case .cheatsheet: return RailItem.cheatsheet.icon
         case .environment: return "dollarsign.square"
+        case .data: return "curlybraces"
         }
     }
 
@@ -76,7 +78,7 @@ enum SidePanel: String, CaseIterable, Identifiable {
         case .bytes: return "⌥⌘Y"
         case .byteTools: return "⌥⌘K"
         case .tasks: return "⌥⌘T"
-        case .automations, .skills, .cheatsheet, .environment: return nil
+        case .automations, .skills, .cheatsheet, .environment, .data: return nil
         }
     }
 
@@ -118,6 +120,7 @@ enum SidePanel: String, CaseIterable, Identifiable {
         case .skills: return DockSize(width: 340, height: 220)
         case .cheatsheet: return DockSize(width: 560, height: 360)
         case .environment: return DockSize(width: 340, height: 260)
+        case .data: return DockSize(width: 380, height: 320)
         case .superfile, .btop: return DockSize(width: minimumWidth ?? 640, height: 360)
         }
     }
@@ -339,6 +342,8 @@ final class WorkspaceStore: ObservableObject {
     lazy var panelBrowserTabs = BrowserTabsModel()
     lazy var panelFiles = FileBrowserModel()
     lazy var panelHTTPClient = HTTPClientModel(id: HTTPClientModel.sidePanelHistoryID)
+    /// The Data panel's documents, in memory for this session.
+    lazy var panelData = DataPanelModel()
     /// Kept for as long as the app runs, so closing the panel puts the file away
     /// without letting go of it or what was selected in it.
     lazy var panelBytes = BytesViewerModel()
@@ -1425,6 +1430,18 @@ final class WorkspaceStore: ObservableObject {
     /// Opens the sheet that reads the log at `path` and asks the assistant about
     /// it. Nothing is read or sent until the sheet is up, and nothing is sent
     /// until the person has seen where it goes and pressed Analyze.
+    /// Structured text in the Data panel, as a new document. Nothing is written.
+    func openInData(text: String, title: String, format: DataFormat? = nil) {
+        openPanel(.data)
+        panelData.open(text: text, title: title, format: format)
+    }
+
+    /// A JSON, YAML or TOML file on this Mac in the Data panel.
+    func openDataFile(at path: String) {
+        openPanel(.data)
+        panelData.open(file: URL(fileURLWithPath: path))
+    }
+
     /// Opens a `.http` file's first request in the HTTP client panel, its folder
     /// added as a collection when it is not in one already. Nothing is sent.
     func openHTTPFile(at path: String) {

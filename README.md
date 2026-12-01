@@ -641,6 +641,25 @@ A tour of the app in thirty-four pictures, in five groups.
   filter matches only values that are shown. The shell integration's code is
   never shown. A remote tab's environment is on another machine and is not read.
   Design: [`docs/design/environment-inspector.md`](docs/design/environment-inspector.md).
+- **Data panel** — JSON (and JSON Lines), YAML and TOML as a tree: paste it,
+  drop a file on it, or choose **Open in Data** on an HTTP response, a terminal
+  selection that is an object or a list, or a file in the file browser
+  (`iterminalctl data.open path=…` too). The tree opens a page of a level at a
+  time, so an array of a hundred thousand items opens at once; ⌥-click opens or
+  closes everything below. **Source** shows the text with the selected value
+  selected, and a click in the text finds its value. A **JSONPath** box lists
+  what matches, to copy or open as a document of its own, and the path of what
+  is selected is one click to copy. **Convert** writes it as JSON, YAML or TOML
+  in a new tab and says what did not survive — TOML has no null, comments do not
+  carry over, dates become strings in JSON. YAML is read as configuration files
+  write it: block and flow collections, every kind of scalar, anchors and
+  aliases (kept as references; expanding them stops at a million nodes, so a
+  "billion laughs" file cannot run the Mac out of memory), merge keys, tags
+  shown as labels, and the core schema's types, under which `yes` and `on` stay
+  strings. What it does not read, such as complex `?` keys, is an error with its
+  line. TOML is read in full, with its rules on redefining keys and tables.
+  Documents are kept in memory, ten at most, and written only by Save As.
+  Design: [`docs/design/data-explorer.md`](docs/design/data-explorer.md).
 - **Notes panel** — a scratchpad beside the terminal (⌥⌘N), saved as you type
   and kept out of exported snapshots.
 - **HTTP client** — a request builder and response viewer, as a split pane or
@@ -1288,6 +1307,7 @@ iterminalctl exec web1 uptime
 | `terminal.reconnect` | `session` |
 | `subscribe` / `unsubscribe` | `events` |
 | `automation.list`, `automation.setEnabled` | `id`, `enabled` — rules are listed and switched on or off; they are not created over the API |
+| `data.open` | `text` or `path`, `format` (`json`, `jsonLines`, `yaml`, `toml`), `title` — opens it in the Data panel |
 
 The wire protocol is newline-delimited JSON over a Unix socket, so any language
 can speak it:

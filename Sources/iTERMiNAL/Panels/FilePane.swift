@@ -712,6 +712,10 @@ struct FilePaneView: View {
                            HTTPCollections.fileExtensions.contains((item.name as NSString).pathExtension.lowercased()) {
                             Button("Open in HTTP Client") { store.openHTTPFile(at: item.path) }
                         }
+                        if !item.isDirectory && !model.isRemote,
+                           DataFormat.fileExtensions.contains((item.name as NSString).pathExtension.lowercased()) {
+                            Button("Open in Data") { store.openDataFile(at: item.path) }
+                        }
                         if !item.isDirectory && MarkdownHTML.isMarkdownFile(named: item.name) {
                             Button("Preview Markdown") { model.previewMarkdown(item) }
                         }
