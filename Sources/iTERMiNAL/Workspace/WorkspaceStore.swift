@@ -1420,6 +1420,24 @@ final class WorkspaceStore: ObservableObject {
     /// Opens the sheet that reads the log at `path` and asks the assistant about
     /// it. Nothing is read or sent until the sheet is up, and nothing is sent
     /// until the person has seen where it goes and pressed Analyze.
+    /// Opens a `.http` file's first request in the HTTP client panel, its folder
+    /// added as a collection when it is not in one already. Nothing is sent.
+    func openHTTPFile(at path: String) {
+        let url = URL(fileURLWithPath: path).standardizedFileURL
+        let collections = HTTPCollections.shared
+        collections.reload()
+        let id = collections.collection(containing: url)?.id ?? collections.add(folder: url.deletingLastPathComponent())
+        UserDefaults.standard.set("collections", forKey: "httpSidebarContent")
+        UserDefaults.standard.set("shown", forKey: "httpHistoryPlacement")
+        openPanel(.http)
+        let model = panelHTTPClient
+        model.collectionID = id
+        if let file = collections.collection(id)?.files.first(where: { $0.url.standardizedFileURL == url }),
+           let first = file.content?.requests.first {
+            model.open(first, index: 0, file: file.url, collection: id)
+        }
+    }
+
     func analyzeLog(at path: String) {
         logAnalysisTarget = LogAnalysisTarget(path: path)
     }

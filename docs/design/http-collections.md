@@ -1,7 +1,7 @@
 # Design: saved `.http` collections and environments
 
-Status: design only — not implemented yet. The README's roadmap lists it as
-"HTTP client: saved `.http` collections".
+Status: **implemented**, except the API commands (§7). Kept as the design
+record; see *What shipped differently* at the end.
 
 ## Goal
 
@@ -225,3 +225,38 @@ which `api-lists-check.py` checks.
   sharing, and git already shares folders.
 - `{{$processEnv}}` and `{{$dotenv}}` (§3). If they are ever added, they should
   ask before each use.
+
+## What shipped differently
+
+- **Saving rewrites only what changed within a request, too.** The request
+  line (with its continuation lines), the headers (with comments among them)
+  and the body each keep their own lines when they are unchanged, so a request
+  saved as it was leaves the file byte for byte the same — a check holds it to
+  that. A changed part is written fresh; a comment among changed headers goes
+  with them.
+- **No FSEvents watch.** The list is read when it appears, after every save,
+  and on its refresh button. ⌘S reads the file again first and finds the
+  request by its place and name; if it is gone, nothing is written and the
+  builder says so, which covers the case the watch was for.
+- **Not built yet:** the `http.collections` / `http.send` API commands (§7),
+  `collectionRequest` on history entries (§4), Rename and Duplicate (a rename is
+  an edit to the file; Save to Collection… makes a copy), and fuzzy filtering —
+  the list's filter is plain text, like the Task manager's.
+- **Header rows switched off are not written**, since a `.http` file has no way
+  to keep one off; saving says so when it happens.
+- **`< ./file` sends a text file of up to 1 MB.** `HTTPRequestSpec` carries a
+  string body, so a binary file is refused with the reason rather than mangled.
+- **Values from `http-client.private.env.json` are secrets with no hosts** until
+  hosts are set in the environment editor, so the first request that uses one
+  says where to add a host. **Move to Keychain** copies the value; the app never
+  writes the private file, so taking it out of there is left to the person.
+- **A chained value is a secret when it looks like one** — a header
+  `HTTPRedaction` masks whole, or a value `SecretRedactor` would mask — and may
+  then go back only to the host it came from.
+- **⌘S works wherever an HTTP pane is on screen**, as ⌘Return already did:
+  both are hidden buttons in the pane. With nothing open from a collection it
+  opens Save to Collection….
+- Which environment a collection uses, the list of folders, and which variables
+  are secret (with their hosts) are kept in user defaults, on this Mac, and not
+  in snapshots.
+

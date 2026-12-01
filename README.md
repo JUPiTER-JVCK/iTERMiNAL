@@ -613,6 +613,34 @@ A tour of the app in thirty-four pictures, in five groups.
   credentials, not a guarantee) before it touches disk, and stays out of
   exported snapshots.
 
+  *Collections.* The column beside the builder switches between **History**
+  and **Collections**: folders of `.http` files — the format JetBrains' HTTP
+  Client and VS Code's REST Client share — chosen with **Add Folder…**, or
+  **Open in HTTP Client** on a `.http` file in the file browser, plus *Saved
+  Requests*, the app's own. A click loads a request into the builder and sends
+  nothing. **⌘S** saves it back into its file, changing only that request's
+  lines: comments, spacing and anything not understood — a JetBrains response
+  script, which is kept and never run — come back exactly as they were, and a
+  request saved unchanged leaves the file byte for byte the same. **Save to
+  Collection…** adds a request to the end of a file, or starts a new one.
+  `{{variables}}` are filled in when a request is sent, from the chosen
+  environment (`http-client.env.json` in the collection's folder, JetBrains'
+  file), the file's own `@name = value` lines, and `{{$uuid}}`,
+  `{{$timestamp}}`, `{{$isoTimestamp}}` and `{{$randomInt}}`;
+  `{{login.response.body.$.token}}` and `{{login.response.headers.X-Token}}`
+  read the last response of a named request in the same file, held in memory
+  only. A name with no value stops the request, with the reason; it is never
+  sent as braces. **A secret's value is kept in the Keychain**, its name in the
+  environment file with an empty value, and **it is sent only to the hosts
+  listed for it**: a `.http` file pulled from a repository with a new address in
+  it cannot carry your token there. History keeps `{{token}}` where a secret was
+  sent, not its value. `{{$processEnv}}` and `{{$dotenv}}` are refused, so a
+  file from elsewhere cannot read this Mac's environment. A body of
+  `< ./file` sends a text file beside the `.http` file, never one outside its
+  folder. **Copy as cURL** copies the request as written; **Copy as cURL,
+  Variables Filled In** copies it as it would be sent, secrets and all, and says
+  so. Design: [`docs/design/http-collections.md`](docs/design/http-collections.md).
+
   *Building a request.* The method menu's **Other…** takes any method
   (`PROPFIND`, `REPORT`), refusing one with a space or other character that
   could end the request line early. Each header row has a checkbox: switched
@@ -1893,6 +1921,7 @@ bind:
 | Explain the last output / suggest a fix | ⌥⌘E / ⌥⌘X |
 | Task manager | ⌥⌘T |
 | Send the request (HTTP client) | ⌘↩ |
+| Save the request to its collection (HTTP client) | ⌘S |
 | Settings | ⌘, |
 
 The composer and the site explorer's prompt have keys of their own — ↑ ↓ for
@@ -2571,7 +2600,7 @@ tab will run.
 - [x] HTTP client pane: request builder, response viewer, history
 - [x] HTTP client: declared-site explorer (`robots.txt` / `sitemap.xml` / links in fetched pages), command-line navigation
 - [x] HTTP client: Extract tab — parsers, queries, downloads, image previews, a bounded same-site crawl, assistant-read rows
-- [ ] HTTP client: saved `.http` collections
+- [x] HTTP client: saved `.http` collections and environments
 - [ ] Optional libghostty engine
 - [ ] Developer ID signed and notarized releases (builds are ad-hoc signed today)
 

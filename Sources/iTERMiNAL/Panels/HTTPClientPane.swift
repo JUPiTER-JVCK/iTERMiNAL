@@ -78,6 +78,34 @@ final class HTTPClientModel: ObservableObject, Identifiable {
     /// or a draft that was restored left something out.
     @Published var builderNote: String?
 
+    // MARK: Collections
+
+    /// A request as a `.http` file holds it, for telling whether the builder
+    /// still says what was opened or saved.
+    struct Snapshot: Equatable {
+        var method: String
+        var url: String
+        var headers: [HTTPFile.Request.Header]
+        var body: String?
+    }
+
+    /// The request open from a collection: which file, where in it, and what it
+    /// said when it was opened or last saved.
+    struct OpenedRequest: Equatable {
+        let file: URL
+        var index: Int
+        var name: String?
+        var snapshot: Snapshot
+    }
+
+    @Published private(set) var opened: OpenedRequest?
+    /// The collection whose chosen environment fills in `{{variables}}`: the one
+    /// the open request came from, or one chosen in the toolbar.
+    @Published var collectionID: UUID?
+    /// The latest response of each named request, by file and name, for
+    /// `{{name.response…}}`. In memory only, and only for this pane.
+    private var chainResponses: [String: HTTPTemplate.StoredResponse] = [:]
+
     /// How much of a body is turned into on-screen text. Separate from
     /// `settings.httpMaxResponseBytes`, the real download-abort cap enforced
     /// upstream in the networking layer — this one only bounds the rendered
@@ -104,6 +132,7 @@ final class HTTPClientModel: ObservableObject, Identifiable {
         }
         explorer.loadIntoBuilder = { [weak self] url in
             guard let self else { return }
+            self.opened = nil
             self.method = .get
             self.urlText = url
             self.mode = .request
@@ -115,6 +144,7 @@ final class HTTPClientModel: ObservableObject, Identifiable {
         // next page, and a person's click each time.
         extraction.loadRequest = { [weak self] address, send in
             guard let self else { return }
+            self.opened = nil
             self.method = .get
             self.urlText = address
             self.mode = .request
@@ -166,12 +196,8 @@ final class HTTPClientModel: ObservableObject, Identifiable {
     /// shows one Send/Cancel control.
     func send(settings: AppSettings) {
         sendTask?.cancel()
-        let spec = HTTPRequestSpec(
-            method: method,
-            url: urlText,
-            headers: HTTPHeaderField.sendable(headerFields),
-            body: HTTPMethod.bodylessByConvention.contains(method) ? nil : bodyText
-        )
+        guard let (spec, recorded) = prepared() else { return }
+        let responseKey = opened.flatMap { opened in opened.name.map { Self.chainKey(opened.file, $0) } }
         isSending = true
         lastError = nil
         sendTask = Task { @MainActor [weak self] in
@@ -197,16 +223,231 @@ final class HTTPClientModel: ObservableObject, Identifiable {
                 // A page fetched here counts as one the person fetched: if it
                 // is on the site being explored, its links join the map.
                 self.explorer.recordDiscovered(from: response, settings: settings)
-                self.recordHistory(spec: spec, statusCode: response.statusCode, errorDescription: nil)
+                if let responseKey {
+                    self.chainResponses[responseKey] = HTTPTemplate.StoredResponse(
+                        host: URLComponents(string: spec.url)?.host?.lowercased() ?? "",
+                        headers: response.headers,
+                        body: response.body
+                    )
+                }
+                self.recordHistory(spec: recorded, statusCode: response.statusCode, errorDescription: nil)
             } catch is CancellationError {
                 return
             } catch {
                 guard !Task.isCancelled else { return }
                 let clientError = (error as? HTTPClientError) ?? .transport(error.localizedDescription)
                 self.lastError = clientError
-                self.recordHistory(spec: spec, statusCode: nil, errorDescription: clientError.errorDescription)
+                self.recordHistory(spec: recorded, statusCode: nil, errorDescription: clientError.errorDescription)
             }
             self.isSending = false
+        }
+    }
+
+    /// The request as the builder holds it, before any variable is filled in.
+    private var builderSpec: HTTPRequestSpec {
+        HTTPRequestSpec(
+            method: method,
+            url: urlText,
+            headers: HTTPHeaderField.sendable(headerFields),
+            body: HTTPMethod.bodylessByConvention.contains(method) ? nil : bodyText
+        )
+    }
+
+    /// What to send, and what may be kept of it. A request with no `{{…}}` in it
+    /// is sent exactly as typed and kept as it always was. One with variables is
+    /// filled in from its collection, and kept with each secret written back as
+    /// its `{{name}}` — or not sent at all, with the reason, when a name has no
+    /// value or a secret would go to a host not its own.
+    private func prepared() -> (send: HTTPRequestSpec, keep: HTTPRequestSpec)? {
+        let raw = builderSpec
+        var spec = raw
+        var keep = raw
+        if HTTPTemplate.hasVariables(raw) {
+            let collections = HTTPCollections.shared
+            let file = opened.flatMap { opened in
+                collections.collection(containing: opened.file)?.files.first { $0.url == opened.file }?.content
+            }
+            let context = collections.context(collection: collectionID, file: file, responses: chainResponsesForOpenedFile)
+            switch HTTPTemplate.resolve(raw, context) {
+            case .failure(let list):
+                builderNote = "Not sent. " + list.problems.map(\.description).joined(separator: " ")
+                return nil
+            case .success(let resolved):
+                spec = resolved.spec
+                keep = resolved.masked
+            }
+        }
+        // `< ./file` sends a file beside the collection's `.http` file. Only a
+        // text file, and only one inside the collection's folder.
+        if let body = spec.body, let reference = Self.bodyFileReference(body) {
+            guard let folder = opened?.file.deletingLastPathComponent() else {
+                builderNote = "Not sent. A body read from a file (< \(reference)) needs the request to be open from a collection."
+                return nil
+            }
+            guard let url = HTTPFile.bodyFileURL(reference, in: folder) else {
+                builderNote = "Not sent. \(reference) is outside the collection's folder, so it is not read."
+                return nil
+            }
+            guard let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize, size <= Self.maxBodyFileBytes,
+                  let data = try? Data(contentsOf: url), let text = String(data: data, encoding: .utf8) else {
+                builderNote = "Not sent. Only a text file of up to 1 MB can be sent as a body: \(reference)."
+                return nil
+            }
+            spec.body = text
+        }
+        return (spec, keep)
+    }
+
+    static let maxBodyFileBytes = 1_000_000
+
+    /// The path in a body that is only `< path`.
+    static func bodyFileReference(_ body: String) -> String? {
+        let trimmed = body.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.hasPrefix("< "), !trimmed.contains("\n") else { return nil }
+        let path = trimmed.dropFirst(2).trimmingCharacters(in: .whitespaces)
+        return path.isEmpty ? nil : path
+    }
+
+    private static func chainKey(_ file: URL, _ name: String) -> String {
+        file.standardizedFileURL.path + "\u{0}" + name
+    }
+
+    private var chainResponsesForOpenedFile: [String: HTTPTemplate.StoredResponse] {
+        guard let file = opened?.file else { return [:] }
+        let prefix = file.standardizedFileURL.path + "\u{0}"
+        var out: [String: HTTPTemplate.StoredResponse] = [:]
+        for (key, value) in chainResponses where key.hasPrefix(prefix) {
+            out[String(key.dropFirst(prefix.count))] = value
+        }
+        return out
+    }
+
+    /// "Copy as cURL": as written, with `{{…}}` left in, or filled in — secrets
+    /// and all, which is said, because the clipboard is where they leak from.
+    func curlCommand(filledIn: Bool) -> String? {
+        guard filledIn else { return HTTPMessage.curlCommand(for: builderSpec) }
+        let note = builderNote
+        guard let (spec, _) = prepared() else { return nil }
+        builderNote = note
+        if HTTPTemplate.hasVariables(builderSpec) {
+            builderNote = "Copied with its variables filled in. Anything secret in it is on the clipboard as it is."
+        }
+        return HTTPMessage.curlCommand(for: spec)
+    }
+
+    // MARK: Collections
+
+    /// The builder as a `.http` file would hold it. Rows switched off are left
+    /// out: a `.http` file has no way to say a header is off.
+    var snapshot: Snapshot {
+        let spec = builderSpec
+        let body = spec.body.flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 }
+        return Snapshot(
+            method: spec.method.rawValue,
+            url: spec.url,
+            headers: spec.headers.map { HTTPFile.Request.Header(name: $0.name, value: $0.value) },
+            body: body
+        )
+    }
+
+    /// Whether the builder no longer says what the open request's file says.
+    var openedIsEdited: Bool {
+        guard let opened else { return false }
+        return opened.snapshot != snapshot
+    }
+
+    /// Puts a request from a collection in the builder. Nothing is sent.
+    func open(_ request: HTTPFile.Request, index: Int, file: URL, collection: UUID) {
+        method = HTTPMethod.custom(from: request.method) ?? .get
+        urlText = request.url
+        headerFields = request.headers.isEmpty
+            ? [HTTPHeaderField(name: "", value: "")]
+            : request.headers.map { HTTPHeaderField(name: $0.name, value: $0.value) }
+        bodyText = request.body ?? ""
+        collectionID = collection
+        mode = .request
+        opened = OpenedRequest(file: file, index: index, name: request.name, snapshot: snapshot)
+        builderNote = request.notes.isEmpty ? nil
+            : "This request has " + request.notes.joined(separator: ", and ") + ". It stays in the file as it is."
+    }
+
+    /// Lets go of the open request, leaving the builder as it is.
+    func closeOpened() {
+        opened = nil
+    }
+
+    /// ⌘S: writes the builder back over the open request, changing only its lines
+    /// in the file.
+    func saveOpened() {
+        guard let opened else {
+            builderNote = "This request isn't in a collection yet. Choose Save to Collection… to put it in one."
+            return
+        }
+        guard let data = try? Data(contentsOf: opened.file), let text = String(data: data, encoding: .utf8) else {
+            builderNote = "Couldn't read \(opened.file.lastPathComponent) to save into it."
+            return
+        }
+        let file = HTTPFile(text: text)
+        // The same place, if it is still the same request; else by its name.
+        let index: Int?
+        if file.requests.indices.contains(opened.index), file.requests[opened.index].name == opened.name {
+            index = opened.index
+        } else if let name = opened.name {
+            index = file.requests.firstIndex { $0.name == name }
+        } else {
+            index = nil
+        }
+        guard let index else {
+            builderNote = "\(opened.file.lastPathComponent) changed since this request was opened, and it isn't there any more. Save to Collection… puts it in as a new one."
+            return
+        }
+        let now = snapshot
+        let updated = file.replacing(index, name: opened.name, method: now.method, url: now.url, headers: now.headers, body: now.body)
+        do {
+            try HTTPCollections.shared.write(updated, to: opened.file)
+            self.opened = OpenedRequest(file: opened.file, index: index, name: opened.name, snapshot: now)
+            builderNote = headerFields.contains(where: { !$0.isEnabled && !$0.name.isEmpty })
+                ? "Saved. Header rows that are switched off weren't written: a .http file has no way to keep one switched off."
+                : nil
+        } catch {
+            builderNote = "Couldn't save: \(error.localizedDescription)"
+        }
+    }
+
+    /// Adds the builder's request to the end of `file` — a new file if it is not
+    /// there yet — and opens it from there.
+    func save(as name: String, into file: URL) {
+        let existing = (try? Data(contentsOf: file)).flatMap { String(data: $0, encoding: .utf8) } ?? ""
+        let now = snapshot
+        let trimmed = name.trimmingCharacters(in: .whitespaces)
+        let updated = HTTPFile(text: existing).appending(
+            name: trimmed.isEmpty ? nil : trimmed, method: now.method, url: now.url, headers: now.headers, body: now.body
+        )
+        do {
+            try HTTPCollections.shared.write(updated, to: file)
+            collectionID = HTTPCollections.shared.collection(containing: file)?.id ?? collectionID
+            opened = OpenedRequest(file: file, index: updated.requests.count - 1, name: trimmed.isEmpty ? nil : trimmed, snapshot: now)
+            builderNote = nil
+        } catch {
+            builderNote = "Couldn't save: \(error.localizedDescription)"
+        }
+    }
+
+    /// Takes a request out of its file. The caller has asked first.
+    func delete(_ request: HTTPFile.Request, index: Int, file: URL) {
+        guard let data = try? Data(contentsOf: file), let text = String(data: data, encoding: .utf8) else { return }
+        let current = HTTPFile(text: text)
+        guard current.requests.indices.contains(index), current.requests[index].name == request.name,
+              current.requests[index].url == request.url else {
+            builderNote = "\(file.lastPathComponent) changed since it was listed. Nothing was deleted."
+            HTTPCollections.shared.reload()
+            return
+        }
+        do {
+            try HTTPCollections.shared.write(current.removing(index), to: file)
+            if opened?.file == file { opened = nil }
+        } catch {
+            builderNote = "Couldn't delete: \(error.localizedDescription)"
         }
     }
 
@@ -228,6 +469,7 @@ final class HTTPClientModel: ObservableObject, Identifiable {
     /// sending it — load, don't run, the same shape every suggestion
     /// surface in this app already follows.
     func loadFromHistory(_ entry: HTTPHistoryEntry) {
+        opened = nil
         method = HTTPMethod(entry.method)
         urlText = entry.url
         headerFields = entry.headers.isEmpty ? [HTTPHeaderField(name: "", value: "")] : entry.headers
@@ -273,6 +515,7 @@ final class HTTPClientModel: ObservableObject, Identifiable {
             builderNote = "That looks like a cURL command, but no address could be read from it."
             return
         }
+        opened = nil
         method = imported.spec.method
         urlText = imported.spec.url
         headerFields = imported.spec.headers.isEmpty ? [HTTPHeaderField(name: "", value: "")] : imported.spec.headers
@@ -367,6 +610,8 @@ struct HTTPClientPaneView: View {
     @AppStorage("httpHistoryPlacement") private var historyPlacement = "auto"
     @State private var customMethodOpen = false
     @State private var customMethodText = ""
+    @State private var savingToCollection = false
+    @State private var editingEnvironments = false
 
     /// Under this the history is left out unless it was asked for: at the
     /// right-hand panel's narrowest it would take most of the room the request has.
@@ -398,7 +643,7 @@ struct HTTPClientPaneView: View {
                         }
                         HSplitView {
                             if historyShown {
-                                HTTPHistoryListView(model: model)
+                                HTTPSidebarView(model: model)
                                     .frame(minWidth: 180, idealWidth: 220, maxWidth: 320)
                             }
                             VSplitView {
@@ -418,6 +663,14 @@ struct HTTPClientPaneView: View {
             }
         }
         .background(theme.background)
+        .sheet(isPresented: $savingToCollection) {
+            HTTPSaveToCollectionSheet(model: model)
+        }
+        .sheet(isPresented: $editingEnvironments) {
+            if let id = model.collectionID {
+                HTTPEnvironmentEditorSheet(collectionID: id)
+            }
+        }
         .onAppear { if model.mode == .request { urlFieldFocused = true } }
         .onChange(of: model.mode) { _, mode in
             if mode == .request { urlFieldFocused = true }
@@ -453,8 +706,33 @@ struct HTTPClientPaneView: View {
                 Image(systemName: "sidebar.left")
             }
             .buttonStyle(.plain)
-            .help(historyShown ? "Hide the history" : "Show the history")
-            .accessibilityLabel(historyShown ? "Hide history" : "Show history")
+            .help(historyShown ? "Hide history and collections" : "Show history and collections")
+            .accessibilityLabel(historyShown ? "Hide history and collections" : "Show history and collections")
+
+            if let opened = model.opened {
+                HStack(spacing: 4) {
+                    Image(systemName: "doc.text")
+                        .font(.system(size: 10))
+                    Text(opened.name ?? opened.file.deletingPathExtension().lastPathComponent)
+                        .font(.system(size: 11, weight: .medium))
+                        .lineLimit(1)
+                        .frame(maxWidth: 140, alignment: .leading)
+                    if model.openedIsEdited {
+                        Circle().frame(width: 6, height: 6)
+                            .help("Changed since it was saved. ⌘S saves it to \(opened.file.lastPathComponent).")
+                    }
+                    Button {
+                        model.closeOpened()
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 8, weight: .semibold))
+                    }
+                    .buttonStyle(.plain)
+                    .help("Stop editing this saved request. The builder keeps what it has.")
+                }
+                .help("Open from \(opened.file.lastPathComponent)")
+            }
+            HTTPEnvironmentMenu(model: model, editingEnvironments: $editingEnvironments)
 
             Menu {
                 ForEach(HTTPMethod.common, id: \.self) { method in
@@ -508,8 +786,17 @@ struct HTTPClientPaneView: View {
             }
 
             Menu {
+                if model.opened != nil {
+                    Button("Save", action: save)
+                }
+                Button("Save to Collection…") { savingToCollection = true }
+                if model.collectionID != nil {
+                    Button("Edit Environments…") { editingEnvironments = true }
+                }
+                Divider()
                 Button("Map This Site", action: mapSite)
-                Button("Copy as cURL", action: copyAsCURL)
+                Button("Copy as cURL") { copyAsCURL(filledIn: false) }
+                Button("Copy as cURL, Variables Filled In") { copyAsCURL(filledIn: true) }
                 Button("Paste cURL", action: model.pasteCurl)
             } label: {
                 Image(systemName: "ellipsis.circle")
@@ -527,6 +814,15 @@ struct HTTPClientPaneView: View {
             // click that lands in a gap between the real toolbar controls.
             Button(action: send) { EmptyView() }
                 .keyboardShortcut(.return, modifiers: .command)
+                .opacity(0)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        )
+        .background(
+            // ⌘S saves the open request to its file, or asks where to save one
+            // that has none — the same hidden-button shape as ⌘Return.
+            Button(action: save) { EmptyView() }
+                .keyboardShortcut("s", modifiers: .command)
                 .opacity(0)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
@@ -597,15 +893,18 @@ struct HTTPClientPaneView: View {
         model.mapSite(settings: settings)
     }
 
-    private func copyAsCURL() {
-        let spec = HTTPRequestSpec(
-            method: model.method,
-            url: model.urlText,
-            headers: HTTPHeaderField.sendable(model.headerFields),
-            body: HTTPMethod.bodylessByConvention.contains(model.method) ? nil : model.bodyText
-        )
+    private func copyAsCURL(filledIn: Bool) {
+        guard let command = model.curlCommand(filledIn: filledIn) else { return }
         NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(HTTPMessage.curlCommand(for: spec), forType: .string)
+        NSPasteboard.general.setString(command, forType: .string)
+    }
+
+    private func save() {
+        if model.opened != nil {
+            model.saveOpened()
+        } else {
+            savingToCollection = true
+        }
     }
 }
 
