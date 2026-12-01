@@ -83,6 +83,12 @@ struct EnvironmentPanelView: View {
 
     private static let fileSystem = LocalPathFileSystem()
 
+    /// Why a running shell can show no start environment. macOS (SIP) does not
+    /// hand out the environment of its own programs, so a shell that is
+    /// /bin/zsh reads as empty; a Homebrew zsh does not.
+    private static let withheldMessage =
+        "This shell's start environment could not be read. macOS does not hand out the environment of its own programs, such as /bin/zsh, so it is hidden here (or the shell has ended). With shell integration on (zsh, Settings → Terminal), the shell reports its live PATH instead."
+
     var body: some View {
         let theme = Theme.current(for: colorScheme, themeID: appThemeID)
         VStack(alignment: .leading, spacing: 0) {
@@ -91,8 +97,8 @@ struct EnvironmentPanelView: View {
             if let reading {
                 if reading.remote {
                     message("The environment of \(reading.title) is on another machine, which this Mac's kernel cannot see.", theme: theme)
-                } else if reading.variables.isEmpty {
-                    message("This terminal's environment could not be read: its shell may have ended.", theme: theme)
+                } else if reading.variables.isEmpty && reading.livePath == nil {
+                    message(Self.withheldMessage, theme: theme)
                 } else {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 18) {
@@ -105,11 +111,17 @@ struct EnvironmentPanelView: View {
                                     foreground.variables, key: "fg", theme: theme
                                 )
                             }
-                            variablesSection(
-                                "Environment",
-                                note: "As this shell started, \(reading.readAt.formatted(date: .omitted, time: .shortened)) read. A later export, and anything .zshrc did, is not here.",
-                                reading.variables, key: "shell", theme: theme
-                            )
+                            if reading.variables.isEmpty {
+                                // Only the live PATH is known: the kernel kept the
+                                // rest back, so say so rather than show nothing.
+                                sectionTitle("Environment", note: Self.withheldMessage, theme: theme)
+                            } else {
+                                variablesSection(
+                                    "Environment",
+                                    note: "As this shell started, \(reading.readAt.formatted(date: .omitted, time: .shortened)) read. A later export, and anything .zshrc did, is not here.",
+                                    reading.variables, key: "shell", theme: theme
+                                )
+                            }
                         }
                         .padding(16)
                     }
