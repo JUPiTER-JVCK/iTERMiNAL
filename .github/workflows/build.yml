@@ -141,6 +141,8 @@ jobs:
             Sources/iTERMiNAL/Input/CommandSpecs.swift \
             Sources/iTERMiNAL/Input/OptionCompleter.swift \
             Sources/iTERMiNAL/Input/Skill.swift \
+            Sources/iTERMiNAL/Automations/AutomationRule.swift \
+            Sources/iTERMiNAL/Automations/AutomationMatching.swift \
             Sources/iTERMiNAL/Cheatsheet/CheatsheetModel.swift \
             Sources/iTERMiNAL/Cheatsheet/CheatsheetCurated.swift \
             Sources/iTERMiNAL/Cheatsheet/CheatsheetCuratedData.swift \

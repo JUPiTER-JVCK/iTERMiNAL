@@ -18923,5 +18923,217 @@ func checkQuickReferenceMore() {
 }
 checkQuickReferenceMore()
 
+// The Automations panel's rules (Automations/AutomationRule.swift, AutomationMatching.swift):
+// which events a rule fires on, what may be saved, how a rule from a newer version loads,
+// when a schedule fires, and how often anything may.
+func checkAutomations() {
+    let skillID = UUID()
+    let skills: Set<UUID> = [skillID]
+    func rule(_ trigger: AutomationTrigger, _ action: AutomationAction = .notify,
+              _ edit: (inout AutomationRule) -> Void = { _ in }) -> AutomationRule {
+        var r = AutomationRule(name: "R", trigger: trigger, action: action)
+        edit(&r)
+        return r
+    }
+    let session = UUID()
+    func finished(_ code: Int?, seconds: Double? = 90, line: String? = "make test", looking: Bool = false,
+                  remote: Bool = false, host: UUID? = nil) -> AutomationEvent {
+        AutomationEvent(kind: .commandFinished, sessionID: session, isRemote: remote, hostID: host, exitCode: code,
+                        seconds: seconds, commandLine: line, personIsLooking: looking)
+    }
+
+    // Which events a rule fires on.
+    let failedLong = rule(.commandFinished) { $0.conditions.exit = .failure; $0.conditions.minimumSeconds = 60 }
+    check(AutomationMatching.matches(failedLong, finished(2)), "a failed command that ran long fires")
+    check(!AutomationMatching.matches(failedLong, finished(0)), "a command that succeeded does not")
+    check(!AutomationMatching.matches(failedLong, finished(nil)), "nor one with no status: not a failure")
+    check(!AutomationMatching.matches(failedLong, finished(1, seconds: 59)), "nor one under the minimum")
+    check(!AutomationMatching.matches(failedLong, finished(1, seconds: nil)), "nor one whose length is unknown")
+    check(AutomationMatching.matches(rule(.commandFinished) { $0.conditions.exit = .success }, finished(0)), "success is status 0")
+    check(!AutomationMatching.matches(rule(.commandFinished) { $0.conditions.exit = .success }, finished(nil)), "and only 0")
+    check(!AutomationMatching.matches(rule(.sessionEnded), finished(1)), "a rule fires only on its own trigger")
+    check(AutomationMatching.matches(rule(.sessionEnded) { $0.conditions.exit = .failure },
+                                     AutomationEvent(kind: .sessionEnded, sessionID: session, exitCode: 255)),
+          "a terminal ending with an error")
+    var off = failedLong; off.enabled = false
+    check(!AutomationMatching.matches(off, finished(2)), "a rule that is off never fires")
+    check(!AutomationMatching.matches(rule(.unsupported("later")), finished(2)), "nor one from a newer version")
+
+    // Looking, and where.
+    let away = rule(.commandFinished) { $0.conditions.onlyWhenNotLooking = true }
+    check(!AutomationMatching.matches(away, finished(0, looking: true)) && AutomationMatching.matches(away, finished(0)),
+          "only where you are not looking")
+    let host = UUID()
+    check(!AutomationMatching.matches(rule(.commandFinished) { $0.conditions.place = .local }, finished(0, remote: true)), "local only")
+    check(!AutomationMatching.matches(rule(.commandFinished) { $0.conditions.place = .remote }, finished(0)), "remote only")
+    check(AutomationMatching.matches(rule(.commandFinished) { $0.conditions.place = .host(host) }, finished(0, remote: true, host: host))
+          && !AutomationMatching.matches(rule(.commandFinished) { $0.conditions.place = .host(host) }, finished(0, remote: true, host: UUID())),
+          "one host, and no other")
+
+    // The command line.
+    let make = rule(.commandFinished) { $0.conditions.commandPattern = "make *" }
+    check(AutomationMatching.matches(make, finished(0, line: "make test")), "a wildcard over the line")
+    check(!AutomationMatching.matches(make, finished(0, line: "cmake .")), "over the whole line, not part of it")
+    check(!AutomationMatching.matches(make, finished(0, line: nil)), "and never a command the shell did not name")
+    check(AutomationMatching.globMatches("npm test", "  npm test ") && !AutomationMatching.globMatches("npm test", "npm test:unit"),
+          "plain text is the whole line, spaces at the ends aside")
+    check(AutomationMatching.globMatches("git ?ush*", "git push origin") && AutomationMatching.globMatches("*", "")
+          && AutomationMatching.globMatches("a*b*c", "aXXbYYc") && !AutomationMatching.globMatches("a*b*c", "aXXbYY"),
+          "? is one character, * any run")
+    check(!AutomationMatching.globMatches("Make *", "make test"), "case matters, as to a shell")
+    let long = String(repeating: "a", count: 1000)
+    let started = Date()
+    check(!AutomationMatching.globMatches(String(repeating: "*a", count: 100) + "b", long)
+          && Date().timeIntervalSince(started) < 2, "a pattern built to be slow is not")
+
+    // Output patterns.
+    check(AutomationMatching.patternProblem(OutputPattern(text: "Build succeeded")) == nil, "plain text is fine")
+    check(AutomationMatching.patternProblem(OutputPattern(text: "  ")) != nil, "blank is not")
+    check(AutomationMatching.patternProblem(OutputPattern(text: String(repeating: "x", count: 201))) != nil, "nor too long")
+    check(AutomationMatching.patternProblem(OutputPattern(text: "a\nb")) != nil, "nor two lines")
+    check(AutomationMatching.patternProblem(OutputPattern(text: "(unclosed", isRegex: true)) != nil, "nor a broken expression")
+    if let plain = AutomationMatching.OutputMatcher(OutputPattern(text: "build SUCCEEDED")) {
+        check(plain.matches("** BUILD SUCCEEDED **") && !plain.matches("build failed"), "plain text ignores case by default")
+    } else { check(false, "a plain matcher is made") }
+    if let exact = AutomationMatching.OutputMatcher(OutputPattern(text: "Error", caseSensitive: true)) {
+        check(exact.matches("Error: x") && !exact.matches("error: x"), "unless asked to")
+    } else { check(false, "a case-sensitive matcher is made") }
+    if let regex = AutomationMatching.OutputMatcher(OutputPattern(text: #"\b(\d+) failed"#, isRegex: true)) {
+        check(regex.matches("Tests: 3 failed, 10 passed") && !regex.matches("all passed"), "a regular expression")
+        check(!regex.matches(String(repeating: "x", count: 5000) + " 3 failed"), "matched within the first 4 KB of a line only")
+    } else { check(false, "a regex matcher is made") }
+    check(AutomationMatching.OutputMatcher(OutputPattern(text: "(", isRegex: true)) == nil, "no matcher for a broken pattern")
+
+    // What may be saved.
+    check(rule(.commandFinished).problems(skills: skills).isEmpty, "a plain rule is fine")
+    check(!rule(.outputMatches(OutputPattern(text: "x")), .offerSkill(skillID)).problems(skills: skills).isEmpty
+          && !rule(.outputMatches(OutputPattern(text: "x")), .openTab(skill: skillID, directory: nil)).problems(skills: skills).isEmpty,
+          "output may never offer a skill or open a tab")
+    check(rule(.outputMatches(OutputPattern(text: "x")), .mark).problems(skills: skills).isEmpty, "only notify or mark")
+    check(rule(.commandFinished, .offerSkill(skillID)).problems(skills: skills).isEmpty, "a finished command may offer a skill")
+    check(rule(.commandFinished, .offerSkill(UUID())).problems(skills: skills).contains { $0.contains("no longer exists") },
+          "a skill that is gone is named")
+    let daily = AutomationTrigger.schedule(.daily(hour: 9, minute: 0, weekdays: [2, 3, 4, 5, 6]))
+    check(rule(daily, .openTab(skill: skillID, directory: "~/work")).problems(skills: skills).isEmpty, "a schedule may open a tab")
+    check(!rule(.commandFinished, .openTab(skill: skillID, directory: nil)).problems(skills: skills).isEmpty, "nothing else may")
+    check(!rule(daily, .openTab(skill: skillID, directory: "work")).problems(skills: skills).isEmpty, "the folder is a full path")
+    check(!rule(daily, .offerSkill(skillID)).problems(skills: skills).isEmpty, "a schedule has no terminal to offer to")
+    check(!rule(daily) { $0.conditions.onlyWhenNotLooking = true }.problems(skills: skills).isEmpty, "or to look at")
+    check(!rule(.attention) { $0.conditions.commandPattern = "make" }.problems(skills: skills).isEmpty
+          && !rule(.attention) { $0.conditions.minimumSeconds = 5 }.problems(skills: skills).isEmpty
+          && !rule(.attention) { $0.conditions.exit = .failure }.problems(skills: skills).isEmpty,
+          "conditions on a command need a command")
+    check(!rule(.commandFinished) { $0.cooldownSeconds = 5 }.problems(skills: skills).isEmpty, "a pause under 10 s is refused")
+    check(!rule(.schedule(.every(minutes: 1))).problems(skills: skills).isEmpty, "a schedule more often than 5 minutes is refused")
+    check(!rule(.schedule(.daily(hour: 24, minute: 0, weekdays: []))).problems(skills: skills).isEmpty
+          && !rule(.schedule(.daily(hour: 9, minute: 0, weekdays: [8]))).problems(skills: skills).isEmpty, "a time or day that is not one")
+
+    // Saving: every kind round-trips, and what this version cannot read is kept.
+    let all = [
+        rule(.commandFinished) { $0.conditions.exit = .failure; $0.conditions.commandPattern = "make *"; $0.conditions.place = .host(host) },
+        rule(.sessionEnded, .mark) { $0.conditions.place = .remote },
+        rule(.attention, .offerSkill(skillID)) { $0.conditions.place = .local; $0.conditions.onlyWhenNotLooking = true },
+        rule(.outputMatches(OutputPattern(text: #"\d+ failed"#, isRegex: true, caseSensitive: true))),
+        rule(daily, .openTab(skill: skillID, directory: "~/work")),
+        rule(.schedule(.every(minutes: 15)), .notify) { $0.cooldownSeconds = 120; $0.enabled = false },
+    ]
+    if let data = try? JSONEncoder().encode(all) {
+        check(AutomationRule.decodeList(data) == all, "every kind of rule round-trips")
+    } else { check(false, "rules encode") }
+    let later = #"[{"id":"\#(UUID().uuidString)","name":"New","enabled":true,"trigger":{"kind":"fileChanged"},"action":{"kind":"notify"}},"#
+        + #"{"name":"Fine","enabled":true,"trigger":{"kind":"attention"},"action":{"kind":"speak"}},"#
+        + #"{"name":"Odd place","enabled":true,"trigger":{"kind":"attention"},"conditions":{"exit":"any","place":{"kind":"moon"},"onlyWhenNotLooking":false},"action":{"kind":"mark"}},"#
+        + #"42]"#
+    let loaded = AutomationRule.decodeList(Data(later.utf8))
+    check(loaded.count == 3, "a rule that cannot be read at all is dropped, and the others load: \(loaded.count)")
+    check(loaded.first?.trigger == .unsupported("fileChanged") && loaded.first?.isRunnable == false
+          && loaded.first?.problems(skills: []).isEmpty == false, "a trigger from a newer version is kept, and never fires")
+    check(loaded.dropFirst().first?.action == .unsupported("speak") && loaded.dropFirst().first?.isRunnable == false,
+          "so is an action")
+    check(loaded.last?.conditions.place == .anywhere && loaded.last?.isRunnable == true, "an unknown place reads as anywhere")
+    check(AutomationRule.decodeList(Data("not json".utf8)).isEmpty, "a file that is not a list gives none")
+    check(AutomationRule.decodeList(Data(#"[{"name":"Bare"}]"#.utf8)).first?.enabled == false,
+          "a rule missing its parts is off")
+
+    // How it reads.
+    check(failedLong.summary == "When a command fails after 1m 0s or more → notify", "summary: \(failedLong.summary)")
+    check(rule(.commandFinished, .offerSkill(skillID)) { $0.conditions.commandPattern = "make *"; $0.conditions.onlyWhenNotLooking = true }
+            .summary(skillName: { $0 == skillID ? "Deploy" : nil })
+          == "When “make *” finishes, where you are not looking → offer “Deploy”", "summary names the skill")
+    check(rule(daily, .openTab(skill: skillID, directory: nil)).summary.hasPrefix("Every weekday at 9:00"), "a schedule reads as one")
+    check(AutomationMatching.scheduleText(.every(minutes: 120)) == "Every 2 hours" && AutomationMatching.scheduleText(.every(minutes: 15)) == "Every 15 minutes",
+          "intervals")
+    check(AutomationMatching.daysText([1, 7]) == "Every weekend" && AutomationMatching.daysText([]) == "Every day"
+          && AutomationMatching.daysText([2, 4]) == "Every Mon, Wed", "days")
+    var named = failedLong; named.name = "  "
+    check(named.displayName == named.summary, "a rule with no name goes by what it does")
+    check(AutomationRule.newName(avoiding: ["Rule 1", " rule 2"]) == "Rule 3", "new names count on")
+
+    // When a schedule fires.
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(identifier: "America/New_York")!
+    func at(_ text: String) -> Date {
+        let f = DateFormatter()
+        f.calendar = calendar
+        f.timeZone = calendar.timeZone
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyy-MM-dd HH:mm"
+        return f.date(from: text)!
+    }
+    let anchor = at("2026-03-02 10:00")
+    func next(_ s: AutomationSchedule, after: String) -> Date? {
+        AutomationMatching.nextFire(s, after: at(after), anchor: anchor, calendar: calendar)
+    }
+    // 2026-03-06 is a Friday.
+    check(next(.daily(hour: 9, minute: 0, weekdays: [2, 3, 4, 5, 6]), after: "2026-03-06 09:30") == at("2026-03-09 09:00"),
+          "Friday after nine: next is Monday")
+    check(next(.daily(hour: 9, minute: 0, weekdays: [2, 3, 4, 5, 6]), after: "2026-03-06 08:59") == at("2026-03-06 09:00"),
+          "Friday before nine: today")
+    check(next(.daily(hour: 9, minute: 0, weekdays: []), after: "2026-03-06 09:00") == at("2026-03-07 09:00"),
+          "exactly on the time is past it")
+    // Clocks go forward at 2:00 on 2026-03-08 in New York: 2:30 never happens.
+    if let skipped = next(.daily(hour: 2, minute: 30, weekdays: []), after: "2026-03-08 00:00") {
+        check(calendar.isDate(skipped, inSameDayAs: at("2026-03-08 12:00")) && skipped > at("2026-03-08 01:59"),
+              "a time the clocks skip fires that day, just after: \(skipped)")
+    } else { check(false, "a skipped time still has a next") }
+    check(next(.every(minutes: 15), after: "2026-03-02 10:20") == at("2026-03-02 10:30"), "every 15, from the anchor")
+    check(next(.every(minutes: 15), after: "2026-03-02 10:30") == at("2026-03-02 10:45"), "on the time is past it")
+    check(next(.every(minutes: 15), after: "2026-03-02 09:00") == anchor, "before the anchor, the anchor")
+    check(next(.every(minutes: 1), after: "2026-03-02 10:20") == nil, "no next for a schedule with a problem")
+    check(!AutomationMatching.isMissed(scheduled: at("2026-03-02 10:00"), now: at("2026-03-02 10:01"))
+          && AutomationMatching.isMissed(scheduled: at("2026-03-02 10:00"), now: at("2026-03-02 10:03")),
+          "a minute late fires; three minutes late is missed")
+
+    // How often.
+    var limiter = AutomationLimiter()
+    let quick = rule(.commandFinished) { $0.cooldownSeconds = 10 }
+    let t0 = Date(timeIntervalSince1970: 1_000_000)
+    check(limiter.permit(quick, now: t0) == .fire, "the first time fires")
+    check(limiter.permit(quick, now: t0.addingTimeInterval(5)) == .coolingDown, "again too soon waits")
+    check(limiter.permit(quick, now: t0.addingTimeInterval(10)) == .fire, "after the pause, fires")
+    limiter.forget(quick.id)
+    check(limiter.permit(quick, now: t0.addingTimeInterval(11)) == .fire, "a changed rule starts afresh")
+    var flood = AutomationLimiter()
+    var fired = 0
+    var holds: [AutomationLimiter.Decision] = []
+    for i in 0..<30 {
+        let r = rule(.commandFinished)
+        switch flood.permit(r, now: t0.addingTimeInterval(Double(i))) {
+        case .fire: fired += 1
+        case let other: holds.append(other)
+        }
+    }
+    check(fired == AutomationLimiter.ceiling, "at most \(AutomationLimiter.ceiling) a minute, all rules together: \(fired)")
+    check(holds.first == .held(justStarted: true) && holds.dropFirst().allSatisfy { $0 == .held(justStarted: false) },
+          "held, said once")
+    check(flood.permit(rule(.commandFinished), now: t0.addingTimeInterval(29 + AutomationLimiter.holdSeconds)) == .fire,
+          "and let go after the hold")
+    var lowCooldown = rule(.commandFinished); lowCooldown.cooldownSeconds = 0
+    var floor = AutomationLimiter()
+    _ = floor.permit(lowCooldown, now: t0)
+    check(floor.permit(lowCooldown, now: t0.addingTimeInterval(9)) == .coolingDown, "a saved pause under the floor still waits 10 s")
+}
+checkAutomations()
+
 print("\(checks - failures)/\(checks) checks passed")
 exit(failures == 0 ? 0 : 1)
