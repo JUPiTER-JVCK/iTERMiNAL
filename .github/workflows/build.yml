@@ -167,6 +167,8 @@ jobs:
             Sources/iTERMiNAL/AI/ErrorHelp.swift \
             Sources/iTERMiNAL/AI/LogAnalysis.swift \
             Sources/iTERMiNAL/HTTP/HTTPMessage.swift \
+            Sources/iTERMiNAL/HTTP/ConnectionInspection.swift \
+            Sources/iTERMiNAL/HTTP/X509Certificate.swift \
             Sources/iTERMiNAL/HTTP/HTTPResponseFormatter.swift \
             Sources/iTERMiNAL/HTTP/HTTPRedaction.swift \
             Sources/iTERMiNAL/HTTP/HTTPFile.swift \

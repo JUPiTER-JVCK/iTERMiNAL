@@ -22,6 +22,13 @@ final class IPLookupModel: ObservableObject {
     /// Answers kept this session so asking again does not send the address
     /// again. In memory only: nothing about an address is written to disk.
     @Published private(set) var cacheCount = 0
+    /// The name's DNS records, from this Mac's resolver, by type.
+    @Published private(set) var dnsRecords: [(type: DNSRecord.RecordType, records: [DNSRecord])] = []
+    @Published private(set) var dnsWorking = false
+    /// The last certificate check: the chain a host presents, with no request sent.
+    @Published private(set) var probe: CertificateProbe.Result?
+    @Published private(set) var probing = false
+    @Published var probePort = "443"
 
     /// Where the Keychain keeps the IPinfo token.
     static let ipinfoTokenAccount = "ipinfoToken"
@@ -40,6 +47,8 @@ final class IPLookupModel: ObservableObject {
         isWorking = true
         message = nil
         entries = []
+        dnsRecords = []
+        probe = nil
         intel = [:]
         locating = []
         locationProblems = [:]
@@ -54,6 +63,17 @@ final class IPLookupModel: ObservableObject {
                 addresses = HostLookup.resolve(asked)
             }
             let found = addresses.map { Entry(address: $0, reverseName: HostLookup.reverse($0.text)) }
+            // A name's records too: the same resolver, the same kind of query.
+            let isName = HostLookup.classify(asked) == nil && asked.count <= HostLookup.maxQueryLength
+            if isName {
+                DispatchQueue.main.async { if self.generation == mine { self.dnsWorking = true } }
+                let records = DNSRecordQuery.all(asked)
+                DispatchQueue.main.async {
+                    guard self.generation == mine else { return }
+                    self.dnsRecords = records
+                    self.dnsWorking = false
+                }
+            }
             DispatchQueue.main.async {
                 guard self.generation == mine else { return }
                 self.entries = found
@@ -63,6 +83,20 @@ final class IPLookupModel: ObservableObject {
                 // it; with none chosen this does nothing.
                 self.locateAll()
             }
+        }
+    }
+
+    /// A TLS handshake with the name or address asked about, on `probePort`, to
+    /// see its certificates. No HTTP request is sent (see `CertificateProbe`).
+    func checkCertificate() {
+        let host = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !host.isEmpty, !probing, let port = Int(probePort.trimmingCharacters(in: .whitespaces)), (1...65535).contains(port) else { return }
+        probing = true
+        probe = nil
+        CertificateProbe.probe(host: host, port: port) { [weak self] result in
+            guard let self else { return }
+            self.probing = false
+            if result.host == self.query.trimmingCharacters(in: .whitespacesAndNewlines) { self.probe = result }
         }
     }
 
@@ -316,6 +350,8 @@ struct IPLookupView: View {
                     ForEach(model.entries) { entry in
                         entryView(entry, theme: theme)
                     }
+                    dnsSection(theme: theme)
+                    certificateSection(theme: theme)
                     footer(theme: theme)
                 }
                 .padding(12)
@@ -488,5 +524,86 @@ struct IPLookupView: View {
             .font(.system(size: 10))
             .foregroundStyle(theme.textSecondary)
             .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+extension IPLookupView {
+    /// The name's DNS records, a row per record, the type beside it.
+    @ViewBuilder
+    func dnsSection(theme: Theme) -> some View {
+        if model.dnsWorking || !model.dnsRecords.isEmpty {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Text("DNS records")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(theme.textPrimary)
+                    if model.dnsWorking { ProgressView().controlSize(.mini) }
+                }
+                ForEach(Array(model.dnsRecords.enumerated()), id: \.offset) { _, group in
+                    ForEach(Array(group.records.enumerated()), id: \.offset) { _, record in
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            Text(group.type.name)
+                                .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                                .foregroundStyle(theme.textSecondary)
+                                .frame(width: 48, alignment: .leading)
+                            Text(record.text)
+                                .font(.system(size: 11, design: .monospaced))
+                                .foregroundStyle(theme.textPrimary)
+                                .textSelection(.enabled)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                }
+                Text("From this Mac's resolver, as any lookup is: the system's DNS settings, VPN and cache.")
+                    .font(.system(size: 10))
+                    .foregroundStyle(theme.textSecondary)
+            }
+        }
+    }
+
+    /// Check certificate: the chain a host presents on a port, and this Mac's
+    /// verdict, with no request sent.
+    @ViewBuilder
+    func certificateSection(theme: Theme) -> some View {
+        if !model.query.trimmingCharacters(in: .whitespaces).isEmpty {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 8) {
+                    Text("Certificate")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(theme.textPrimary)
+                    Spacer()
+                    Text("Port")
+                        .font(.system(size: 11))
+                        .foregroundStyle(theme.textSecondary)
+                    TextField("443", text: $model.probePort)
+                        .textFieldStyle(.roundedBorder)
+                        .frame(width: 56)
+                    Button(model.probing ? "Checking…" : "Check Certificate") { model.checkCertificate() }
+                        .disabled(model.probing)
+                        .help("A TLS handshake only: no request is sent, and a certificate this Mac refuses is looked at, never accepted")
+                }
+                if let probe = model.probe {
+                    if let problem = probe.problem {
+                        Text(problem)
+                            .font(.system(size: 12))
+                            .foregroundStyle(.red)
+                    }
+                    if let version = probe.tlsVersion {
+                        Text([version, probe.applicationProtocol].compactMap { $0 }.joined(separator: " · "))
+                            .font(.system(size: 11, design: .monospaced))
+                            .foregroundStyle(theme.textSecondary)
+                    }
+                    if !probe.certificates.isEmpty {
+                        let chain = probe.certificates.compactMap { try? X509Certificate.parse($0).get() }
+                        CertificateChainView(
+                            certificates: chain,
+                            host: probe.host,
+                            trust: probe.trust,
+                            undecodable: probe.certificates.count - chain.count
+                        )
+                    }
+                }
+            }
+        }
     }
 }

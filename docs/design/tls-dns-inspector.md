@@ -1,6 +1,7 @@
 # Design: TLS and DNS in the HTTP client
 
-Status: design only — not implemented yet.
+Status: **implemented**. Kept as the design record; see *What shipped
+differently* at the end.
 
 ## Goal
 
@@ -189,3 +190,26 @@ the one chosen is shown.
   Proxmox host, with fingerprint confirmation.
 - TLS for things other than HTTPS (SMTP STARTTLS, IMAPS) — a natural follow-up
   for the probe.
+
+## What shipped differently
+
+- **No compression pointers in DNS data.** A record's data as mDNSResponder
+  hands it over is one record, with no message around it for a pointer to point
+  into, so `DNSRecord.Reader.name()` refuses one rather than guessing; names
+  inside RDATA arrive uncompressed in practice. The checks cover a pointer, a
+  label over 63 bytes and a name over 255.
+- **Negative answers come back at once.** `DNSRecordQuery` asks with
+  `kDNSServiceFlagsReturnIntermediates`, so a type a name has no records of
+  answers "none" straight away instead of waiting out the time limit; a CNAME
+  met on the way to another type is dropped.
+- **The certificate probe lets a trusted handshake finish** — to read the TLS
+  version and the protocol ALPN chose — and closes the connection before any
+  data. A refused one ends in the verify block, as designed.
+- **Fixtures are made with openssl**, not taken from public sites: an RSA-4096
+  and an EC P-256 wildcard certificate, an EC P-384 one with IP addresses and an
+  unknown critical extension, and a two-certificate chain. Their fingerprints
+  and dates are checked against openssl's own output.
+- **`http.sent` does not carry the new fields yet** (§6).
+- The connection details live on `HTTPResponseSummary.connection`, an optional
+  plain-Foundation value, so the summary stays in the logic check.
+

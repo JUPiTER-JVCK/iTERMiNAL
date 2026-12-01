@@ -19529,5 +19529,143 @@ func checkPathMark() {
 }
 checkPathMark()
 
+// TLS and DNS in the HTTP client (HTTP/X509Certificate.swift, ConnectionInspection.swift): certificates
+// made with openssl read back field by field, RFC 6125 name matching, notes on security headers that
+// never show a cookie's value, and DNS records decoded from their wire form, malformed ones refused.
+func checkCertificates() {
+    let rsaCert = "MIIFrzCCA5egAwIBAgIUOsTgJgIlaNrxV71fF3OCLMIVpWMwDQYJKoZIhvcNAQELBQAwPTELMAkGA1UEBhMCVVMxFDASBgNVBAoMC0V4YW1wbGUgT3JnMRgwFgYDVQQDDA9hcGkuZXhhbXBsZS5jb20wHhcNMjYxMjAxMTYwMzIyWhcNMzYxMTI4MTYwMzIyWjA9MQswCQYDVQQGEwJVUzEUMBIGA1UECgwLRXhhbXBsZSBPcmcxGDAWBgNVBAMMD2FwaS5leGFtcGxlLmNvbTCCAiIwDQYJKoZIhvcNAQEBBQADggIPADCCAgoCggIBALC0S9S0j5+P6pwk5nRP4Qg5Kwt+gK/N+lIk4OwofE3sZfYpOfJfTscZSc93yovxigxjvb818b+uHLZn4kUT4kIlUKWpfPONviO3qGbRHUDo2EGZz5JNEheiMpO0fQ/88PNHlahn+PuEgB4YBZnPYnPaHYSl6M3vmTMx7WFPl44kf3JEeXc9i22XWE8oP+ulBawFBlXVCKvM9+P+V6DcEY5JAiyGa7ARdufbIaa2tWF0FkXctjUdKW61SpNbw0/yPtoKQB17TxpU7mTd28PmMX+lKkyoQSz8nFQ8PNN4BZkkjAiEFXASZ5YQ2aHR8ubaTfH4tgcjMlU2H0nIc0+sNf5JVq9eWuMs0od5BPFvyhYE+pzOyPAnNWko4CbBZAxp0kEGGbwFLb/9cvqzV2NnLibg8n4mUro069JioypTjxf1/AsVwb8AqCKx2FqqjM10XFhNkyebe9RvkCUVlQ05Mi04CQwgyzZAq0lBH1lPgnqKBBa3hrmA2+mfvOMt64PN7W7C52WX41kKtgQXQ5H/SdCPUVHAyqMdbHK1Xq6Ox9fZu2luWdvhBreH5VWHMnHWxVJTyBss/VXHwDEg7Q91+vtXVPj1u5Go0ab+Q4QmFYArs0bZBfIn7DsqcTEbCqSW9WwPDPRBgtGgIMIsCzlEV+F1cALgh5POW2f1irK8yJRdAgMBAAGjgaYwgaMwHQYDVR0OBBYEFNbDfccVQVViidgiZsuz0NUZwUGMMB8GA1UdIwQYMBaAFNbDfccVQVViidgiZsuz0NUZwUGMMA8GA1UdEwEB/wQFMAMBAf8wKwYDVR0RBCQwIoIPYXBpLmV4YW1wbGUuY29tgg93d3cuZXhhbXBsZS5jb20wEwYDVR0lBAwwCgYIKwYBBQUHAwEwDgYDVR0PAQH/BAQDAgWgMA0GCSqGSIb3DQEBCwUAA4ICAQByCLLEwCmQ8Lu5nTHzQ7SnIiBMQ7jqNVsEQWul654WDeitw0dGpJgPkAegFahxY8TiwFnByyPL8ql6zAu186LKaEfyJi0K7Op1zTaxG6mmKUfhRKpdbzc38XLjOFZM5ZoNij0PNWxQRWOMmyobZY+iCD5teJEJlCTJIkzG50X86K4PJR20odRkgbyOHj7aK6SMKAVm+WGZ+aaec1zaS4C2AcO4ALY3vFh0gvvsfZoCnzlOiovoZwrSi+BV2kKkSn6wduVzKIJxJdhmkiHgQAvyM/NDVH37QW0S9g0T91vGwAPjtPnJHGY1lVqTJHCs3VWdc8DXH3orrvbsVe15zO3/Tw8VhWKIQyZBggjg1x/C84FPa5KkegWDAfUUw6F/sgVHbPxYbWEOxB81IMqUNgOfCbRKAY+5PuAPgceLQRVUewbwByWmivyP+enoWOp/P5vj6GXcx6nMOvYyBdRVeM6d+PhCDiUcVvU3BxuaOQbiZjXo7ll5uMgIXRs/v4ExPU0vJB7ahxg/TH7i24XtficlMG6LboEVEem37svXJo5VYnc6LgqJtwmtIf4gcuwP3iroSObHZNWkFneKbVFZQ3xHv9gOb0tteN8b5sxfCTUvhReJrGYvmgJslSkICRKw5I5h5zxSRK/QW52NSpPrfQaHlMD/TtHhreXSNHIbF1GqoQ=="
+    let ecCert = "MIICDTCCAbOgAwIBAgIUcs7eQL9sOY2lK6DW+f70nQQXyJMwCgYIKoZIzj0EAwIwGDEWMBQGA1UEAwwNKi5leGFtcGxlLm5ldDAeFw0yNjEyMDExNjAzMjJaFw0yNzAzMDExNjAzMjJaMBgxFjAUBgNVBAMMDSouZXhhbXBsZS5uZXQwWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAATIzahmE9h5ovSsviNRiI/TORjsdcYh566L6MWyzUSXRqoutch6eghASoe/9pOKopjJKIfxvy5QRmQ8CzS+rEyYo4HaMIHXMB0GA1UdDgQWBBTSE9pGJVqFfGKfC6IFY6UmrVZZmDAfBgNVHSMEGDAWgBTSE9pGJVqFfGKfC6IFY6UmrVZZmDAPBgNVHRMBAf8EBTADAQH/MCUGA1UdEQQeMByCDSouZXhhbXBsZS5uZXSCC2V4YW1wbGUubmV0MF0GCCsGAQUFBwEBBFEwTzAjBggrBgEFBQcwAYYXaHR0cDovL29jc3AuZXhhbXBsZS5uZXQwKAYIKwYBBQUHMAKGHGh0dHA6Ly9jYS5leGFtcGxlLm5ldC9jYS5jcnQwCgYIKoZIzj0EAwIDSAAwRQIhAMIPN8eY5bYA0ZGaMWTyu6/eaODKdlfanWbyqw7TIFN9AiB2QqclHEz/fODosa71PTTWr/3p1aMd1ZpE0l2RWdtODg=="
+    let ipCert = "MIIB7TCCAXKgAwIBAgIULU0uIO8LmR43+8TPApS+QxIjl3EwCgYIKoZIzj0EAwIwEzERMA8GA1UEAwwIMTAuMC4wLjUwHhcNMjYxMjAxMTYwMzIyWhcNMjYxMjMxMTYwMzIyWjATMREwDwYDVQQDDAgxMC4wLjAuNTB2MBAGByqGSM49AgEGBSuBBAAiA2IABOnYTZFJDQL41Isuikhl/J1MMSre2jeT+PlwYP5KPj/Oz+mtL8ybDZmL7rvUDzYJXRLy71HyOpWy6sXbY+HpaO/aEqrD/BzmAVAePfEKng7DQWteKYwyYq+TYAk7ocdJUKOBhjCBgzAdBgNVHQ4EFgQUSpJham3XHzDxjn3fgbCYWzkeJIowHwYDVR0jBBgwFoAUSpJham3XHzDxjn3fgbCYWzkeJIowDwYDVR0TAQH/BAUwAwEB/zAhBgNVHREEGjAYhwQKAAAFhxAAAAAAAAAAAAAAAAAAAAABMA0GBCoDBAUBAf8EAgUAMAoGCCqGSM49BAMCA2kAMGYCMQDm4YJL4X+jjo3clsBUGbcLnNec4iSXRX3LLOh9UdPVeJo5ZH09SqcSUKyTnYzByn4CMQChfIRMvvcEVpjbI6FiwueBV957AhJatp8lKlkirMJZ7gmkDNK4kXSUkKcr8pWTKgQ="
+    let caCert = "MIIBhDCCASmgAwIBAgIUM/VzlneCWI+yl4k2m1Iv8qoXBbEwCgYIKoZIzj0EAwIwFzEVMBMGA1UEAwwMVGVzdCBSb290IENBMB4XDTI2MTIwMTE2MDMyMloXDTM2MTEyODE2MDMyMlowFzEVMBMGA1UEAwwMVGVzdCBSb290IENBMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEEZf7SyeJqW6d0UzA5PjReG+c+wpYkQEhki3Tfd4aYbDm8zhFBRS4ujotMvTH4QYOmxerwlfRqiqm+sAHVSX5VaNTMFEwHQYDVR0OBBYEFI1IBdsyK4BhFXSnMXfNgdL6pbCOMB8GA1UdIwQYMBaAFI1IBdsyK4BhFXSnMXfNgdL6pbCOMA8GA1UdEwEB/wQFMAMBAf8wCgYIKoZIzj0EAwIDSQAwRgIhAOdosvDFZzP9Api0mM2FvKvdNaKVSAsv/Mz2rYm4TDbKAiEA7aw0615wui0cYW//2wxL4ZNc/kLMzF1HC0ssi6BouWk="
+    let leafCert = "MIIBkDCCATagAwIBAgIUKDGs4VyA9YW7DBdutHtS3hxDICYwCgYIKoZIzj0EAwIwFzEVMBMGA1UEAwwMVGVzdCBSb290IENBMB4XDTI2MTIwMTE2MDMyMloXDTI2MTIxMTE2MDMyMlowFDESMBAGA1UEAwwJbGVhZi50ZXN0MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAElD3banwXSJGWk+ITJd+dV5hInhuNnn/dsQN57fhVAFXi1I2epcVtR+4Be1JH8vr1hfQnEHXi3GCykUCJMNBIPaNjMGEwFAYDVR0RBA0wC4IJbGVhZi50ZXN0MAkGA1UdEwQCMAAwHQYDVR0OBBYEFBGrll3qRldKRGbveh3UFRahaXxPMB8GA1UdIwQYMBaAFI1IBdsyK4BhFXSnMXfNgdL6pbCOMAoGCCqGSM49BAMCA0gAMEUCIQDCuYwfY4lxU1W48V1mS4iaUJlGWDwpUq+Dp5wkt+f2UwIgDJBsMf3tunyD54vVJyCVO4p5UOPpWZwrwsOH5jdnp7E="
+    func cert(_ base64: String) -> X509Certificate? {
+        guard let data = Data(base64Encoded: base64) else { return nil }
+        if case .success(let c) = X509Certificate.parse(Array(data)) { return c }
+        return nil
+    }
+    func utc(_ text: String) -> Date {
+        let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.timeZone = TimeZone(identifier: "UTC")
+        f.dateFormat = "yyyy-MM-dd HH:mm:ss"; return f.date(from: text)!
+    }
+    guard let rsa = cert(rsaCert), let ec = cert(ecCert), let ip = cert(ipCert), let ca = cert(caCert), let leaf = cert(leafCert) else {
+        check(false, "the five certificates made with openssl read"); return
+    }
+    check(rsa.version == 3 && rsa.serialHex == "3A:C4:E0:26:02:25:68:DA:F1:57:BD:5F:17:73:82:2C:C2:15:A5:63",
+          "version and serial: \(rsa.version) \(rsa.serialHex)")
+    check(rsa.subject.map(\.name) == ["C", "O", "CN"] && rsa.commonName == "api.example.com"
+          && X509Certificate.text(of: rsa.subject) == "CN=api.example.com, O=Example Org, C=US", "the subject, most specific first")
+    check(rsa.isSelfIssued && !leaf.isSelfIssued && leaf.issuerCommonName == "Test Root CA", "issuer")
+    check(rsa.notBefore == utc("2026-12-01 16:03:22") && rsa.notAfter == utc("2036-11-28 16:03:22")
+          && ec.notAfter == utc("2027-03-01 16:03:22"), "validity, to the second, in UTC")
+    check(rsa.publicKey == .init(algorithm: "RSA", bits: 4096, curve: nil), "an RSA-4096 key: \(rsa.publicKey)")
+    check(ec.publicKey == .init(algorithm: "EC", bits: 256, curve: "P-256") && ip.publicKey.curve == "P-384", "EC keys and their curves")
+    check(rsa.signatureAlgorithm == "sha256WithRSAEncryption" && ec.signatureAlgorithm == "ecdsa-with-SHA256",
+          "signature algorithms by name: \(rsa.signatureAlgorithm) \(ec.signatureAlgorithm)")
+    check(rsa.altNames == [.dns("api.example.com"), .dns("www.example.com")], "DNS names")
+    check(ip.altNames == [.ip("10.0.0.5"), .ip("0:0:0:0:0:0:0:1")], "IP addresses, v4 and v6: \(ip.altNames)")
+    check(rsa.keyUsage == ["Digital signature", "Key encipherment"] && rsa.extendedKeyUsage == ["TLS server"],
+          "key usage and extended key usage: \(rsa.keyUsage) \(rsa.extendedKeyUsage)")
+    check(rsa.extensions.first { $0.oid == "2.5.29.15" }?.critical == true, "keyUsage marked critical")
+    // openssl req -x509 writes CA:TRUE even into a server certificate, so rsa says it is a CA.
+    check(ca.isCA == true && leaf.isCA == false && rsa.isCA == true, "basic constraints, as openssl wrote them")
+    check(ec.ocspURLs == ["http://ocsp.example.net"] && ec.caIssuerURLs == ["http://ca.example.net/ca.crt"], "where to check revocation")
+    let unknown = ip.extensions.first { $0.oid == "1.2.3.4.5" }
+    check(unknown?.critical == true && unknown?.understood == false && unknown?.value == [0x05, 0x00],
+          "an extension it does not read is listed with its bytes, critical")
+    check(rsa.fingerprint(.sha256) == "3E:5C:84:1E:4F:38:DA:DF:D3:59:F8:49:77:92:07:EF:C8:8D:9E:24:D3:39:12:89:F6:5E:C3:BF:EA:41:4C:62",
+          "the SHA-256 fingerprint is openssl's")
+    check(X509Certificate.derBlocks(fromPEM: leaf.pem + ca.pem) == [leaf.der, ca.der], "PEM out and back, a chain of two")
+    check(leaf.daysRemaining(now: utc("2026-12-01 16:03:22")) == 10 && leaf.daysRemaining(now: utc("2026-12-12 00:00:00")) < 0,
+          "days left, and negative once expired")
+
+    // Names, RFC 6125.
+    check(rsa.covers(host: "api.example.com") && rsa.covers(host: "API.Example.COM.") && !rsa.covers(host: "example.com"),
+          "an exact name, any case, a trailing dot")
+    check(ec.covers(host: "a.example.net") && ec.covers(host: "example.net") && !ec.covers(host: "a.b.example.net")
+          && !ec.covers(host: ".example.net"), "a wildcard is exactly one whole label")
+    check(ip.covers(host: "10.0.0.5") && ip.covers(host: "::1") && ip.covers(host: "[::1]") && ip.covers(host: "0:0::1")
+          && !ip.covers(host: "10.0.0.6"), "an IP only against an IP entry, however it is spelled")
+    check(!leaf.covers(host: "Test Root CA") && !ca.covers(host: "Test Root CA"), "a common name alone covers nothing")
+
+    // What is not a certificate.
+    check(X509Certificate.parse([]).map { _ in true } != .success(true), "nothing")
+    if let data = Data(base64Encoded: rsaCert) {
+        let cut = Array(Array(data).prefix(400))
+        check(X509Certificate.parse(cut).map { _ in true } != .success(true), "a certificate cut short is refused, not misread")
+    }
+    check(X509Certificate.parse([0x30, 0x03, 0x02, 0x01, 0x01]).map { _ in true } != .success(true), "a SEQUENCE that is not one")
+}
+checkCertificates()
+
+func checkConnectionInspection() {
+    func h(_ pairs: [(String, String)]) -> [HTTPHeaderField] { pairs.map { HTTPHeaderField(name: $0.0, value: $0.1) } }
+    func notes(_ pairs: [(String, String)], https: Bool = true) -> [SecurityHeaders.Note] { SecurityHeaders.notes(for: h(pairs), isHTTPS: https) }
+    func about(_ header: String, _ list: [SecurityHeaders.Note]) -> [SecurityHeaders.Note] { list.filter { $0.header == header } }
+
+    let none = notes([])
+    check(about("Strict-Transport-Security", none).first?.level == .warning, "no HSTS over HTTPS is a warning")
+    check(about("X-Frame-Options", none).first?.text.contains("any site") == true, "no framing rule says anyone can frame it")
+    check(about("Strict-Transport-Security", notes([], https: false)).isEmpty, "over plain HTTP, no HSTS to miss")
+    let good = notes([("Strict-Transport-Security", "max-age=31536000; includeSubDomains; preload"),
+                      ("Content-Security-Policy", "default-src 'self'; frame-ancestors 'none'"),
+                      ("X-Content-Type-Options", "nosniff"), ("Referrer-Policy", "no-referrer")])
+    check(about("Strict-Transport-Security", good).first?.text == "Browsers use HTTPS only, for 365 days, subdomains included; asks to be preloaded.",
+          "HSTS read out: \(about("Strict-Transport-Security", good))")
+    check(good.allSatisfy { $0.level == .info }, "a careful set of headers has no warnings: \(good.filter { $0.level == .warning })")
+    check(about("X-Frame-Options", good).isEmpty && about("X-Content-Type-Options", good).isEmpty, "frame-ancestors and nosniff need no note")
+    check(about("Strict-Transport-Security", notes([("Strict-Transport-Security", "max-age=0")])).first?.level == .warning,
+          "max-age=0 turns HSTS off")
+    let unsafe = notes([("Content-Security-Policy", "script-src 'self' 'unsafe-inline' 'unsafe-eval'")])
+    check(about("Content-Security-Policy", unsafe).filter { $0.level == .warning }.count == 2, "unsafe-inline and unsafe-eval are each named")
+    check(about("Content-Security-Policy", notes([("Content-Security-Policy", "img-src *")])).first?.level == .warning,
+          "a CSP with no script rule limits no scripts")
+    check(about("X-Frame-Options", notes([("X-Frame-Options", "DENY"), ("Content-Security-Policy", "frame-ancestors 'self'")]))
+            .first?.text.contains("instead") == true, "frame-ancestors wins over X-Frame-Options")
+    check(about("X-Content-Type-Options", notes([("X-Content-Type-Options", "sniff")])).first?.level == .warning, "only nosniff")
+
+    let cookieHeaders = h([("Set-Cookie", "sid=SECRETVALUE123; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=3600"),
+                           ("Set-Cookie", "theme=dark"), ("set-cookie", "x=1; SameSite=None")])
+    let cookies = SecurityHeaders.cookies(from: cookieHeaders)
+    check(cookies.map(\.name) == ["sid", "theme", "x"], "every cookie, by name")
+    check(cookies[0] == SecurityHeaders.Cookie(name: "sid", secure: true, httpOnly: true, sameSite: "Lax", domain: nil, path: "/", lifetime: "Max-Age=3600"),
+          "its flags: \(cookies[0])")
+    let cookieNotes = SecurityHeaders.notes(for: cookieHeaders, isHTTPS: true).filter { $0.header == "Set-Cookie" }
+    check(!cookieNotes.contains { $0.text.contains("SECRETVALUE123") || $0.text.contains("dark") }, "never a cookie's value")
+    check(cookieNotes.map(\.level) == [.info, .warning, .warning], "a cookie without Secure over HTTPS is a warning: \(cookieNotes.map(\.text))")
+
+    // DNS.
+    func name(_ labels: [String]) -> [UInt8] { labels.flatMap { [UInt8($0.utf8.count)] + Array($0.utf8) } + [0] }
+    check(DNSRecord.parse(type: 1, rdata: [93, 184, 216, 34]) == .a("93.184.216.34"), "A")
+    check(DNSRecord.parse(type: 28, rdata: [0x26, 0x06, 0x28, 0, 0x02, 0x20, 0, 1, 0x2, 0x48, 0x18, 0x93, 0x25, 0xc8, 0x19, 0x46])
+          == .aaaa("2606:2800:220:1:248:1893:25c8:1946"), "AAAA")
+    check(DNSRecord.parse(type: 1, rdata: [1, 2, 3]) == nil, "an A of three bytes is not one")
+    check(DNSRecord.parse(type: 5, rdata: name(["www", "example", "com"])) == .name("www.example.com."), "CNAME")
+    check(DNSRecord.parse(type: 15, rdata: [0, 10] + name(["mail", "example", "com"])) == .mx(preference: 10, host: "mail.example.com."), "MX")
+    check(DNSRecord.parse(type: 16, rdata: [5] + Array("v=spf".utf8) + [3] + Array("a b".utf8)) == .txt(["v=spf", "a b"]), "TXT, several strings")
+    check(DNSRecord.parse(type: 16, rdata: [9, 65]) == nil, "a TXT string longer than what is there")
+    let soa = name(["ns1", "example", "com"]) + name(["hostmaster", "example", "com"]) + [0, 0, 0, 1, 0, 0, 0x0e, 0x10, 0, 0, 0x07, 0x08, 0, 0x12, 0x75, 0, 0, 0, 0x0e, 0x10]
+    check(DNSRecord.parse(type: 6, rdata: soa)?.text == "ns1.example.com. hostmaster.example.com. 1 3600 1800 1209600 3600", "SOA")
+    check(DNSRecord.parse(type: 33, rdata: [0, 1, 0, 5, 0x14, 0x66] + name(["sip", "example", "com"])) == .srv(priority: 1, weight: 5, port: 5222, target: "sip.example.com."), "SRV")
+    check(DNSRecord.parse(type: 257, rdata: [0, 5] + Array("issue".utf8) + Array("letsencrypt.org".utf8)) == .caa(critical: false, tag: "issue", value: "letsencrypt.org"), "CAA")
+    // HTTPS 1 . alpn=h2,h3 port=8443 ipv4hint=1.2.3.4 ech
+    var https: [UInt8] = [0, 1, 0]
+    https += [0, 1, 0, 6, 2, 104, 50, 2, 104, 51]
+    https += [0, 3, 0, 2, 0x20, 0xFB]
+    https += [0, 4, 0, 4, 1, 2, 3, 4]
+    https += [0, 5, 0, 3, 9, 9, 9]
+    check(DNSRecord.parse(type: 65, rdata: https)?.text == "1 . alpn=h2,h3 port=8443 ipv4hint=1.2.3.4 ech=present (3 bytes)",
+          "HTTPS with its parameters: \(String(describing: DNSRecord.parse(type: 65, rdata: https)?.text))")
+    check(DNSRecord.parse(type: 65, rdata: [0, 0] + name(["cdn", "example", "net"])) == .service(priority: 0, target: "cdn.example.net.", parameters: []),
+          "an HTTPS alias")
+    check(DNSRecord.parse(type: 65, rdata: [0, 1, 0] + [0, 3, 0, 2, 1, 1] + [0, 1, 0, 3, 2, 104, 50]) == nil, "keys out of order are refused")
+    check(DNSRecord.parse(type: 5, rdata: [0xC0, 0x0C]) == nil, "a compression pointer has nothing to point into")
+    check(DNSRecord.parse(type: 5, rdata: [64] + Array(repeating: 97, count: 64) + [0]) == nil, "a label over 63 bytes")
+    check(DNSRecord.parse(type: 5, rdata: Array(repeating: [63] + Array(repeating: 97, count: 63), count: 5).flatMap { $0 } + [0]) == nil,
+          "a name over 255 bytes")
+    check(DNSRecord.parse(type: 5, rdata: name(["a"]) + [1]) == nil, "bytes after the name")
+    check(DNSRecord.parse(type: 99, rdata: [1, 2, 3]) == .other(type: 99, bytes: 3), "an unknown type is kept by size")
+}
+checkConnectionInspection()
+
 print("\(checks - failures)/\(checks) checks passed")
 exit(failures == 0 ? 0 : 1)

@@ -12,6 +12,8 @@ enum HTTPPaneMode: String, CaseIterable {
 /// into lists and tables.
 enum HTTPResponseTab: String, CaseIterable {
     case body, extract
+    /// How it came: protocol, TLS, timing, certificates, security headers.
+    case connection
 }
 
 /// One request/response pane: the fields that make up a request, what came

@@ -144,11 +144,12 @@ struct HTTPResponseView: View {
                 Picker("Show", selection: $model.responseTab) {
                     Text("Body").tag(HTTPResponseTab.body)
                     Text("Extract").tag(HTTPResponseTab.extract)
+                    Text("Connection").tag(HTTPResponseTab.connection)
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
                 .fixedSize()
-                .help("Body: the response as it came · Extract: links, images, media, files, tables, text, and a query box")
+                .help("Body: the response as it came · Extract: links, images, media, files, tables, text, and a query box · Connection: protocol, TLS, timing, certificates and security headers")
                 Button("Save…") { model.extraction.saveBody(response) }
                     .buttonStyle(.plain)
                     .font(.system(size: 11, weight: .medium))
@@ -167,6 +168,9 @@ struct HTTPResponseView: View {
             case .extract:
                 FadedDivider()
                 PageExtractView(extraction: model.extraction, response: response)
+            case .connection:
+                FadedDivider()
+                ConnectionTabView(response: response)
             }
         }
     }
@@ -189,6 +193,17 @@ struct HTTPResponseView: View {
             Text(ByteCountFormatter.string(fromByteCount: Int64(response.body.count), countStyle: .file))
                 .font(.system(size: 11, design: .monospaced))
                 .foregroundStyle(theme.textSecondary)
+            if let summary = response.connection?.summary() {
+                Button {
+                    model.responseTab = .connection
+                } label: {
+                    Label(summary, systemImage: response.connection?.trust == .trusted ? "lock" : "lock.open")
+                        .font(.system(size: 11, design: .monospaced))
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(theme.textSecondary)
+                .help("The connection: protocol, TLS, timing and certificates")
+            }
             Spacer()
         }
     }

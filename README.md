@@ -652,6 +652,21 @@ A tour of the app in thirty-four pictures, in five groups.
   credentials, not a guarantee) before it touches disk, and stays out of
   exported snapshots.
 
+  *Connection.* Beside Body and Extract, the **Connection** tab says how the
+  response came: each hop's protocol (HTTP/1.1, h2, h3), TLS version and cipher,
+  the address reached and what kind it is, and a bar of where the time went —
+  DNS, connect, TLS, request, waiting, download, a part that did not happen
+  shown as such. Then the certificates the server presented, the server's own
+  first, read field by field (names covered, validity, key, usages, where to
+  check revocation, Certificate Transparency timestamps counted), whether they
+  cover the host asked for, the system's verdict in its own words, fingerprints,
+  and PEM to copy or save or open in the Bytes panel. The verdict is recorded and
+  never changed: the request is trusted or refused exactly as before. Last, notes
+  on the response's security headers — HSTS, CSP, framing, `nosniff`, cookies by
+  name and flags, never their values — which are notes, not a grade. A padlock
+  beside the status (`TLS 1.3 · 61 days`) opens the tab. All of it is held in
+  memory with the response and never written down.
+
   *Collections.* The column beside the builder switches between **History**
   and **Collections**: folders of `.http` files — the format JetBrains' HTTP
   Client and VS Code's REST Client share — chosen with **Add Folder…**, or
@@ -1664,6 +1679,15 @@ the button, which names the service (default `ipwho.is`; any https service
 that takes the address in its URL can be put in its place). Only the address
 is sent — never the name you typed — and a private, loopback or reserved
 address is never sent at all.
+
+For a name, Lookup also lists its **DNS records** — A, AAAA, CNAME, NS, MX,
+TXT, SOA, SRV, CAA and HTTPS/SVCB, with an HTTPS record's ALPN, port, address
+hints and whether it offers Encrypted Client Hello — asked of the same resolver
+in the same way. **Check Certificate** makes a TLS handshake with the name, on
+443 or a port you give, and shows the chain it presents and what this Mac makes
+of it, with no request sent. A certificate the system refuses is shown and the
+handshake ends there; nothing is ever accepted that the system would not accept,
+so an expired or self-signed certificate can be looked at, never used.
 
 ### Remote ports
 
