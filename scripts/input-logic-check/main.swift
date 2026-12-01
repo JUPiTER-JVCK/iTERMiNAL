@@ -19135,5 +19135,272 @@ func checkAutomations() {
 }
 checkAutomations()
 
+// The HTTP client's collections (HTTP/HTTPFile.swift, HTTPTemplate.swift, HTTPEnvironmentFile.swift):
+// .http files read and written back losslessly, {{variables}} filled in, secrets kept to their
+// own hosts and out of what is saved, and http-client.env.json edited in place.
+func checkHTTPFiles() {
+    let sample = """
+    @baseUrl = https://api.example.com
+    @token = {{secret}}
+
+    ### List users
+    # @name listUsers
+    # a comment kept as it is
+    GET {{baseUrl}}/users?page=1
+    Accept: application/json
+
+    ### Create user
+    POST {{baseUrl}}/users HTTP/1.1
+    Content-Type: application/json
+    // a header comment
+    Authorization: Bearer {{token}}
+
+    {"name": "Ada",
+     "role": "admin"}
+
+
+    ###
+    https://example.com/health
+
+    ### Upload
+    PUT {{baseUrl}}/avatar
+      ?size=large
+      &format=png
+    Content-Type: image/png
+
+    < ./avatar.png
+
+    ### With a handler
+    GET {{baseUrl}}/me
+
+    > {%
+        client.global.set("me", response.body.id);
+    %}
+
+    """
+    let file = HTTPFile(text: sample)
+    check(file.text == sample, "a file read and written unchanged is the same, byte for byte")
+    check(file.variables.map(\.name) == ["baseUrl", "token"] && file.variables.first?.value == "https://api.example.com",
+          "file variables: \(file.variables.map(\.name))")
+    check(file.requests.count == 5, "five requests: \(file.requests.count)")
+    if file.requests.count == 5 {
+        let r = file.requests
+        check(r[0].name == "listUsers" && r[0].method == "GET" && r[0].url == "{{baseUrl}}/users?page=1"
+              && r[0].headers == [.init(name: "Accept", value: "application/json")] && r[0].body == nil,
+              "# @name wins over the ### text; a GET with one header and no body")
+        check(r[1].name == "Create user" && r[1].method == "POST" && r[1].httpVersion == "HTTP/1.1"
+              && r[1].headers.map(\.name) == ["Content-Type", "Authorization"],
+              "a comment among headers is skipped: \(r[1].headers.map(\.name))")
+        check(r[1].body == "{\"name\": \"Ada\",\n \"role\": \"admin\"}", "the body, without the blank lines after it")
+        check(r[2].name == nil && r[2].method == "GET" && r[2].url == "https://example.com/health"
+              && r[2].displayName == "GET /health", "a URL alone is a GET, named by its path")
+        check(r[3].url == "{{baseUrl}}/avatar?size=large&format=png", "continuation lines join the URL: \(r[3].url)")
+        check(r[3].bodyFile == "./avatar.png", "< path is a body file")
+        check(r[4].body == nil && r[4].notes.count == 1, "a response handler ends the request, and is noted")
+    }
+    let lower = HTTPFile(text: "get https://x.test/a\n")
+    check(lower.requests.first?.method == "GET", "a method in lower case is read as one")
+    let pre = HTTPFile(text: "### Pre\n< {%\n  request.variables.set(\"a\", 1)\n%}\nGET https://x.test/\n")
+    check(pre.requests.first?.url == "https://x.test/" && pre.requests.first?.notes.isEmpty == false,
+          "a pre-request script is skipped, not read as the request line")
+    let noBlank = HTTPFile(text: "POST https://x.test/\nContent-Type: text/plain\nhello\n")
+    check(noBlank.requests.first?.body == "hello", "a body with no blank line before it keeps its first line")
+    let crlf = HTTPFile(text: "GET https://x.test/\r\nA: b\r\n")
+    check(crlf.text == "GET https://x.test/\r\nA: b\r\n" && crlf.requests.first?.headers.first?.value == "b", "CRLF is kept")
+    check(HTTPFile(text: "").requests.isEmpty && HTTPFile(text: "").text == "", "an empty file")
+    check(HTTPFile(text: "# only a comment\n").requests.isEmpty, "a file of comments has no requests")
+    check(HTTPFile(text: "GET https://x.test/").text == "GET https://x.test/", "no line break at the end stays that way")
+
+    // Saving one request changes its lines and nothing else.
+    let edited = file.replacing(1, name: "Create user", method: "PATCH", url: "{{baseUrl}}/users/1",
+                                headers: [.init(name: "Content-Type", value: "application/json")], body: "{\"role\": \"viewer\"}")
+    check(edited.requests.count == 5 && edited.requests[1].method == "PATCH" && edited.requests[1].body == "{\"role\": \"viewer\"}",
+          "the edited request reads back")
+    check(edited.text.contains("# a comment kept as it is") && edited.text.contains("> {%\n    client.global.set")
+          && edited.text.hasPrefix("@baseUrl = https://api.example.com\n"), "everything around it is kept")
+    check(edited.requests[1].httpVersion == "HTTP/1.1" && edited.text.contains("PATCH {{baseUrl}}/users/1 HTTP/1.1"),
+          "its HTTP version is kept")
+    check(!edited.text.contains("// a header comment"), "comments inside the request's own lines are rewritten with it")
+    let renamed = file.replacing(0, name: "All users", method: "GET", url: "{{baseUrl}}/users?page=1",
+                                 headers: [.init(name: "Accept", value: "application/json")], body: nil)
+    check(renamed.requests[0].name == "All users" && renamed.text.contains("# @name All users")
+          && renamed.text.contains("### List users"), "a rename goes in the # @name line it had")
+    let renamed2 = file.replacing(2, name: "Health", method: "GET", url: "https://example.com/health", headers: [], body: nil)
+    check(renamed2.requests[2].name == "Health" && renamed2.text.contains("### Health\n"), "or in its ### line")
+    let bodyAdded = file.replacing(0, name: "listUsers", method: "POST", url: "https://x.test/", headers: [], body: "a=1")
+    check(bodyAdded.requests[0].body == "a=1" && bodyAdded.requests[1].name == "Create user", "a body added stays in its request")
+    let unchanged = file.replacing(1, name: file.requests[1].name, method: "POST", url: "{{baseUrl}}/users",
+                                   headers: [.init(name: "Content-Type", value: "application/json"),
+                                             .init(name: "Authorization", value: "Bearer {{token}}")],
+                                   body: file.requests[1].body)
+    func content(_ r: HTTPFile.Request) -> String {
+        "\(r.name ?? "-")|\(r.method)|\(r.url)|\(r.headers.map { "\($0.name)=\($0.value)" })|\(r.body ?? "-")|\(r.bodyFile ?? "-")|\(r.notes)"
+    }
+    check(unchanged.text == sample, "saving a request as it was gives back the file as it was, its comments too")
+    let sameAvatar = file.replacing(3, name: "Upload", method: "PUT", url: "{{baseUrl}}/avatar?size=large&format=png",
+                                    headers: [.init(name: "Content-Type", value: "image/png")], body: "< ./avatar.png")
+    check(sameAvatar.text == sample, "a URL over continuation lines is kept so when it is unchanged")
+    let headerOnly = file.replacing(1, name: "Create user", method: "POST", url: "{{baseUrl}}/users",
+                                    headers: [.init(name: "Content-Type", value: "text/plain")], body: file.requests[1].body)
+    check(headerOnly.text.contains("POST {{baseUrl}}/users HTTP/1.1\nContent-Type: text/plain\n\n{\"name\": \"Ada\",\n \"role\": \"admin\"}\n\n\n###"),
+          "changing headers rewrites them and keeps the line and the body: \(headerOnly.text)")
+    check(unchanged.requests.map(content) == file.requests.map(content),
+          "saving a request as it was leaves every request reading the same")
+    check(edited.requests.enumerated().allSatisfy { i, r in i == 1 || content(r) == content(file.requests[i]) },
+          "and saving one changes no other")
+
+    let appended = file.appending(name: "New one", method: "DELETE", url: "https://x.test/1", headers: [], body: nil)
+    check(appended.requests.count == 6 && appended.requests.last?.name == "New one" && appended.requests.last?.method == "DELETE",
+          "a new request goes at the end")
+    check(appended.text.hasPrefix(sample.trimmingCharacters(in: .newlines)), "after everything that was there")
+    let firstInEmpty = HTTPFile(text: "").appending(name: nil, method: "GET", url: "https://x.test/", headers: [], body: nil)
+    check(firstInEmpty.text == "###\nGET https://x.test/\n" && firstInEmpty.requests.count == 1, "the first request in a new file")
+    let removed = file.removing(2)
+    check(removed.requests.count == 4 && !removed.text.contains("/health") && removed.requests[2].name == "Upload",
+          "removing takes its whole block")
+
+    // Body files stay in the collection's folder.
+    let folder = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("httpfile-\(UUID().uuidString)")
+    try? FileManager.default.createDirectory(at: folder.appendingPathComponent("data"), withIntermediateDirectories: true)
+    check(HTTPFile.bodyFileURL("./data/a.json", in: folder)?.lastPathComponent == "a.json", "a file beside it")
+    check(HTTPFile.bodyFileURL("../secret", in: folder) == nil && HTTPFile.bodyFileURL("data/../../x", in: folder) == nil,
+          "never out of the folder with ..")
+    check(HTTPFile.bodyFileURL("/etc/passwd", in: folder) == nil && HTTPFile.bodyFileURL("~/.ssh/id_ed25519", in: folder) == nil,
+          "nor by an absolute path")
+    try? FileManager.default.createSymbolicLink(atPath: folder.appendingPathComponent("out").path, withDestinationPath: "/etc")
+    check(HTTPFile.bodyFileURL("out/hosts", in: folder) == nil, "nor through a link")
+    try? FileManager.default.removeItem(at: folder)
+}
+checkHTTPFiles()
+
+func checkHTTPTemplates() {
+    typealias T = HTTPTemplate
+    var context = T.Context()
+    context.environment = [
+        "baseUrl": T.Value("https://api.example.com"),
+        "token": T.Value("s3cret-token", secretHosts: ["api.example.com"]),
+        "open": T.Value("no-hosts", secretHosts: []),
+    ]
+    context.fileVariables = ["users": "{{baseUrl}}/users", "auth": "Bearer {{token}}", "a": "{{b}}", "b": "{{a}}", "base": "file-wins?"]
+    context.now = Date(timeIntervalSince1970: 1_700_000_000)
+    context.uuid = { "uuid-1" }
+    context.randomInt = { $0.lowerBound }
+
+    func text(_ s: String) -> String? { if case .success(let r) = T.resolve(s, context) { return r.text } else { return nil } }
+    func problems(_ s: String) -> [T.Problem] { if case .failure(let p) = T.resolve(s, context) { return p.problems } else { return [] } }
+
+    check(text("{{baseUrl}}/x") == "https://api.example.com/x", "an environment value")
+    check(text("{{ baseUrl }}/x") == "https://api.example.com/x", "spaces inside the braces")
+    check(text("{{users}}?page=1") == "https://api.example.com/users?page=1", "a file variable that uses another")
+    check(problems("{{nope}}") == [.unresolved("nope")], "a name with no value is a problem")
+    check(problems("{{a}}").contains(.loop("a")) || problems("{{a}}").contains(.loop("b")), "a variable that uses itself is caught")
+    check(text("no braces") == "no braces" && text("{{unclosed") == "{{unclosed", "text without variables is left alone")
+    check(text("{{$uuid}}-{{$guid}}") == "uuid-1-uuid-1" && text("{{$timestamp}}") == "1700000000", "built-ins")
+    check(text("{{$isoTimestamp}}") == "2023-11-14T22:13:20Z", "an ISO time in UTC")
+    check(text("{{$randomInt 5 10}}") == "5" && text("{{$randomInt}}") == "0", "a random number in range")
+    check(!problems("{{$randomInt 10 5}}").isEmpty, "a range the wrong way round is refused")
+    check(problems("{{$processEnv HOME}}").first.map { if case .refused = $0 { return true } else { return false } } == true
+          && problems("{{$dotenv KEY}}").count == 1, "the environment and .env files are never read")
+    check(problems("{{$whatever}}") == [.unresolved("$whatever")], "an unknown built-in")
+    if case .success(let r) = T.resolve("{{auth}}", context) {
+        check(r.text == "Bearer s3cret-token" && r.masked == "Bearer {{token}}" && r.secrets.map(\.name) == ["token"],
+              "a secret inside a file variable is still a secret, and is kept as its name")
+    } else { check(false, "auth resolves") }
+
+    // Requests, and where secrets may go.
+    let spec = HTTPRequestSpec(
+        method: .post, url: "{{users}}",
+        headers: [HTTPHeaderField(name: "Authorization", value: "{{auth}}"), HTTPHeaderField(name: "X-Id", value: "{{$uuid}}")],
+        body: "{\"t\":\"{{token}}\"}"
+    )
+    switch T.resolve(spec, context) {
+    case .success(let r):
+        check(r.spec.url == "https://api.example.com/users" && r.spec.headers[0].value == "Bearer s3cret-token"
+              && r.spec.body == "{\"t\":\"s3cret-token\"}", "what is sent has the values")
+        check(r.masked.headers[0].value == "Bearer {{token}}" && r.masked.body == "{\"t\":\"{{token}}\"}"
+              && r.masked.headers[1].value == "uuid-1" && r.masked.url == "https://api.example.com/users",
+              "what is kept has secrets as names, and everything else as sent")
+        check(r.spec.headers[0].id == spec.headers[0].id, "rows keep their ids")
+    case .failure(let p):
+        check(false, "the request resolves: \(p.problems)")
+    }
+    var elsewhere = spec
+    elsewhere.url = "https://evil.example.net/collect"
+    if case .failure(let p) = T.resolve(elsewhere, context) {
+        check(p.problems == [.secretHost(name: "token", host: "evil.example.net", allowed: ["api.example.com"])],
+              "a secret is not sent to another host: \(p.problems)")
+        check(p.problems.first?.description.contains("only to api.example.com") == true, "and says where it may go")
+    } else { check(false, "a secret bound for another host is refused") }
+    var upper = spec
+    upper.url = "https://API.Example.com/users"
+    if case .success = T.resolve(upper, context) {} else { check(false, "hosts compare without case") }
+    var sub = spec
+    sub.url = "https://api.example.com.evil.net/"
+    if case .success = T.resolve(sub, context) { check(false, "a host that merely starts with an allowed one is refused") }
+    let noHosts = HTTPRequestSpec(method: .get, url: "https://api.example.com/", headers: [HTTPHeaderField(name: "K", value: "{{open}}")], body: nil)
+    if case .failure(let p) = T.resolve(noHosts, context) {
+        check(p.problems.first?.description.contains("no host yet") == true, "a secret with no hosts goes nowhere")
+    } else { check(false, "a secret with no hosts is refused") }
+    let noVariables = HTTPRequestSpec(method: .get, url: "https://x.test/{a}", headers: [], body: "{}")
+    check(!T.hasVariables(noVariables) && T.hasVariables(spec), "a request with no variables is known as one")
+    if case .success(let r) = T.resolve(noVariables, context) {
+        check(r.spec == noVariables && r.masked == noVariables, "and goes out exactly as typed")
+    } else { check(false, "a plain request resolves") }
+
+    // Chains.
+    context.responses["login"] = T.StoredResponse(
+        host: "api.example.com",
+        headers: [HTTPHeaderField(name: "Set-Cookie", value: "sid=abc"), HTTPHeaderField(name: "X-Request-Id", value: "r-1")],
+        body: Data(#"{"token":"tok_live_1234567890abcdef","user":{"id":42,"name":"Ada"},"items":[{"id":7}]}"#.utf8)
+    )
+    check(text("{{login.response.body.$.user.id}}") == "42" && text("{{login.response.body.$.items[0].id}}") == "7",
+          "a value from a named request's JSON")
+    check(text("{{login.response.headers.x-request-id}}") == "r-1", "a header, by any case")
+    check(text("{{login.response.body.*}}")?.hasPrefix("{\"token\"") == true, "* is the whole body")
+    check(!problems("{{other.response.body.$.id}}").isEmpty
+          && problems("{{other.response.body.$.id}}").first?.description.contains("send “other” first") == true,
+          "a request not sent yet says so; nothing is sent for it")
+    check(!problems("{{login.response.body.$.missing}}").isEmpty, "a path with nothing at it")
+    check(!problems("{{login.response.body.user}}").isEmpty, "a body path starts with $")
+    check(text("{{login.notaresponse}}") == nil && problems("{{login.notaresponse}}") == [.unresolved("login.notaresponse")],
+          "a dotted name that is not a chain is a variable")
+    if case .success(let r) = T.resolve("{{login.response.headers.Set-Cookie}}", context) {
+        check(r.secrets.first?.hosts == ["api.example.com"] && r.masked == "{{login.response.headers.Set-Cookie}}",
+              "a credential header read back is a secret for its own host")
+    } else { check(false, "cookie chain resolves") }
+    let toOther = HTTPRequestSpec(method: .get, url: "https://other.test/", headers: [HTTPHeaderField(name: "Cookie", value: "{{login.response.headers.Set-Cookie}}")], body: nil)
+    if case .success = T.resolve(toOther, context) { check(false, "a cookie read from one host is not sent to another") }
+
+    // Environment files.
+    let envText = """
+    {
+      "$shared": { "version": "v1", "port": 8080 },
+      "dev": { "baseUrl": "http://localhost:8080", "token": "" },
+      "prod": { "baseUrl": "https://api.example.com", "debug": false }
+    }
+    """
+    guard let env = HTTPEnvironmentFile(data: Data(envText.utf8)) else { check(false, "the environment file reads"); return }
+    check(env.names == ["dev", "prod"], "environments in order, without $shared: \(env.names)")
+    check(env.values(for: "dev") == ["version": "v1", "port": "8080", "baseUrl": "http://localhost:8080", "token": ""],
+          "an environment sees $shared under its own: \(env.values(for: "dev"))")
+    check(env.values(for: "prod")["debug"] == "false", "a flag as written")
+    let set = env.setting("baseUrl", to: "http://localhost:9000", in: "dev")
+    check(set.values(for: "dev")["baseUrl"] == "http://localhost:9000" && set.names == ["dev", "prod"]
+          && set.own("dev").map(\.name) == ["baseUrl", "token"], "setting a value keeps the order")
+    check(set.text.contains("\"port\": 8080"), "and leaves a number a number")
+    let added = env.adding(environment: "staging").setting("baseUrl", to: "https://staging.test", in: "staging")
+    check(added.names == ["dev", "prod", "staging"] && added.values(for: "staging")["baseUrl"] == "https://staging.test",
+          "a new environment goes at the end")
+    check(env.removing("token", from: "dev").own("dev").map(\.name) == ["baseUrl"], "removing a name")
+    if let reread = HTTPEnvironmentFile(data: Data(set.text.utf8)) {
+        check(reread == set, "what is written reads back the same")
+    } else { check(false, "written text reads back") }
+    check(HTTPEnvironmentFile(data: Data("[1]".utf8)) == nil && HTTPEnvironmentFile(data: Data(#"{"dev": 1}"#.utf8)) == nil
+          && HTTPEnvironmentFile(data: Data("nope".utf8)) == nil, "a file that is not environments is refused")
+    check(HTTPEnvironmentFile.isUsableName("api_key-2") && !HTTPEnvironmentFile.isUsableName("$shared")
+          && !HTTPEnvironmentFile.isUsableName("a b") && !HTTPEnvironmentFile.isUsableName("a}}"), "names")
+}
+checkHTTPTemplates()
+
 print("\(checks - failures)/\(checks) checks passed")
 exit(failures == 0 ? 0 : 1)
