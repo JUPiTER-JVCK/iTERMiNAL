@@ -621,6 +621,26 @@ A tour of the app in thirty-four pictures, in five groups.
   screen-sharing endpoints, and whatever the local network is advertising right
   now. VNC and RDP open through the system's own client; SSH, SFTP and web open
   in the app.
+- **Environment panel** — from the panels menu, the command palette, or
+  **Inspect Environment** on a terminal's right-click menu: for the terminal in
+  focus, every folder on its `PATH` in order, with what is wrong with each — a
+  folder that is not there, a duplicate that never decides anything, `.` or an
+  empty entry (wherever the shell is, so a program in a project folder can stand
+  in for a system one), a `~` PATH does not expand, a folder others can write to
+  — and where each came from (`/etc/paths`, `/etc/paths.d/…`, iTERMiNAL's own
+  tools folder, added last on purpose). **Which runs** takes a name and lists
+  every executable of it along `PATH`, the first marked as the one that runs,
+  links followed to their Homebrew formula. Then the environment the shell
+  started with, read from the kernel, each variable marked when iTERMiNAL set it
+  or the tab's launch did, and — when a program is running in front of the
+  shell — the environment *it* started with, which has everything the shell had
+  exported by then. Each part says how current it is: the shell's own
+  environment is as it started, so a later `export` and anything `.zshrc` did
+  are not in it; with [shell integration](#shell-integration) on, `PATH` is the
+  live one. Values that look like credentials are hidden until **Show**, and the
+  filter matches only values that are shown. The shell integration's code is
+  never shown. A remote tab's environment is on another machine and is not read.
+  Design: [`docs/design/environment-inspector.md`](docs/design/environment-inspector.md).
 - **Notes panel** — a scratchpad beside the terminal (⌥⌘N), saved as you type
   and kept out of exported snapshots.
 - **HTTP client** — a request builder and response viewer, as a split pane or
@@ -1052,7 +1072,10 @@ as it starts and taken back out of its environment at once, so nothing the shell
 runs inherits it and nothing printed to the terminal — a file you `cat`, a
 program over ssh — can pass for a command. iTERMiNAL keeps it in memory where a
 typed line goes, under the same rules: the tab's name and the quick reference's
-record of what ran. They use OSC 633, the code VS Code's integration uses,
+record of what ran. Before a prompt, when it has changed, the hooks also send
+`PATH` — only `PATH`, nothing else from the environment, signed with the same
+code, and not at all when it is over 4000 characters — for the Environment
+panel, which can then show `PATH` as it is after your `.zshrc`. They use OSC 633, the code VS Code's integration uses,
 because SwiftTerm already handles OSC 133 itself and keeps no exit status; and
 the marks are believed only from a tab started with the hooks. A program running
 in such a tab can still print a start, an end or a status, which could change

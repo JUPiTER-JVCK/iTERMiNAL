@@ -1,6 +1,7 @@
 # Design: the Environment inspector (variables and `PATH`)
 
-Status: design only — not implemented yet.
+Status: **implemented**. Kept as the design record; see *What shipped
+differently* at the end.
 
 ## Goal
 
@@ -189,3 +190,25 @@ It needs its own security review first, so it is listed under *Out of scope*.
 - Editing variables or `PATH` here. The inspector explains what is set; your
   shell's files are where it is changed.
 - Aliases, functions and the command hash (§3) — the shell alone knows them.
+
+## What shipped differently
+
+- **"Set at launch" is worked out, not listed.** A variable is tagged *this tab*
+  when its value is not what the app itself was started with, and *iTERMiNAL*
+  when it is one of the names `ProcessEnvironment.namesSetByApp` gets by asking
+  `OutputColors.environment` and `ShellIntegration.zshEnvironment` — the code
+  that sets them — plus `TERM`, `COLORTERM` and `TERM_PROGRAM`.
+- **Writable by others** counts a folder anyone can write to, a folder above it
+  anyone can write to without the sticky bit, and a folder owned by someone who
+  is neither root nor you. A folder only its group can write to is not counted:
+  Homebrew's `/usr/local/bin` on Intel Macs is one, for the admin group.
+- **The `P` mark's checks** run in a real zsh in `scripts/shell-integration-check`:
+  once at the first prompt with `PATH` as `.zshrc` left it, not again while it
+  stays the same, exactly (spaces, backslashes, UTF-8, semicolons) when it
+  changes, under hostile options (`KSH_ARRAYS`, `NO_UNSET`, …), and not at all
+  over 4000 characters. The command-line scenarios set `P` aside when they
+  compare their own marks.
+- **The panel reads on demand** — on appearing, on a change of focus, when a new
+  `PATH` arrives, and on its refresh button — rather than on a timer.
+- **No Settings → Panels page:** there is nothing to set.
+

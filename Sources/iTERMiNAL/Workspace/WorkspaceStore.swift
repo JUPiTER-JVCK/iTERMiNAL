@@ -8,6 +8,8 @@ enum SidePanel: String, CaseIterable, Identifiable {
     /// the rest. Saved by raw value, so a layout saved with one open restores
     /// with it — and an older build, which has no such case, drops it.
     case tasks, automations, skills, cheatsheet
+    /// Panels that came after the rail's pages; saved by raw value like the rest.
+    case environment
     var id: String { rawValue }
 
     /// The bundled program this panel runs, for the two that are one.
@@ -19,7 +21,7 @@ enum SidePanel: String, CaseIterable, Identifiable {
         case .superfile: return .superfile
         case .btop: return .btop
         case .browser, .files, .notes, .http, .bytes, .byteTools,
-             .tasks, .automations, .skills, .cheatsheet: return nil
+             .tasks, .automations, .skills, .cheatsheet, .environment: return nil
         }
     }
 
@@ -39,6 +41,7 @@ enum SidePanel: String, CaseIterable, Identifiable {
         case .automations: return RailItem.automations.title
         case .skills: return RailItem.skills.title
         case .cheatsheet: return RailItem.cheatsheet.title
+        case .environment: return "Environment"
         }
     }
     var icon: String {
@@ -55,6 +58,7 @@ enum SidePanel: String, CaseIterable, Identifiable {
         case .automations: return RailItem.automations.icon
         case .skills: return RailItem.skills.icon
         case .cheatsheet: return RailItem.cheatsheet.icon
+        case .environment: return "dollarsign.square"
         }
     }
 
@@ -72,7 +76,7 @@ enum SidePanel: String, CaseIterable, Identifiable {
         case .bytes: return "⌥⌘Y"
         case .byteTools: return "⌥⌘K"
         case .tasks: return "⌥⌘T"
-        case .automations, .skills, .cheatsheet: return nil
+        case .automations, .skills, .cheatsheet, .environment: return nil
         }
     }
 
@@ -113,6 +117,7 @@ enum SidePanel: String, CaseIterable, Identifiable {
         case .automations: return DockSize(width: 300, height: 220)
         case .skills: return DockSize(width: 340, height: 220)
         case .cheatsheet: return DockSize(width: 560, height: 360)
+        case .environment: return DockSize(width: 340, height: 260)
         case .superfile, .btop: return DockSize(width: minimumWidth ?? 640, height: 360)
         }
     }

@@ -376,6 +376,8 @@ struct SidePanelContent: View {
             SkillsView()
         case .cheatsheet:
             CheatsheetView()
+        case .environment:
+            EnvironmentPanelView()
         }
     }
 }

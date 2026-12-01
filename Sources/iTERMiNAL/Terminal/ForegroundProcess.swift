@@ -125,6 +125,18 @@ enum ForegroundProcess {
         return ActiveProgram.arguments(fromProcessArguments: Array(buffer.prefix(size)))
     }
 
+    /// The environment `pid` was started with — not what it has exported since —
+    /// without `ITERMINAL_NONCE` (see `ProcessEnvironment`). Nil for a process
+    /// that has gone or belongs to someone else.
+    static func environment(of pid: pid_t) -> [(name: String, value: String)]? {
+        guard pid > 0 else { return nil }
+        var mib: [Int32] = [CTL_KERN, KERN_PROCARGS2, pid]
+        var buffer = [UInt8](repeating: 0, count: argumentLimit)
+        var size = buffer.count
+        guard sysctl(&mib, u_int(mib.count), &buffer, &size, nil, 0) == 0 else { return nil }
+        return ProcessEnvironment.variables(fromProcessArguments: Array(buffer.prefix(size)))
+    }
+
     /// The process's name, as `ps -c` prints it.
     private static func name(of pid: pid_t) -> String? {
         var buffer = [CChar](repeating: 0, count: 256)

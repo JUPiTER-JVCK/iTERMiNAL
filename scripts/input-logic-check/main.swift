@@ -19402,5 +19402,132 @@ func checkHTTPTemplates() {
 }
 checkHTTPTemplates()
 
+// The Environment panel (Terminal/EnvironmentInspection.swift): a process's environment read from
+// KERN_PROCARGS2 without the shell-integration code, what is set by the app, what looks secret, and
+// what a PATH comes to. And the zsh hook's signed P mark, which carries the live PATH.
+func checkEnvironmentInspection() {
+    // KERN_PROCARGS2: count, path, padding, arguments, environment, an empty string.
+    func procargs(_ args: [String], _ env: [String], path: String = "/bin/zsh") -> [UInt8] {
+        var bytes: [UInt8] = []
+        withUnsafeBytes(of: Int32(args.count)) { bytes.append(contentsOf: $0) }
+        bytes += Array(path.utf8) + [0, 0, 0, 0]
+        for a in args { bytes += Array(a.utf8) + [0] }
+        for e in env { bytes += Array(e.utf8) + [0] }
+        bytes += [0] + Array("ptr_munge=xyz".utf8) + [0]
+        return bytes
+    }
+    let raw = procargs(["-zsh", "-l"], ["PATH=/usr/bin:/bin", "HOME=/Users/a", "ITERMINAL_NONCE=0f1e2d", "EMPTY=", "EQ=a=b", "=nameless"])
+    let vars = ProcessEnvironment.variables(fromProcessArguments: raw)
+    check(vars?.map(\.name) == ["PATH", "HOME", "EMPTY", "EQ"], "the environment after the arguments, in order: \(String(describing: vars?.map(\.name)))")
+    check(vars?.first { $0.name == "EQ" }?.value == "a=b" && vars?.first { $0.name == "EMPTY" }?.value == "", "a value may hold = or be empty")
+    check(vars?.contains { $0.name == "ITERMINAL_NONCE" } == false && vars?.contains { $0.value.contains("0f1e2d") } == false,
+          "ITERMINAL_NONCE is never returned")
+    check(vars?.contains { $0.name == "ptr_munge" } == false, "the list ends at the empty string; what the kernel puts after it is not read")
+    check(ProcessEnvironment.variables(fromProcessArguments: procargs([], ["A=1"]))?.map(\.name) == ["A"], "no arguments at all")
+    check(ProcessEnvironment.variables(fromProcessArguments: [1, 0]) == nil, "too short to be one")
+    var short = procargs(["a", "b", "c"], [])
+    short = Array(short.prefix(14))
+    check(ProcessEnvironment.variables(fromProcessArguments: short) == nil, "fewer arguments than counted is not read")
+
+    let byApp = ProcessEnvironment.namesSetByApp()
+    check(byApp.isSuperset(of: ["TERM", "TERM_PROGRAM", "COLORTERM", "CLICOLOR", "LSCOLORS", "LS_COLORS", "ZDOTDIR"]),
+          "the names iTERMiNAL sets come from the code that sets them: \(byApp.sorted())")
+    check(byApp.contains { $0.hasPrefix("LESS_TERMCAP_") } && !byApp.contains("ITERMINAL_NONCE"), "the man-page colours too, and never the code")
+    let inspected = ProcessEnvironment.inspect(
+        [("TERM", "xterm-256color"), ("HOME", "/Users/a"), ("GITHUB_TOKEN", "ghp_abc"), ("AWS_SECRET_ACCESS_KEY", "x"),
+         ("DATABASE_URL", "postgres://u:hunter2@db/x"), ("EDITOR", "vim"), ("SSH_KEY", "k"), ("ITERMINAL_NONCE", "0f")],
+        appEnvironment: ["HOME": "/Users/a", "EDITOR": "nano"]
+    )
+    check(inspected.map(\.name) == ["AWS_SECRET_ACCESS_KEY", "DATABASE_URL", "EDITOR", "GITHUB_TOKEN", "HOME", "SSH_KEY", "TERM"],
+          "sorted by name, the code left out: \(inspected.map(\.name))")
+    func tag(_ name: String) -> ProcessEnvironment.Variable? { inspected.first { $0.name == name } }
+    check(tag("TERM")?.setByApp == true && tag("HOME")?.setByApp == false, "set by iTERMiNAL")
+    check(tag("HOME")?.setAtLaunch == false && tag("EDITOR")?.setAtLaunch == true, "set when the tab started: not what the app has")
+    check(tag("GITHUB_TOKEN")?.looksSecret == true && tag("AWS_SECRET_ACCESS_KEY")?.looksSecret == true
+          && tag("SSH_KEY")?.looksSecret == true && tag("DATABASE_URL")?.looksSecret == true,
+          "secret by its name, or by a password in its value")
+    check(tag("HOME")?.looksSecret == false && tag("EDITOR")?.looksSecret == false && tag("TERM")?.looksSecret == false,
+          "and not otherwise")
+
+    // PATH.
+    struct FakeFS: PathAnalysis.FileSystem {
+        var kinds: [String: PathAnalysis.FileKind]
+        var others: Set<String> = []
+        var links: [String: String] = [:]
+        var files: [String: String] = [:]
+        func kind(of path: String) -> PathAnalysis.FileKind { kinds[path] ?? .missing }
+        func isWritableByOthers(_ path: String) -> Bool { others.contains(path) }
+        func linkTarget(of path: String) -> String? { links[path] }
+        func contents(of file: String) -> String? { files[file] }
+        func files(in folder: String) -> [String] {
+            files.keys.filter { $0.hasPrefix(folder + "/") }.map { String($0.dropFirst(folder.count + 1)) }
+        }
+    }
+    let tools = "/Applications/iTERMiNAL.app/Contents/Resources/Tools/bin"
+    let fs = FakeFS(
+        kinds: ["/opt/homebrew/bin": .folder, "/usr/local/bin": .folder, "/usr/bin": .folder, "/bin": .folder,
+                "/tmp/shared": .folder, "/etc/hosts": .file, tools: .folder,
+                "/opt/homebrew/bin/python3": .executable, "/usr/bin/python3": .executable, "/usr/bin/README": .file,
+                "\(tools)/rg": .executable, "/usr/local/bin/rg": .executable],
+        others: ["/tmp/shared"],
+        links: ["/opt/homebrew/bin/python3": "/opt/homebrew/Cellar/python@3.12/3.12.1/bin/python3"],
+        files: ["/etc/paths": "/usr/local/bin\n/usr/bin\n/bin\n# comment\n", "/etc/paths.d/10-cryptex": "/System/Cryptexes/App/usr/bin\n"]
+    )
+    let path = "/opt/homebrew/bin:/usr/local/bin/:/usr/bin:/bin:/usr/bin::.:bin:~/bin:/nope:/etc/hosts:/tmp/shared:\(tools)"
+    let entries = PathAnalysis.entries(of: path, fs: fs, toolsFolder: tools)
+    func notes(_ n: Int) -> [PathAnalysis.Note] { entries[n - 1].notes }
+    check(entries.count == 13 && entries.map(\.number) == Array(1...13), "every entry, numbered from 1: \(entries.count)")
+    check(notes(1).isEmpty, "a plain folder has nothing to say: \(notes(1))")
+    check(notes(2) == [.pathHelper("/etc/paths")], "a trailing slash is the same folder, and path_helper named it: \(notes(2))")
+    check(notes(5) == [.duplicate(of: 3), .pathHelper("/etc/paths")], "a second /usr/bin is a duplicate of #3: \(notes(5))")
+    check(notes(6) == [.relative] && notes(7) == [.duplicate(of: 6), .relative] && notes(8) == [.duplicate(of: 6), .relative],
+          "an empty entry, . and bin/ are all here, and the same here: \(notes(6)) \(notes(7)) \(notes(8))")
+    check(notes(9) == [.tilde], "~ is not expanded: \(notes(9))")
+    check(notes(10) == [.missing] && notes(11) == [.notAFolder], "missing, and a file: \(notes(10)) \(notes(11))")
+    check(notes(12) == [.writableByOthers], "writable by others: \(notes(12))")
+    check(notes(13) == [.addedByApp], "the bundled tools' folder: \(notes(13))")
+    check(notes(10).allSatisfy(\.isWarning) && !PathAnalysis.Note.addedByApp.isWarning && !PathAnalysis.Note.pathHelper("x").isWarning,
+          "what is a warning and what is information")
+    check(PathAnalysis.entries(of: "", fs: fs, toolsFolder: nil).isEmpty, "an empty PATH has no entries")
+    check(PathAnalysis.pathHelperSources(fs)["/System/Cryptexes/App/usr/bin"] == "/etc/paths.d/10-cryptex", "/etc/paths.d too")
+
+    let python = PathAnalysis.which("python3", in: path, fs: fs, toolsFolder: tools)
+    check(python.map(\.path) == ["/opt/homebrew/bin/python3", "/usr/bin/python3"] && python.map(\.runs) == [true, false],
+          "every python3 in order, the first runs: \(python.map(\.path))")
+    check(python.first?.formula == "python@3.12" && python.first?.target?.hasSuffix("/bin/python3") == true, "its link and its formula")
+    let rg = PathAnalysis.which("rg", in: path, fs: fs, toolsFolder: tools)
+    check(rg.map(\.path) == ["/usr/local/bin/rg", "\(tools)/rg"] && rg.last?.bundled == true && rg.first?.runs == true,
+          "your own rg comes before the bundled one: \(rg.map(\.path))")
+    check(PathAnalysis.which("README", in: path, fs: fs, toolsFolder: tools).isEmpty, "a file that is not executable is not a match")
+    check(PathAnalysis.which("../bin/sh", in: path, fs: fs, toolsFolder: nil).isEmpty && PathAnalysis.which("", in: path, fs: fs, toolsFolder: nil).isEmpty,
+          "a path is not a name")
+    check(PathAnalysis.which("python3", in: "/usr/bin:/usr/bin/", fs: fs, toolsFolder: nil).count == 1, "a folder twice is looked in once")
+    check(PathAnalysis.formula(in: "/usr/local/Cellar/git/2.44.0/bin/git") == "git" && PathAnalysis.formula(in: "/usr/bin/git") == nil,
+          "formula names")
+}
+checkEnvironmentInspection()
+
+
+func checkPathMark() {
+    let nonce = "0f1e2d3c4b5a69788796a5b4c3d2e1f0"
+    func parse(_ text: String, nonce: String? = nonce) -> ShellIntegration.Mark? {
+        ShellIntegration.parse(Array(text.utf8)[...], nonce: nonce)
+    }
+    check(parse("P;\(nonce);Path=/usr/bin:/bin") == .path("/usr/bin:/bin"), "a PATH from this shell")
+    check(parse("P;\(nonce);Path=/a\\x20b:/c\\\\d:/\\xc3\\x9cber") == .path("/a b:/c\\d:/Über"),
+          "escapes undone: a space, a backslash, UTF-8")
+    check(parse("P;\(nonce);Path=") == .path(""), "an empty PATH is a PATH")
+    check(parse("P;ffff;Path=/usr/bin") == nil && parse("P;\(nonce);Path=/usr/bin", nonce: nil) == nil,
+          "never without this shell's own code")
+    check(parse("P;\(nonce);PATH=/usr/bin") == nil && parse("P;\(nonce);Home=/x") == nil, "only Path=, as the hook writes it")
+    check(parse("P;\(nonce);Path=/a\\x09b") == nil, "a tab in a folder name is refused, not turned into a space")
+    check(parse("P;\(nonce);Path=/a\\q") == nil && parse("P;\(nonce);Path=/a\\x4") == nil, "a bad escape is nothing")
+    check(parse("P;\(nonce);Path=" + String(repeating: "a", count: ShellIntegration.maximumPathBytes)) == nil, "too long is nothing")
+    var tracker = ShellIntegration.CommandTracker()
+    _ = tracker.handle(.commandStart, at: Date())
+    check(tracker.handle(.path("/bin"), at: Date()) == nil && tracker.runningSince != nil, "PATH says nothing about a command's start or end")
+}
+checkPathMark()
+
 print("\(checks - failures)/\(checks) checks passed")
 exit(failures == 0 ? 0 : 1)

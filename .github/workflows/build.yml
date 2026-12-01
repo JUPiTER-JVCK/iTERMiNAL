@@ -239,6 +239,7 @@ jobs:
             Sources/iTERMiNAL/Terminal/TerminalProfile.swift \
             Sources/iTERMiNAL/Terminal/GhosttyThemeFile.swift \
             Sources/iTERMiNAL/Terminal/ShellIntegration.swift \
+            Sources/iTERMiNAL/Terminal/EnvironmentInspection.swift \
             Sources/iTERMiNAL/Terminal/ActiveProgram.swift \
             Sources/iTERMiNAL/Terminal/TmuxQuery.swift \
             Sources/iTERMiNAL/Terminal/ShellIntegrationFiles.swift \

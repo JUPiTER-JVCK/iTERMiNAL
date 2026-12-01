@@ -71,6 +71,11 @@ final class TerminalSession: ObservableObject, Identifiable {
     /// What the last command did, when this shell reports it (Settings →
     /// Terminal → Shell integration). Cleared when the next command starts.
     @Published private(set) var lastCommandResult: CommandResult?
+    /// The shell's PATH as its own hook last reported it, after its startup
+    /// files — only from a zsh with shell integration, and only PATH.
+    @Published private(set) var livePath: String?
+    /// When `livePath` last arrived.
+    private(set) var livePathAt: Date?
     /// What is in front of this terminal, for the quick reference strip: a
     /// program it has keys for, a command being typed, the prompt. Kept up to
     /// date only while the strip is switched on (Settings → Appearance →
@@ -395,7 +400,19 @@ final class TerminalSession: ObservableObject, Identifiable {
             TerminalMenuAction(title: "Close Pane", key: "w", modifiers: [.command, .shift]) {
                 store.closeFocusedPane()
             },
-        ]
+        ] + environmentMenuAction(store)
+    }
+
+    /// "Inspect Environment" for a shell on this Mac: the Environment panel,
+    /// about this terminal. Not for a remote one, whose environment is on
+    /// another machine.
+    private func environmentMenuAction(_ store: WorkspaceStore) -> [TerminalMenuAction] {
+        guard !isRemote else { return [] }
+        let sessionID = id
+        return [TerminalMenuAction(title: "Inspect Environment", modifiers: []) {
+            store.focusedSessionID = sessionID
+            store.openPanel(.environment)
+        }]
     }
 
     var isRemote: Bool { kind.isRemote }
@@ -466,6 +483,11 @@ final class TerminalSession: ObservableObject, Identifiable {
         guard shellIntegrationActive else { return }
         if case .commandLine(let line) = mark {
             noteShellCommandLine(line)
+            return
+        }
+        if case .path(let value) = mark {
+            livePath = value
+            livePathAt = Date()
             return
         }
         // A command starting or a prompt coming back is the moment what is in
@@ -1143,6 +1165,26 @@ final class TerminalSession: ObservableObject, Identifiable {
         if mode == .inAppAndSystem {
             AttentionNotifier.shared.maybeNotify(attention, session: self, sessionFocused: focused)
         }
+    }
+
+    // MARK: Environment (see `ProcessEnvironment`)
+
+    /// The environment this terminal's shell started with, for a shell on this
+    /// Mac. Nil for a remote one — its far end is out of the kernel's sight — a
+    /// tool, or a shell that has gone.
+    func startEnvironment() -> [(name: String, value: String)]? {
+        guard !isRemote, !kind.isTool, isRunning else { return nil }
+        return ForegroundProcess.environment(of: engine.shellPID)
+    }
+
+    /// The program in front of the shell, and the environment it started with —
+    /// which, unlike the shell's, has everything the shell had exported by then.
+    /// Nil at a prompt, and for a remote terminal or a tool.
+    func foregroundEnvironment() -> (program: String, variables: [(name: String, value: String)])? {
+        guard !isRemote, !kind.isTool, isRunning,
+              let group = engine.foregroundGroup(reusing: nil), group.id > 0, let leader = group.names.first,
+              let variables = ForegroundProcess.environment(of: group.id) else { return nil }
+        return (leader, variables)
     }
 
     /// Marks this terminal in the sidebar for an automation, quietly: no banner,
