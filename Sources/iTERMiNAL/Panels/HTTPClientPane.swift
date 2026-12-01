@@ -671,6 +671,14 @@ struct HTTPClientPaneView: View {
                 HTTPEnvironmentEditorSheet(collectionID: id)
             }
         }
+        // ⌘S saves while this pane has focus, and only then: the Bytes panel
+        // saves with ⌘S too, so a window-wide key here would take it from Bytes.
+        // Save is also in the toolbar and the … menu, for wherever focus is.
+        .onKeyPress(keys: ["s"]) { press in
+            guard press.modifiers == .command, model.mode == .request else { return .ignored }
+            save()
+            return .handled
+        }
         .onAppear { if model.mode == .request { urlFieldFocused = true } }
         .onChange(of: model.mode) { _, mode in
             if mode == .request { urlFieldFocused = true }
@@ -719,7 +727,11 @@ struct HTTPClientPaneView: View {
                         .frame(maxWidth: 140, alignment: .leading)
                     if model.openedIsEdited {
                         Circle().frame(width: 6, height: 6)
-                            .help("Changed since it was saved. ⌘S saves it to \(opened.file.lastPathComponent).")
+                            .help("Changed since it was saved.")
+                        Button("Save", action: save)
+                            .buttonStyle(.plain)
+                            .font(.system(size: 11, weight: .medium))
+                            .help("Save it to \(opened.file.lastPathComponent) (⌘S)")
                     }
                     Button {
                         model.closeOpened()
@@ -818,15 +830,7 @@ struct HTTPClientPaneView: View {
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
         )
-        .background(
-            // ⌘S saves the open request to its file, or asks where to save one
-            // that has none — the same hidden-button shape as ⌘Return.
-            Button(action: save) { EmptyView() }
-                .keyboardShortcut("s", modifiers: .command)
-                .opacity(0)
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-        )
+
     }
 
     /// What the "Other…" entry in the method menu opens: a method nobody listed,
