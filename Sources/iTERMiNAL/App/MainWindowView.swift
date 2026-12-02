@@ -642,11 +642,14 @@ private struct LandingView: View {
                     store.splitFocusedPane(.horizontal, kind: .terminal)
                 }
             }
+            // By name, like the panels menu and the other lists of panels in the
+            // window (see `PanelOrder`). Written out because each row has its own
+            // colour and line.
             group("Panels", theme: theme) {
                 panelRow(.browser, tint: Color(hex: 0x8B5CF6), subtitle: "Web pages beside your work", theme: theme)
                 panelRow(.files, tint: Color(hex: 0xF97316), subtitle: "This Mac or a server", theme: theme)
-                panelRow(.notes, tint: Color(hex: 0xEAB308), subtitle: "Quick notes that stay put", theme: theme)
                 panelRow(.http, tint: Color(hex: 0x14B8A6), subtitle: "Requests, APIs and sites", theme: theme)
+                panelRow(.notes, tint: Color(hex: 0xEAB308), subtitle: "Quick notes that stay put", theme: theme)
             }
             // The two programs that ship inside the app, each with a second
             // button for full view — the same as their ⌥⇧⌘ shortcuts.
@@ -1197,7 +1200,7 @@ struct PanelPicker: View {
         let theme = Theme.current(for: colorScheme, themeID: appThemeID)
         VStack(spacing: 4) {
             Spacer()
-            ForEach(SidePanel.allCases) { panel in
+            ForEach(SidePanel.alphabetical) { panel in
                 PickerRow(
                     icon: panel.icon,
                     title: panel.title,

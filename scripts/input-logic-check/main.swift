@@ -8830,6 +8830,111 @@ func checkRailPanelButtons() {
 }
 checkRailPanelButtons()
 
+// MARK: Panel order
+
+// The lists of panels in the window — the panels menu, the picker an empty region
+// shows, the strip of open panels, the rail's "···" menu — are by name, from one
+// function (Workspace/PanelOrder.swift). `SidePanel` is not compiled here, so its
+// lists are checked through the same function on the names it would pass.
+func checkPanelOrder() {
+    let names = ["Notes", "browser", "HTTP Client", "Bytes", "btop", "Files", "superfile", "Environment"]
+    check(PanelOrder.byTitle(names) { $0 }
+          == ["browser", "btop", "Bytes", "Environment", "Files", "HTTP Client", "Notes", "superfile"],
+          "panels are listed by name, whatever the case of a name: btop is not put after the capitals")
+    check(PanelOrder.byTitle(names.reversed()) { $0 } == PanelOrder.byTitle(names) { $0 },
+          "the order does not depend on the order they were declared in")
+    check(PanelOrder.byTitle(PanelOrder.byTitle(names) { $0 }) { $0 } == PanelOrder.byTitle(names) { $0 },
+          "listing a list again changes nothing")
+    check(PanelOrder.byTitle([String]()) { $0 }.isEmpty, "no panels is no list")
+    check(PanelOrder.byTitle(["Only"]) { $0 } == ["Only"], "one panel is its own list")
+
+    // What comes back is the items, ordered by what they are called.
+    let panels = [(id: 1, name: "Skills"), (id: 2, name: "automations"), (id: 3, name: "Cheatsheet")]
+    check(PanelOrder.byTitle(panels) { $0.name }.map { $0.id } == [2, 3, 1], "the items come back, not their names")
+
+    // The rail's "···" menu lists the same items as before, only by name; the
+    // buttons on the rail itself are the person's order and are not touched.
+    let menu = RailItem.pinnableByTitle
+    check(menu.count == RailItem.pinnable.count && Set(menu) == Set(RailItem.pinnable),
+          "the menu lists every item that can be pinned, once each")
+    check(menu.map(\.title) == ["Automations", "Browser", "Bytes", "Cheatsheet", "Files", "HTTP Client", "Notes", "Skills", "Tasks"],
+          "the \"···\" menu lists the panels by name")
+    check(RailPins.decode(["tasks", "browser", "automations"]) == [.tasks, .browser, .automations],
+          "pinned buttons keep the order they were pinned in, not the menu's")
+    check(RailPins.toggled(.automations, in: [.tasks, .browser]) == [.tasks, .browser, .automations],
+          "and a newly pinned one still goes last")
+}
+checkPanelOrder()
+
+// MARK: Browser tab pins
+
+// Where the browser panel's tabs go when one is pinned or unpinned
+// (Panels/BrowserTabPins.swift). The tabs themselves hold web views, so the rules
+// are checked on their ids.
+func checkBrowserTabPins() {
+    typealias Pins = BrowserTabPins
+    let none = Set<String>()
+
+    // Pinning goes after the tabs already pinned, not to the very front.
+    var step = Pins.setting("c", pinned: true, in: ["a", "b", "c"], pinnedIDs: none)
+    check(step.ids == ["c", "a", "b"] && step.pinnedIDs == ["c"], "the first tab pinned goes to the left")
+    step = Pins.setting("b", pinned: true, in: step.ids, pinnedIDs: step.pinnedIDs)
+    check(step.ids == ["c", "b", "a"] && step.pinnedIDs == ["c", "b"], "the next goes after the pinned one, not before it")
+    step = Pins.setting("a", pinned: true, in: step.ids, pinnedIDs: step.pinnedIDs)
+    check(step.ids == ["c", "b", "a"] && step.pinnedIDs == ["c", "b", "a"], "pinning every tab moves none of them")
+    step = Pins.setting("x", pinned: true, in: ["p", "x", "y"], pinnedIDs: ["p"])
+    check(step.ids == ["p", "x", "y"] && step.pinnedIDs == ["p", "x"], "a tab already next to the pinned ones stays where it is")
+
+    // Unpinning lands where the pinned tabs end.
+    step = Pins.setting("p", pinned: false, in: ["p", "q", "x"], pinnedIDs: ["p", "q"])
+    check(step.ids == ["q", "p", "x"] && step.pinnedIDs == ["q"], "an unpinned tab goes after the tabs still pinned")
+    step = Pins.setting("p", pinned: false, in: ["p", "x", "y"], pinnedIDs: ["p"])
+    check(step.ids == ["p", "x", "y"] && step.pinnedIDs.isEmpty, "the last pin let go of stays first of the rest")
+    step = Pins.setting("q", pinned: false, in: ["p", "q", "x", "y"], pinnedIDs: ["p", "q"])
+    check(step.ids == ["p", "q", "x", "y"] && step.pinnedIDs == ["p"], "the last of the pinned tabs is unpinned in place")
+
+    // Everything else keeps its order.
+    var order = ["a", "b", "c", "d", "e"]
+    var pins = none
+    for (id, pin) in [("d", true), ("b", true), ("d", false), ("e", true)] {
+        let moved = Pins.setting(id, pinned: pin, in: order, pinnedIDs: pins)
+        (order, pins) = (moved.ids, moved.pinnedIDs)
+    }
+    check(order == ["b", "e", "d", "a", "c"] && pins == ["b", "e"],
+          "four changes in a row leave the other tabs in the order they had")
+
+    // Asking for what already holds, or for a tab that is not there, does nothing.
+    step = Pins.setting("a", pinned: true, in: ["a", "b"], pinnedIDs: ["a"])
+    check(step.ids == ["a", "b"] && step.pinnedIDs == ["a"], "pinning a pinned tab changes nothing")
+    step = Pins.setting("b", pinned: false, in: ["a", "b"], pinnedIDs: ["a"])
+    check(step.ids == ["a", "b"] && step.pinnedIDs == ["a"], "unpinning a tab that is not pinned changes nothing")
+    step = Pins.setting("z", pinned: true, in: ["a", "b"], pinnedIDs: none)
+    check(step.ids == ["a", "b"] && step.pinnedIDs.isEmpty, "a tab that was closed is not pinned back in")
+    step = Pins.setting("a", pinned: true, in: [], pinnedIDs: none)
+    check(step.ids.isEmpty && step.pinnedIDs.isEmpty, "no tabs, nothing to pin")
+
+    // Whatever is done, in whatever order: no tab is lost or doubled, and the
+    // pinned ones are exactly the ones in front. A fixed sequence, not a random one,
+    // so a failure can be run again.
+    let ids = ["a", "b", "c", "d", "e", "f"]
+    var tabs = ids
+    var pinned = none
+    var seed: UInt32 = 20241201
+    var broken: String?
+    for round in 0..<600 where broken == nil {
+        seed = seed &* 1664525 &+ 1013904223
+        let id = ids[Int(seed >> 16) % ids.count]
+        seed = seed &* 1664525 &+ 1013904223
+        let pin = (seed >> 16) % 2 == 0
+        let moved = Pins.setting(id, pinned: pin, in: tabs, pinnedIDs: pinned)
+        (tabs, pinned) = (moved.ids, moved.pinnedIDs)
+        if tabs.sorted() != ids { broken = "round \(round): the tabs are now \(tabs)" }
+        else if Set(tabs.prefix(pinned.count)) != pinned { broken = "round \(round): \(tabs) with \(pinned.sorted()) pinned" }
+    }
+    check(broken == nil, "pinned tabs stay the tabs in front, and none is lost or doubled: \(broken ?? "")")
+}
+checkBrowserTabPins()
+
 // MARK: Dock layout
 
 // The right-hand region's arrangement: a tree of splits whose leaves are panels

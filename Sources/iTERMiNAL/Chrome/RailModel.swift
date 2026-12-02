@@ -71,6 +71,11 @@ enum RailItem: String, CaseIterable, Identifiable {
     static let fixed: [RailItem] = allCases.filter { !$0.isPinnable }
     static let pinnable: [RailItem] = allCases.filter(\.isPinnable)
 
+    /// The same items by name, which is how the "···" menu lists them — the order
+    /// the panels menu uses. The rail's own buttons are not in this order: they
+    /// are the person's, in the order they were pinned.
+    static let pinnableByTitle: [RailItem] = PanelOrder.byTitle(pinnable) { $0.title }
+
     /// Tasks carries a live badge of running shells, which is worth having in
     /// view, and the five panels that were a toggle away in the panels menu are
     /// one click away here; the rest wait behind "···" until someone wants
