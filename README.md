@@ -447,7 +447,8 @@ A tour of the app in thirty-four pictures, in five groups.
   and light variants of Nord, Tokyo Night, Rosé Pine, Kanagawa and Everforest.
 - **Dockable panels** — a terminal dock along the bottom and a browser, file,
   notes, HTTP or tool panel down the right, opened from the one button at the
-  top right (each can also open in full view, across the whole content area),
+  top right (each can also open in a window of its own, or in full view across
+  the whole content area, from the two buttons on its row),
   with draggable dividers whose sizes persist. That menu, the tabs along the
   top of the region, what an empty region offers and the rail's `···` menu list
   the panels in alphabetical order. The panels down the right can be tiled:
