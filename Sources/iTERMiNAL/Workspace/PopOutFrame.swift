@@ -7,13 +7,13 @@ import AppKit
 // system title bar in its own colour, with the pin and return buttons in it as
 // full-size toolbar buttons, much larger than anything else in the app. This
 // replaces that with what the main window does — a frameless window, the three
-// traffic lights floating over a slim bar of the app's own — so the bar and the
+// traffic lights floating over the same bar the main window has — so the bar and the
 // content below it are one surface rather than a title bar stuck on a window.
 
 /// The least a pop-out window can be resized to.
 private let popOutMinimumSize = CGSize(width: 320, height: 200)
 
-/// A pop-out window's content under its slim title bar.
+/// A pop-out window's content under its title bar.
 ///
 /// Owns what every pop-out window shares: the "keep in front" choice, putting
 /// the content back when the window closes, and the window's own look.
@@ -104,9 +104,13 @@ struct PopOutFrame<Content: View>: View {
     }
 }
 
-/// The slim bar along a pop-out window's top: the traffic lights float over its
-/// leading end, then what the window holds, and at the trailing end two small
+/// The bar along a pop-out window's top: the traffic lights float over its
+/// leading end, then what the window holds, and at the trailing end two
 /// buttons. Dragging anywhere else on it moves the window.
+///
+/// Built from the same pieces as the main window's `TopBar` — its height, its
+/// surface, its `BarIconButton`, its title type and spacing — so the two read
+/// as one bar and cannot drift apart.
 private struct PopOutTitleBar: View {
     let title: String
     let icon: String
@@ -119,14 +123,14 @@ private struct PopOutTitleBar: View {
 
     var body: some View {
         let theme = Theme.current(for: colorScheme, themeID: appThemeID)
-        HStack(spacing: 6) {
+        HStack(spacing: 10) {
             // Hit-testing off so the drag area behind it takes the click.
             HStack(spacing: 6) {
                 Image(systemName: icon)
-                    .font(.system(size: 11))
+                    .font(.system(size: 12))
                     .foregroundStyle(theme.textSecondary)
                 Text(title)
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.system(size: 13, weight: .medium))
                     .foregroundStyle(theme.textPrimary)
                     .lineLimit(1)
                     .truncationMode(.tail)
@@ -134,9 +138,9 @@ private struct PopOutTitleBar: View {
             .allowsHitTesting(false)
             .accessibilityElement(children: .combine)
 
-            Spacer(minLength: 8)
+            Spacer(minLength: 12)
 
-            PopOutBarButton(
+            BarIconButton(
                 icon: keepInFront ? "pin.fill" : "pin",
                 help: keepInFront
                     ? "Let other windows cover this one"
@@ -146,7 +150,7 @@ private struct PopOutTitleBar: View {
                 keepInFront.toggle()
             }
 
-            PopOutBarButton(
+            BarIconButton(
                 // The pop-out button's arrow.up.right.square, turned back in.
                 icon: "arrow.down.left.square",
                 help: "Put this back in the main window",
@@ -154,48 +158,14 @@ private struct PopOutTitleBar: View {
                 action: bringBack
             )
         }
-        // Clear the traffic lights sideways, as the main window's bar does.
-        .padding(.leading, clearsTrafficLights ? WindowChrome.trafficLightWidth : 12)
-        .padding(.trailing, 8)
-        .frame(height: WindowChrome.titleBarHeight)
+        // Clear the traffic lights sideways, as the main window's bar does. In
+        // full screen they are gone, and the bar starts where the rail's
+        // icons do.
+        .padding(.leading, clearsTrafficLights ? WindowChrome.trafficLightWidth : WindowChrome.railIconInset)
+        .padding(.trailing, WindowChrome.railIconInset)
+        .frame(height: WindowChrome.topBarHeight)
+        .background(FrameSurface())
         .background(WindowDragArea())
-    }
-}
-
-/// One of the bar's buttons: the same 22pt square, 11pt glyph and hover fill as
-/// the buttons in a side panel's header, so a window's bar reads as part of the
-/// same app and not as a system toolbar.
-private struct PopOutBarButton: View {
-    let icon: String
-    let help: String
-    let isActive: Bool
-    let action: () -> Void
-
-    @State private var hovering = false
-    @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.appThemeID) private var appThemeID
-
-    var body: some View {
-        let theme = Theme.current(for: colorScheme, themeID: appThemeID)
-        Button(action: action) {
-            Image(systemName: icon)
-                .font(.system(size: 11, weight: .medium))
-                // `.tint`, not `Color.accentColor`: the app's accent setting is
-                // applied as a tint on the window's content.
-                .foregroundStyle(isActive ? AnyShapeStyle(.tint) : AnyShapeStyle(theme.textSecondary))
-                .frame(width: 22, height: 22)
-                .background(
-                    RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        .fill(theme.surface.opacity(hovering ? 0.6 : 0))
-                )
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .animation(Motion.hover, value: hovering)
-        .onHover { hovering = $0 }
-        .help(help)
-        .accessibilityLabel(help)
-        .accessibilityAddTraits(isActive ? .isSelected : [])
     }
 }
 

@@ -165,7 +165,9 @@ private struct TopBarSessionCrumbs: View {
     }
 }
 
-private struct BarIconButton: View {
+/// One of a bar's buttons — the main window's top bar and a pop-out window's
+/// share it, so a button is the same size, glyph and hover fill in both.
+struct BarIconButton: View {
     let icon: String
     let help: String
     let isActive: Bool
@@ -189,10 +191,15 @@ private struct BarIconButton: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        // A window's first button takes keyboard focus as it opens, and the
+        // system draws a blue ring round it. The hover fill is this button's
+        // feedback; the ring on a 28pt icon only looked like a glitch.
+        .focusEffectDisabled()
         .animation(Motion.hover, value: hovering)
         .onHover { hovering = $0 }
         .help(help)
         .accessibilityLabel(help)
+        .accessibilityAddTraits(isActive ? .isSelected : [])
     }
 }
 

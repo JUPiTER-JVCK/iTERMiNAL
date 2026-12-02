@@ -69,7 +69,7 @@ struct SettingsRootView: View {
             .padding(.horizontal, 12)
             // Clears the traffic lights, which now float over the top of the
             // rail rather than sitting in a title bar above it.
-            .padding(.top, WindowChrome.titleBarHeight + 10)
+            .padding(.top, WindowChrome.settingsContentTop)
             .padding(.bottom, 10)
             .background(WindowDragArea())
 
@@ -127,9 +127,9 @@ struct SettingsRootView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             .padding(.horizontal, 26)
-            // Sits level with the rail's search field now that neither has a
-            // title bar above it.
-            .padding(.top, WindowChrome.titleBarHeight + 16)
+            // Level with the rail's search field: the same top inset, and the
+            // 24pt title's line is about as tall as the field.
+            .padding(.top, WindowChrome.settingsContentTop)
             .padding(.bottom, 4)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(WindowDragArea())
