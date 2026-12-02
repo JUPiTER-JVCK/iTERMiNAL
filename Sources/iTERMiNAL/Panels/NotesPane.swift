@@ -301,26 +301,27 @@ struct NotesPaneView: View {
     @ViewBuilder
     private func editor(theme: Theme) -> some View {
         if let id = model.selectedID {
-            TextEditor(text: Binding(
-                get: { model.text(of: id) },
-                set: { model.setText($0, for: id) }
-            ))
+            // An NSTextView with explicit insets, not a `TextEditor`: that one's
+            // inner margin is not documented and differs between macOS
+            // versions, so a placeholder positioned by hand over it never
+            // lined up with what was typed. Here the text and the placeholder
+            // are given the same numbers.
+            NotesTextView(
+                text: Binding(
+                    get: { model.text(of: id) },
+                    set: { model.setText($0, for: id) }
+                ),
+                textColor: NSColor(theme.textPrimary)
+            )
             .id(id)
-            // The editor draws its own background, which ignores the app's
-            // theme and leaves a white slab in dark mode.
-            .scrollContentBackground(.hidden)
-            .background(theme.background)
-            .font(.system(size: 13))
-            .foregroundStyle(theme.textPrimary)
-            .padding(.horizontal, 10)
-            .padding(.top, 8)
             .overlay(alignment: .topLeading) {
                 if model.text(of: id).isEmpty {
                     Text("Write a note. Saved as you type.")
-                        .font(.system(size: 13))
+                        .font(.system(size: NotesTextView.fontSize))
+                        .lineSpacing(NotesTextView.lineSpacing)
                         .foregroundStyle(theme.textSecondary)
-                        .padding(.horizontal, 15)
-                        .padding(.top, 16)
+                        .padding(.horizontal, NotesTextView.horizontalInset)
+                        .padding(.top, NotesTextView.verticalInset)
                         .allowsHitTesting(false)
                 }
             }
@@ -386,6 +387,86 @@ struct NotesPaneView: View {
                 .font(.system(size: 11))
                 .foregroundStyle(Color.red)
                 .help(reason)
+        }
+    }
+}
+
+/// The note's text field.
+///
+/// The margins, line spacing and font live here as constants so the placeholder
+/// drawn over an empty note uses exactly the same ones. The text container has
+/// no line-fragment padding of its own and the view no inset: the margin is
+/// `horizontalInset` and `verticalInset`, and nothing else.
+struct NotesTextView: NSViewRepresentable {
+    static let fontSize: CGFloat = 13
+    static let lineSpacing: CGFloat = 3
+    static let horizontalInset: CGFloat = 14
+    static let verticalInset: CGFloat = 10
+
+    @Binding var text: String
+    let textColor: NSColor
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    func makeNSView(context: Context) -> NSScrollView {
+        let scroll = NSTextView.scrollableTextView()
+        scroll.drawsBackground = false
+        scroll.hasHorizontalScroller = false
+        scroll.borderType = .noBorder
+        guard let view = scroll.documentView as? NSTextView else { return scroll }
+        view.delegate = context.coordinator
+        view.isRichText = false
+        view.allowsUndo = true
+        view.isAutomaticQuoteSubstitutionEnabled = false
+        view.isAutomaticDashSubstitutionEnabled = false
+        view.drawsBackground = false
+        view.textContainerInset = NSSize(width: Self.horizontalInset, height: Self.verticalInset)
+        view.textContainer?.lineFragmentPadding = 0
+        style(view)
+        view.string = text
+        return scroll
+    }
+
+    func updateNSView(_ scroll: NSScrollView, context: Context) {
+        context.coordinator.parent = self
+        guard let view = scroll.documentView as? NSTextView else { return }
+        style(view)
+        // Only when it differs: writing the string back while typing would
+        // move the insertion point.
+        if view.string != text { view.string = text }
+    }
+
+    /// The font, colour and line spacing, applied to what is typed next and to
+    /// what is already there so a theme change shows at once.
+    private func style(_ view: NSTextView) {
+        let font = NSFont.systemFont(ofSize: Self.fontSize)
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.lineSpacing = Self.lineSpacing
+        view.font = font
+        view.textColor = textColor
+        view.insertionPointColor = textColor
+        view.defaultParagraphStyle = paragraph
+        view.typingAttributes = [
+            .font: font,
+            .foregroundColor: textColor,
+            .paragraphStyle: paragraph,
+        ]
+        if let storage = view.textStorage, storage.length > 0 {
+            storage.addAttributes(
+                [.font: font, .foregroundColor: textColor, .paragraphStyle: paragraph],
+                range: NSRange(location: 0, length: storage.length)
+            )
+        }
+    }
+
+    final class Coordinator: NSObject, NSTextViewDelegate {
+        var parent: NotesTextView
+
+        init(_ parent: NotesTextView) { self.parent = parent }
+
+        func textDidChange(_ notification: Notification) {
+            guard let view = notification.object as? NSTextView else { return }
+            if parent.text != view.string { parent.text = view.string }
         }
     }
 }
