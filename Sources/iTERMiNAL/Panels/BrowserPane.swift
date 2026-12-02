@@ -563,12 +563,39 @@ struct BrowserPaneView: View {
 /// own `WKWebView`, so switching tabs keeps every page alive and scrolled
 /// where it was.
 final class BrowserTabsModel: ObservableObject {
+    /// In the order they are shown: the pinned ones first (see `BrowserTabPins`),
+    /// then the rest in the order they were opened.
     @Published private(set) var tabs: [BrowserModel] = []
+    /// The tabs that are pinned. A pin lasts as long as its tab. The panel's tabs
+    /// are not saved, so after a relaunch it starts with one empty tab and no pins.
+    @Published private(set) var pinned: Set<UUID> = []
     @Published var selectedID: UUID?
 
     var active: BrowserModel? {
         guard let selectedID else { return tabs.first }
         return tabs.first { $0.id == selectedID } ?? tabs.first
+    }
+
+    var pinnedTabs: [BrowserModel] { tabs.filter { pinned.contains($0.id) } }
+    var unpinnedTabs: [BrowserModel] { tabs.filter { !pinned.contains($0.id) } }
+
+    func isPinned(_ id: UUID) -> Bool { pinned.contains(id) }
+
+    /// Pins a tab, which moves it in with the other pinned ones at the left of the
+    /// strip, or lets it go. The tab being shown stays the one shown.
+    func setPinned(_ pin: Bool, for id: UUID) {
+        let before = tabs.map(\.id)
+        let after = BrowserTabPins.setting(id, pinned: pin, in: before, pinnedIDs: pinned)
+        pinned = after.pinnedIDs
+        guard after.ids != before else { return }
+        let byID = Dictionary(uniqueKeysWithValues: tabs.map { ($0.id, $0) })
+        tabs = after.ids.compactMap { byID[$0] }
+    }
+
+    /// Pin or unpin, whichever it is not now — read when it is asked for, not
+    /// when the menu that asks was drawn.
+    func togglePin(_ id: UUID) {
+        setPinned(!pinned.contains(id), for: id)
     }
 
     @discardableResult
@@ -584,6 +611,7 @@ final class BrowserTabsModel: ObservableObject {
     func closeTab(_ id: UUID) {
         guard let index = tabs.firstIndex(where: { $0.id == id }) else { return }
         tabs.remove(at: index)
+        pinned.remove(id)
         if selectedID == id {
             // Prefer the neighbour on the left, the way browsers do.
             selectedID = tabs[max(0, index - 1)..<tabs.count].first?.id ?? tabs.last?.id
@@ -605,7 +633,11 @@ struct BrowserPanelView: View {
             tabStrip(theme: theme)
             FadedDivider()
             if let active = model.active {
-                BrowserNavigationRow(model: active)
+                BrowserNavigationRow(
+                    model: active,
+                    isPinned: model.isPinned(active.id),
+                    onTogglePin: { model.togglePin(active.id) }
+                )
                 FadedDivider()
                 BrowserPanelContent(browser: active, theme: theme)
             } else {
@@ -620,13 +652,17 @@ struct BrowserPanelView: View {
         HStack(spacing: 6) {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
-                    ForEach(model.tabs) { tab in
-                        BrowserTabChip(
-                            tab: tab,
-                            isSelected: model.active?.id == tab.id,
-                            onSelect: { model.selectedID = tab.id },
-                            onClose: { model.closeTab(tab.id) }
-                        )
+                    ForEach(model.pinnedTabs) { tab in
+                        chip(for: tab)
+                    }
+                    // A rule where the pinned tabs end, when there are tabs on both sides of it.
+                    if !model.pinned.isEmpty, model.pinned.count < model.tabs.count {
+                        Rectangle()
+                            .fill(theme.surfaceBorder)
+                            .frame(width: 1, height: 14)
+                    }
+                    ForEach(model.unpinnedTabs) { tab in
+                        chip(for: tab)
                     }
                 }
             }
@@ -648,13 +684,31 @@ struct BrowserPanelView: View {
         .padding(.horizontal, 8)
         .padding(.vertical, 6)
     }
+
+    private func chip(for tab: BrowserModel) -> some View {
+        BrowserTabChip(
+            tab: tab,
+            isSelected: model.active?.id == tab.id,
+            isPinned: model.isPinned(tab.id),
+            onSelect: { model.selectedID = tab.id },
+            onTogglePin: { model.togglePin(tab.id) },
+            onClose: { model.closeTab(tab.id) }
+        )
+    }
 }
 
 /// One tab chip: favicon-ish glyph, title, and a close button.
+///
+/// A pinned tab has a pin for its glyph, is shorter, and has no close button, so
+/// a stray click cannot close it; it is closed from its menu, where it is also
+/// unpinned. The menu is the right-click one, and the "…" menu has the same
+/// pin for the tab in front.
 private struct BrowserTabChip: View {
     @ObservedObject var tab: BrowserModel
     let isSelected: Bool
+    let isPinned: Bool
     let onSelect: () -> Void
+    let onTogglePin: () -> Void
     let onClose: () -> Void
 
     @State private var hovering = false
@@ -672,26 +726,33 @@ private struct BrowserTabChip: View {
     var body: some View {
         let theme = Theme.current(for: colorScheme, themeID: appThemeID)
         HStack(spacing: 6) {
-            Image(systemName: "globe")
+            Image(systemName: isPinned ? "pin.fill" : "globe")
                 .font(.system(size: 10))
                 .foregroundStyle(theme.textSecondary)
             Text(title)
                 .font(.system(size: 12))
                 .foregroundStyle(theme.textPrimary)
                 .lineLimit(1)
-            Button(action: onClose) {
-                Image(systemName: "xmark")
-                    .font(.system(size: 9, weight: .semibold))
-                    .foregroundStyle(theme.textSecondary)
-                    .frame(width: 14, height: 14)
-                    .contentShape(Rectangle())
+                // What a pinned tab's shortened title cannot say. On the title and
+                // not the whole chip, so it cannot cover the close button's own
+                // tip; the other tabs have none here, as before.
+                .help(isPinned ? "\(title)\n\(tab.urlText)" : "")
+            if !isPinned {
+                Button(action: onClose) {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 9, weight: .semibold))
+                        .foregroundStyle(theme.textSecondary)
+                        .frame(width: 14, height: 14)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("Close tab")
             }
-            .buttonStyle(.plain)
-            .help("Close tab")
         }
         .padding(.horizontal, 9)
         .padding(.vertical, 5)
-        .frame(maxWidth: 190)
+        // A pinned tab is kept short, so several still leave room for the rest.
+        .frame(maxWidth: isPinned ? 120 : 190)
         .background(
             RoundedRectangle(cornerRadius: 7, style: .continuous)
                 .fill(isSelected ? theme.surface : (hovering ? theme.surface.opacity(0.5) : Color.clear))
@@ -699,12 +760,20 @@ private struct BrowserTabChip: View {
         .contentShape(Rectangle())
         .onTapGesture(perform: onSelect)
         .onHover { hovering = $0 }
+        .contextMenu {
+            Button(isPinned ? "Unpin Tab" : "Pin Tab", action: onTogglePin)
+            Divider()
+            Button("Close Tab", action: onClose)
+        }
     }
 }
 
 /// Back / forward / reload, the address field, and page actions.
 private struct BrowserNavigationRow: View {
     @ObservedObject var model: BrowserModel
+    /// Whether the tab this row is for is pinned, and what pins or unpins it.
+    let isPinned: Bool
+    let onTogglePin: () -> Void
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.appThemeID) private var appThemeID
     @State private var confirmClearData = false
@@ -764,6 +833,10 @@ private struct BrowserNavigationRow: View {
             Menu {
                 Button("Reload", action: model.reload)
                 Button("Home", action: model.goHome)
+
+                Divider()
+
+                Button(isPinned ? "Unpin Tab" : "Pin Tab", action: onTogglePin)
 
                 Divider()
 

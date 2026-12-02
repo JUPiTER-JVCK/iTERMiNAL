@@ -168,7 +168,7 @@ A tour of the app in thirty-four pictures, in five groups.
   <img src="docs/images/browser.png" width="880" alt="The browser panel beside a terminal: three tabs with the pages' titles, an address bar, and the sample site's home page.">
 </p>
 
-**Browser** — a tabbed web view in a panel or a split pane, which the local scripting API can drive.
+**Browser** — a tabbed web view in a panel or a split pane, which the local scripting API can drive. In the panel, right-click a tab and choose **Pin Tab** (the `…` menu has the same for the tab in front): pinned tabs sit together at the left, shorter and with no close button, so a stray click can't close one. A pinned tab's right-click menu has **Unpin Tab** and **Close Tab**. Pins last as long as the app runs — the panel's tabs are not saved across a relaunch.
 
 <p align="center">
   <img src="docs/images/files.png" width="880" alt="The file browser panel beside a terminal, listing the sample project's folders and files with their modification times.">
@@ -499,7 +499,7 @@ A tour of the app in thirty-four pictures, in five groups.
   put a new tab in an existing Space, use **New Tab Here** on its folder row,
   or `iterminalctl tab.create workspace=<name>`.
 - **Scriptable browser** — an embedded WKWebView usable as a tabbed right
-  panel or a split pane, with page zoom, print and a scoped "clear browsing
+  panel (tabs can be pinned) or a split pane, with page zoom, print and a scoped "clear browsing
   data", and drivable from the API (navigate, click, fill, read text, wait for
   a selector, screenshot) for testing a web UI from an agent.
 - **Remote sessions and files** — SSH/Mosh terminal sessions to saved hosts

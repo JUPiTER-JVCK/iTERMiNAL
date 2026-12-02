@@ -217,6 +217,7 @@ jobs:
             Sources/iTERMiNAL/Chrome/HomeWeather.swift \
             Sources/iTERMiNAL/Panels/MarkdownHTML.swift \
             Sources/iTERMiNAL/Panels/QuickLookPolicy.swift \
+            Sources/iTERMiNAL/Panels/BrowserTabPins.swift \
             Sources/iTERMiNAL/Files/SSHConnection.swift \
             Sources/iTERMiNAL/Files/SSHRoute.swift \
             Sources/iTERMiNAL/Files/SSHDefaults.swift \
