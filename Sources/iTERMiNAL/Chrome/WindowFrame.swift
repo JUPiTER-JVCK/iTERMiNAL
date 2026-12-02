@@ -191,6 +191,10 @@ struct BarIconButton: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        // A window's first button takes keyboard focus as it opens, and the
+        // system draws a blue ring round it. The hover fill is this button's
+        // feedback; the ring on a 28pt icon only looked like a glitch.
+        .focusEffectDisabled()
         .animation(Motion.hover, value: hovering)
         .onHover { hovering = $0 }
         .help(help)

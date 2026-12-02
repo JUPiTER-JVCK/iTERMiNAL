@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import ObjectiveC
 
 /// Frameless window chrome: the app's own surfaces run to the top edge and the
 /// system title bar is reduced to the three traffic-light buttons floating over
@@ -19,7 +20,7 @@ enum WindowChrome {
 
     /// Width to keep clear on the leading edge for the three buttons, with
     /// breathing room after the last one.
-    static let trafficLightWidth: CGFloat = 78
+    static let trafficLightWidth: CGFloat = 84
 
     /// Height of the window's one top bar. The traffic lights float over its
     /// leading end and everything else in it clears them sideways — padding
@@ -76,6 +77,84 @@ enum WindowChrome {
         // dragging the composer card, or a panel's resize seam, dragged the
         // entire application instead.
         window.isMovableByWindowBackground = false
+        TrafficLightPositioner.install(on: window)
+    }
+}
+
+/// Centres the three traffic lights in the top bar and gives them the same
+/// margin from the left edge as from the top.
+///
+/// The system draws them for a 28pt title bar, so in the 44pt bar they sat
+/// above its middle line, level with nothing. The title bar container is made
+/// as tall as the bar and the buttons are centred in it. AppKit puts them back
+/// whenever it lays the title bar out — a resize, full screen, the window
+/// becoming key — so the placement is repeated on each of those.
+private final class TrafficLightPositioner {
+    private static var key = 0
+
+    static func install(on window: NSWindow) {
+        if objc_getAssociatedObject(window, &key) == nil {
+            let positioner = TrafficLightPositioner(window: window)
+            objc_setAssociatedObject(window, &key, positioner, .OBJC_ASSOCIATION_RETAIN)
+        }
+        (objc_getAssociatedObject(window, &key) as? TrafficLightPositioner)?.place()
+    }
+
+    private weak var window: NSWindow?
+    private var observers: [NSObjectProtocol] = []
+
+    private init(window: NSWindow) {
+        self.window = window
+        let center = NotificationCenter.default
+        let names: [Notification.Name] = [
+            NSWindow.didResizeNotification,
+            NSWindow.didEndLiveResizeNotification,
+            NSWindow.didBecomeKeyNotification,
+            NSWindow.didExitFullScreenNotification,
+            NSWindow.didChangeScreenNotification,
+        ]
+        for name in names {
+            observers.append(center.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in
+                self?.place()
+                // AppKit lays the title bar out after these arrive.
+                DispatchQueue.main.async { self?.place() }
+            })
+        }
+    }
+
+    deinit { observers.forEach(NotificationCenter.default.removeObserver) }
+
+    private func place() {
+        guard let window, !window.styleMask.contains(.fullScreen),
+              let close = window.standardWindowButton(.closeButton),
+              let mini = window.standardWindowButton(.miniaturizeButton),
+              let zoom = window.standardWindowButton(.zoomButton),
+              let titlebar = close.superview,
+              let container = titlebar.superview
+        else { return }
+
+        let barHeight = WindowChrome.topBarHeight
+        if let parent = container.superview {
+            container.frame = NSRect(
+                x: container.frame.minX,
+                y: parent.bounds.height - barHeight,
+                width: container.frame.width,
+                height: barHeight
+            )
+        }
+        titlebar.frame = NSRect(x: titlebar.frame.minX, y: 0, width: titlebar.frame.width, height: barHeight)
+
+        let buttons = [close, mini, zoom]
+        // Keep the system's own spacing between the buttons.
+        let step = mini.frame.minX - close.frame.minX
+        // As far from the left edge as the buttons are from the top.
+        let margin = (barHeight - close.frame.height) / 2
+        for (index, button) in buttons.enumerated() {
+            button.setFrameOrigin(NSPoint(
+                x: margin + CGFloat(index) * step,
+                y: (barHeight - button.frame.height) / 2
+            ))
+        }
     }
 }
 
