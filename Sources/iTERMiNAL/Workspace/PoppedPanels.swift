@@ -49,6 +49,23 @@ final class PoppedPanels: ObservableObject {
     }
 }
 
+extension WorkspaceStore {
+    /// Puts `panel` in a window of its own from wherever it stands — including
+    /// from the panels menu, where it may not be open at all.
+    ///
+    /// The panel's window shows nothing for a panel that is not in the region
+    /// (`PoppedPanelWindow` sends it straight back), so a closed one is opened
+    /// first. That leaves the region open with the placeholder in it, as it is
+    /// when the header's button is used.
+    func openPanelInOwnWindow(_ panel: SidePanel) {
+        // Already in a window: `popOut` would do nothing, so do not reshuffle
+        // the region either.
+        guard !PoppedPanels.shared.contains(panel) else { return }
+        openPanel(panel)
+        PoppedPanels.shared.popOut(panel)
+    }
+}
+
 /// The button in a panel's header that moves it to a window of its own.
 struct PanelPopOutButton: View {
     let panel: SidePanel
