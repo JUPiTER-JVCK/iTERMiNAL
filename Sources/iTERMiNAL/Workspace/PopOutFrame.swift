@@ -7,13 +7,13 @@ import AppKit
 // system title bar in its own colour, with the pin and return buttons in it as
 // full-size toolbar buttons, much larger than anything else in the app. This
 // replaces that with what the main window does — a frameless window, the three
-// traffic lights floating over a slim bar of the app's own — so the bar and the
+// traffic lights floating over the same bar the main window has — so the bar and the
 // content below it are one surface rather than a title bar stuck on a window.
 
 /// The least a pop-out window can be resized to.
 private let popOutMinimumSize = CGSize(width: 320, height: 200)
 
-/// A pop-out window's content under its slim title bar.
+/// A pop-out window's content under its title bar.
 ///
 /// Owns what every pop-out window shares: the "keep in front" choice, putting
 /// the content back when the window closes, and the window's own look.

@@ -84,7 +84,7 @@ struct ITerminalApp: App {
                 .fontDesign(settings.uiFontDesign.design)
         }
         .defaultSize(width: 820, height: 520)
-        // No system title bar: `PopOutFrame` draws a slim one of its own.
+        // No system title bar: `PopOutFrame` draws the same bar the main window has.
         .windowStyle(.hiddenTitleBar)
         // As for Remote Desktop: only `openWindow(value:)` opens one.
         .handlesExternalEvents(matching: [])
