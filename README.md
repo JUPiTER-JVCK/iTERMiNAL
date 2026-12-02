@@ -448,8 +448,10 @@ A tour of the app in thirty-four pictures, in five groups.
 - **Dockable panels** — a terminal dock along the bottom and a browser, file,
   notes, HTTP or tool panel down the right, opened from the one button at the
   top right (each can also open in full view, across the whole content area),
-  with draggable dividers whose sizes persist. The panels down the right can be
-  tiled: open one beside another, or below it. With two or more side by side,
+  with draggable dividers whose sizes persist. That menu, the tabs along the
+  top of the region, what an empty region offers and the rail's `···` menu list
+  the panels in alphabetical order. The panels down the right can be tiled:
+  open one beside another, or below it. With two or more side by side,
   drag a panel's title onto another panel's side to put it beside that one, onto its
   middle to swap places, or to the edge of the region to run it along that whole
   side (Esc cancels); or use the panel's ··· menu, which moves it to the left,

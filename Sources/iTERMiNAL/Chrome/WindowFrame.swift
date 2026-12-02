@@ -424,8 +424,8 @@ struct RailButton: View {
     }
 }
 
-/// The rail's "···" menu: everything that can be pinned, each with a pin
-/// that puts its icon on the rail (filled) or takes it off (outline).
+/// The rail's "···" menu: everything that can be pinned, by name, each with a
+/// pin that puts its icon on the rail (filled) or takes it off (outline).
 /// Clicking the name goes there; clicking the pin leaves the menu open so
 /// several can be pinned in one visit.
 private struct RailMoreMenu: View {
@@ -437,7 +437,7 @@ private struct RailMoreMenu: View {
     var body: some View {
         let pinned = settings.pinnedRailItems
         VStack(alignment: .leading, spacing: 2) {
-            ForEach(RailItem.pinnable) { item in
+            ForEach(RailItem.pinnableByTitle) { item in
                 RailMoreRow(
                     item: item,
                     isPinned: pinned.contains(item),

@@ -128,6 +128,11 @@ enum SidePanel: String, CaseIterable, Identifiable {
         }
     }
 
+    /// Every panel by name: the order the panels menu, the picker shown by an
+    /// empty region and the strip of open panels list them in. Not `allCases`,
+    /// which is the order they were added in and is what is saved.
+    static let alphabetical: [SidePanel] = PanelOrder.byTitle(allCases) { $0.title }
+
     /// What the layout needs to know about every panel, keyed the way the
     /// layout names them.
     static let dockMetrics = DockMetrics(
@@ -1693,10 +1698,17 @@ final class WorkspaceStore: ObservableObject {
 
     // MARK: Side panels
 
-    /// Open panels in a stable order — the order they are declared in — so a
-    /// strip of them doesn't reshuffle when the arrangement changes.
+    /// Open panels in a stable order — the order they are declared in — which is
+    /// the order they are saved in. The strip of them is `openPanelsByTitle`.
     var orderedOpenPanels: [SidePanel] {
         SidePanel.allCases.filter { openPanels.contains($0) }
+    }
+
+    /// Open panels by name, as the strip of tabs lists them: the same order as
+    /// the panels menu, and as steady as the declared one, since it depends only
+    /// on which panels are open and not on how they are arranged.
+    var openPanelsByTitle: [SidePanel] {
+        SidePanel.alphabetical.filter { openPanels.contains($0) }
     }
 
     /// Open panels as they read in the arrangement: left to right, top to

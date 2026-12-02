@@ -234,10 +234,10 @@ private struct DockLeaf: View {
         }
     }
 
-    /// Every open panel as a tab, this one selected.
+    /// Every open panel as a tab, this one selected, by name like the panels menu.
     private func stripHeader(theme: Theme) -> some View {
         HStack(spacing: 6) {
-            ForEach(store.orderedOpenPanels) { open in
+            ForEach(store.openPanelsByTitle) { open in
                 PanelTabChip(
                     panel: open,
                     isSelected: open == panel,

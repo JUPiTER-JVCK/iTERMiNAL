@@ -8830,6 +8830,42 @@ func checkRailPanelButtons() {
 }
 checkRailPanelButtons()
 
+// MARK: Panel order
+
+// The lists of panels in the window — the panels menu, the picker an empty region
+// shows, the strip of open panels, the rail's "···" menu — are by name, from one
+// function (Workspace/PanelOrder.swift). `SidePanel` is not compiled here, so its
+// lists are checked through the same function on the names it would pass.
+func checkPanelOrder() {
+    let names = ["Notes", "browser", "HTTP Client", "Bytes", "btop", "Files", "superfile", "Environment"]
+    check(PanelOrder.byTitle(names) { $0 }
+          == ["browser", "btop", "Bytes", "Environment", "Files", "HTTP Client", "Notes", "superfile"],
+          "panels are listed by name, whatever the case of a name: btop is not put after the capitals")
+    check(PanelOrder.byTitle(names.reversed()) { $0 } == PanelOrder.byTitle(names) { $0 },
+          "the order does not depend on the order they were declared in")
+    check(PanelOrder.byTitle(PanelOrder.byTitle(names) { $0 }) { $0 } == PanelOrder.byTitle(names) { $0 },
+          "listing a list again changes nothing")
+    check(PanelOrder.byTitle([String]()) { $0 }.isEmpty, "no panels is no list")
+    check(PanelOrder.byTitle(["Only"]) { $0 } == ["Only"], "one panel is its own list")
+
+    // What comes back is the items, ordered by what they are called.
+    let panels = [(id: 1, name: "Skills"), (id: 2, name: "automations"), (id: 3, name: "Cheatsheet")]
+    check(PanelOrder.byTitle(panels) { $0.name }.map { $0.id } == [2, 3, 1], "the items come back, not their names")
+
+    // The rail's "···" menu lists the same items as before, only by name; the
+    // buttons on the rail itself are the person's order and are not touched.
+    let menu = RailItem.pinnableByTitle
+    check(menu.count == RailItem.pinnable.count && Set(menu) == Set(RailItem.pinnable),
+          "the menu lists every item that can be pinned, once each")
+    check(menu.map(\.title) == ["Automations", "Browser", "Bytes", "Cheatsheet", "Files", "HTTP Client", "Notes", "Skills", "Tasks"],
+          "the \"···\" menu lists the panels by name")
+    check(RailPins.decode(["tasks", "browser", "automations"]) == [.tasks, .browser, .automations],
+          "pinned buttons keep the order they were pinned in, not the menu's")
+    check(RailPins.toggled(.automations, in: [.tasks, .browser]) == [.tasks, .browser, .automations],
+          "and a newly pinned one still goes last")
+}
+checkPanelOrder()
+
 // MARK: Dock layout
 
 // The right-hand region's arrangement: a tree of splits whose leaves are panels

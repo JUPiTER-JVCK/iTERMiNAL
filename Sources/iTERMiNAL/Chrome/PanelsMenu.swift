@@ -56,11 +56,7 @@ private struct PanelsMenuContent: View {
         let theme = Theme.current(for: colorScheme, themeID: appThemeID)
         VStack(alignment: .leading, spacing: 2) {
             sectionLabel("Panels", theme: theme)
-            ForEach(
-                SidePanel.allCases.sorted {
-                    $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending
-                }
-            ) { panel in
+            ForEach(SidePanel.alphabetical) { panel in
                 panelRow(panel)
             }
 
