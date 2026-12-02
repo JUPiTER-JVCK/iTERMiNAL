@@ -32,18 +32,18 @@ enum SidePanel: String, CaseIterable, Identifiable {
         case .browser: return RailItem.browser.title
         case .files: return RailItem.files.title
         case .notes: return RailItem.notes.title
-        case .superfile: return TerminalTool.superfile.title
-        case .btop: return TerminalTool.btop.title
+        case .superfile: return RailItem.superfile.title
+        case .btop: return RailItem.btop.title
         case .http: return RailItem.http.title
         case .bytes: return RailItem.bytes.title
-        case .byteTools: return "Byte Tools"
+        case .byteTools: return RailItem.byteTools.title
         case .tasks: return RailItem.tasks.title
         case .automations: return RailItem.automations.title
         case .skills: return RailItem.skills.title
         case .cheatsheet: return RailItem.cheatsheet.title
-        case .environment: return "Environment"
-        case .data: return "Data"
-        case .containers: return "Containers"
+        case .environment: return RailItem.environment.title
+        case .data: return RailItem.data.title
+        case .containers: return RailItem.containers.title
         }
     }
     var icon: String {
@@ -51,18 +51,18 @@ enum SidePanel: String, CaseIterable, Identifiable {
         case .browser: return RailItem.browser.icon
         case .files: return RailItem.files.icon
         case .notes: return RailItem.notes.icon
-        case .superfile: return TerminalTool.superfile.icon
-        case .btop: return TerminalTool.btop.icon
+        case .superfile: return RailItem.superfile.icon
+        case .btop: return RailItem.btop.icon
         case .http: return RailItem.http.icon
         case .bytes: return RailItem.bytes.icon
-        case .byteTools: return "wrench.and.screwdriver"
+        case .byteTools: return RailItem.byteTools.icon
         case .tasks: return RailItem.tasks.icon
         case .automations: return RailItem.automations.icon
         case .skills: return RailItem.skills.icon
         case .cheatsheet: return RailItem.cheatsheet.icon
-        case .environment: return "dollarsign.square"
-        case .data: return "curlybraces"
-        case .containers: return "shippingbox"
+        case .environment: return RailItem.environment.icon
+        case .data: return RailItem.data.icon
+        case .containers: return RailItem.containers.icon
         }
     }
 

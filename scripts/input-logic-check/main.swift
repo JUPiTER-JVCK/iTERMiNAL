@@ -8799,12 +8799,13 @@ checkRailItemForTheCheatsheet()
 // MARK: Rail buttons for the panels
 
 func checkRailPanelButtons() {
-    let panels: [RailItem] = [.browser, .files, .notes, .http, .bytes, .tasks, .automations, .skills, .cheatsheet]
+    let panels: [RailItem] = [.browser, .files, .notes, .http, .bytes, .tasks, .automations, .skills, .cheatsheet,
+                              .superfile, .btop, .byteTools, .environment, .data, .containers]
     check(panels.allSatisfy { $0.isPinnable && $0.opensPanel },
           "every button that opens a panel can be pinned and unpinned")
     check(!RailItem.terminal.opensPanel && !RailItem.workspaces.opensPanel,
           "Home and Spaces are not panels")
-    check(Set(RailItem.pinnable) == Set(panels), "the \"···\" menu lists the five panels and the four pages")
+    check(Set(RailItem.pinnable) == Set(panels), "the \"···\" menu lists every panel")
     check(RailItem.panelButtons.allSatisfy(\.isPinnable) && RailItem.panelButtons.count == 5,
           "there are five panel buttons to add to an older rail")
     check(RailItem.defaultPinned.first == .tasks, "Tasks keeps its place at the top of the pinned buttons")
@@ -8857,7 +8858,7 @@ func checkPanelOrder() {
     let menu = RailItem.pinnableByTitle
     check(menu.count == RailItem.pinnable.count && Set(menu) == Set(RailItem.pinnable),
           "the menu lists every item that can be pinned, once each")
-    check(menu.map(\.title) == ["Automations", "Browser", "Bytes", "Cheatsheet", "Files", "HTTP Client", "Notes", "Skills", "Tasks"],
+    check(menu.map(\.title) == ["Automations", "Browser", "btop", "Byte Tools", "Bytes", "Cheatsheet", "Containers", "Data", "Environment", "Files", "HTTP Client", "Notes", "Skills", "superfile", "Tasks"],
           "the \"···\" menu lists the panels by name")
     check(RailPins.decode(["tasks", "browser", "automations"]) == [.tasks, .browser, .automations],
           "pinned buttons keep the order they were pinned in, not the menu's")
