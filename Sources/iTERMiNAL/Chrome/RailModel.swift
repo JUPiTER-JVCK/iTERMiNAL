@@ -15,6 +15,8 @@ enum RailItem: String, CaseIterable, Identifiable {
     case terminal, workspaces
     case browser, files, notes, http, bytes
     case tasks, automations, skills, cheatsheet
+    /// The rest of the panels, so every panel can be pinned.
+    case superfile, btop, byteTools, environment, data, containers
 
     var id: String { rawValue }
 
@@ -31,6 +33,12 @@ enum RailItem: String, CaseIterable, Identifiable {
         case .automations: return "Automations"
         case .skills: return "Skills"
         case .cheatsheet: return "Cheatsheet"
+        case .superfile: return "superfile"
+        case .btop: return "btop"
+        case .byteTools: return "Byte Tools"
+        case .environment: return "Environment"
+        case .data: return "Data"
+        case .containers: return "Containers"
         }
     }
 
@@ -48,6 +56,12 @@ enum RailItem: String, CaseIterable, Identifiable {
         case .automations: return "clock"
         case .skills: return "book"
         case .cheatsheet: return "text.book.closed"
+        case .superfile: return "folder.badge.gearshape"
+        case .btop: return "gauge.with.dots.needle.67percent"
+        case .byteTools: return "wrench.and.screwdriver"
+        case .environment: return "dollarsign.square"
+        case .data: return "curlybraces"
+        case .containers: return "shippingbox"
         }
     }
 
@@ -60,7 +74,8 @@ enum RailItem: String, CaseIterable, Identifiable {
         switch self {
         case .terminal, .workspaces: return false
         case .browser, .files, .notes, .http, .bytes,
-             .tasks, .automations, .skills, .cheatsheet: return true
+             .tasks, .automations, .skills, .cheatsheet,
+             .superfile, .btop, .byteTools, .environment, .data, .containers: return true
         }
     }
 
