@@ -26,6 +26,11 @@ enum WindowChrome {
     /// down past them would leave an empty strip above the bar's own content.
     static let topBarHeight: CGFloat = 44
 
+    /// Where a settings window's first line — the search field in its rail, the
+    /// page's title beside it — starts, below the traffic lights. One value for
+    /// both so they sit level.
+    static let settingsContentTop: CGFloat = titleBarHeight + 10
+
     /// Width of the icon rail down the left edge, under the top bar.
     static let railWidth: CGFloat = 56
 
