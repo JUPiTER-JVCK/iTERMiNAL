@@ -1201,11 +1201,16 @@ struct PanelPicker: View {
         VStack(spacing: 4) {
             Spacer()
             ForEach(SidePanel.alphabetical) { panel in
+                // No shortcut here: each panel's row ends in the two buttons
+                // instead, as in the panels menu. The rows that are not panels
+                // keep theirs.
                 PickerRow(
                     icon: panel.icon,
                     title: panel.title,
-                    shortcut: panel.shortcutHint,
-                    theme: theme
+                    shortcut: nil,
+                    theme: theme,
+                    onOwnWindow: { store.openPanelInOwnWindow(panel) },
+                    onFullView: { store.openPanelExpanded(panel) }
                 ) {
                     store.openPanel(panel)
                 }
@@ -1225,36 +1230,61 @@ private struct PickerRow: View {
     let title: String
     let shortcut: String?
     let theme: Theme
+    /// A panel's row also ends in two buttons — its own window, full view.
+    /// Both or neither; the row for the terminal dock has neither.
+    var onOwnWindow: (() -> Void)? = nil
+    var onFullView: (() -> Void)? = nil
     let action: () -> Void
 
     @State private var hovering = false
 
     var body: some View {
-        Button(action: action) {
-            HStack(spacing: 10) {
-                Image(systemName: icon)
-                    .font(.system(size: 13))
-                    .foregroundStyle(theme.textSecondary)
-                    .frame(width: 18)
-                Text(title)
-                    .font(.system(size: 13))
-                    .foregroundStyle(theme.textPrimary)
-                Spacer()
-                if let shortcut {
-                    Text(shortcut)
-                        .font(.system(size: 11))
+        let hasButtons = onOwnWindow != nil && onFullView != nil
+        HStack(spacing: 2) {
+            Button(action: action) {
+                HStack(spacing: 10) {
+                    Image(systemName: icon)
+                        .font(.system(size: 13))
                         .foregroundStyle(theme.textSecondary)
+                        .frame(width: 18)
+                    Text(title)
+                        .font(.system(size: 13))
+                        .foregroundStyle(theme.textPrimary)
+                    Spacer()
+                    if let shortcut {
+                        Text(shortcut)
+                            .font(.system(size: 11))
+                            .foregroundStyle(theme.textSecondary)
+                    }
                 }
+                // The padding and the row's height are the button's, not the
+                // row's, so all of the title's side stays clickable — as it was
+                // when the whole row was one button.
+                .padding(.leading, 10)
+                .padding(.trailing, hasButtons ? 0 : 10)
+                .frame(maxHeight: .infinity)
+                .contentShape(Rectangle())
             }
-            .padding(.horizontal, 10)
-            .frame(height: 34)
-            .background(
-                RoundedRectangle(cornerRadius: 7, style: .continuous)
-                    .fill(theme.surface.opacity(hovering ? 1 : 0))
-            )
-            .contentShape(Rectangle())
+            .buttonStyle(.plain)
+
+            if let onOwnWindow, let onFullView {
+                // This list only shows in an empty region, and a panel in a
+                // window of its own stays in the region (as a placeholder), so
+                // none listed here is in one.
+                PanelRowButtons(
+                    title: title,
+                    rowHovering: hovering,
+                    onOwnWindow: onOwnWindow,
+                    onFullView: onFullView
+                )
+            }
         }
-        .buttonStyle(.plain)
+        .padding(.trailing, hasButtons ? 6 : 0)
+        .frame(height: 34)
+        .background(
+            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                .fill(theme.surface.opacity(hovering ? 1 : 0))
+        )
         .animation(Motion.hover, value: hovering)
         .onHover { hovering = $0 }
     }

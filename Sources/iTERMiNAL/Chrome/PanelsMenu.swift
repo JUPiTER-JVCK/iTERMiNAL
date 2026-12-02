@@ -174,24 +174,14 @@ private struct PanelsMenuRow: View {
             }
             .buttonStyle(.plain)
 
-            if let onOwnWindow {
-                PanelsMenuIconButton(
-                    symbol: "arrow.up.right.square",
-                    help: inOwnWindow
-                        ? "\(title) is already in its own window"
-                        : "Open \(title) in its own window",
+            // Both or neither: a panel's row has the pair, any other row none.
+            if let onOwnWindow, let onFullView {
+                PanelRowButtons(
+                    title: title,
                     rowHovering: hovering,
-                    action: onOwnWindow
-                )
-                .disabled(inOwnWindow)
-            }
-
-            if let onFullView {
-                PanelsMenuIconButton(
-                    symbol: "arrow.up.left.and.arrow.down.right",
-                    help: "Open \(title) in full view",
-                    rowHovering: hovering,
-                    action: onFullView
+                    inOwnWindow: inOwnWindow,
+                    onOwnWindow: onOwnWindow,
+                    onFullView: onFullView
                 )
             }
         }
@@ -204,6 +194,46 @@ private struct PanelsMenuRow: View {
         )
         .animation(Motion.hover, value: hovering)
         .onHover { hovering = $0 }
+    }
+}
+
+/// The two buttons at the end of a panel's row, wherever panels are listed — the
+/// panels menu and what an empty region offers: the first opens the panel in a
+/// window of its own, the second in full view.
+///
+/// One view for both lists so the icons, the wording and the hover cannot drift
+/// apart. The row they sit on is what shows its own highlight; it passes in
+/// whether the pointer is over it.
+struct PanelRowButtons: View {
+    /// The panel's title, for the tooltips and the accessibility labels.
+    let title: String
+    /// The pointer is somewhere in the row these are on.
+    let rowHovering: Bool
+    /// The panel is already in a window of its own, so the first button has
+    /// nothing left to do.
+    var inOwnWindow = false
+    let onOwnWindow: () -> Void
+    let onFullView: () -> Void
+
+    var body: some View {
+        HStack(spacing: 2) {
+            PanelsMenuIconButton(
+                symbol: "arrow.up.right.square",
+                help: inOwnWindow
+                    ? "\(title) is already in its own window"
+                    : "Open \(title) in its own window",
+                rowHovering: rowHovering,
+                action: onOwnWindow
+            )
+            .disabled(inOwnWindow)
+
+            PanelsMenuIconButton(
+                symbol: "arrow.up.left.and.arrow.down.right",
+                help: "Open \(title) in full view",
+                rowHovering: rowHovering,
+                action: onFullView
+            )
+        }
     }
 }
 
