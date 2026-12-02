@@ -55,7 +55,15 @@ struct PopOutFrame<Content: View>: View {
                 clearsTrafficLights: !isFullScreen,
                 bringBack: bringBack
             )
-            content
+            // The content is laid out *inside* the room left under the bar, not
+            // beside it. A panel that wants more height than the window has
+            // (a tool, a long form) would otherwise make the stack overflow,
+            // centred, and slide the bar — and the return button in it — up out
+            // of the window.
+            Color.clear
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .overlay(content)
+                .clipped()
         }
         .frame(minWidth: popOutMinimumSize.width, minHeight: popOutMinimumSize.height)
         .background(theme.background)
