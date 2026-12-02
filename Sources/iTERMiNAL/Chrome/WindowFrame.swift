@@ -363,13 +363,18 @@ struct RailIconLabel: View {
     var body: some View {
         let theme = Theme.current(for: colorScheme, themeID: appThemeID)
         let raised = isActive && !isToggle
+        // Hovering a button that isn't the current page presses it in: a
+        // darker fill, as on the panel rows' icon buttons, and the icon
+        // brightens. Black at an opacity so it darkens any theme's ground.
+        let pressedIn = isHovering && !raised
+        let dimmed = Color.black.opacity(colorScheme == .dark ? 0.28 : 0.07)
         Image(systemName: icon)
             .font(.system(size: 16))
-            .foregroundStyle(isActive ? theme.textPrimary : theme.textSecondary)
+            .foregroundStyle(isActive || pressedIn ? theme.textPrimary : theme.textSecondary)
             .frame(width: 40, height: 40)
             .background(
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(raised ? theme.surface : theme.surface.opacity(isHovering ? 0.6 : 0))
+                    .fill(raised ? theme.surface : pressedIn ? dimmed : Color.clear)
             )
             .overlay(
                 // The selected icon is lit like a raised surface — a hairline
