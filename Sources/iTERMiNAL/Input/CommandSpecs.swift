@@ -1272,10 +1272,10 @@ enum CommandSpecs {
     sub kill-session | End a session
     sub kill-server | End every session and the server
     sub split-window | Split the pane
-    sopt new, new-session | -s <name> | Name the session
-    sopt new, new-session | -d | Start it detached, without attaching
-    sopt attach, attach-session, a | -t <name> | Session to attach to
-    sopt attach, attach-session, a | -d | Detach other clients first
+    sopt new | -s <name> | Name the session
+    sopt new | -d | Start it detached, without attaching
+    sopt attach | -t <name> | Session to attach to
+    sopt attach | -d | Detach other clients first
     sopt kill-session | -t <name> | Session to end
     sopt split-window | -h | Split side by side
     sopt split-window | -v | Split top and bottom
@@ -1297,6 +1297,17 @@ enum CommandSpecs {
     opt | -F <separator> | Split each line on this separator
     opt | -f <file> | Read the program from a file
     opt | -v <name=value> | Set a variable before the program runs
+    # Pipeline staples with no page of ours; tldr-pages has one for each.
+    cmd uniq
+    opt | -c | Put the number of repeats in front of each line
+    opt | -d | Show only lines that are repeated
+    opt | -u | Show only lines that are not repeated
+    cmd cut
+    opt | -d <char> | Fields are separated by this character
+    opt | -f <list> | Keep these fields, for example 1,3 or 2-4
+    opt | -c <list> | Keep these character positions
+    cmd echo
+    opt | -n | Do not print the final newline
     """
     // swiftlint:enable line_length
 }

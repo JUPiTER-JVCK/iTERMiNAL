@@ -8202,12 +8202,13 @@ func checkTheCheatsheet() {
     check(Set(library.programs.map(\.name)).count == library.programs.count, "no program is on two pages")
     check(library.programs.map { $0.name.lowercased() } == library.programs.map { $0.name.lowercased() }.sorted(),
           "the programs are in order, ignoring case")
-    // Nineteen of the tools the composer completes have no page written for the app: tldr-pages has one
+    // Twenty-two of the tools the composer completes have no page written for the app: tldr-pages has one
     // for each, and the real data is checked for that by --check-cheatsheets. They are named here, so
     // adding a tool to the table without a page is a decision and not an accident.
     let tldrOnly: Set<String> = [
         "ipconfig", "ifconfig", "networksetup", "scutil", "route", "arp", "netstat", "traceroute", "pmset", "launchctl",
         "mdutil", "softwareupdate", "tmutil", "hdiutil", "plutil", "xattr", "say", "screencapture", "sips",
+        "uniq", "cut", "echo",
     ]
     let ownPages = Set(library.programs.map(\.name))
     let pageless = Set(CommandSpecs.toolNames).subtracting(ownPages).subtracting(tldrOnly)
