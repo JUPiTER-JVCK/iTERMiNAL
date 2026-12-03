@@ -20181,8 +20181,68 @@ func checkCommandExplainer() {
     check(ph.placeholders.map(\.name) == ["text", "file"], "placeholders: \(ph.placeholders.map(\.name))")
     check(X.explain("ps aux").stages[0].rows.filter { $0.kind == .flag }.count == 3, "ps aux is three flags")
     check(X.explain("git commit -am 'x'").sentence == "Record every tracked change as “x”.", "git commit -am: \(X.explain("git commit -am 'x'").sentence)")
+    // Editing the line from the page.
+    let lsl = CommandSpecs.spec(named: "ls")!
+    func ls(_ n: String) -> SpecEntry { lsl.options.first { $0.names.contains(n) }! }
+    check(X.toggleFlag(in: "ls -l", program: "ls", flag: ls("-t")) == "ls -lt", "a letter joins the cluster")
+    check(X.toggleFlag(in: "ls -lt", program: "ls", flag: ls("-h")) == "ls -lth", "and again")
+    check(X.toggleFlag(in: "ls -lth", program: "ls", flag: ls("-t")) == "ls -lh", "taking a letter out of a cluster")
+    check(X.toggleFlag(in: "ls", program: "ls", flag: ls("-a")) == "ls -a", "a flag after the command")
+    check(X.toggleFlag(in: "ls -a", program: "ls", flag: ls("-a")) == "ls", "a lone flag comes out with its space")
+    check(X.toggleFlag(in: "", program: "ls", flag: ls("-a")) == "ls -a", "from an empty line")
+    check(X.toggleFlag(in: "ls -l", program: "grep", flag: CommandSpecs.spec(named: "grep")!.options.first { $0.names.contains("-i") }!) == "ls -l | grep -i",
+          "another program becomes a new stage")
+    check(X.fillPlaceholder(in: "grep -i '{{text}}' {{file}}", index: 0, with: "two words") == "grep -i 'two words' {{file}}", "a fill inside quotes is left bare")
+    check(X.fillPlaceholder(in: "cat {{file}}", index: 0, with: "my file.txt") == "cat 'my file.txt'", "a fill with a space is quoted")
+    check(X.fillPlaceholder(in: "cat {{file}}", index: 3, with: "x") == nil, "no such placeholder")
 }
 checkCommandExplainer()
+
+// MARK: The command simulator
+
+func checkCommandSimulator() {
+    typealias S = CommandSimulator
+    func last(_ line: String, _ pipeline: Int = 0) -> S.StageResult {
+        S.simulate(CommandExplainer.explain(line, context: .init(file: S.fileFacts)))[pipeline].stages.last!
+    }
+    func out(_ line: String) -> [String] { last(line).out }
+
+    let lsPipe = S.simulate(CommandExplainer.explain("ls -lth | head -3"))[0]
+    check(lsPipe.stages.map(\.out.count) == [11, 3], "ls -lth | head -3 keeps the total line and two files: \(lsPipe.stages.map(\.out.count))")
+    check(lsPipe.stages[1].out[0] == "total 49296" && lsPipe.stages[1].out[1].hasSuffix("readme.md") && lsPipe.stages[1].out[2].hasSuffix("notes.txt"),
+          "the newest files are readme.md and notes.txt: \(lsPipe.stages[1].out)")
+    check(lsPipe.stages[0].dropped?.filter { $0 }.count == 8, "head drops eight of the eleven lines")
+    check(out("sort names.txt | uniq -c | sort -rn") == ["   3 apple", "   2 pear", "   2 mango", "   2 fig", "   1 kiwi"], "count and rank: \(out("sort names.txt | uniq -c | sort -rn"))")
+    check(out("grep -i error server.log | wc -l") == ["       3"], "grep into wc: \(out("grep -i error server.log | wc -l"))")
+    check(out("grep -c ERROR server.log") == ["3"], "grep -c")
+    check(out("wc -l server.log") == ["      12 server.log"], "wc on a file: \(out("wc -l server.log"))")
+    check(out("cut -d, -f2 data.csv | head -3") == ["name", "ana", "ben"], "cut: \(out("cut -d, -f2 data.csv | head -3"))")
+    check(out("awk -F, '{print $2}' data.csv | head -2") == ["name", "ana"], "awk")
+    check(out("sed 's/apple/APPLE/g' names.txt | head -2") == ["mango", "APPLE"], "sed: \(out("sed 's/apple/APPLE/g' names.txt | head -2"))")
+    check(out("sed -n '2,3p' names.txt") == ["apple", "pear"], "sed -n")
+    check(out("tail -r -n 2 names.txt") == ["fig", "pear"], "tail -r")
+    check(out("sort -u names.txt") == ["apple", "fig", "kiwi", "mango", "pear"], "sort -u")
+    check(out("sort -t, -k4,4nr data.csv | head -2") == ["3,cy,lisbon,310", "5,eli,oslo,198"], "sort by a numeric key: \(out("sort -t, -k4,4nr data.csv | head -2"))")
+    check(out("find . -name '*.swift' -type f") == ["./src/main.swift", "./src/parser.swift", "./src/tests/parser_tests.swift", "./src/ui/theme.swift", "./src/ui/view.swift"],
+          "find by name: \(out("find . -name '*.swift' -type f"))")
+    check(out("find . -maxdepth 1 -type d") == [".", "./photos", "./src"], "find with a depth")
+    check(out("ls -1t | head -2") == ["readme.md", "notes.txt"], "ls -1t")
+    check(Array(out("ls -A1").prefix(3)) == [".env", ".gitignore", "backup.tar.gz"], "ls -A1")
+
+    // What it will not do.
+    check(last("ls -Z").status == .unsupported, "a flag it does not model stops the stage")
+    let blocked = S.simulate(CommandExplainer.explain("ls -Z | head -2"))[0].stages
+    check(blocked.map(\.status) == [.unsupported, .blocked], "and the next stage waits on it: \(blocked.map(\.status))")
+    check(last("rm notes.txt").status == .skipped && last("git status").status == .skipped, "commands that change things are skipped")
+    check(last("sed -i '' 's/a/b/' notes.txt").status == .skipped, "sed -i is skipped")
+    check(last("cat").status == .waiting, "no input means it would wait")
+    check(S.simulate(CommandExplainer.explain("ls && echo hi")).count == 2 && S.simulate(CommandExplainer.explain("ls && echo hi"))[1].linkBefore == "&&", "&& starts a second pipeline")
+    check(S.simulate(CommandExplainer.explain("sort names.txt > out.txt"))[0].redirect?.file == "out.txt", "a redirect is noted")
+    check(last("cat nosuchfile").err == ["cat: nosuchfile: No such file or directory"], "a missing file is an error line: \(last("cat nosuchfile").err)")
+    check(S.formatDate(S.Stamp(1, 14, 20, 11)) == "Jan 14  2026" && S.formatDate(S.Stamp(12, 3, 9, 12)) == "Dec  3 09:12", "dates: \(S.formatDate(S.Stamp(1, 14, 20, 11)))")
+    check(S.humanSize(512) == "512B" && S.humanSize(48 * 1024) == "48K" && S.humanSize(2_411_724) == "2.3M" && S.humanSize(24 * 1_048_576) == "24M", "sizes")
+}
+checkCommandSimulator()
 
 print("\(checks - failures)/\(checks) checks passed")
 exit(failures == 0 ? 0 : 1)

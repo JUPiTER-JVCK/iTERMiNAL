@@ -41,16 +41,16 @@ enum CommandExplainer {
         var spec: CommandSpec?
         var subcommand: SpecEntry?
         var rows: [Row] = []
-        fileprivate var words: [Word] = []
-        fileprivate var redirects: [Redirect] = []
-        fileprivate var assigns: [Word] = []
-        fileprivate var prefixes: [Word] = []
-        fileprivate var uses: [Use] = []
-        fileprivate var unknown: [Word] = []
-        fileprivate var positional: [Word] = []
-        fileprivate var commandWord: Word?
-        fileprivate var subWord: Word?
-        fileprivate var commandIsPlaceholder = false
+        var words: [Word] = []
+        var redirects: [Redirect] = []
+        var assigns: [Word] = []
+        var prefixes: [Word] = []
+        var uses: [Use] = []
+        var unknown: [Word] = []
+        var positional: [Word] = []
+        var commandWord: Word?
+        var subWord: Word?
+        var commandIsPlaceholder = false
 
         func has(_ names: String...) -> Bool { hasAny(names) }
         func hasAny(_ names: [String]) -> Bool {
@@ -149,7 +149,7 @@ enum CommandExplainer {
 
     // MARK: Lexer
 
-    fileprivate struct Word {
+    struct Word {
         enum Kind { case word, op, comment }
         var kind: Kind
         var start: Int
@@ -161,14 +161,14 @@ enum CommandExplainer {
         var op = ""
     }
 
-    fileprivate struct Redirect {
+    struct Redirect {
         var op: String
         var word: Word?
         var range: Range<Int>
         var missing = false
     }
 
-    fileprivate struct Use {
+    struct Use {
         var entry: SpecEntry
         var typed: String
         var start: Int
@@ -278,9 +278,9 @@ enum CommandExplainer {
 
     // MARK: Placeholders
 
-    private static func isPlaceholder(_ v: String) -> Bool { placeholderName(v) != nil }
+    static func isPlaceholder(_ v: String) -> Bool { placeholderName(v) != nil }
 
-    private static func placeholderName(_ v: String) -> String? {
+    static func placeholderName(_ v: String) -> String? {
         guard v.hasPrefix("{{"), v.hasSuffix("}}"), v.count >= 4 else { return nil }
         let inner = v.dropFirst(2).dropLast(2)
         return inner.contains("{") || inner.contains("}") ? nil : String(inner)
@@ -1042,5 +1042,59 @@ enum CommandExplainer {
             return .gitReset(l)
         }
         return nil
+    }
+}
+
+// MARK: Editing the line from the page
+
+extension CommandExplainer {
+    /// Adds a flag of `program` to the line, or takes it out when it is already there. A letter joins an
+    /// existing cluster (`-lt` + `h` is `-lth`); a program not in the line is appended as a new stage.
+    static func toggleFlag(in text: String, program: String, flag: SpecEntry, subcommand: String? = nil, context: Context = Context()) -> String {
+        let parsed = parse(text, context: context)
+        let ns = text as NSString
+        func cut(_ a: Int, _ b: Int) -> String { ns.substring(with: NSRange(location: a, length: b - a)) }
+        let name = flag.names[0]
+        let value = flag.takesSeparateValue ? " {{value}}" : ""
+
+        guard let st = parsed.stages.first(where: { $0.command == program && (subcommand == nil || $0.subcommand?.names[0] == subcommand) }) else {
+            let sub = subcommand.map { " " + $0 } ?? ""
+            let base = !text.trimmingCharacters(in: .whitespaces).isEmpty && !parsed.stages.isEmpty ? text.trimmingCharacters(in: .whitespaces) + " | " : ""
+            return base + program + sub + " " + name + value
+        }
+        if let u = st.uses.first(where: { $0.entry.names.contains(name) }) {
+            // A letter inside a cluster: drop the letter, not the dash.
+            if let w = st.words.first(where: { u.start >= $0.start && u.end <= $0.end }),
+               matches("^-[A-Za-z0-9@]+$", w.raw), w.raw.count > 2, u.end - u.start == 1 {
+                return cut(0, u.start) + cut(u.end, ns.length)
+            }
+            var s = u.start
+            while s > 0, ns.character(at: s - 1) == 0x20 { s -= 1 }
+            return cut(0, s) + cut(u.end, ns.length)
+        }
+        let anchor = st.subWord ?? st.commandWord!
+        let isLetter = matches("^-[A-Za-z0-9]$", name) && !flag.takesSeparateValue
+        if isLetter,
+           let cluster = st.words.first(where: { w in
+               matches("^-[A-Za-z0-9@]+$", w.raw) && w.start > anchor.end
+                   && st.uses.contains { $0.start >= w.start && $0.end <= w.end && $0.valueWord == nil && !$0.attached }
+                   && !st.uses.contains { $0.valueWord != nil && $0.start >= w.start && $0.start < w.end }
+           }) {
+            return cut(0, cluster.end) + String(name.dropFirst()) + cut(cluster.end, ns.length)
+        }
+        return cut(0, anchor.end) + " " + name + value + cut(anchor.end, ns.length)
+    }
+
+    /// Replaces the `index`th `{{placeholder}}` with `value`, quoting it when it holds a space and is not already inside quotes.
+    static func fillPlaceholder(in text: String, index: Int, with value: String) -> String? {
+        let all = placeholders(in: text)
+        guard index >= 0, index < all.count, !value.isEmpty else { return nil }
+        let r = all[index].range
+        let ns = text as NSString
+        let before = ns.substring(to: r.lowerBound)
+        func odd(_ c: Character) -> Bool { before.filter { $0 == c }.count % 2 == 1 }
+        let quoted = odd("\"") || odd("'")
+        let shown = !quoted && value.contains(where: { $0 == " " || $0 == "\t" }) ? "'\(value)'" : value
+        return before + shown + ns.substring(from: r.upperBound)
     }
 }
