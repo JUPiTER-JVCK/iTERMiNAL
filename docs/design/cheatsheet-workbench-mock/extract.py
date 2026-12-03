@@ -194,9 +194,9 @@ for name, sp in parse_specs(EXTRA, "extra").items():
     specs[name] = sp
 
 out = {"programs": programs, "specs": specs}
-json.dump(out, open("data.json", "w"), separators=(",", ":"), ensure_ascii=False)
+json.dump(out, open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "data.json"), "w"), separators=(",", ":"), ensure_ascii=False)
 print(len(programs), "programs,", sum(len(p["examples"]) for p in programs), "recipes,", len(specs), "specs")
 ess = {p["name"] for p in programs}
 print("essentials without a flag table:", sorted(ess - set(specs)))
 print("spec-only tools:", len(set(specs) - ess))
-import os; print(os.path.getsize("data.json"), "bytes")
+import os; print(os.path.getsize(os.path.join(os.path.dirname(os.path.abspath(__file__)), "data.json")), "bytes")

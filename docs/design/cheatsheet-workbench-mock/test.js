@@ -1,5 +1,5 @@
 const E = require('./engine.js');
-const data = JSON.parse(require('fs').readFileSync('data.json', 'utf8'));
+const data = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, 'data.json'), 'utf8'));
 E.init(data);
 let fails = 0;
 const eq = (name, got, want) => { const ok = JSON.stringify(got) === JSON.stringify(want); if (!ok) { fails++; console.log('FAIL', name, '\n  got ', JSON.stringify(got), '\n  want', JSON.stringify(want)); } else console.log('ok  ', name); };
