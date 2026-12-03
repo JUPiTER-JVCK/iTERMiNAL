@@ -41,6 +41,8 @@ final class WorkbenchModel: ObservableObject {
     }
 
     func set(_ newText: String) {
+        // Opens the dock if it was folded away; it reads this same stored setting.
+        UserDefaults.standard.set(false, forKey: "cheatsheet.workbench.collapsed")
         fillIndex = nil
         text = newText
     }
