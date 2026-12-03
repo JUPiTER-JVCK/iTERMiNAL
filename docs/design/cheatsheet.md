@@ -204,7 +204,7 @@ terminal** still works with the terminal's own environment.
 
 ## The Workbench
 
-The dock under the page will explain a command as it is typed, or built by pressing flags,
+A dock under the page that explains a command as it is typed, or built by pressing flags,
 subcommands and examples on the page. Nothing is run; the design mock and its notes are in
 `docs/design/cheatsheet-workbench-mock/`.
 
@@ -215,7 +215,7 @@ subcommands and examples on the page. Nothing is run; the design mock and its no
 - `CommandSimulator` (Foundation-only) runs `ls cat head tail wc sort uniq cut grep find
   echo sed awk pbcopy` over a made-up folder, `~/projects/atlas`. Anything else is shown as
   not simulated, and mutating commands are skipped, never faked.
-- The SwiftUI dock over both (`CheatsheetWorkbench.swift`) comes in a follow-up PR.
+- `CheatsheetWorkbench.swift` is the SwiftUI view over both, kept thin.
 - Both logic files are compiled and checked in CI by `scripts/input-logic-check`.
 - The flag tables added for the Essentials (chmod, chown, kill, ps, lsof, mdfind, pbcopy,
   ping, rsync, tmux, xargs, zip, awk) were drafted from memory and still need checking

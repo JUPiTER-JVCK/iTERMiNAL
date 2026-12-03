@@ -13,6 +13,7 @@ struct CheatsheetView: View {
     @EnvironmentObject private var settings: AppSettings
     @EnvironmentObject private var workspace: WorkspaceStore
     @ObservedObject private var cheats = CheatsheetStore.shared
+    @StateObject private var workbench = WorkbenchModel()
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.appThemeID) private var appThemeID
     @Environment(\.openSettings) private var openSettings
@@ -35,6 +36,10 @@ struct CheatsheetView: View {
                 FadedDivider(axis: .vertical)
                 detail(theme: theme)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            }
+            FadedDivider()
+            WorkbenchDock(model: workbench, theme: theme, accent: settings.accentColor) { text in
+                workspace.insertIntoComposer(text)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -484,7 +489,7 @@ struct CheatsheetView: View {
             if !spec.options.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
                     ForEach(spec.options, id: \.display) { entry in
-                        flagRow(entry, theme: theme)
+                        flagRow(entry, theme: theme, program: spec.name)
                     }
                 }
             }
@@ -498,7 +503,29 @@ struct CheatsheetView: View {
         }
     }
 
-    private func flagRow(_ entry: SpecEntry, theme: Theme) -> some View {
+    /// A flag's row. With a `program` it is a button: pressing it adds the flag to the Workbench's
+    /// command, or takes it out again, and a flag already in the command is lit.
+    @ViewBuilder
+    private func flagRow(_ entry: SpecEntry, theme: Theme, program: String? = nil, subcommand: String? = nil) -> some View {
+        if let program {
+            let active = workbench.isActive(program: program, flag: entry, subcommand: subcommand)
+            Button {
+                workbench.toggle(program: program, flag: entry, subcommand: subcommand)
+            } label: {
+                flagRowBody(entry, theme: theme)
+                    .padding(.horizontal, 6).padding(.vertical, 2)
+                    .background(RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .fill(active ? settings.accentColor.opacity(0.18) : Color.clear))
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help(active ? "Take this out of the Workbench command" : "Add this to the Workbench command")
+        } else {
+            flagRowBody(entry, theme: theme)
+        }
+    }
+
+    private func flagRowBody(_ entry: SpecEntry, theme: Theme) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 16) {
             Text(entry.display)
                 .font(.system(size: 12, design: .monospaced))
@@ -517,7 +544,7 @@ struct CheatsheetView: View {
         let key = subcommand.names[0]
         let options = spec.subcommandOptions[key] ?? []
         if options.isEmpty {
-            flagRow(subcommand, theme: theme)
+            subcommandLabel(subcommand, of: spec, theme: theme)
         } else {
             DisclosureGroup(isExpanded: Binding(
                 get: { expandedSubcommands.contains(key) },
@@ -525,14 +552,23 @@ struct CheatsheetView: View {
             )) {
                 VStack(alignment: .leading, spacing: 6) {
                     ForEach(options, id: \.display) { entry in
-                        flagRow(entry, theme: theme)
+                        flagRow(entry, theme: theme, program: spec.name, subcommand: key)
                     }
                 }
                 .padding(.leading, 4)
                 .padding(.vertical, 6)
             } label: {
-                flagRow(subcommand, theme: theme)
+                subcommandLabel(subcommand, of: spec, theme: theme)
             }
+        }
+    }
+
+    private func subcommandLabel(_ subcommand: SpecEntry, of spec: CommandSpec, theme: Theme) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            flagRowBody(subcommand, theme: theme)
+            Button("Use") { workbench.useSubcommand(program: spec.name, subcommand: subcommand.names[0]) }
+                .controlSize(.small)
+                .help("Put this subcommand in the Workbench command")
         }
     }
 
@@ -732,6 +768,9 @@ struct CheatsheetView: View {
                     .font(.system(size: 12, design: .monospaced))
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                Button("Build") { workbench.set(example.command) }
+                    .controlSize(.small)
+                    .help("Open this in the Workbench to see it explained")
                 Button("Insert") { insert(example) }
                     .controlSize(.small)
                     .help("Go back to the terminal with this in the composer's input. It is not run.")
