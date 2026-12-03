@@ -5,10 +5,8 @@ import AppKit
 /// piece, with what it would print on a made-up folder. Nothing is run.
 @MainActor
 final class WorkbenchModel: ObservableObject {
-    static let tries = [
-        "ls -lth | head -3", "sort names.txt | uniq -c | sort -rn", "grep -i error server.log | wc -l",
-        "find . -name '*.swift' -type f", "chmod +x notes.txt", "git reset --soft HEAD~1",
-    ]
+    /// What the dock shows the first time it is opened.
+    static let sample = "ls -lth | head -3"
 
     @Published var text: String {
         didSet { if text != oldValue { refresh() } }
@@ -26,7 +24,7 @@ final class WorkbenchModel: ObservableObject {
             file: { CommandSimulator.fileFacts($0) })
     }
 
-    init(text: String = WorkbenchModel.tries[0]) {
+    init(text: String = WorkbenchModel.sample) {
         let e = CommandExplainer.explain(text, context: WorkbenchModel.context())
         self.text = text
         self.explanation = e
@@ -101,12 +99,12 @@ struct WorkbenchDock: View {
             grip
             header
             if !collapsed {
-                editor
                 fills
+                FadedDivider()
                 HStack(alignment: .top, spacing: 0) {
-                    ScrollView { blueprint.padding(14).frame(maxWidth: .infinity, alignment: .leading) }
+                    ScrollView { blueprint.padding(16).frame(maxWidth: .infinity, alignment: .leading) }
                     FadedDivider(axis: .vertical)
-                    ScrollView { preview.padding(14).frame(maxWidth: .infinity, alignment: .leading) }
+                    ScrollView { preview.padding(16).frame(maxWidth: .infinity, alignment: .leading) }
                 }
                 .frame(height: CGFloat(height))
             }
@@ -133,76 +131,49 @@ struct WorkbenchDock: View {
             .opacity(collapsed ? 0 : 1)
     }
 
+    /// One row: the title, the command field, and Copy and Insert at the end.
     private var header: some View {
         HStack(spacing: 10) {
             Button {
                 collapsed.toggle()
             } label: {
                 HStack(spacing: 6) {
-                    Image(systemName: collapsed ? "chevron.right" : "chevron.down").font(.system(size: 9, weight: .semibold))
+                    Image(systemName: collapsed ? "chevron.right" : "chevron.down")
+                        .font(.system(size: 9, weight: .semibold))
+                        .frame(width: 10)
                     Text("Workbench").font(.system(size: 12, weight: .semibold))
                 }
                 .foregroundStyle(theme.textPrimary)
+                .frame(width: 100, alignment: .leading)
             }
             .buttonStyle(.plain)
             .help(collapsed ? "Open the workbench" : "Close the workbench")
-            Text("Try").font(.system(size: 11)).foregroundStyle(theme.textSecondary)
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
-                    ForEach(WorkbenchModel.tries, id: \.self) { t in
-                        Button { collapsed = false; model.set(t) } label: {
-                            Text(t)
-                                .font(.system(size: 11, design: .monospaced))
-                                .foregroundStyle(theme.textSecondary)
-                                .padding(.horizontal, 9).padding(.vertical, 2)
-                                .overlay(Capsule().strokeBorder(theme.surfaceBorder))
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-            }
-            Spacer(minLength: 0)
-            Text("Made-up folder ~/projects/atlas · nothing here is run")
-                .font(.system(size: 11))
-                .foregroundStyle(theme.textSecondary)
-                .lineLimit(1)
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 6)
-    }
-
-    private var editor: some View {
-        HStack(alignment: .top, spacing: 10) {
-            VStack(alignment: .leading, spacing: 6) {
-                TextField("Type a command, or press Build on any example", text: $model.text, axis: .vertical)
-                    .textFieldStyle(.plain)
-                    .font(.system(size: 14, weight: .medium, design: .monospaced))
-                    .lineLimit(1...4)
-                    .autocorrectionDisabled()
-                    .onSubmit { onInsert(model.text) }
-                if !model.text.isEmpty {
-                    Text(Self.colored(model.text, x, hot: model.hotRow, accent: accent))
-                        .textSelection(.enabled)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-            }
-            .padding(.horizontal, 12).padding(.vertical, 8)
-            .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(theme.background))
-            .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(theme.surfaceBorder))
+            TextField("Type a command, or press Build on any example", text: $model.text)
+                .textFieldStyle(.plain)
+                .font(.system(size: 13, weight: .medium, design: .monospaced))
+                .autocorrectionDisabled()
+                .onSubmit { onInsert(model.text) }
+                .padding(.horizontal, 10)
+                .frame(height: 28)
+                .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(theme.background))
+                .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(theme.surfaceBorder))
             Button(copied ? "Copied" : "Copy") {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(model.text, forType: .string)
                 copied = true
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { copied = false }
             }
-            .controlSize(.regular)
+            .frame(width: 64)
+            .help("Copy this command")
             Button("Insert") { onInsert(model.text) }
-                .controlSize(.regular)
+                .frame(width: 64)
                 .help("Put this in the composer's input. It is not run.")
                 .disabled(model.text.trimmingCharacters(in: .whitespaces).isEmpty)
         }
+        .controlSize(.regular)
         .padding(.horizontal, 16)
-        .padding(.bottom, 6)
+        .padding(.top, 2)
+        .padding(.bottom, 10)
     }
 
     @ViewBuilder
@@ -235,7 +206,7 @@ struct WorkbenchDock: View {
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 16)
-            .padding(.bottom, 6)
+            .padding(.bottom, 10)
         }
     }
 
@@ -284,8 +255,15 @@ struct WorkbenchDock: View {
 
     // MARK: Blueprint
 
-    private func paneTitle(_ s: String) -> some View {
-        Text(s.uppercased()).font(.system(size: 10, weight: .semibold)).tracking(0.6).foregroundStyle(theme.textSecondary)
+    /// Both panes start with the same title row, so their contents begin on one line.
+    private func paneTitle(_ s: String, trailing: String? = nil) -> some View {
+        HStack(spacing: 8) {
+            Text(s.uppercased()).font(.system(size: 10, weight: .semibold)).tracking(0.6)
+            Spacer(minLength: 0)
+            if let trailing { Text(trailing).font(.system(size: 11)).lineLimit(1) }
+        }
+        .foregroundStyle(theme.textSecondary)
+        .frame(height: 14)
     }
 
     private func slice(_ range: Range<Int>) -> String {
@@ -297,8 +275,17 @@ struct WorkbenchDock: View {
     private var visibleStages: [CommandExplainer.Stage] { x.stages.filter { !$0.rows.isEmpty } }
 
     private var blueprint: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 10) {
             paneTitle("Blueprint")
+            if !model.text.isEmpty {
+                Text(Self.colored(model.text, x, hot: model.hotRow, accent: accent))
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 10).padding(.vertical, 8)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(theme.background))
+                    .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(theme.surfaceBorder))
+            }
             if x.sentence.isEmpty {
                 Text("Type a command and it is explained here, one piece at a time.")
                     .font(.system(size: 12)).foregroundStyle(theme.textSecondary)
@@ -371,7 +358,9 @@ struct WorkbenchDock: View {
             Text(row.text)
                 .font(.system(size: 12, weight: .medium, design: .monospaced))
                 .foregroundStyle(Self.color(row.kind, placeholder: row.placeholder != nil, quoted: row.text.hasPrefix("'") || row.text.hasPrefix("\"")))
-                .frame(minWidth: 84, alignment: .leading)
+                .frame(width: 110, alignment: .leading)
+                .lineLimit(1)
+                .truncationMode(.middle)
             VStack(alignment: .leading, spacing: 2) {
                 Text(row.label + (row.missingValue ? " (needs a value)" : ""))
                     .font(.system(size: 12))
@@ -405,7 +394,7 @@ struct WorkbenchDock: View {
 
     private var preview: some View {
         VStack(alignment: .leading, spacing: 10) {
-            paneTitle(x.lens != nil ? "Preview · diagram" : "Preview · made-up folder")
+            paneTitle(x.lens != nil ? "Preview · diagram" : "Preview", trailing: "Made-up folder ~/projects/atlas · nothing is run")
             if let lens = x.lens {
                 lensView(lens)
             } else if !model.pipelines.contains(where: { $0.stages.contains { $0.stage.command != nil } }) {
@@ -418,7 +407,7 @@ struct WorkbenchDock: View {
     }
 
     private func pipelineView(_ pl: CommandSimulator.Pipeline) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 10) {
             if let link = pl.linkBefore {
                 Text(link == "&&" ? "then, if that worked" : link == "||" ? "then, if that failed" : link == "&" ? "meanwhile" : "then")
                     .font(.system(size: 11)).foregroundStyle(theme.textSecondary)
