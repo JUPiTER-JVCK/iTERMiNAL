@@ -365,7 +365,7 @@ A tour of the app in thirty-four pictures, in five groups.
   Mac, never for a remote session. At a flag, or at the subcommand after a tool
   such as `git`, `docker`, `npm`, `brew` or `cargo`, ⇥ lists what could go
   there with a line on what each does (`git commit -⇥` shows `-m`, `-a`,
-  `--amend`…). That comes from a short table of about thirty common tools
+  `--amend`…). That comes from a short table of fifty-four common tools
   (`git`, `ls`, `grep`, `sed`, `find`, `tar`, `curl`, `ssh`, `docker`, `npm`,
   `brew`, `cargo`, `swift`, `open`…), written by hand for the versions macOS
   ships and not read from the tools — nothing is run to find out — so a tool or
@@ -423,15 +423,16 @@ A tour of the app in thirty-four pictures, in five groups.
   advice, not a check: it never stops or delays a command, a fast Return can
   beat it, and a line with no note is not thereby safe.
 - **Framed window with an icon rail** — one top bar and an icon rail down the
-  left edge frame the content, which sits in a rounded card. The rail holds
-  Home and Workspaces, and a button for each of the panels that open on the
-  right: Tasks, the Browser, Files, Notes, the HTTP client and Bytes. A `···`
-  menu lists those and Automations, Skills and the Cheatsheet, each with a pin
-  that puts its icon on the rail or takes it off. Every one of them is also in
-  the panels menu at the top right. The Workspaces panel opens beside the content and can be pinned there, or left
-  unpinned to float over it until you pick something or click away (⌃⌘S shows
-  or hides it). A button at the bottom left of the frame toggles the terminal
-  dock. Settings → Appearance sets the frame's tint, corner radius and edge
+  left edge frame the content, which sits in a rounded card. The rail always
+  holds Home and Workspaces, and by default a button for each of Tasks, the
+  Browser, Files, Notes, the HTTP client and Bytes. A `···` menu lists every
+  panel that can be pinned — those six, Automations, Skills, the Cheatsheet,
+  superfile, btop, Byte Tools, Environment, Data and Containers — each with a
+  pin that puts its icon on the rail or takes it off. Every panel is also in
+  the panels menu at the top right. The Workspaces panel opens beside the
+  content and can be pinned there, or left unpinned to float over it until you
+  pick something or click away (⌃⌘S shows or hides it). A button at the bottom
+  left of the frame toggles the terminal dock. Settings → Appearance sets the frame's tint, corner radius and edge
   thickness, whether it is translucent or outlined, and the interface
   typeface; a preview there shows the change as you make it.
 - **App themes and accents** — Settings → Appearance → Theme recolours the whole
@@ -477,10 +478,10 @@ A tour of the app in thirty-four pictures, in five groups.
   on; opening the window brings it back.
 - **Shortcuts actions** — Open iTERMiNAL, New Tab (in a folder), New Tab with
   Text, Connect to Host, Open Workspace, Start / Stop Saved Tunnel and Get
-  Running Tasks, for the Shortcuts app and Spotlight; the first three are there
-  without setting anything up. **None of them runs a command or types into a
-  terminal**: a shortcut can be shared from a link, so an action that ran one
-  could arrive inside a shortcut and run unread. *New Tab with Text* puts the
+  Running Tasks, for the Shortcuts app and Spotlight; Open iTERMiNAL, New Tab
+  and Connect to Host are there without setting anything up. **None of them
+  runs a command or types into a terminal**: a shortcut can be shared from a
+  link, so an action that ran one could arrive inside a shortcut and run unread. *New Tab with Text* puts the
   text at a new tab's prompt for you to read and run. A host is offered by its
   name and address only. Whether Shortcuts lists these actions for the builds on
   the Releases page, which are ad-hoc signed rather than signed with a
@@ -1318,10 +1319,10 @@ iterminalctl exec web1 uptime
 | --- | --- |
 | `help`, `ping`, `app.info` | — |
 | `workspace.list`, `workspace.create` | `name` |
-| `tab.list`, `tab.create`, `tab.select`, `tab.close` | `id`, `workspace`, `directory` |
-| `pane.list`, `pane.split`, `pane.close` | `direction`, `kind` (`terminal`, `browser`, `files`, `http`) |
+| `tab.list`, `tab.create`, `tab.select`, `tab.close` | `id`, `workspace`, `directory`, `connection` (a saved connection, by name or id, for a tab that opens on that host) |
+| `pane.list`, `pane.split`, `pane.close` | `direction` (`horizontal` or `vertical`), `kind` (`terminal`, `browser`, `files`, `http`), `connection` |
 | `terminal.send`, `terminal.capture` | `text`, `newline`, `session` |
-| `browser.open` / `newTab` / `navigate` / `eval` / `click` / `fill` / `text` / `html` / `wait` / `screenshot` | `url`, `selector`, `value`, `script`, `timeout`, `path`, `pane` |
+| `browser.open` / `newTab` / `navigate` / `eval` / `click` / `fill` / `text` / `html` / `wait` / `screenshot` | `url`, `selector`, `value`, `script`, `timeout`, `path`, `pane` (a browser pane's id, or `panel` for the active tab in the Browser panel; left out, the browser in the selected tab, else the panel's), `direction` (for `browser.open`) |
 | `files.list` | `path`, `connection`, `hidden` |
 | `connection.list` | — |
 | `host.exec` | `host`, and `command` (a line, used as written) or `argv` (a list of words, each quoted for the host), `timeout` — see [Running a command on a host](#running-a-command-on-a-host) |
@@ -1388,7 +1389,8 @@ which is how ssh is.
 
 Anything that can read the API token can use this on the hosts you ticked, as it
 can already type into any terminal. Ticking a host is saying that is acceptable
-for that host; the token is in your keychain and the socket is readable only by
+for that host; the token is in your keychain, with a copy in a file only you can
+read (see [Security model](#security-model)), and the socket is readable only by
 you.
 
 ### Event stream
@@ -1732,7 +1734,7 @@ so an expired or self-signed certificate can be looked at, never used.
 
 ### Remote ports
 
-**Settings → Appearance → Status → Show remote ports** (off by default) adds a
+**Settings → Appearance → Status → Show listening ports** (off by default) adds a
 second icon beside the globe in the bottom-right corner. It opens its own list
 of the TCP ports the focused terminal's machine is listening on — this Mac, or the
 saved host the tab is connected to. Each port is listed with what it usually
@@ -1913,10 +1915,18 @@ to `ssh`, never to iTERMiNAL. **Try Again** afterwards.
 - **The scripting API is opt-in.** It ships disabled, with separate toggles for
   sending terminal input and controlling the browser.
 - **The socket is user-only**: mode 0600 inside a 0700 directory, and every
-  request must carry a 256-bit token held in your keychain and compared in
-  constant time.
-- **Secrets live only in the keychain** — never in preferences, the saved
-  layout, or exported snapshots.
+  request must carry a 256-bit token compared in constant time. The token is
+  kept in your keychain, and a copy is written to `api.token` beside the socket
+  (`~/Library/Application Support/iTERMiNAL/`, mode 0600, in that 0700 folder)
+  so that `iterminalctl` can read it without a keychain prompt on every run.
+  The copy is made when the token is first created and each time the API starts
+  with an existing token, it stays when the API is turned off, and **Regenerate
+  Token** rewrites it. So the file is as strong as your macOS account: any
+  program running as you can read it.
+- **Secrets stay out of preferences** — a key, token or secret's value is kept
+  in the keychain, never in preferences, the saved layout, or exported
+  snapshots. The API token's `api.token` copy, above, is the exception made so
+  the command-line client works.
 - **Secure Keyboard Entry is there, and off.** Settings → Security, or Terminal
   → Secure Keyboard Entry, turns on macOS's secure input, which keeps other apps
   from reading what you type here. It is held only while iTERMiNAL is the active
@@ -2074,7 +2084,15 @@ Sources/
 │   │                only — and the views that draw it and take a drag)
 │   ├── Panels/      scriptable browser pane, file pane, notes, HTTP client pane
 │   │                with the site explorer and the Extract tab (previews, crawler,
-│   │                assistant), the Bytes panel and its hex grid
+│   │                assistant), the Bytes panel and its hex grid, and the
+│   │                Environment, Data and Containers panels' views
+│   ├── Automations/ the Automations panel's rules (trigger → action), the
+│   │                matching that decides whether one fires, and the engine that
+│   │                watches terminals and acts
+│   ├── Data/        the Data panel's documents: JSON, JSON Lines, YAML and TOML
+│   │                read into one tree that remembers where each part came from,
+│   │                and written back out as JSON, YAML or TOML —
+│   │                Foundation-only
 │   ├── ByteTools/   the Byte Tools panel's engines: every format as bytes, big numbers, bit
 │   │                patterns, IEEE 754, varints, URLs, Punycode, ASN.1, the hashes, dates, UUIDs
 │   │                and tokens, and the registry that lets one tool hand bytes to another —
@@ -2499,8 +2517,8 @@ replaces the current layout.
 A snapshot carries workspaces, tabs, the split layout, saved connections (jump
 hosts and the agent-forwarding choice included — read an imported snapshot's
 hosts the way you would read an `ssh_config` someone sent you) and non-secret
-preferences. It deliberately leaves out secrets — the API token stays in the
-keychain, SSH has no passwords to carry — and machine-local paths such as
+preferences. It deliberately leaves out secrets — the API token is not in it,
+SSH has no passwords to carry — and machine-local paths such as
 `composerShell`, so importing on another Mac cannot point the app at a shell
 that isn't there. Profiles are left out for the same reason, and a stronger one:
 a profile's shell, its variables (`ZDOTDIR`, `BASH_ENV`) and its startup command
@@ -2663,7 +2681,7 @@ when there is nothing else.
 | Command | What it is | Licence | Version | How it gets into the app |
 | --- | --- | --- | --- | --- |
 | `rg` | [ripgrep](https://github.com/BurntSushi/ripgrep): recursive regular-expression search | MIT or Unlicense | 16.0.0 | Upstream's macOS release binaries for both chips, checked against pinned SHA-256 hashes that were matched to upstream's own `.sha256` files, merged into one universal binary and ad-hoc signed |
-| `bat` | [bat](https://github.com/sharkdp/bat): `cat` with syntax highlighting; output longer than the screen is paged through `less` | MIT or Apache-2.0 | 0.26.1 | The same, except that upstream publishes no checksums for it: its hashes are those of the files when the pin was made, so they say a file has not changed since, not that upstream vouched for it |
+| `bat` | [bat](https://github.com/sharkdp/bat): `cat` with syntax highlighting; output longer than the screen is paged through `less` | MIT or Apache-2.0 | 0.27.0 | The same, except that upstream publishes no checksums for it: its hashes are those of the files when the pin was made, so they say a file has not changed since, not that upstream vouched for it |
 | `imgcat` | Shows an image in the terminal: `imgcat photo.png`, `imgcat -W 40 photo.heic`, or one piped in; sizes are cells, a percentage or pixels | MIT | this repository's own [script](scripts/imgcat) | Copied as it is |
 
 `imgcat` writes the inline-image escape sequence that iTerm2 introduced, and the
@@ -2676,9 +2694,9 @@ over 25 MB, with exit codes a script can read.
 
 **Versions** are pinned in `scripts/tools.env` and move only by a pull request
 that edits it; nothing is downloaded at runtime. Settings → Advanced lists them
-with their licences. In the bundle ripgrep is 8.1 MB and bat 12.0 MB (each is both
+with their licences. In the bundle ripgrep is 8.1 MB and bat 14.2 MB (each is both
 chips' binaries in one file); the upstream archives they come from add up to
-10.2 MB, which is about what they add to the download.
+11.2 MB, which is about what they add to the download.
 
 **What is checked.** CI refuses a finished app in which any of the three is
 missing, is not universal, links a library outside `/usr/lib` and

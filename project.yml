@@ -129,12 +129,13 @@ targets:
         # dispatched release overrides this from the version being cut, so
         # this value is never what a real release ships.
         #
-        # It is the version being worked toward, not the last one published —
-        # otherwise an untagged build would claim to be a release it is not.
-        # Left at 0.3.0 it claimed to be two major versions behind: Build 116
+        # It is set to the newest published release (v5.2.3 now); bump it when a
+        # newer one is cut. Left behind, a build reports an older version than
+        # exists. Left at 0.3.0 it claimed to be two major versions behind: Build 116
         # reported 0.3.0 while the newest release was v3.9.5. Left at 4.0.0 it was
         # behind again once v4.1.1 was out, and the crawl's User-Agent said so.
-        MARKETING_VERSION: 4.2.0
+        # Left at 4.2.0 it was behind again once v5.2.3 was out.
+        MARKETING_VERSION: 5.2.3
         CURRENT_PROJECT_VERSION: 3
         SWIFT_VERSION: "5.0"
         SWIFT_STRICT_CONCURRENCY: minimal
