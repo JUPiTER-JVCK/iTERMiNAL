@@ -20183,13 +20183,13 @@ func checkCommandExplainer() {
     check(X.explain("git commit -am 'x'").sentence == "Record every tracked change as “x”.", "git commit -am: \(X.explain("git commit -am 'x'").sentence)")
     // Editing the line from the page.
     let lsl = CommandSpecs.spec(named: "ls")!
-    func ls(_ n: String) -> SpecEntry { lsl.options.first { $0.names.contains(n) }! }
-    check(X.toggleFlag(in: "ls -l", program: "ls", flag: ls("-t")) == "ls -lt", "a letter joins the cluster")
-    check(X.toggleFlag(in: "ls -lt", program: "ls", flag: ls("-h")) == "ls -lth", "and again")
-    check(X.toggleFlag(in: "ls -lth", program: "ls", flag: ls("-t")) == "ls -lh", "taking a letter out of a cluster")
-    check(X.toggleFlag(in: "ls", program: "ls", flag: ls("-a")) == "ls -a", "a flag after the command")
-    check(X.toggleFlag(in: "ls -a", program: "ls", flag: ls("-a")) == "ls", "a lone flag comes out with its space")
-    check(X.toggleFlag(in: "", program: "ls", flag: ls("-a")) == "ls -a", "from an empty line")
+    func lsFlag(_ n: String) -> SpecEntry { lsl.options.first { $0.names.contains(n) }! }
+    check(X.toggleFlag(in: "ls -l", program: "ls", flag: lsFlag("-t")) == "ls -lt", "a letter joins the cluster")
+    check(X.toggleFlag(in: "ls -lt", program: "ls", flag: lsFlag("-h")) == "ls -lth", "and again")
+    check(X.toggleFlag(in: "ls -lth", program: "ls", flag: lsFlag("-t")) == "ls -lh", "taking a letter out of a cluster")
+    check(X.toggleFlag(in: "ls", program: "ls", flag: lsFlag("-a")) == "ls -a", "a flag after the command")
+    check(X.toggleFlag(in: "ls -a", program: "ls", flag: lsFlag("-a")) == "ls", "a lone flag comes out with its space")
+    check(X.toggleFlag(in: "", program: "ls", flag: lsFlag("-a")) == "ls -a", "from an empty line")
     check(X.toggleFlag(in: "ls -l", program: "grep", flag: CommandSpecs.spec(named: "grep")!.options.first { $0.names.contains("-i") }!) == "ls -l | grep -i",
           "another program becomes a new stage")
     check(X.fillPlaceholder(in: "grep -i '{{text}}' {{file}}", index: 0, with: "two words") == "grep -i 'two words' {{file}}", "a fill inside quotes is left bare")
