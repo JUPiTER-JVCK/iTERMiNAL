@@ -4,7 +4,8 @@ import SwiftTerm
 /// LocalProcessTerminalView subclass that reports what the app needs to know.
 ///
 /// Only methods SwiftTerm declares `open` are overridden — `send`,
-/// `rangeChanged`, `requestOpenLink`, and `bell` — plus AppKit's own
+/// `rangeChanged`, `requestOpenLink`, `bell`, and for the HDR cursor
+/// `hasFocus`, `cursorStyleChanged`, `hideCursor` and `showCursor` — plus AppKit's own
 /// `menu(for:)`, which SwiftTerm leaves alone. Other delegate methods on
 /// this class (`sizeChanged`, `setTerminalTitle`, and `becomeFirstResponder`
 /// on the view) are `public` but not `open`, so they cannot be overridden from
@@ -119,7 +120,7 @@ final class InstrumentedTerminalView: LocalProcessTerminalView {
         return (cursor.x, terminal.getTopVisibleRow() + cursor.y)
     }
 
-    private var isScrolledToBottom: Bool {
+    var isScrolledToBottom: Bool {
         !canScroll || scrollPosition >= 0.999
     }
 
@@ -155,7 +156,52 @@ final class InstrumentedTerminalView: LocalProcessTerminalView {
     /// SwiftTerm offers to an "output happened" signal without a byte hook.
     override func rangeChanged(source: TerminalView, startY: Int, endY: Int) {
         super.rangeChanged(source: source, startY: startY, endY: endY)
+        // SwiftTerm has moved its caret by now, for a pure cursor move as much
+        // as for output, so this is where the HDR glow follows it.
+        hdrCursor.refresh()
         onActivity?()
+    }
+
+    // MARK: HDR cursor
+
+    /// Draws the block cursor brighter than white on a display that can show
+    /// it, and steps aside everywhere else. See `HDRCursor`.
+    private lazy var hdrCursor = HDRCursor(view: self)
+
+    /// The cursor colour, from the theme or the person's override. It goes
+    /// through here rather than straight to `caretColor` so that the HDR glow
+    /// knows what the cursor's colour is.
+    func setCursorColor(_ color: NSColor) {
+        hdrCursor.setColor(color)
+    }
+
+    /// Re-decides the HDR glow after something it cannot see changes: the
+    /// caret's size with the font, or which renderer is drawing.
+    func refreshHDRCursor() {
+        hdrCursor.refresh()
+    }
+
+    override var hasFocus: Bool {
+        get { super.hasFocus }
+        set {
+            super.hasFocus = newValue
+            hdrCursor.refresh()
+        }
+    }
+
+    override func cursorStyleChanged(source: Terminal, newStyle: CursorStyle) {
+        super.cursorStyleChanged(source: source, newStyle: newStyle)
+        hdrCursor.cursorStyleChanged(newStyle)
+    }
+
+    override func hideCursor(source: Terminal) {
+        super.hideCursor(source: source)
+        hdrCursor.cursorHiddenChanged(true)
+    }
+
+    override func showCursor(source: Terminal) {
+        super.showCursor(source: source)
+        hdrCursor.cursorHiddenChanged(false)
     }
 
     /// Clicking a link opens it in the app's own browser pane when a handler

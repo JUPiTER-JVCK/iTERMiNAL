@@ -238,7 +238,12 @@ A tour of the app in thirty-four pictures, in five groups.
 
 - **Real terminal emulation** — PTY-backed login shell, full ANSI/xterm
   support, alternate-screen apps, configurable scrollback, cursor style,
-  inline images, and an opt-in Metal GPU renderer.
+  inline images, and an opt-in Metal GPU renderer. On a display that can show
+  HDR (an XDR MacBook Pro, a Studio Display XDR, an HDR monitor with HDR on), the
+  focused terminal's steady block cursor is drawn brighter than white, as a
+  fixed glow that never blinks. A blinking cursor style, an unfocused pane, the
+  Metal renderer and an ordinary display keep the plain cursor. To turn the glow
+  off: `defaults write com.jupiterjvck.iterminal hdrCursorGlow -bool NO`.
 - **Right-click menu** — right-click a terminal (or the margin around it) for
   Copy, Paste, Select All, Find… and Clear Scrollback, and, for a terminal that
   is a tab or a pane, Split Right, Split Down, New Tab and Close Pane. Copy is greyed out

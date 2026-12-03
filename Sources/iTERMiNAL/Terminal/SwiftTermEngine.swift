@@ -232,7 +232,7 @@ final class SwiftTermEngine: TerminalEngine {
         // showed as a frame of another shade round the terminal. Text, the
         // cursor and cells with a colour of their own stay solid.
         terminalView.backgroundOpacity = requested < 1 ? 0 : 1
-        terminalView.caretColor = appearance.cursorColor ?? appearance.foreground
+        terminalView.setCursorColor(appearance.cursorColor ?? appearance.foreground)
         terminalView.caretTextColor = appearance.cursorTextColor
         if let selection = appearance.selectionColor ?? defaultSelectionColor {
             terminalView.selectedTextBackgroundColor = selection
@@ -248,6 +248,8 @@ final class SwiftTermEngine: TerminalEngine {
         if brightChanged {
             terminalView.setNeedsDisplay(terminalView.bounds)
         }
+        // The caret's size follows the font and the line spacing.
+        terminalView.refreshHDRCursor()
     }
 
     func applyPalette(_ colors: [PaletteColor]) {
@@ -284,6 +286,8 @@ final class SwiftTermEngine: TerminalEngine {
             NSLog("GPU rendering unavailable, using CPU renderer: \(error.localizedDescription)")
             isGPUAccelerated = false
         }
+        // Metal draws its own cursor, so the HDR glow stands down under it.
+        terminalView.refreshHDRCursor()
         return isGPUAccelerated
     }
 
