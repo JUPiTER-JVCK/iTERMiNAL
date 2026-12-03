@@ -1,0 +1,1114 @@
+import Foundation
+
+/// Explains a command line as it is typed: what each word is, and what the whole line
+/// does, in plain words. Foundation only, so scripts/input-logic-check compiles it.
+///
+/// It never runs anything and never fails on a half-typed line. It reads the flag
+/// tables in `CommandSpecs` for what a flag means, and takes a program's one-line
+/// summary and what it knows about files from the caller, so it has no view of the
+/// Cheatsheet's data or the disk. A port of the mock in docs/design/cheatsheet-workbench-mock
+/// (engine.js), which is the reference for the wording.
+enum CommandExplainer {
+
+    // MARK: Results
+
+    enum RowKind: Equatable { case assign, prefix, command, sub, flag, unknown, arg, redirect }
+
+    /// One piece of the line and what it means.
+    struct Row: Equatable {
+        var id: String
+        var stage: Int
+        var kind: RowKind
+        /// UTF-16 offsets into the text.
+        var range: Range<Int>
+        var text: String
+        var label: String
+        /// A flag's value (`3` in `-n 3`), when it has one.
+        var value: String?
+        var missingValue = false
+        /// `-3` standing for `-n 3`.
+        var shorthand = false
+        /// A command word that is on no cheatsheet page and has no flag table.
+        var unknownTool = false
+        /// The name inside `{{name}}`, for an argument still to be filled in.
+        var placeholder: String?
+    }
+
+    struct Stage {
+        var index = 0
+        var range: Range<Int>
+        var command: String?
+        var spec: CommandSpec?
+        var subcommand: SpecEntry?
+        var rows: [Row] = []
+        var words: [Word] = []
+        var redirects: [Redirect] = []
+        var assigns: [Word] = []
+        var prefixes: [Word] = []
+        var uses: [Use] = []
+        var unknown: [Word] = []
+        var positional: [Word] = []
+        var commandWord: Word?
+        var subWord: Word?
+        var commandIsPlaceholder = false
+
+        func has(_ names: String...) -> Bool { hasAny(names) }
+        func hasAny(_ names: [String]) -> Bool {
+            uses.contains { u in names.contains { u.entry.names.contains($0) } }
+        }
+        func value(_ names: String...) -> String? {
+            uses.first { u in names.contains { u.entry.names.contains($0) } }?.value
+        }
+    }
+
+    struct Link: Equatable {
+        var op: String
+        var range: Range<Int>
+    }
+
+    enum NoteLevel: Equatable { case info, warn, danger }
+    struct Note: Equatable {
+        var level: NoteLevel
+        var text: String
+        var stage: Int?
+    }
+
+    /// Before and after of a `chmod`, as nine read/write/run bits.
+    struct ChmodLens: Equatable {
+        var before: [Bool]
+        var after: [Bool]
+        var beforeText: String
+        var afterText: String
+        var octal: String
+        var file: String?
+        var known: Bool
+        var isDirectory: Bool
+        var words: String
+        var same: Bool
+    }
+
+    struct ResetLens: Equatable {
+        enum Mode: String { case soft, mixed, hard }
+        var mode: Mode
+        var target: String
+        /// How many commits back `HEAD~n` goes; 0 for `HEAD`.
+        var back: Int
+        var isRevision: Bool
+        /// `git reset file`: it unstages a file and moves nothing.
+        var fileReset: Bool
+    }
+
+    enum Lens: Equatable {
+        case chmod(ChmodLens)
+        case gitReset(ResetLens)
+    }
+
+    struct Explanation {
+        var text: String
+        var stages: [Stage]
+        var links: [Link]
+        var sentence: String
+        var pattern: String?
+        var notes: [Note]
+        var lens: Lens?
+        /// `{{name}}` still to be filled in, in order.
+        var placeholders: [(name: String, range: Range<Int>)]
+    }
+
+    /// What the caller knows about the world the line would run in.
+    struct Context {
+        var spec: (String) -> CommandSpec?
+        /// A program's one-line summary from its cheatsheet page.
+        var summary: (String) -> String?
+        /// Mode string (`rw-r--r--`) and whether it is a folder, for a file the caller knows about.
+        var file: (String) -> (mode: String, isDirectory: Bool)?
+
+        init(spec: @escaping (String) -> CommandSpec? = { CommandSpecs.spec(named: $0) },
+             summary: @escaping (String) -> String? = { _ in nil },
+             file: @escaping (String) -> (mode: String, isDirectory: Bool)? = { _ in nil }) {
+            self.spec = spec
+            self.summary = summary
+            self.file = file
+        }
+    }
+
+    // MARK: Entry point
+
+    static func explain(_ text: String, context: Context = Context()) -> Explanation {
+        let parsed = parse(text, context: context)
+        return Explanation(
+            text: text,
+            stages: parsed.stages,
+            links: parsed.links,
+            sentence: sentence(parsed, context),
+            pattern: pattern(parsed),
+            notes: notes(parsed),
+            lens: lens(parsed, context),
+            placeholders: placeholders(in: text))
+    }
+
+    // MARK: Lexer
+
+    struct Word {
+        enum Kind { case word, op, comment }
+        var kind: Kind
+        var start: Int
+        var end: Int
+        var raw: String
+        /// The text with quotes and backslashes taken out.
+        var value: String
+        var quoted = false
+        var op = ""
+    }
+
+    struct Redirect {
+        var op: String
+        var word: Word?
+        var range: Range<Int>
+        var missing = false
+    }
+
+    struct Use {
+        var entry: SpecEntry
+        var typed: String
+        var start: Int
+        var end: Int
+        var value: String?
+        var valueWord: Word?
+        var attached = false
+        var missingValue = false
+        var shorthand = false
+        var synthetic = false
+    }
+
+    fileprivate struct Parsed {
+        var text: String
+        var stages: [Stage]
+        var links: [Link]
+        var unterminated: String?
+        var dangling: Link?
+    }
+
+    private static let operators = ["2>&1", "&>>", "2>>", ">>", "&&", "||", "&>", "2>", ">", "<", "|", ";", "&"]
+    private static let redirectOperators: Set<String> = ["2>&1", "&>>", "2>>", ">>", "&>", "2>", ">", "<"]
+
+    private static func lex(_ text: String) -> (words: [Word], unterminated: String?) {
+        let chars = Array(text)
+        // UTF-16 offset of each character, so ranges can go straight into an NSRange.
+        var offset = [Int](); offset.reserveCapacity(chars.count + 1)
+        var running = 0
+        for c in chars { offset.append(running); running += String(c).utf16.count }
+        offset.append(running)
+
+        let n = chars.count
+        func starts(_ s: String, at i: Int) -> Bool {
+            let u = Array(s)
+            guard i + u.count <= n else { return false }
+            for k in 0..<u.count where chars[i + k] != u[k] { return false }
+            return true
+        }
+        func slice(_ a: Int, _ b: Int) -> String { String(chars[a..<min(b, n)]) }
+        func isSpace(_ c: Character) -> Bool { c == " " || c == "\t" || c == "\n" }
+
+        var words: [Word] = []
+        var unterminated: String?
+        var i = 0
+        while i < n {
+            let c = chars[i]
+            if isSpace(c) { i += 1; continue }
+            if c == "#" {
+                words.append(Word(kind: .comment, start: offset[i], end: offset[n], raw: slice(i, n), value: slice(i, n)))
+                break
+            }
+            if let op = operators.first(where: { starts($0, at: i) }) {
+                let len = op.count
+                words.append(Word(kind: .op, start: offset[i], end: offset[i + len], raw: op, value: op, op: op))
+                i += len
+                continue
+            }
+            let start = i
+            var value = ""
+            var quoted = false
+            while i < n {
+                let ch = chars[i]
+                if isSpace(ch) || ch == "|" || ch == "&" || ch == ";" || ch == "<" || ch == ">" { break }
+                if ch == "{", i + 1 < n, chars[i + 1] == "{" {
+                    var e = i + 2
+                    var found = -1
+                    while e + 1 < n { if chars[e] == "}" && chars[e + 1] == "}" { found = e; break }; e += 1 }
+                    if found >= 0 { value += slice(i, found + 2); i = found + 2; continue }
+                }
+                if ch == "$", i + 1 < n, chars[i + 1] == "(" {
+                    var depth = 0
+                    var j = i + 1
+                    while j < n {
+                        if chars[j] == "(" { depth += 1 }
+                        else if chars[j] == ")" { depth -= 1; if depth == 0 { j += 1; break } }
+                        j += 1
+                    }
+                    value += slice(i, j)
+                    i = j
+                    continue
+                }
+                if ch == "'" {
+                    i += 1
+                    while i < n, chars[i] != "'" { value.append(chars[i]); i += 1 }
+                    quoted = true
+                    if i >= n { unterminated = "single" } else { i += 1 }
+                    continue
+                }
+                if ch == "\"" {
+                    i += 1
+                    while i < n, chars[i] != "\"" {
+                        if chars[i] == "\\", i + 1 < n { value.append(chars[i + 1]); i += 2; continue }
+                        value.append(chars[i]); i += 1
+                    }
+                    quoted = true
+                    if i >= n { unterminated = "double" } else { i += 1 }
+                    continue
+                }
+                if ch == "\\", i + 1 < n { value.append(chars[i + 1]); i += 2; continue }
+                value.append(ch)
+                i += 1
+            }
+            words.append(Word(kind: .word, start: offset[start], end: offset[i], raw: slice(start, i), value: value, quoted: quoted))
+        }
+        return (words, unterminated)
+    }
+
+    // MARK: Placeholders
+
+    static func isPlaceholder(_ v: String) -> Bool { placeholderName(v) != nil }
+
+    static func placeholderName(_ v: String) -> String? {
+        guard v.hasPrefix("{{"), v.hasSuffix("}}"), v.count >= 4 else { return nil }
+        let inner = v.dropFirst(2).dropLast(2)
+        return inner.contains("{") || inner.contains("}") ? nil : String(inner)
+    }
+
+    private static func placeholders(in text: String) -> [(name: String, range: Range<Int>)] {
+        let ns = text as NSString
+        guard let re = try? NSRegularExpression(pattern: "\\{\\{[^{}]*\\}\\}") else { return [] }
+        return re.matches(in: text, range: NSRange(location: 0, length: ns.length)).map { m -> (name: String, range: Range<Int>) in
+            let s = ns.substring(with: m.range)
+            return (String(s.dropFirst(2).dropLast(2)), m.range.location..<(m.range.location + m.range.length))
+        }
+    }
+
+    // MARK: Parse into stages
+
+    private static let prefixWords: Set<String> = ["sudo", "time", "nohup", "nice", "env", "command", "exec"]
+
+    private static func parse(_ text: String, context: Context) -> Parsed {
+        let (words, unterminated) = lex(text)
+        var stages: [Stage] = []
+        var links: [Link] = []
+        var cur = Stage(range: 0..<0)
+        func close(_ s: inout Stage) {
+            let end = s.words.last?.end ?? s.range.lowerBound
+            s.range = s.range.lowerBound..<end
+        }
+        var k = 0
+        while k < words.count {
+            let w = words[k]
+            if w.kind == .comment { k += 1; continue }
+            if w.kind == .op {
+                if redirectOperators.contains(w.op) {
+                    if w.op == "2>&1" {
+                        cur.redirects.append(Redirect(op: w.op, word: nil, range: w.start..<w.end))
+                    } else if k + 1 < words.count, words[k + 1].kind == .word {
+                        let t = words[k + 1]
+                        cur.redirects.append(Redirect(op: w.op, word: t, range: w.start..<t.end))
+                        k += 1
+                    } else {
+                        cur.redirects.append(Redirect(op: w.op, word: nil, range: w.start..<w.end, missing: true))
+                    }
+                    k += 1
+                    continue
+                }
+                close(&cur)
+                stages.append(cur)
+                links.append(Link(op: w.op, range: w.start..<w.end))
+                cur = Stage(range: w.end..<w.end)
+                k += 1
+                continue
+            }
+            cur.words.append(w)
+            k += 1
+        }
+        close(&cur)
+        let dangling = cur.words.isEmpty && cur.redirects.isEmpty && !links.isEmpty
+        if !dangling { stages.append(cur) }
+        for i in stages.indices {
+            stages[i].index = i
+            analyze(&stages[i], context)
+        }
+        return Parsed(text: text, stages: stages, links: links, unterminated: unterminated, dangling: dangling ? links.last : nil)
+    }
+
+    // MARK: Stage analysis
+
+    private static func lookup(_ lists: [[SpecEntry]], _ name: String) -> SpecEntry? {
+        for list in lists { if let e = list.first(where: { $0.names.contains(name) }) { return e } }
+        return nil
+    }
+
+    private static func isAssignment(_ raw: String) -> Bool {
+        guard let eq = raw.firstIndex(of: "=") else { return false }
+        let name = raw[raw.startIndex..<eq]
+        guard let f = name.first, f == "_" || f.isLetter, f.isASCII else { return false }
+        return name.allSatisfy { ($0 == "_" || $0.isLetter || $0.isNumber) && $0.isASCII }
+    }
+
+    private static func matches(_ pattern: String, _ s: String) -> Bool {
+        s.range(of: pattern, options: .regularExpression) != nil
+    }
+
+    /// Capture groups of the first match, or nil.
+    private static func groups(_ pattern: String, _ s: String) -> [String?]? {
+        guard let re = try? NSRegularExpression(pattern: pattern) else { return nil }
+        let ns = s as NSString
+        guard let m = re.firstMatch(in: s, range: NSRange(location: 0, length: ns.length)) else { return nil }
+        return (0..<m.numberOfRanges).map { i in
+            let r = m.range(at: i)
+            return r.location == NSNotFound ? nil : ns.substring(with: r)
+        }
+    }
+
+    private static func analyze(_ stage: inout Stage, _ context: Context) {
+        let ws = stage.words
+        var wi = 0
+        while wi < ws.count, isAssignment(ws[wi].raw) { stage.assigns.append(ws[wi]); wi += 1 }
+        while wi < ws.count, prefixWords.contains(ws[wi].value) {
+            let p = ws[wi]
+            stage.prefixes.append(p)
+            wi += 1
+            if p.value == "sudo" {
+                while wi < ws.count, ws[wi].value.hasPrefix("-") {
+                    let f = ws[wi]
+                    stage.prefixes.append(f)
+                    wi += 1
+                    if ["-u", "-g", "-C"].contains(f.value), wi < ws.count { stage.prefixes.append(ws[wi]); wi += 1 }
+                }
+            }
+        }
+        guard wi < ws.count else { return }
+        let command = ws[wi]
+        stage.commandWord = command
+        stage.command = command.value
+        stage.commandIsPlaceholder = isPlaceholder(command.value)
+        stage.spec = context.spec(command.value)
+        let args = Array(ws[(wi + 1)...])
+        let spec = stage.spec
+        var optLists: [[SpecEntry]] = spec.map { [$0.options] } ?? []
+        var k = 0
+        var afterDashDash = false
+
+        while k < args.count {
+            let w = args[k], v = w.value
+            if afterDashDash || (w.quoted && !v.hasPrefix("-")) || isPlaceholder(v) { stage.positional.append(w); k += 1; continue }
+            if v == "--" { afterDashDash = true; k += 1; continue }
+            // BSD ps takes its flags with no dash: `ps aux`.
+            let bareCluster = stage.command == "ps" && stage.positional.isEmpty && stage.uses.isEmpty
+                && !v.isEmpty && v.allSatisfy { $0.isASCII && $0.isLetter }
+            let flagish = v.count > 1 && v.hasPrefix("-") && !w.quoted
+            if !flagish && !bareCluster {
+                if let spec, spec.hasSubcommands, stage.subcommand == nil, let sub = spec.subcommand(named: v) {
+                    stage.subcommand = sub
+                    stage.subWord = w
+                    optLists = [spec.subcommandOptions[sub.names[0]] ?? [], spec.options]
+                    k += 1
+                    continue
+                }
+                stage.positional.append(w)
+                k += 1
+                continue
+            }
+            guard spec != nil else { stage.unknown.append(w); k += 1; continue }
+            switch consumeFlag(stage, args, k, optLists, bareCluster) {
+            case .unknown(let used): stage.unknown.append(w); k += used
+            case .positional(let used): stage.positional.append(w); k += used
+            case .uses(let u, let used): stage.uses.append(contentsOf: u); k += used
+            }
+        }
+        buildRows(&stage, context)
+    }
+
+    private enum Consumed {
+        case unknown(Int)
+        case positional(Int)
+        case uses([Use], Int)
+    }
+
+    private static func numericShorthand(_ cmd: String, _ digits: String) -> String? {
+        let s = digits == "1" ? "" : "s"
+        switch cmd {
+        case "head": return "Show the first \(digits) line\(s) (shorthand for -n \(digits))"
+        case "tail": return "Show the last \(digits) line\(s) (shorthand for -n \(digits))"
+        default: return nil
+        }
+    }
+
+    private static func consumeFlag(_ stage: Stage, _ args: [Word], _ k: Int, _ lists: [[SpecEntry]], _ bare: Bool) -> Consumed {
+        let w = args[k], v = w.value
+        func find(_ name: String) -> SpecEntry? { lookup(lists, name) }
+        func next() -> Word? { k + 1 < args.count ? args[k + 1] : nil }
+        func use(_ e: SpecEntry, _ typed: String, _ s: Int, _ e2: Int, _ value: String?, _ vw: Word? = nil) -> Use {
+            Use(entry: e, typed: typed, start: s, end: e2, value: value, valueWord: vw)
+        }
+
+        if v.hasPrefix("--"), let eq = v.firstIndex(of: "=") {
+            let name = String(v[v.startIndex..<eq])
+            let rest = String(v[v.index(after: eq)...])
+            if let e = find(name + "=") ?? find(name) { return .uses([use(e, name, w.start, w.end, rest)], 1) }
+            return .unknown(1)
+        }
+        if !bare {
+            var e = find(v)
+            var viaEquals = false
+            if e == nil, v.hasPrefix("--"), let withEq = find(v + "=") { e = withEq; viaEquals = true }
+            if let e {
+                if e.takesSeparateValue || viaEquals {
+                    if let nw = next(), nw.kind == .word { return .uses([use(e, v, w.start, nw.end, nw.value, nw)], 2) }
+                    var u = use(e, v, w.start, w.end, nil)
+                    u.missingValue = true
+                    return .uses([u], 1)
+                }
+                return .uses([use(e, v, w.start, w.end, nil)], 1)
+            }
+            if matches("^-[0-9]+$", v), let cmd = stage.command {
+                let digits = String(v.dropFirst())
+                if let detail = numericShorthand(cmd, digits) {
+                    let entry = SpecEntry(names: ["-n"], display: v, detail: detail, takesSeparateValue: true)
+                    var u = use(entry, v, w.start, w.end, digits)
+                    u.shorthand = true
+                    u.synthetic = true
+                    return .uses([u], 1)
+                }
+            }
+            if stage.command == "chmod", matches("^-[rwxXst]+$", v) { return .positional(1) }
+            if v == "-" { return .positional(1) }
+        }
+        // A cluster of one-letter flags: -lth, or BSD ps's aux.
+        let body = bare ? v : String(v.dropFirst())
+        guard let first = body.first, first.isASCII, first.isLetter || first.isNumber || first == "@" else { return .unknown(1) }
+        var uses: [Use] = []
+        var used = 1
+        let letters = Array(body)
+        for j in 0..<letters.count {
+            guard let e = find("-" + String(letters[j])) else { return .unknown(1) }
+            let pos = w.start + (bare ? j : j + 1)
+            let typed = "-" + String(letters[j])
+            if e.takesSeparateValue {
+                let rest = String(letters[(j + 1)...])
+                if !rest.isEmpty {
+                    var u = use(e, typed, pos, w.end, rest)
+                    u.attached = true
+                    uses.append(u)
+                } else if let nw = next(), nw.kind == .word {
+                    uses.append(use(e, typed, pos, nw.end, nw.value, nw))
+                    used = 2
+                } else {
+                    var u = use(e, typed, pos, pos + 1, nil)
+                    u.missingValue = true
+                    uses.append(u)
+                }
+                break
+            }
+            uses.append(use(e, typed, pos, pos + 1, nil))
+        }
+        return .uses(uses, used)
+    }
+
+    // MARK: What each plain argument is
+
+    private static func revisionText(_ v: String) -> String? {
+        if v == "HEAD" { return "the latest commit" }
+        if let g = groups("^HEAD~([0-9]+)$", v), let n = g[1] {
+            return n == "1" ? "one commit before the latest" : "\(n) commits before the latest"
+        }
+        if v == "HEAD^" { return "one commit before the latest" }
+        return nil
+    }
+
+    private static func positionalRole(_ st: Stage, _ i: Int, _ w: Word) -> String {
+        let c = st.command ?? "", total = st.positional.count, v = w.value
+        let file = "A file to read"
+        switch c {
+        case "ls": return v == "." ? "The current folder" : "A folder or file to list"
+        case "cat", "head", "tail", "wc", "cut", "sort": return file
+        case "uniq": return i == 0 ? file : "Where to write the result"
+        case "grep": return (i == 0 && !st.has("-e", "-f", "--regexp=", "--file=")) ? "The pattern to look for" : "A file to search"
+        case "sed": return (i == 0 && !st.has("-e", "-f")) ? "The edit to apply" : "A file to edit"
+        case "awk": return (i == 0 && !st.has("-f")) ? "The awk program, run on every line" : "A file to read"
+        case "find": return i == 0 ? "Where to start looking" : "A path to search"
+        case "echo": return "Text to print"
+        case "cp": return i == total - 1 && total > 1 ? "Where to copy to" : "What to copy"
+        case "mv": return i == total - 1 && total > 1 ? "Where to move it to (or the new name)" : "What to move"
+        case "rm": return "What to delete"
+        case "mkdir": return "The folder to make"
+        case "ln": return i == 0 ? "What to link to" : "The name of the link"
+        case "chmod": return i == 0 ? "The new permissions" : "A file to change"
+        case "chown": return i == 0 ? "The new owner" : "A file to change"
+        case "kill": return "A process ID"
+        case "ping": return "The machine to contact"
+        case "curl": return "The address (URL)"
+        case "ssh": return i == 0 ? "Where to connect (user@host)" : "A command to run there"
+        case "scp": return i == total - 1 ? "Where to copy to" : "What to copy"
+        case "du": return "A folder or file to measure"
+        case "df": return "A volume or folder"
+        case "open": return "What to open"
+        case "pbcopy": return "Unused: pbcopy reads what is piped in"
+        case "diff": return i == 0 ? "The first file or folder" : "The second file or folder"
+        case "zip": return i == 0 ? "The archive to make" : "What to put in it"
+        case "unzip": return i == 0 ? "The archive to open" : "What to extract"
+        case "tar": return "A file or folder"
+        case "xargs": return i == 0 ? "The command to run on each input" : "An argument for that command"
+        case "jq": return i == 0 ? "The jq filter" : "A JSON file"
+        case "mdfind": return "What to search for"
+        case "lsof": return "A file to check"
+        case "git": return gitPositional(st, i, w)
+        default:
+            if let name = placeholderName(v), !name.isEmpty { return "Yours to fill in: \(name)" }
+            return "An argument"
+        }
+    }
+
+    private static func gitPositional(_ st: Stage, _ i: Int, _ w: Word) -> String {
+        let sub = st.subcommand?.names[0]
+        let rev = revisionText(w.value)
+        switch sub {
+        case "clone": return i == 0 ? "The repository address" : "The folder to clone into"
+        case "add": return "A file or folder to stage"
+        case "checkout", "switch": return "The branch to switch to"
+        case "branch": return "The branch name"
+        case "reset", "revert", "show": return rev.map { "The commit: \($0)" } ?? "The commit (or file)"
+        case "merge", "rebase": return "The branch to bring in"
+        case "restore": return "A file to restore"
+        case "diff", "log": return rev.map { "The commit: \($0)" } ?? "A commit, branch or file"
+        case "tag": return "The tag name"
+        case "push", "pull", "fetch": return i == 0 ? "The remote (usually origin)" : "The branch"
+        default: return "An argument"
+        }
+    }
+
+    // MARK: Rows
+
+    private static func buildRows(_ stage: inout Stage, _ context: Context) {
+        var rows: [Row] = []
+        let si = stage.index
+        func add(_ kind: RowKind, _ s: Int, _ e: Int, _ text: String, _ label: String) -> Int {
+            rows.append(Row(id: "", stage: si, kind: kind, range: s..<e, text: text, label: label))
+            return rows.count - 1
+        }
+        for w in stage.assigns { _ = add(.assign, w.start, w.end, w.raw, "Sets a variable for this command only") }
+        let prefixLabels = [
+            "sudo": "Runs the command as the administrator", "time": "Times how long the command takes",
+            "nohup": "Keeps the command running after the terminal closes", "nice": "Runs the command at a lower priority",
+            "env": "Runs the command with an altered environment", "command": "Skips shell aliases and functions",
+            "exec": "Replaces the shell with this command",
+        ]
+        for w in stage.prefixes { _ = add(.prefix, w.start, w.end, w.raw, prefixLabels[w.value] ?? "Modifies how the command runs") }
+        if let cw = stage.commandWord {
+            let summary = stage.command.flatMap { context.summary($0) }
+            let label: String
+            if stage.commandIsPlaceholder { label = "Your command goes here" }
+            else if let summary { label = summary }
+            else if stage.spec != nil { label = "A tool with a flag table" }
+            else { label = "Not on a cheatsheet page yet" }
+            let i = add(.command, cw.start, cw.end, cw.raw, label)
+            rows[i].unknownTool = summary == nil && stage.spec == nil && !stage.commandIsPlaceholder
+        }
+        if let sub = stage.subcommand, let sw = stage.subWord { _ = add(.sub, sw.start, sw.end, sw.raw, sub.detail) }
+        for u in stage.uses {
+            let text: String
+            if let vw = u.valueWord { text = "\(u.typed) \(vw.raw)" }
+            else if u.attached { text = u.typed + (u.value ?? "") }
+            else if let v = u.value, !u.shorthand, u.typed.hasPrefix("--") { text = "\(u.typed)=\(v)" }
+            else { text = u.typed }
+            let i = add(.flag, u.start, u.end, text, u.entry.detail)
+            rows[i].value = u.value
+            rows[i].missingValue = u.missingValue
+            rows[i].shorthand = u.shorthand
+        }
+        for w in stage.unknown {
+            let label = stage.spec != nil ? "Not in \(stage.command ?? "")'s flag table yet" : "\(stage.command ?? "") has no flag table yet"
+            _ = add(.unknown, w.start, w.end, w.value, label)
+        }
+        for (i, w) in stage.positional.enumerated() {
+            let r = add(.arg, w.start, w.end, w.raw, positionalRole(stage, i, w))
+            rows[r].placeholder = placeholderName(w.value)
+        }
+        for r in stage.redirects {
+            let t = r.word?.value ?? ""
+            let text = r.word.map { "\(r.op) \($0.raw)" } ?? r.op
+            let named = t.isEmpty ? "a file" : t
+            let label: String
+            switch r.op {
+            case ">": label = "Writes the output to \(named), replacing what is there"
+            case ">>": label = "Adds the output to the end of \(named)"
+            case "<": label = "Reads input from \(named) instead of the keyboard"
+            case "2>": label = "Sends error messages to \(named)"
+            case "2>>": label = "Adds error messages to the end of \(named)"
+            case "2>&1": label = "Sends error messages along with the normal output"
+            case "&>": label = "Writes output and errors to \(named)"
+            default: label = "Adds output and errors to \(named)"
+            }
+            _ = add(.redirect, r.range.lowerBound, r.range.upperBound, text, label)
+        }
+        rows.sort { ($0.range.lowerBound, $0.range.upperBound) < ($1.range.lowerBound, $1.range.upperBound) }
+        for i in rows.indices { rows[i].id = "s\(si)r\(i)" }
+        stage.rows = rows
+    }
+
+    // MARK: The sentence
+
+    private static func lc(_ s: String) -> String { s.prefix(1).lowercased() + s.dropFirst() }
+    private static func uc(_ s: String) -> String { s.prefix(1).uppercased() + s.dropFirst() }
+    private static func plural(_ n: String, _ w: String) -> String { "\(n) \(w)\(n == "1" ? "" : "s")" }
+    private static func quote(_ v: String) -> String { v.contains(where: { $0 == " " || $0 == "\t" || $0 == "\n" }) ? "\"\(v)\"" : v }
+
+    private static func phrase(_ st: Stage, _ context: Context) -> String {
+        guard let cmd = st.command else { return "" }
+        if st.commandIsPlaceholder { return "run your command" }
+        let files = st.positional.map { $0.value }
+        let f0 = files.first
+        func has(_ names: String...) -> Bool { st.hasAny(names) }
+        func val(_ names: String...) -> String? { st.uses.first { u in names.contains { u.entry.names.contains($0) } }?.value }
+
+        var special: String?
+        switch cmd {
+        case "ls":
+            var s = "list the files " + (f0.map { "in \(quote($0))" } ?? "in this folder")
+            if has("-l") { s += " in long format" + (has("-h") ? " with readable sizes" : "") }
+            else if has("-1") { s += ", one per line" }
+            var extras: [String] = []
+            if has("-a") { extras.append("including hidden ones") }
+            else if has("-A") { extras.append("including hidden ones (not . and ..)") }
+            if has("-t") { extras.append(has("-r") ? "oldest first" : "newest first") }
+            else if has("-S") { extras.append(has("-r") ? "smallest first" : "largest first") }
+            else if has("-r") { extras.append("in reverse order") }
+            if has("-R") { extras.append("and the folders inside") }
+            if has("-F") { extras.append("marking folders with /") }
+            special = ([s] + extras).joined(separator: ", ")
+        case "cat":
+            special = (files.isEmpty ? "print what it is given" : "print " + files.map(quote).joined(separator: " and ")) + (has("-n") ? " with line numbers" : "")
+        case "head":
+            let n = val("-n") ?? "10"
+            special = f0.map { "show the first \(plural(n, "line")) of \(quote($0))" } ?? "keep only the first \(plural(n, "line"))"
+        case "tail":
+            let n = val("-n") ?? "10"
+            let from = matches("^\\+[0-9]+$", n) ? "everything from line \(n.dropFirst()) on" : "the last \(plural(n, "line"))"
+            let body = has("-r") && val("-n") == nil ? "all lines, last first" : from
+            special = f0.map { "show \(body) of \(quote($0))" } ?? "keep only \(body)"
+        case "wc":
+            var what: [String] = []
+            if has("-l") { what.append("lines") }
+            if has("-w") { what.append("words") }
+            if has("-c") { what.append("bytes") }
+            if has("-m") { what.append("characters") }
+            let list = what.isEmpty ? "lines, words and bytes" : what.joined(separator: " and ")
+            special = "count the \(list)" + (f0.map { " in \(quote($0))" } ?? "")
+        case "sort":
+            var s = f0.map { "sort the lines of \(quote($0))" } ?? "sort the lines"
+            var extras: [String] = []
+            if let k = val("-k") {
+                var field = k.replacingOccurrences(of: "[nrfhb]+$", with: "", options: .regularExpression)
+                if let comma = field.firstIndex(of: ",") { field = String(field[field.startIndex..<comma]) }
+                s += " by field \(field)"
+            }
+            if has("-n") { s += " as numbers" }
+            else if has("-h") { s += " by human-readable size" }
+            else if has("-f") { s += ", ignoring case" }
+            if has("-n", "-h") { extras.append(has("-r") ? "largest first" : "smallest first") }
+            else if has("-r") { extras.append("in reverse order") }
+            if has("-u") { extras.append("dropping repeats") }
+            special = ([s] + extras).joined(separator: ", ")
+        case "uniq":
+            if has("-c") { special = "count each run of repeated lines" }
+            else if has("-d") { special = "keep only the lines that are repeated" }
+            else if has("-u") { special = "keep only the lines that are not repeated" }
+            else { special = "collapse neighbouring repeated lines into one" }
+        case "cut":
+            if let f = val("-f") { special = "keep field \(f)" + (val("-d").map { " (split on \"\($0)\")" } ?? " (split on tabs)") }
+            else if let c = val("-c") { special = "keep characters \(c)" }
+            else { special = "cut pieces out of each line" }
+        case "grep":
+            let pattern = val("-e") ?? (!has("-e", "-f") ? f0 : nil)
+            let fileList = val("-e") != nil ? files : Array(files.dropFirst())
+            let shown = pattern.map { isPlaceholder($0) ? $0 : "“\($0)”" } ?? "the pattern"
+            var s: String
+            if has("-c") { s = "count the lines that contain \(shown)" }
+            else if has("-l") { s = "list the files that contain \(shown)" }
+            else if has("-o") { s = "show just the part that matches \(shown)" }
+            else { s = "keep the lines that \(has("-v") ? "do not contain" : "contain") \(shown)" }
+            if has("-w") { s += " as a whole word" }
+            if has("-i") { s += " (ignoring case)" }
+            if has("-n") { s += ", with line numbers" }
+            if let first = fileList.first { s += " in \(quote(first))" }
+            special = s
+        case "find":
+            let type = val("-type")
+            let kind = type == "f" ? "files" : type == "d" ? "folders" : type == "l" ? "links" : "files and folders"
+            let nm = val("-name") ?? val("-iname")
+            let start = (f0 == nil || f0 == ".") ? "this folder" : quote(f0!)
+            var s = "find \(kind)" + (nm.map { " named \($0)" } ?? "") + " under \(start)"
+            if let d = val("-maxdepth") { s += ", at most \(plural(d, "level")) deep" }
+            if has("-delete") { s += ", and delete them" }
+            special = s
+        case "echo":
+            special = files.isEmpty ? "print an empty line" : "print “\(files.joined(separator: " "))”"
+        case "sed":
+            let script = val("-e") ?? f0
+            if let script, let g = groups("^s(.)(.*?)\\1(.*?)\\1([gI]*)$", script) {
+                special = "replace \((g[4] ?? "").contains("g") ? "every" : "the first") “\(g[2] ?? "")” with “\(g[3] ?? "")” on each line"
+            } else if let script, has("-n"), let p = groups("^([0-9]+)(?:,([0-9]+))?p$", script) {
+                if let to = p[2] { special = "print lines \(p[1] ?? "") to \(to)" } else { special = "print line \(p[1] ?? "")" }
+            } else { special = "edit the text as it streams through" }
+        case "awk":
+            let prog = (f0 != nil && !has("-f")) ? f0! : ""
+            if let m = groups("\\{\\s*print\\s+([^}]*)\\}", prog), !matches("\\bEND\\b|\\bBEGIN\\b", prog) {
+                let cols = (m[1] ?? "").split(separator: ",", omittingEmptySubsequences: false).map { s -> String in
+                    let t = s.trimmingCharacters(in: .whitespaces)
+                    if t == "$0" { return "the whole line" }
+                    if matches("^\\$[0-9]+$", t) { return "column \(t.dropFirst())" }
+                    return t
+                }
+                let sep = val("-F")
+                special = "print \(cols.joined(separator: " and "))" + (sep.map { " (columns split on “\($0)”)" } ?? " (columns split on spaces)")
+            } else { special = "run a small program on every line" }
+        case "chmod":
+            let target = files.dropFirst().map(quote).joined(separator: ", ")
+            if let l = chmodLens(st, context) { special = "set \(target.isEmpty ? "the file" : target)'s permissions so \(l.words)" }
+            else { special = "change the permissions of \(target.isEmpty ? "the file" : target)" }
+        case "rm":
+            var s = "delete " + (files.isEmpty ? "files" : files.map(quote).joined(separator: ", "))
+            if has("-r", "-R") { s += " and everything inside folders" }
+            if has("-f") { s += ", without asking" } else if has("-i") { s += ", asking first" }
+            special = s
+        case "mkdir":
+            special = "make the folder " + (files.isEmpty ? "you name" : files.map(quote).joined(separator: ", ")) + (has("-p") ? " and any missing parents" : "")
+        case "cp":
+            if files.count > 1 {
+                special = "copy \(files.dropLast().map(quote).joined(separator: ", ")) to \(quote(files.last!))" + (has("-R", "-r") ? ", folders included" : "")
+            } else { special = "copy files" }
+        case "mv":
+            special = files.count > 1 ? "move or rename \(files.dropLast().map(quote).joined(separator: ", ")) to \(quote(files.last!))" : "move or rename files"
+        case "pbcopy":
+            special = "put it on the clipboard"
+        case "git":
+            let sub = st.subcommand?.names[0]
+            if sub == "reset", let l = resetLens(st) {
+                let where_ = l.back == 0 ? "the latest commit" : (revisionText(l.target) ?? "“\(l.target)”")
+                if !st.positional.isEmpty, !l.target.hasPrefix("HEAD"), l.fileReset { special = "unstage \(quote(l.target))" }
+                else if l.mode == .hard { special = "move the branch back to \(where_), throwing away every uncommitted change" }
+                else if l.mode == .soft { special = "move the branch back to \(where_), keeping the undone work staged" }
+                else { special = "move the branch back to \(where_), keeping the undone work as unstaged changes" }
+            } else if sub == "commit" {
+                let m = val("-m", "--message=")
+                special = "record" + (has("-a") ? " every tracked change" : " what is staged") + (m.map { " as “\($0)”" } ?? "") + (has("--amend") ? ", replacing the last commit" : "")
+            }
+        default: break
+        }
+        if let special { return special }
+
+        var s: String
+        if let sub = st.subcommand { s = lc(sub.detail) }
+        else if let summary = context.summary(cmd) { s = lc(summary) }
+        else { s = "run \(cmd)" }
+        let mods = st.uses.map { u -> String in
+            lc(u.entry.detail.replacingOccurrences(of: "\\s*\\(.*\\)$", with: "", options: .regularExpression))
+        }
+        if !mods.isEmpty { s += " (\(mods.prefix(2).joined(separator: "; "))\(mods.count > 2 ? "; …" : ""))" }
+        return s
+    }
+
+    private static func linkWords(_ op: String) -> String {
+        switch op {
+        case "|": return ", then "
+        case "&&": return ", and if that worked, "
+        case "||": return ", and if that failed, "
+        case ";": return ". Next, "
+        case "&": return " in the background, then "
+        default: return ", then "
+        }
+    }
+
+    private static func sentence(_ parsed: Parsed, _ context: Context) -> String {
+        if parsed.stages.isEmpty { return "" }
+        var parts: [String] = []
+        for (i, st) in parsed.stages.enumerated() {
+            var p = phrase(st, context)
+            if p.isEmpty { continue }
+            for r in st.redirects {
+                let t = r.word.map { quote($0.value) } ?? "a file"
+                switch r.op {
+                case ">": p += ", and save the result to \(t) (replacing what is there)"
+                case ">>": p += ", and add the result to the end of \(t)"
+                case "<": p += ", reading from \(t)"
+                case "2>&1": p += ", with error messages mixed into the output"
+                case "2>": p += ", sending errors to \(t)"
+                case "&>": p += ", writing output and errors to \(t)"
+                default: break
+                }
+            }
+            if i > 0 {
+                let op = i - 1 < parsed.links.count ? parsed.links[i - 1].op : "|"
+                parts.append(linkWords(op) + p)
+            } else { parts.append(p) }
+        }
+        if let d = parsed.dangling { parts.append(", then … (waiting for the next command after \(d.op))") }
+        var s = parts.joined()
+        if s.trimmingCharacters(in: .whitespaces).isEmpty { return "" }
+        s = s.replacingOccurrences(of: ". Next, ,", with: ". Next,")
+        s = s.replacingOccurrences(of: ". Next, ", with: ". Then ")
+        return uc(s) + "."
+    }
+
+    // MARK: Known patterns and notes
+
+    private static func pattern(_ parsed: Parsed) -> String? {
+        guard parsed.links.allSatisfy({ $0.op == "|" }) else { return nil }
+        let st = parsed.stages
+        if st.count >= 3 {
+            for i in 0...(st.count - 3) {
+                let a = st[i], b = st[i + 1], c = st[i + 2]
+                if a.command == "sort", b.command == "uniq", b.has("-c"), c.command == "sort", c.has("-n"), c.has("-r") {
+                    return "Known pattern: count how many times each line appears, most frequent first."
+                }
+            }
+        }
+        if st.count >= 2 {
+            for i in 0...(st.count - 2) where st[i].command == "sort" && st[i + 1].command == "uniq" && !st[i + 1].has("-c", "-d", "-u") {
+                return "Known pattern: list each different line once."
+            }
+        }
+        return nil
+    }
+
+    private static func notes(_ parsed: Parsed) -> [Note] {
+        var notes: [Note] = []
+        func push(_ level: NoteLevel, _ text: String, _ stage: Int? = nil) {
+            if !notes.contains(where: { $0.text == text }) { notes.append(Note(level: level, text: text, stage: stage)) }
+        }
+        let stages = parsed.stages, links = parsed.links
+        if let u = parsed.unterminated {
+            push(.info, "A \(u == "single" ? "single" : "double") quote is still open, so the shell would wait for the rest instead of running this.")
+        }
+        if let d = parsed.dangling { push(.info, "Ends with \(d.op), so the shell would wait for the next command.") }
+        if parsed.text.hasSuffix("\\") { push(.info, "Ends with a backslash, so the shell would wait for the next line.") }
+        for (i, st) in stages.enumerated() {
+            guard let c = st.command else { continue }
+            let targets = st.positional.map { $0.value }
+            let rec = st.has("-r", "-R")
+            let sub = st.subcommand?.names[0]
+            if c == "rm" && rec && st.has("-f") { push(.danger, "rm -rf deletes without asking and cannot be undone. There is no Trash.", i) }
+            else if c == "rm" && rec { push(.warn, "rm -r deletes folders and everything in them. There is no Trash.", i) }
+            else if c == "rm" && st.has("-f") { push(.warn, "rm -f deletes without asking, and says nothing if the file is missing.", i) }
+            else if c == "rm" { push(.info, "rm deletes for good. There is no Trash.", i) }
+            if c == "rm", targets.contains(where: { ["/", "~", "/*", "$HOME"].contains($0) }) { push(.danger, "That target is your whole disk or home folder.", i) }
+            if st.prefixes.contains(where: { $0.value == "sudo" }) { push(.warn, "sudo runs this as the administrator, so a mistake can reach system files.", i) }
+            if c == "chmod" && st.has("-R") && targets.first == "777" { push(.danger, "chmod -R 777 lets everyone change everything below this folder.", i) }
+            else if c == "chmod" && targets.first == "777" { push(.warn, "777 lets every user on the Mac read, change and run the file.", i) }
+            if c == "find" && st.has("-delete") { push(.warn, "find -delete removes what matches. Run it once without -delete to see the list.", i) }
+            if c == "git" && sub == "reset" && st.has("--hard") { push(.danger, "git reset --hard throws away uncommitted work. It cannot be brought back.", i) }
+            if c == "git" && sub == "push" && st.has("-f", "--force") { push(.warn, "A forced push overwrites the remote branch. --force-with-lease is safer.", i) }
+            if c == "git" && sub == "clean" { push(.warn, "git clean deletes untracked files for good.", i) }
+            if c == "sed" && st.has("-i") {
+                if let suffix = st.value("-i") {
+                    if suffix.isEmpty { push(.info, "sed -i '' edits the file in place, with no backup.", i) }
+                    else { push(.info, "sed -i edits the file in place and keeps a backup with that suffix.", i) }
+                } else {
+                    push(.warn, "On macOS, sed -i needs a suffix argument. Use  sed -i '' …  to edit in place without a backup.", i)
+                }
+            }
+            if c == "ls" && st.words.contains(where: { $0.value == "--color" || $0.value.hasPrefix("--color=") }) { push(.warn, "macOS ls has no --color. Use -G, or set CLICOLOR=1.", i) }
+            if c == "grep" && st.words.contains(where: { matches("^-[A-Za-z]*P[A-Za-z]*$", $0.value) }) { push(.warn, "macOS grep has no -P (Perl patterns). Use -E, or install GNU grep.", i) }
+            if c == "du" && st.words.contains(where: { $0.value.hasPrefix("--max-depth") }) { push(.warn, "macOS du spells this -d <depth>.", i) }
+            if c == "xargs" && st.words.contains(where: { $0.value == "-r" }) { push(.info, "macOS xargs already skips running on empty input, so -r is not needed.", i) }
+            if c == "head", let n = st.value("-n"), matches("^-[0-9]+$", n) { push(.warn, "macOS head cannot take a negative count.", i) }
+            if c == "head", st.uses.contains(where: { $0.shorthand }), let n = st.value("-n") { push(.info, "-\(n) is the older way to write -n \(n). It still works.", i) }
+            if c == "uniq" && (i == 0 || stages[i - 1].command != "sort") { push(.info, "uniq only joins repeats that are next to each other. Sort first to catch them all.", i) }
+            if c == "grep" && i > 0 && stages[i - 1].command == "ps" { push(.info, "ps lists the grep process too, so the search can match itself.", i) }
+            if c == "head" && i > 0 && stages[i - 1].command == "ls" && stages[i - 1].has("-l") && i - 1 < links.count && links[i - 1].op == "|" {
+                if let hn = st.value("-n").flatMap({ Int($0) }), hn > 0 {
+                    push(.info, "ls -l prints a “total” line first, so head -\(hn) shows that line" + (hn > 1 ? " plus only \(plural(String(hn - 1), "file"))" : " and no files") + ".", i)
+                } else {
+                    push(.info, "ls -l prints a “total” line first, which counts as one of the lines head keeps.", i)
+                }
+            }
+            for r in st.redirects where r.op == ">" {
+                if let w = r.word { push(.warn, "> replaces \(w.value) if it already exists. >> would add to it instead.", i) }
+            }
+            if c == "curl", i < links.count, links[i].op == "|", i + 1 < stages.count, let next = stages[i + 1].command, ["sh", "bash", "zsh"].contains(next) {
+                push(.danger, "This runs whatever the address returns as a script. Read it first.", i)
+            }
+            if st.commandIsPlaceholder { push(.info, "The command in {{command}} is yours to fill in.", i) }
+        }
+        return notes
+    }
+
+    // MARK: Lenses
+
+    /// Applies a `chmod` mode (octal or symbolic) to nine permission bits, or nil when it is not one.
+    static func applyMode(_ current: [Bool], _ mode: String, isDirectory: Bool) -> [Bool]? {
+        var bits = current
+        if matches("^[0-7]{3,4}$", mode) {
+            let digits = mode.suffix(3).compactMap { Int(String($0)) }
+            bits = []
+            for n in digits { bits += [n & 4 != 0, n & 2 != 0, n & 1 != 0] }
+            return bits
+        }
+        for clause in mode.split(separator: ",", omittingEmptySubsequences: false).map(String.init) {
+            guard let m = groups("^([ugoa]*)((?:[-+=][rwxXst]*)+)$", clause) else { return nil }
+            let who = (m[1] ?? "").isEmpty ? "a" : (m[1] ?? "")
+            var targets: [Int] = []
+            if who.contains("a") || who.contains("u") { targets.append(0) }
+            if who.contains("a") || who.contains("g") { targets.append(1) }
+            if who.contains("a") || who.contains("o") { targets.append(2) }
+            let spec = m[2] ?? ""
+            var ops: [String] = []
+            var curOp = ""
+            for ch in spec {
+                if "-+=".contains(ch) { if !curOp.isEmpty { ops.append(curOp) }; curOp = String(ch) } else { curOp.append(ch) }
+            }
+            if !curOp.isEmpty { ops.append(curOp) }
+            for op in ops {
+                let kind = op.first!
+                let perms = op.dropFirst().filter { $0 != "s" && $0 != "t" }
+                for t in targets {
+                    if kind == "=" { for k in 0..<3 { bits[t * 3 + k] = false } }
+                    for p in perms {
+                        if p == "X" {
+                            if isDirectory || (0..<9).contains(where: { $0 % 3 == 2 && bits[$0] }) { bits[t * 3 + 2] = kind != "-" }
+                            continue
+                        }
+                        let idx = p == "r" ? 0 : p == "w" ? 1 : 2
+                        bits[t * 3 + idx] = kind != "-"
+                    }
+                }
+            }
+        }
+        return bits
+    }
+
+    private static func bits(of mode: String) -> [Bool] { mode.map { $0 != "-" } }
+    private static func bitString(_ b: [Bool]) -> String { String(b.enumerated().map { $0.element ? Array("rwx")[$0.offset % 3] : "-" }) }
+    private static func octal(_ b: [Bool]) -> String {
+        (0..<3).map { g in String((b[g * 3] ? 4 : 0) + (b[g * 3 + 1] ? 2 : 0) + (b[g * 3 + 2] ? 1 : 0)) }.joined()
+    }
+    private static func describe(_ b: ArraySlice<Bool>) -> String {
+        let a = Array(b)
+        var parts: [String] = []
+        if a[0] { parts.append("read") }
+        if a[1] { parts.append("change") }
+        if a[2] { parts.append("run") }
+        if parts.isEmpty { return "nothing" }
+        return parts.count == 1 ? parts[0] : parts.dropLast().joined(separator: ", ") + " and " + parts.last!
+    }
+
+    private static func chmodLens(_ st: Stage, _ context: Context) -> ChmodLens? {
+        guard st.command == "chmod", let mode = st.positional.first?.value, !isPlaceholder(mode) else { return nil }
+        let targetName = st.positional.count > 1 ? st.positional[1].value : nil
+        let known = targetName.flatMap { context.file($0) }
+        let isDir = known?.isDirectory ?? false
+        let cur = known?.mode ?? "rw-r--r--"
+        guard cur.count == 9, let after = applyMode(bits(of: cur), mode, isDirectory: isDir) else { return nil }
+        let before = bits(of: cur)
+        let o = describe(after[0..<3]), g = describe(after[3..<6]), e = describe(after[6..<9])
+        let words = g == e ? "the owner can \(o), everyone else can \(g)" : "the owner can \(o), the group can \(g), everyone else can \(e)"
+        return ChmodLens(before: before, after: after, beforeText: cur, afterText: bitString(after), octal: octal(after),
+                         file: targetName, known: known != nil, isDirectory: isDir, words: words, same: before == after)
+    }
+
+    private static func resetLens(_ st: Stage) -> ResetLens? {
+        guard st.command == "git", st.subcommand?.names[0] == "reset" else { return nil }
+        let mode: ResetLens.Mode = st.has("--hard") ? .hard : st.has("--soft") ? .soft : .mixed
+        let target = st.positional.first?.value ?? "HEAD"
+        var back = 0
+        if let g = groups("^HEAD~([0-9]+)$", target), let n = g[1] { back = Int(n) ?? 0 }
+        else if target == "HEAD^" { back = 1 }
+        let isRev = matches("^HEAD([~^][0-9]*)?$", target)
+        return ResetLens(mode: mode, target: target, back: back, isRevision: isRev,
+                         fileReset: !st.positional.isEmpty && !isRev && mode == .mixed)
+    }
+
+    private static func lens(_ parsed: Parsed, _ context: Context) -> Lens? {
+        guard parsed.stages.count == 1 else { return nil }
+        let st = parsed.stages[0]
+        if st.command == "chmod" { return chmodLens(st, context).map { Lens.chmod($0) } }
+        if let l = resetLens(st) {
+            if !l.isRevision || l.back > 3 { return nil }
+            return .gitReset(l)
+        }
+        return nil
+    }
+}
+
+// MARK: Editing the line from the page
+
+extension CommandExplainer {
+    /// Adds a flag of `program` to the line, or takes it out when it is already there. A letter joins an
+    /// existing cluster (`-lt` + `h` is `-lth`); a program not in the line is appended as a new stage.
+    static func toggleFlag(in text: String, program: String, flag: SpecEntry, subcommand: String? = nil, context: Context = Context()) -> String {
+        let parsed = parse(text, context: context)
+        let ns = text as NSString
+        func cut(_ a: Int, _ b: Int) -> String { ns.substring(with: NSRange(location: a, length: b - a)) }
+        let name = flag.names[0]
+        let value = flag.takesSeparateValue ? " {{value}}" : ""
+
+        guard let st = parsed.stages.first(where: { $0.command == program && (subcommand == nil || $0.subcommand?.names[0] == subcommand) }) else {
+            let sub = subcommand.map { " " + $0 } ?? ""
+            let base = !text.trimmingCharacters(in: .whitespaces).isEmpty && !parsed.stages.isEmpty ? text.trimmingCharacters(in: .whitespaces) + " | " : ""
+            return base + program + sub + " " + name + value
+        }
+        if let u = st.uses.first(where: { $0.entry.names.contains(name) }) {
+            // A letter inside a cluster: drop the letter, not the dash.
+            if let w = st.words.first(where: { u.start >= $0.start && u.end <= $0.end }),
+               matches("^-[A-Za-z0-9@]+$", w.raw), w.raw.count > 2, u.end - u.start == 1 {
+                return cut(0, u.start) + cut(u.end, ns.length)
+            }
+            var s = u.start
+            while s > 0, ns.character(at: s - 1) == 0x20 { s -= 1 }
+            return cut(0, s) + cut(u.end, ns.length)
+        }
+        let anchor = st.subWord ?? st.commandWord!
+        let isLetter = matches("^-[A-Za-z0-9]$", name) && !flag.takesSeparateValue
+        if isLetter,
+           let cluster = st.words.first(where: { w in
+               matches("^-[A-Za-z0-9@]+$", w.raw) && w.start > anchor.end
+                   && st.uses.contains { $0.start >= w.start && $0.end <= w.end && $0.valueWord == nil && !$0.attached }
+                   && !st.uses.contains { $0.valueWord != nil && $0.start >= w.start && $0.start < w.end }
+           }) {
+            return cut(0, cluster.end) + String(name.dropFirst()) + cut(cluster.end, ns.length)
+        }
+        return cut(0, anchor.end) + " " + name + value + cut(anchor.end, ns.length)
+    }
+
+    /// Replaces the `index`th `{{placeholder}}` with `value`, quoting it when it holds a space and is not already inside quotes.
+    static func fillPlaceholder(in text: String, index: Int, with value: String) -> String? {
+        let all = placeholders(in: text)
+        guard index >= 0, index < all.count, !value.isEmpty else { return nil }
+        let r = all[index].range
+        let ns = text as NSString
+        let before = ns.substring(to: r.lowerBound)
+        func odd(_ c: Character) -> Bool { before.filter { $0 == c }.count % 2 == 1 }
+        let quoted = odd("\"") || odd("'")
+        let shown = !quoted && value.contains(where: { $0 == " " || $0 == "\t" }) ? "'\(value)'" : value
+        return before + shown + ns.substring(from: r.upperBound)
+    }
+
+    /// Puts `subcommand` after `program` in the line (`git` becomes `git commit`), or in place of the one already there.
+    static func useSubcommand(in text: String, program: String, subcommand: String, context: Context = Context()) -> String {
+        let parsed = parse(text, context: context)
+        let ns = text as NSString
+        guard let st = parsed.stages.first(where: { $0.command == program }), let cw = st.commandWord else {
+            let base = !text.trimmingCharacters(in: .whitespaces).isEmpty && !parsed.stages.isEmpty ? text.trimmingCharacters(in: .whitespaces) + " | " : ""
+            return base + program + " " + subcommand
+        }
+        if let sw = st.subWord {
+            return ns.substring(to: sw.start) + subcommand + ns.substring(from: sw.end)
+        }
+        return ns.substring(to: cw.end) + " " + subcommand + ns.substring(from: cw.end)
+    }
+}

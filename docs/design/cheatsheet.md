@@ -14,7 +14,7 @@ the command whose text shares none of them.
 ## Content: three layers, one page per program
 
 1. **Flags** are not written here. The composer already keeps flags and subcommands for
-   33 tools in `CommandSpecs` for Tab completion; the page reads that table, so a flag is
+   70 tools in `CommandSpecs` for Tab completion; the page reads that table, so a flag is
    written down once. A test requires every tool in it to have a page.
 2. **Recipes written for the app** (`CheatsheetCuratedData.swift`): 48 programs and 467
    recipes, for the BSD versions of the tools macOS ships (`sed -i ''`, `du -d 1`,
@@ -202,9 +202,28 @@ whether Homebrew's manual pages are found from an app's `PATH`. `PATH` is extend
 folders on the path. If they are not found, the section says there is no page and **Open in
 terminal** still works with the terminal's own environment.
 
+## The Workbench
+
+A dock under the page that explains a command as it is typed, or built by pressing flags,
+subcommands and examples on the page. Nothing is run; the design mock and its notes are in
+`docs/design/cheatsheet-workbench-mock/`.
+
+- `CommandExplainer` (Foundation-only) splits a line into stages and words, matches each to
+  `CommandSpecs`, and returns rows, a one-line sentence, notes, and a diagram lens for
+  `chmod` and `git reset`. It also edits the line: `toggleFlag`, `useSubcommand`,
+  `fillPlaceholder`.
+- `CommandSimulator` (Foundation-only) runs `ls cat head tail wc sort uniq cut grep find
+  echo sed awk pbcopy` over a made-up folder, `~/projects/atlas`. Anything else is shown as
+  not simulated, and mutating commands are skipped, never faked.
+- `CheatsheetWorkbench.swift` is the SwiftUI view over both, kept thin.
+- Both logic files are compiled and checked in CI by `scripts/input-logic-check`.
+- The flag tables added for the Essentials (chmod, chown, kill, ps, lsof, mdfind, pbcopy,
+  ping, rsync, tmux, xargs, zip, awk) were drafted from memory and still need checking
+  against Apple's man pages.
+
 ## Not done
 
-navi's fill-in prompts for `{{placeholders}}`; cheats of your own; Linux, Windows and
+cheats of your own; Linux, Windows and
 non-English tldr pages; a menu command or a keyboard shortcut (the page is on the rail
 and in the command palette); on-device embeddings; a bump for programs that are
 installed on this Mac. The last is the likeliest next step — the page-written-for-the-app
