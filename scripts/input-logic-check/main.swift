@@ -20195,6 +20195,9 @@ func checkCommandExplainer() {
     check(X.fillPlaceholder(in: "grep -i '{{text}}' {{file}}", index: 0, with: "two words") == "grep -i 'two words' {{file}}", "a fill inside quotes is left bare")
     check(X.fillPlaceholder(in: "cat {{file}}", index: 0, with: "my file.txt") == "cat 'my file.txt'", "a fill with a space is quoted")
     check(X.fillPlaceholder(in: "cat {{file}}", index: 3, with: "x") == nil, "no such placeholder")
+    check(X.useSubcommand(in: "git", program: "git", subcommand: "commit") == "git commit", "a subcommand after the command")
+    check(X.useSubcommand(in: "git status -s", program: "git", subcommand: "log") == "git log -s", "a subcommand in place of the one there")
+    check(X.useSubcommand(in: "", program: "git", subcommand: "log") == "git log", "a subcommand on an empty line")
 }
 checkCommandExplainer()
 

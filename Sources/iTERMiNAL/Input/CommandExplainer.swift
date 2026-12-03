@@ -1097,4 +1097,18 @@ extension CommandExplainer {
         let shown = !quoted && value.contains(where: { $0 == " " || $0 == "\t" }) ? "'\(value)'" : value
         return before + shown + ns.substring(from: r.upperBound)
     }
+
+    /// Puts `subcommand` after `program` in the line (`git` becomes `git commit`), or in place of the one already there.
+    static func useSubcommand(in text: String, program: String, subcommand: String, context: Context = Context()) -> String {
+        let parsed = parse(text, context: context)
+        let ns = text as NSString
+        guard let st = parsed.stages.first(where: { $0.command == program }), let cw = st.commandWord else {
+            let base = !text.trimmingCharacters(in: .whitespaces).isEmpty && !parsed.stages.isEmpty ? text.trimmingCharacters(in: .whitespaces) + " | " : ""
+            return base + program + " " + subcommand
+        }
+        if let sw = st.subWord {
+            return ns.substring(to: sw.start) + subcommand + ns.substring(from: sw.end)
+        }
+        return ns.substring(to: cw.end) + " " + subcommand + ns.substring(from: cw.end)
+    }
 }
