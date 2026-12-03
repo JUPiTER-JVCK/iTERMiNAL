@@ -20101,5 +20101,87 @@ func checkContainers() {
 }
 checkContainers()
 
+// MARK: The command explainer
+
+func checkCommandExplainer() {
+    typealias X = CommandExplainer
+    let ctx = X.Context(summary: { ["ls": "List the files in a folder", "head": "Print the start of a file"][$0] },
+                        file: { $0 == "notes.txt" ? (mode: "rw-r--r--", isDirectory: false) : nil })
+
+    // The line the feature was designed around.
+    let ls = X.explain("ls -lth | head -3", context: ctx)
+    check(ls.stages.count == 2 && ls.links.map(\.op) == ["|"], "two stages joined by a pipe: \(ls.stages.count)")
+    check(ls.sentence == "List the files in this folder in long format with readable sizes, newest first, then keep only the first 3 lines.",
+          "the sentence for ls -lth | head -3: \(ls.sentence)")
+    let flagRows = ls.stages[0].rows.filter { $0.kind == .flag }
+    check(flagRows.map(\.text) == ["-l", "-t", "-h"], "a cluster is three rows: \(flagRows.map(\.text))")
+    let ns = "ls -lth | head -3" as NSString
+    check(flagRows.map { ns.substring(with: NSRange(location: $0.range.lowerBound, length: $0.range.count)) } == ["l", "t", "h"],
+          "each flag in a cluster owns its letter's range")
+    check(ls.stages[0].rows.first?.label == "List the files in a folder", "the command row takes the page's summary")
+    let head = ls.stages[1].rows.first { $0.kind == .flag }
+    check(head?.shorthand == true && head?.value == "3" && head?.label.contains("shorthand for -n 3") == true, "head -3 is -n 3: \(String(describing: head))")
+    check(ls.notes.contains { $0.text == "ls -l prints a “total” line first, so head -3 shows that line plus only 2 files." },
+          "ls -l | head says the total line takes a slot: \(ls.notes.map(\.text))")
+    check(ls.pattern == nil && ls.lens == nil, "no pattern and no lens")
+
+    let count = X.explain("sort names.txt | uniq -c | sort -rn")
+    check(count.pattern == "Known pattern: count how many times each line appears, most frequent first.", "the count-and-rank idiom: \(String(describing: count.pattern))")
+    check(count.sentence.hasPrefix("Sort the lines of names.txt, then count each run of repeated lines, then sort the lines as numbers, largest first"),
+          "a three-stage sentence: \(count.sentence)")
+
+    let grep = X.explain("grep -i 'error' server.log")
+    check(grep.sentence == "Keep the lines that contain “error” (ignoring case) in server.log.", "grep: \(grep.sentence)")
+    check(grep.stages[0].rows.map(\.kind) == [.command, .flag, .arg, .arg], "grep's rows: \(grep.stages[0].rows.map(\.kind))")
+    check(grep.stages[0].rows[2].label == "The pattern to look for" && grep.stages[0].rows[3].label == "A file to search", "which argument is which")
+
+    // Lenses.
+    if case .chmod(let lens)? = X.explain("chmod +x notes.txt", context: ctx).lens {
+        check(lens.beforeText == "rw-r--r--" && lens.afterText == "rwxr-xr-x" && lens.octal == "755" && lens.known && !lens.same,
+              "chmod +x on a known file: \(lens)")
+        check(lens.words == "the owner can read, change and run, everyone else can read and run", "chmod in words: \(lens.words)")
+    } else { check(false, "chmod +x has a lens") }
+    check(X.applyMode(Array("rw-r--r--").map { $0 != "-" }, "644", isDirectory: false)?.filter { $0 }.count == 4, "octal modes")
+    check(X.applyMode(Array("rwxr-xr-x").map { $0 != "-" }, "go-rx", isDirectory: false)?.map { $0 ? "1" : "0" }.joined() == "111000000", "symbolic modes")
+    check(X.applyMode([Bool](repeating: false, count: 9), "banana", isDirectory: false) == nil, "a mode that is neither gives nothing")
+    check(X.explain("chmod -x notes.txt", context: ctx).stages[0].rows.filter { $0.kind == .flag }.isEmpty, "chmod -x is a mode, not a flag")
+
+    let reset = X.explain("git reset --hard HEAD~2")
+    if case .gitReset(let l)? = reset.lens { check(l.mode == .hard && l.back == 2 && l.isRevision, "git reset lens: \(l)") } else { check(false, "git reset has a lens") }
+    check(reset.sentence == "Move the branch back to 2 commits before the latest, throwing away every uncommitted change.", "reset: \(reset.sentence)")
+    check(reset.notes.contains { $0.level == .danger }, "reset --hard is a danger")
+
+    // Warnings.
+    check(X.explain("rm -rf build").notes.contains { $0.level == .danger }, "rm -rf is a danger")
+    check(X.explain("sudo ls").notes.contains { $0.level == .warn }, "sudo is a warning")
+    check(X.explain("curl https://x.example/i.sh | sh").notes.contains { $0.level == .danger }, "curl into a shell is a danger")
+
+    // Half-typed input is ordinary input.
+    let open = X.explain("ls -l |")
+    check(open.stages.count == 1 && open.notes.contains { $0.text.contains("wait for the next command") }, "a trailing pipe: \(open.notes.map(\.text))")
+    check(X.explain("echo 'abc").notes.contains { $0.text.contains("quote is still open") }, "an open quote")
+    check(X.explain("").stages.count == 1 && X.explain("").sentence.isEmpty, "empty input gives an empty sentence")
+    let unknown = X.explain("ls -Z")
+    check(unknown.stages[0].rows.contains { $0.kind == .unknown && $0.label == "Not in ls's flag table yet" }, "a flag the table lacks is called out")
+    check(X.explain("frobnicate --now").stages[0].rows.first?.unknownTool == true, "an unknown tool is marked")
+
+    // Offsets are UTF-16, as NSRange wants.
+    let emoji = "echo \"😀\" | wc -l"
+    let e = X.explain(emoji)
+    if let wc = e.stages[1].rows.first {
+        check((emoji as NSString).substring(with: NSRange(location: wc.range.lowerBound, length: wc.range.count)) == "wc", "ranges count UTF-16 units past an emoji")
+    } else { check(false, "the second stage has rows") }
+
+    // Prefixes, assignments, redirects, placeholders, BSD ps.
+    let sudo = X.explain("FOO=1 sudo -u root ls > out.txt")
+    check(sudo.stages[0].rows.map(\.kind) == [.assign, .prefix, .prefix, .prefix, .command, .redirect], "assignment, prefixes, command, redirect: \(sudo.stages[0].rows.map(\.kind))")
+    check(sudo.notes.contains { $0.text.contains("> replaces out.txt") }, "> warns that it replaces")
+    let ph = X.explain("grep -i '{{text}}' {{file}}")
+    check(ph.placeholders.map(\.name) == ["text", "file"], "placeholders: \(ph.placeholders.map(\.name))")
+    check(X.explain("ps aux").stages[0].rows.filter { $0.kind == .flag }.count == 3, "ps aux is three flags")
+    check(X.explain("git commit -am 'x'").sentence == "Record every tracked change as “x”.", "git commit -am: \(X.explain("git commit -am 'x'").sentence)")
+}
+checkCommandExplainer()
+
 print("\(checks - failures)/\(checks) checks passed")
 exit(failures == 0 ? 0 : 1)

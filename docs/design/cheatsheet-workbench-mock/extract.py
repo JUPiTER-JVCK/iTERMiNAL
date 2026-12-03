@@ -187,7 +187,8 @@ cmd echo
 opt | -n | Do not print the final newline
 """
 for name, sp in parse_specs(DRAFT, "draft").items():
-    assert name not in specs, name
+    if name in specs:  # now in CommandSpecs.swift itself
+        continue
     specs[name] = sp
 for name, sp in parse_specs(EXTRA, "extra").items():
     assert name not in specs, name

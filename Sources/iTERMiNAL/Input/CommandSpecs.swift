@@ -1197,6 +1197,106 @@ enum CommandSpecs {
     sopt rm | -f, --force | Remove even if running
     sopt rm | -v, --volumes | Also remove anonymous volumes
     sopt rmi | -f, --force | Force removal
+    # Tools whose Cheatsheet page had no flag table. Written from the option lists in
+    # the BSD manual pages and kept to flags that are certain; check them against Apple's
+    # pages the way the rest of the table was before relying on them.
+    cmd chmod
+    opt | -R | Change folders and everything in them
+    opt | -v | Print each file as it is changed
+    opt | -h | Change a link itself, not what it points to
+    cmd chown
+    opt | -R | Change folders and everything in them
+    opt | -v | Print each file as it is changed
+    opt | -h | Change a link itself, not what it points to
+    cmd kill
+    opt | -s <signal> | Send this signal by name
+    opt | -l | List the signal names
+    opt | -9 | Stop at once (KILL); the program gets no chance to clean up
+    opt | -15 | Ask politely to stop (TERM), the default
+    opt | -1 | Hang up (HUP); many programs reload their settings
+    opt | -2 | Interrupt (INT), as Control-C does
+    opt | -3 | Quit (QUIT) and dump a core file
+    opt | -KILL | Stop at once; the program gets no chance to clean up
+    opt | -TERM | Ask politely to stop, the default
+    opt | -HUP | Hang up; many programs reload their settings
+    opt | -INT | Interrupt, as Control-C does
+    opt | -STOP | Pause the process
+    opt | -CONT | Resume a paused process
+    cmd ps
+    opt | -A | Show every process
+    opt | -a | Show processes from all users
+    opt | -x | Include processes with no terminal
+    opt | -u | Show user, CPU and memory columns
+    opt | -e | Show each process's environment as well
+    opt | -r | Sort by CPU use
+    opt | -m | Sort by memory use
+    opt | -p <pid> | Only this process
+    opt | -o <columns> | Choose the columns to show
+    opt | -w | Use a wider line
+    cmd lsof
+    opt | -i <address> | Network connections, for example :8080
+    opt | -t | Print only process IDs
+    opt | -p <pid> | Files opened by this process
+    opt | -u <user> | Files opened by this user
+    opt | -P | Show port numbers, not names
+    opt | -n | Do not look up host names
+    opt | -c <name> | Processes whose command starts with this
+    cmd mdfind
+    opt | -name <name> | Match file names only
+    opt | -onlyin <folder> | Search only inside this folder
+    opt | -count | Print how many matched, not the matches
+    opt | -0 | Separate results with NUL (for xargs -0)
+    cmd pbcopy
+    opt | -pboard <name> | Use this pasteboard instead of the general one
+    cmd ping
+    opt | -c <count> | Stop after this many replies
+    opt | -i <seconds> | Wait this long between packets
+    opt | -t <seconds> | Give up after this long
+    opt | -q | Print only the summary
+    opt | -n | Show addresses, not names
+    cmd rsync
+    opt | -a, --archive | Keep permissions, dates and links; copy folders
+    opt | -v, --verbose | Show each file as it is copied
+    opt | -z, --compress | Compress data on the way
+    opt | -n, --dry-run | Show what would be copied
+    opt | -h, --human-readable | Show sizes people can read
+    opt | -P | Show progress and keep partly copied files
+    opt | --progress | Show progress for each file
+    opt | --delete | Delete files at the destination that are not in the source
+    opt | --exclude=<pattern> | Leave out files that match
+    opt | -e <command> | Use this remote shell, for example ssh
+    cmd tmux
+    sub new, new-session | Start a new session
+    sub attach, attach-session, a | Reattach to a session
+    sub ls, list-sessions | List sessions
+    sub kill-session | End a session
+    sub kill-server | End every session and the server
+    sub split-window | Split the pane
+    sopt new, new-session | -s <name> | Name the session
+    sopt new, new-session | -d | Start it detached, without attaching
+    sopt attach, attach-session, a | -t <name> | Session to attach to
+    sopt attach, attach-session, a | -d | Detach other clients first
+    sopt kill-session | -t <name> | Session to end
+    sopt split-window | -h | Split side by side
+    sopt split-window | -v | Split top and bottom
+    cmd xargs
+    opt | -n <count> | Use at most this many arguments per command
+    opt | -I <name> | Replace this name in the command with each input line
+    opt | -0 | Input items are separated by NUL, not whitespace
+    opt | -P <jobs> | Run this many commands at once
+    opt | -p | Ask before running each command
+    opt | -t | Print each command before running it
+    cmd zip
+    opt | -r | Include folders and everything in them
+    opt | -e | Encrypt with a password
+    opt | -q | Run quietly
+    opt | -j | Store file names without their folders
+    opt | -x <pattern> | Leave out files that match
+    opt | -9 | Compress as much as possible
+    cmd awk
+    opt | -F <separator> | Split each line on this separator
+    opt | -f <file> | Read the program from a file
+    opt | -v <name=value> | Set a variable before the program runs
     """
     // swiftlint:enable line_length
 }
