@@ -502,6 +502,25 @@ jobs:
       - name: Generate Xcode project
         run: xcodegen generate
 
+      # SwiftPM's checkouts (SwiftTerm, pinned in project.yml) and the compiled
+      # intermediates are what a cold build spends most of its time on. Both
+      # are restored here so a push only recompiles what changed. Products are
+      # deliberately not cached: the Build step relinks them, and the checks
+      # below must see what this run produced, not a previous one.
+      #
+      # The key covers project.yml, which holds the package pins, and the
+      # scripts that feed the bundle. A restore-key falls back to the newest
+      # cache for the same inputs, so a new commit still starts warm.
+      - name: Restore build cache
+        uses: actions/cache@v6
+        with:
+          path: |
+            build/SourcePackages
+            build/Build/Intermediates.noindex
+          key: xcode-${{ runner.os }}-${{ hashFiles('project.yml', 'scripts/**') }}-${{ github.run_id }}
+          restore-keys: |
+            xcode-${{ runner.os }}-${{ hashFiles('project.yml', 'scripts/**') }}-
+
       - name: Build
         env:
           RELEASE_VERSION: ${{ inputs.version }}
