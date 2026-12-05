@@ -169,6 +169,8 @@ struct ArgSlot: Equatable {
     /// The slot is not there when any of these flags is: `grep -e x file` has no
     /// pattern argument, since the flag gave it.
     var unless: [String] = []
+    /// What the argument starts as when the builder starts the command (`start:`): `find` looks in `.`.
+    var start: String? = nil
     /// How the argument reads in a sentence ("under {v}"). Without one it is left out of it.
     var says: String? = nil
 }
@@ -226,7 +228,8 @@ struct CommandSpec: Equatable {
 /// `arg` line says how it reads in one. A tool with a `does` line is explained from these.
 ///
 /// `arg | ROLE` says what a plain argument is, in order, with the same optional parts and
-/// `unless: -e, -f` (the slot is absent when any of those flags is) and a bare `last`
+/// `unless: -e, -f` (the slot is absent when any of those flags is), `start: .` (what the builder
+/// puts there when it starts the command) and a bare `last`
 /// (the final argument, when there are two or more). The final slot covers any more.
 ///
 /// A `sub`, `opt` or `sopt` line may end with more ` | key: value` parts:
@@ -506,8 +509,11 @@ enum CommandSpecs {
                 else { slot.unless = names }
             case "says":
                 if let says = checkedSays(value, takesValue: true, problem: problem) { slot.says = says }
+            case "start":
+                if value.isEmpty || value.contains(" ") { problem("`start:` is one word") }
+                else { slot.start = value }
             default:
-                problem("`\(key):` is not a part an arg line can have (they are kind, says, unless and last)")
+                problem("`\(key):` is not a part an arg line can have (they are kind, says, unless, start and last)")
             }
         }
     }
@@ -953,7 +959,7 @@ enum CommandSpecs {
     opt | -f <file> | Read the script from a file
 
     cmd find
-    arg | Where to start looking
+    arg | Where to start looking | start: .
     arg | A path to search
     opt | -name <pattern> | Name matches the pattern (case sensitive) | kind: glob | place: after-args | group: Match
     opt | -iname <pattern> | Name matches the pattern (ignoring case) | kind: glob | place: after-args | group: Match

@@ -1241,7 +1241,7 @@ enum CommandExplainer {
     /// backtick). A kind the table wrote down is trusted more than one guessed
     /// from a placeholder's name, so a mismatch with the first is an error and
     /// with the second only a warning.
-    private static func valueProblem(_ u: Use, in st: Stage, text: String) -> (level: NoteLevel, text: String)? {
+    static func valueProblem(_ u: Use, in st: Stage, text: String) -> (level: NoteLevel, text: String)? {
         guard let value = u.value, let kind = u.entry.valueKind, !isPlaceholder(value),
               !value.contains("$"), !value.contains("`") else { return nil }
         let level: NoteLevel = u.entry.kind == nil ? .warn : .danger
@@ -1260,7 +1260,7 @@ enum CommandExplainer {
     /// What is wrong with `value` for a number or choice `kind`, said of `name`
     /// (a flag as typed, or an argument's role). Nil when it fits, and for any
     /// other kind: text, paths and patterns take anything.
-    private static func mismatch(_ value: String, _ kind: ValueKind, named name: String) -> String? {
+    static func mismatch(_ value: String, _ kind: ValueKind, named name: String) -> String? {
         switch kind {
         case .number where !matches("^[0-9]+$", value):
             return "\(name) takes a whole number, not “\(value)”."
@@ -1533,11 +1533,49 @@ extension CommandExplainer {
         expand ? value : shellQuote(value)
     }
 
+    /// Whether a value has something in it the shell would work on, and is still one word if it is
+    /// left for the shell.
+    static func canExpand(_ value: String) -> Bool {
+        !isPlaceholder(value) && value.contains { "$*~`".contains($0) } && !value.contains { $0.isWhitespace }
+            && shellMeaning(value) != .separatesCommands
+    }
+
+    /// Whether the shell works on a value written as `raw`: bare, or in double quotes with a `$` or a
+    /// backtick in it.
+    static func isExpanded(raw: String, value: String) -> Bool {
+        guard canExpand(value) else { return false }
+        if raw == value { return true }
+        return isDoubleQuoted(raw) && value.contains { "$`".contains($0) }
+    }
+
+    private static func isDoubleQuoted(_ raw: String) -> Bool { raw.count >= 2 && raw.hasPrefix("\"") && raw.hasSuffix("\"") }
+
+    /// How the value of `use` is written in `text`.
+    static func rawValue(of use: Use, in text: String) -> String {
+        if let w = use.valueWord { return w.raw }
+        let ns = text as NSString
+        guard use.start >= 0, use.start < use.end, use.end <= ns.length else { return "" }
+        if use.shorthand || use.attached { return ns.substring(with: NSRange(location: use.start + 1, length: use.end - use.start - 1)) }
+        let word = ns.substring(with: NSRange(location: use.start, length: use.end - use.start))
+        return word.firstIndex(of: "=").map { String(word[word.index(after: $0)...]) } ?? ""
+    }
+
+    /// `value` written in place of `raw`. One the shell is to work on stays in double quotes if it
+    /// was in them, so that what a variable holds is not split into words.
+    private static func written(_ value: String, over raw: String, expand: Bool) -> String {
+        let expand = expand && canExpand(value)
+        guard expand, isDoubleQuoted(raw) else { return written(value, expand: expand) }
+        return "\"" + value.reduce(into: "") { out, c in
+            if c == "\"" || c == "\\" { out.append("\\") }
+            out.append(c)
+        } + "\""
+    }
+
     /// The line with `use`'s value set: in the word after the flag, after its `=`, or straight after
     /// its letter, wherever it was written. A flag that takes no value is left alone.
     static func setValue(in text: String, of use: Use, to value: String, expand: Bool = false) -> String {
         let ns = text as NSString
-        let q = written(value, expand: expand)
+        let q = written(value, over: rawValue(of: use, in: text), expand: expand)
         func replacing(_ a: Int, _ b: Int, _ s: String) -> String {
             guard a >= 0, a <= b, b <= ns.length else { return text }
             return ns.replacingCharacters(in: NSRange(location: a, length: b - a), with: s)
@@ -1573,7 +1611,7 @@ extension CommandExplainer {
         let held = st.positional.indices.filter { argSlot(st, $0) == wanted }
         if held.indices.contains(occurrence) {
             let i = held[occurrence], w = st.positional[i]
-            if !value.isEmpty { return replacing(w.start, w.end, written(value, expand: expand)) }
+            if !value.isEmpty { return replacing(w.start, w.end, written(value, over: w.raw, expand: expand)) }
             if i < st.positional.count - 1 { return replacing(w.start, w.end, "{{argument}}") }
             var from = w.start
             while from > 0, ns.character(at: from - 1) == 0x20 { from -= 1 }
@@ -1584,7 +1622,7 @@ extension CommandExplainer {
         let leading = st.positional.indices.filter { argSlot(st, $0)?.isLast != true }.map { st.positional[$0] }
         let before = wanted.isLast ? 1 : (present.filter { !$0.isLast }.firstIndex(of: wanted) ?? 0) + occurrence
         let padding = Array(repeating: "{{argument}}", count: max(0, before - leading.count))
-        let new = (padding + [written(value, expand: expand)]).joined(separator: " ")
+        let new = (padding + [written(value, over: "", expand: expand)]).joined(separator: " ")
         if let last = (wanted.isLast ? st.positional.last : leading.last) {
             return replacing(last.end, last.end, " " + new)
         }

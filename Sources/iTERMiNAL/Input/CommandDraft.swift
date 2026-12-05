@@ -151,7 +151,8 @@ extension CommandDraft {
     /// draw it comes from the table, so what the controls are can be checked without a window.
     struct Field: Equatable, Identifiable {
         enum Source: Equatable {
-            case flag(name: String)
+            /// A flag by its first name; `occurrence` counts the times a repeated one is on the line.
+            case flag(name: String, occurrence: Int = 0)
             /// A slot by its place among the tool's `arg` lines, and which of the words it holds.
             case argument(slot: Int, occurrence: Int)
         }
@@ -170,10 +171,16 @@ extension CommandDraft {
         var value: String?
         /// Why the flag cannot be turned on, when something on the line rules it out.
         var disabledReason: String?
+        /// What using the flag risks by itself.
+        var risk: Risk = .normal
+        /// The shell works on the value as it is written now.
+        var isExpanded = false
+        /// What is wrong with the value for its kind.
+        var problem: String?
 
         var id: String {
             switch source {
-            case .flag(let name): return "s\(stage).flag.\(name)"
+            case .flag(let name, let n): return "s\(stage).flag.\(name)" + (n > 0 ? ".\(n)" : "")
             case .argument(let slot, let n): return "s\(stage).arg\(slot).\(n)"
             }
         }
@@ -186,6 +193,8 @@ extension CommandDraft {
         var subcommand: String?
         var arguments: [Field]
         var options: [Field]
+        /// Every plain argument on the line has a field. When not, a view has to offer them as words.
+        var coversArguments: Bool
 
         /// The options' sections, in the order the table first names them.
         var groups: [String] {
@@ -197,34 +206,78 @@ extension CommandDraft {
 
     /// The section for flags the table puts in none.
     static let otherGroup = "Options"
+    /// The section for a tool's own flags typed before its subcommand.
+    static let beforeSubcommandGroup = "Before the subcommand"
 
     func forms(context: CommandExplainer.Context = CommandExplainer.Context()) -> [Form] {
         CommandExplainer.explain(text, context: context).stages.compactMap { st in
             guard let spec = st.spec, let program = st.command else { return nil }
             var arguments: [Field] = []
+            var placed = 0
             for (j, slot) in spec.args.enumerated() where slot.unless.isEmpty || !st.hasAny(slot.unless) {
                 let words = st.positional.indices.filter { CommandExplainer.argSlot(st, $0) == slot }.map { st.positional[$0] }
+                placed += words.count
                 for n in 0..<max(1, words.count) {
                     let word = n < words.count ? words[n] : nil
-                    arguments.append(Field(stage: st.index, source: .argument(slot: j, occurrence: n), label: slot.role, detail: "",
-                                           kind: slot.kind, group: "", isOn: word != nil, value: word?.value, disabledReason: nil))
+                    var field = Field(stage: st.index, source: .argument(slot: j, occurrence: n), label: slot.role, detail: "",
+                                      kind: slot.kind, group: "", isOn: word != nil, value: word?.value, disabledReason: nil)
+                    if let word, !CommandExplainer.isPlaceholder(word.value) {
+                        field.isExpanded = CommandExplainer.isExpanded(raw: word.raw, value: word.value)
+                        if !field.isExpanded { field.problem = CommandExplainer.mismatch(word.value, slot.kind, named: "“\(slot.role)”") }
+                    }
+                    arguments.append(field)
                 }
             }
             let used = st.uses.filter { !$0.synthetic || $0.shorthand }
-            let options = spec.options(after: st.subcommand).map { entry -> Field in
-                let use = used.first { $0.entry.names.contains(entry.names[0]) }
-                let blocker = use == nil ? used.first { entry.excludes($0.entry) } : nil
-                return Field(stage: st.index, source: .flag(name: entry.names[0]), label: entry.display, detail: entry.detail,
-                             kind: entry.valueKind, group: entry.group ?? Self.otherGroup, isOn: use != nil, value: use?.value,
-                             disabledReason: blocker.map { "conflicts with \($0.typed)" })
+            func fields(_ entry: SpecEntry, group: String) -> [Field] {
+                let matching = used.filter { $0.entry.names.contains(entry.names[0]) }
+                let blocker = matching.isEmpty ? used.first { entry.excludes($0.entry) } : nil
+                // A flag that takes a value can be given again, each time with its own.
+                let count = entry.takesValue ? max(1, matching.count) : 1
+                return (0..<count).map { n in
+                    let use = n < matching.count ? matching[n] : nil
+                    var field = Field(stage: st.index, source: .flag(name: entry.names[0], occurrence: n), label: entry.display,
+                                      detail: entry.detail, kind: entry.valueKind, group: group, isOn: use != nil, value: use?.value,
+                                      disabledReason: blocker.map { "conflicts with \($0.typed)" }, risk: entry.risk)
+                    if let use, let value = use.value {
+                        field.isExpanded = CommandExplainer.isExpanded(raw: CommandExplainer.rawValue(of: use, in: text), value: value)
+                        field.problem = CommandExplainer.valueProblem(use, in: st, text: text)?.text
+                    }
+                    return field
+                }
             }
-            return Form(stage: st.index, program: program, subcommand: st.subcommand?.names[0], arguments: arguments, options: options)
+            let own = spec.options(after: st.subcommand)
+            var options = own.flatMap { fields($0, group: $0.group ?? Self.otherGroup) }
+            if st.subcommand != nil {
+                options += spec.options.filter { entry in
+                    used.contains { $0.entry == entry } && !own.contains { $0.names[0] == entry.names[0] }
+                }.flatMap { fields($0, group: Self.beforeSubcommandGroup) }
+            }
+            return Form(stage: st.index, program: program, subcommand: st.subcommand?.names[0], arguments: arguments,
+                        options: options, coversArguments: !spec.args.isEmpty && placed == st.positional.count)
         }
+    }
+
+    /// The line a builder starts `program` with: the program, and what the table says its first
+    /// arguments start as.
+    static func starter(for program: String) -> String {
+        let starts = CommandSpecs.spec(named: program)?.args.prefix { $0.start != nil }.compactMap(\.start) ?? []
+        return ([program] + starts).joined(separator: " ")
+    }
+
+    /// A number field's value one step up or down, or nil when it holds no number to step from.
+    static func stepped(_ value: String, by delta: Int, kind: ValueKind) -> String? {
+        guard kind == .number || kind == .signedNumber else { return nil }
+        if value.isEmpty { return delta > 0 ? "1" : nil }
+        guard let n = Int(value), !n.addingReportingOverflow(delta).overflow else { return nil }
+        let next = n + delta
+        if kind == .number { return next < 0 || value.hasPrefix("-") || value.hasPrefix("+") ? nil : String(next) }
+        return (value.hasPrefix("+") && next >= 0 ? "+" : "") + String(next)
     }
 
     /// The draft with `field`'s flag added, or taken out when it is there. An argument is left alone.
     func toggling(_ field: Field, context: CommandExplainer.Context = CommandExplainer.Context()) -> CommandDraft {
-        guard case .flag(let name) = field.source,
+        guard case .flag(let name, 0) = field.source,
               let (program, sub, entry) = flag(name, stage: field.stage, context: context) else { return self }
         return CommandDraft(CommandExplainer.toggleFlag(in: text, program: program, flag: entry, subcommand: sub,
                                                         stage: field.stage, context: context), context: context)
@@ -237,25 +290,26 @@ extension CommandDraft {
         case .argument(let slot, let n):
             return CommandDraft(CommandExplainer.setArgument(in: text, stage: field.stage, slot: slot, occurrence: n, to: value,
                                                              expand: expand, context: context), context: context)
-        case .flag(let name):
+        case .flag(let name, let n):
             guard field.kind != nil, !value.isEmpty else { return self }
             var line = self
-            if use(name, stage: field.stage, context: context) == nil { line = toggling(field, context: context) }
-            guard let use = line.use(name, stage: field.stage, context: context) else { return self }
+            if n == 0, use(name, stage: field.stage, context: context) == nil { line = toggling(field, context: context) }
+            guard let use = line.use(name, occurrence: n, stage: field.stage, context: context) else { return self }
             return CommandDraft(CommandExplainer.setValue(in: line.text, of: use, to: value, expand: expand), context: context)
         }
     }
 
-    private func use(_ name: String, stage: Int, context: CommandExplainer.Context) -> CommandExplainer.Use? {
+    private func use(_ name: String, occurrence: Int = 0, stage: Int, context: CommandExplainer.Context) -> CommandExplainer.Use? {
         let stages = CommandExplainer.explain(text, context: context).stages
         guard stages.indices.contains(stage) else { return nil }
-        return stages[stage].uses.first { ($0.shorthand || !$0.synthetic) && $0.entry.names.contains(name) }
+        let found = stages[stage].uses.filter { ($0.shorthand || !$0.synthetic) && $0.entry.names.contains(name) }
+        return found.indices.contains(occurrence) ? found[occurrence] : nil
     }
 
     private func flag(_ name: String, stage: Int, context: CommandExplainer.Context) -> (String, String?, SpecEntry)? {
         let stages = CommandExplainer.explain(text, context: context).stages
         guard stages.indices.contains(stage), let spec = stages[stage].spec, let program = stages[stage].command,
-              let entry = spec.options(after: stages[stage].subcommand).first(where: { $0.names[0] == name }) else { return nil }
+              let entry = (spec.options(after: stages[stage].subcommand) + spec.options).first(where: { $0.names[0] == name }) else { return nil }
         return (program, stages[stage].subcommand?.names[0], entry)
     }
 
