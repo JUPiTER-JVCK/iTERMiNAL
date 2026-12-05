@@ -20414,6 +20414,384 @@ func checkCommandMetadata() {
 }
 checkCommandMetadata()
 
+let goldenArgumentLabels: [(String, [String])] = [
+    ("ls", []),
+    ("ls a", ["A folder or file to list"]),
+    ("ls a b", ["A folder or file to list", "A folder or file to list"]),
+    ("ls a b c", ["A folder or file to list", "A folder or file to list", "A folder or file to list"]),
+    ("ls a b c d", ["A folder or file to list", "A folder or file to list", "A folder or file to list", "A folder or file to list"]),
+    ("ls {{x}} {{y}}", ["A folder or file to list", "A folder or file to list"]),
+    ("ls 'quoted one' b", ["A folder or file to list", "A folder or file to list"]),
+    ("cat", []),
+    ("cat a", ["A file to read"]),
+    ("cat a b", ["A file to read", "A file to read"]),
+    ("cat a b c", ["A file to read", "A file to read", "A file to read"]),
+    ("cat a b c d", ["A file to read", "A file to read", "A file to read", "A file to read"]),
+    ("cat {{x}} {{y}}", ["A file to read", "A file to read"]),
+    ("cat 'quoted one' b", ["A file to read", "A file to read"]),
+    ("head", []),
+    ("head a", ["A file to read"]),
+    ("head a b", ["A file to read", "A file to read"]),
+    ("head a b c", ["A file to read", "A file to read", "A file to read"]),
+    ("head a b c d", ["A file to read", "A file to read", "A file to read", "A file to read"]),
+    ("head {{x}} {{y}}", ["A file to read", "A file to read"]),
+    ("head 'quoted one' b", ["A file to read", "A file to read"]),
+    ("tail", []),
+    ("tail a", ["A file to read"]),
+    ("tail a b", ["A file to read", "A file to read"]),
+    ("tail a b c", ["A file to read", "A file to read", "A file to read"]),
+    ("tail a b c d", ["A file to read", "A file to read", "A file to read", "A file to read"]),
+    ("tail {{x}} {{y}}", ["A file to read", "A file to read"]),
+    ("tail 'quoted one' b", ["A file to read", "A file to read"]),
+    ("wc", []),
+    ("wc a", ["A file to read"]),
+    ("wc a b", ["A file to read", "A file to read"]),
+    ("wc a b c", ["A file to read", "A file to read", "A file to read"]),
+    ("wc a b c d", ["A file to read", "A file to read", "A file to read", "A file to read"]),
+    ("wc {{x}} {{y}}", ["A file to read", "A file to read"]),
+    ("wc 'quoted one' b", ["A file to read", "A file to read"]),
+    ("cut", []),
+    ("cut a", ["A file to read"]),
+    ("cut a b", ["A file to read", "A file to read"]),
+    ("cut a b c", ["A file to read", "A file to read", "A file to read"]),
+    ("cut a b c d", ["A file to read", "A file to read", "A file to read", "A file to read"]),
+    ("cut {{x}} {{y}}", ["A file to read", "A file to read"]),
+    ("cut 'quoted one' b", ["A file to read", "A file to read"]),
+    ("sort", []),
+    ("sort a", ["A file to read"]),
+    ("sort a b", ["A file to read", "A file to read"]),
+    ("sort a b c", ["A file to read", "A file to read", "A file to read"]),
+    ("sort a b c d", ["A file to read", "A file to read", "A file to read", "A file to read"]),
+    ("sort {{x}} {{y}}", ["A file to read", "A file to read"]),
+    ("sort 'quoted one' b", ["A file to read", "A file to read"]),
+    ("uniq", []),
+    ("uniq a", ["A file to read"]),
+    ("uniq a b", ["A file to read", "Where to write the result"]),
+    ("uniq a b c", ["A file to read", "Where to write the result", "Where to write the result"]),
+    ("uniq a b c d", ["A file to read", "Where to write the result", "Where to write the result", "Where to write the result"]),
+    ("uniq {{x}} {{y}}", ["A file to read", "Where to write the result"]),
+    ("uniq 'quoted one' b", ["A file to read", "Where to write the result"]),
+    ("grep", []),
+    ("grep a", ["The pattern to look for"]),
+    ("grep a b", ["The pattern to look for", "A file to search"]),
+    ("grep a b c", ["The pattern to look for", "A file to search", "A file to search"]),
+    ("grep a b c d", ["The pattern to look for", "A file to search", "A file to search", "A file to search"]),
+    ("grep {{x}} {{y}}", ["The pattern to look for", "A file to search"]),
+    ("grep 'quoted one' b", ["The pattern to look for", "A file to search"]),
+    ("sed", []),
+    ("sed a", ["The edit to apply"]),
+    ("sed a b", ["The edit to apply", "A file to edit"]),
+    ("sed a b c", ["The edit to apply", "A file to edit", "A file to edit"]),
+    ("sed a b c d", ["The edit to apply", "A file to edit", "A file to edit", "A file to edit"]),
+    ("sed {{x}} {{y}}", ["The edit to apply", "A file to edit"]),
+    ("sed 'quoted one' b", ["The edit to apply", "A file to edit"]),
+    ("awk", []),
+    ("awk a", ["The awk program, run on every line"]),
+    ("awk a b", ["The awk program, run on every line", "A file to read"]),
+    ("awk a b c", ["The awk program, run on every line", "A file to read", "A file to read"]),
+    ("awk a b c d", ["The awk program, run on every line", "A file to read", "A file to read", "A file to read"]),
+    ("awk {{x}} {{y}}", ["The awk program, run on every line", "A file to read"]),
+    ("awk 'quoted one' b", ["The awk program, run on every line", "A file to read"]),
+    ("find", []),
+    ("find a", ["Where to start looking"]),
+    ("find a b", ["Where to start looking", "A path to search"]),
+    ("find a b c", ["Where to start looking", "A path to search", "A path to search"]),
+    ("find a b c d", ["Where to start looking", "A path to search", "A path to search", "A path to search"]),
+    ("find {{x}} {{y}}", ["Where to start looking", "A path to search"]),
+    ("find 'quoted one' b", ["Where to start looking", "A path to search"]),
+    ("echo", []),
+    ("echo a", ["Text to print"]),
+    ("echo a b", ["Text to print", "Text to print"]),
+    ("echo a b c", ["Text to print", "Text to print", "Text to print"]),
+    ("echo a b c d", ["Text to print", "Text to print", "Text to print", "Text to print"]),
+    ("echo {{x}} {{y}}", ["Text to print", "Text to print"]),
+    ("echo 'quoted one' b", ["Text to print", "Text to print"]),
+    ("cp", []),
+    ("cp a", ["What to copy"]),
+    ("cp a b", ["What to copy", "Where to copy to"]),
+    ("cp a b c", ["What to copy", "What to copy", "Where to copy to"]),
+    ("cp a b c d", ["What to copy", "What to copy", "What to copy", "Where to copy to"]),
+    ("cp {{x}} {{y}}", ["What to copy", "Where to copy to"]),
+    ("cp 'quoted one' b", ["What to copy", "Where to copy to"]),
+    ("mv", []),
+    ("mv a", ["What to move"]),
+    ("mv a b", ["What to move", "Where to move it to (or the new name)"]),
+    ("mv a b c", ["What to move", "What to move", "Where to move it to (or the new name)"]),
+    ("mv a b c d", ["What to move", "What to move", "What to move", "Where to move it to (or the new name)"]),
+    ("mv {{x}} {{y}}", ["What to move", "Where to move it to (or the new name)"]),
+    ("mv 'quoted one' b", ["What to move", "Where to move it to (or the new name)"]),
+    ("rm", []),
+    ("rm a", ["What to delete"]),
+    ("rm a b", ["What to delete", "What to delete"]),
+    ("rm a b c", ["What to delete", "What to delete", "What to delete"]),
+    ("rm a b c d", ["What to delete", "What to delete", "What to delete", "What to delete"]),
+    ("rm {{x}} {{y}}", ["What to delete", "What to delete"]),
+    ("rm 'quoted one' b", ["What to delete", "What to delete"]),
+    ("mkdir", []),
+    ("mkdir a", ["The folder to make"]),
+    ("mkdir a b", ["The folder to make", "The folder to make"]),
+    ("mkdir a b c", ["The folder to make", "The folder to make", "The folder to make"]),
+    ("mkdir a b c d", ["The folder to make", "The folder to make", "The folder to make", "The folder to make"]),
+    ("mkdir {{x}} {{y}}", ["The folder to make", "The folder to make"]),
+    ("mkdir 'quoted one' b", ["The folder to make", "The folder to make"]),
+    ("ln", []),
+    ("ln a", ["What to link to"]),
+    ("ln a b", ["What to link to", "The name of the link"]),
+    ("ln a b c", ["What to link to", "The name of the link", "The name of the link"]),
+    ("ln a b c d", ["What to link to", "The name of the link", "The name of the link", "The name of the link"]),
+    ("ln {{x}} {{y}}", ["What to link to", "The name of the link"]),
+    ("ln 'quoted one' b", ["What to link to", "The name of the link"]),
+    ("chmod", []),
+    ("chmod a", ["The new permissions"]),
+    ("chmod a b", ["The new permissions", "A file to change"]),
+    ("chmod a b c", ["The new permissions", "A file to change", "A file to change"]),
+    ("chmod a b c d", ["The new permissions", "A file to change", "A file to change", "A file to change"]),
+    ("chmod {{x}} {{y}}", ["The new permissions", "A file to change"]),
+    ("chmod 'quoted one' b", ["The new permissions", "A file to change"]),
+    ("chown", []),
+    ("chown a", ["The new owner"]),
+    ("chown a b", ["The new owner", "A file to change"]),
+    ("chown a b c", ["The new owner", "A file to change", "A file to change"]),
+    ("chown a b c d", ["The new owner", "A file to change", "A file to change", "A file to change"]),
+    ("chown {{x}} {{y}}", ["The new owner", "A file to change"]),
+    ("chown 'quoted one' b", ["The new owner", "A file to change"]),
+    ("kill", []),
+    ("kill a", ["A process ID"]),
+    ("kill a b", ["A process ID", "A process ID"]),
+    ("kill a b c", ["A process ID", "A process ID", "A process ID"]),
+    ("kill a b c d", ["A process ID", "A process ID", "A process ID", "A process ID"]),
+    ("kill {{x}} {{y}}", ["A process ID", "A process ID"]),
+    ("kill 'quoted one' b", ["A process ID", "A process ID"]),
+    ("ping", []),
+    ("ping a", ["The machine to contact"]),
+    ("ping a b", ["The machine to contact", "The machine to contact"]),
+    ("ping a b c", ["The machine to contact", "The machine to contact", "The machine to contact"]),
+    ("ping a b c d", ["The machine to contact", "The machine to contact", "The machine to contact", "The machine to contact"]),
+    ("ping {{x}} {{y}}", ["The machine to contact", "The machine to contact"]),
+    ("ping 'quoted one' b", ["The machine to contact", "The machine to contact"]),
+    ("curl", []),
+    ("curl a", ["The address (URL)"]),
+    ("curl a b", ["The address (URL)", "The address (URL)"]),
+    ("curl a b c", ["The address (URL)", "The address (URL)", "The address (URL)"]),
+    ("curl a b c d", ["The address (URL)", "The address (URL)", "The address (URL)", "The address (URL)"]),
+    ("curl {{x}} {{y}}", ["The address (URL)", "The address (URL)"]),
+    ("curl 'quoted one' b", ["The address (URL)", "The address (URL)"]),
+    ("ssh", []),
+    ("ssh a", ["Where to connect (user@host)"]),
+    ("ssh a b", ["Where to connect (user@host)", "A command to run there"]),
+    ("ssh a b c", ["Where to connect (user@host)", "A command to run there", "A command to run there"]),
+    ("ssh a b c d", ["Where to connect (user@host)", "A command to run there", "A command to run there", "A command to run there"]),
+    ("ssh {{x}} {{y}}", ["Where to connect (user@host)", "A command to run there"]),
+    ("ssh 'quoted one' b", ["Where to connect (user@host)", "A command to run there"]),
+    ("scp", []),
+    ("scp a", ["Where to copy to"]),
+    ("scp a b", ["What to copy", "Where to copy to"]),
+    ("scp a b c", ["What to copy", "What to copy", "Where to copy to"]),
+    ("scp a b c d", ["What to copy", "What to copy", "What to copy", "Where to copy to"]),
+    ("scp {{x}} {{y}}", ["What to copy", "Where to copy to"]),
+    ("scp 'quoted one' b", ["What to copy", "Where to copy to"]),
+    ("du", []),
+    ("du a", ["A folder or file to measure"]),
+    ("du a b", ["A folder or file to measure", "A folder or file to measure"]),
+    ("du a b c", ["A folder or file to measure", "A folder or file to measure", "A folder or file to measure"]),
+    ("du a b c d", ["A folder or file to measure", "A folder or file to measure", "A folder or file to measure", "A folder or file to measure"]),
+    ("du {{x}} {{y}}", ["A folder or file to measure", "A folder or file to measure"]),
+    ("du 'quoted one' b", ["A folder or file to measure", "A folder or file to measure"]),
+    ("df", []),
+    ("df a", ["A volume or folder"]),
+    ("df a b", ["A volume or folder", "A volume or folder"]),
+    ("df a b c", ["A volume or folder", "A volume or folder", "A volume or folder"]),
+    ("df a b c d", ["A volume or folder", "A volume or folder", "A volume or folder", "A volume or folder"]),
+    ("df {{x}} {{y}}", ["A volume or folder", "A volume or folder"]),
+    ("df 'quoted one' b", ["A volume or folder", "A volume or folder"]),
+    ("open", []),
+    ("open a", ["What to open"]),
+    ("open a b", ["What to open", "What to open"]),
+    ("open a b c", ["What to open", "What to open", "What to open"]),
+    ("open a b c d", ["What to open", "What to open", "What to open", "What to open"]),
+    ("open {{x}} {{y}}", ["What to open", "What to open"]),
+    ("open 'quoted one' b", ["What to open", "What to open"]),
+    ("pbcopy", []),
+    ("pbcopy a", ["Unused: pbcopy reads what is piped in"]),
+    ("pbcopy a b", ["Unused: pbcopy reads what is piped in", "Unused: pbcopy reads what is piped in"]),
+    ("pbcopy a b c", ["Unused: pbcopy reads what is piped in", "Unused: pbcopy reads what is piped in", "Unused: pbcopy reads what is piped in"]),
+    ("pbcopy a b c d", ["Unused: pbcopy reads what is piped in", "Unused: pbcopy reads what is piped in", "Unused: pbcopy reads what is piped in", "Unused: pbcopy reads what is piped in"]),
+    ("pbcopy {{x}} {{y}}", ["Unused: pbcopy reads what is piped in", "Unused: pbcopy reads what is piped in"]),
+    ("pbcopy 'quoted one' b", ["Unused: pbcopy reads what is piped in", "Unused: pbcopy reads what is piped in"]),
+    ("diff", []),
+    ("diff a", ["The first file or folder"]),
+    ("diff a b", ["The first file or folder", "The second file or folder"]),
+    ("diff a b c", ["The first file or folder", "The second file or folder", "The second file or folder"]),
+    ("diff a b c d", ["The first file or folder", "The second file or folder", "The second file or folder", "The second file or folder"]),
+    ("diff {{x}} {{y}}", ["The first file or folder", "The second file or folder"]),
+    ("diff 'quoted one' b", ["The first file or folder", "The second file or folder"]),
+    ("zip", []),
+    ("zip a", ["The archive to make"]),
+    ("zip a b", ["The archive to make", "What to put in it"]),
+    ("zip a b c", ["The archive to make", "What to put in it", "What to put in it"]),
+    ("zip a b c d", ["The archive to make", "What to put in it", "What to put in it", "What to put in it"]),
+    ("zip {{x}} {{y}}", ["The archive to make", "What to put in it"]),
+    ("zip 'quoted one' b", ["The archive to make", "What to put in it"]),
+    ("unzip", []),
+    ("unzip a", ["The archive to open"]),
+    ("unzip a b", ["The archive to open", "What to extract"]),
+    ("unzip a b c", ["The archive to open", "What to extract", "What to extract"]),
+    ("unzip a b c d", ["The archive to open", "What to extract", "What to extract", "What to extract"]),
+    ("unzip {{x}} {{y}}", ["The archive to open", "What to extract"]),
+    ("unzip 'quoted one' b", ["The archive to open", "What to extract"]),
+    ("tar", []),
+    ("tar a", ["A file or folder"]),
+    ("tar a b", ["A file or folder", "A file or folder"]),
+    ("tar a b c", ["A file or folder", "A file or folder", "A file or folder"]),
+    ("tar a b c d", ["A file or folder", "A file or folder", "A file or folder", "A file or folder"]),
+    ("tar {{x}} {{y}}", ["A file or folder", "A file or folder"]),
+    ("tar 'quoted one' b", ["A file or folder", "A file or folder"]),
+    ("xargs", []),
+    ("xargs a", ["The command to run on each input"]),
+    ("xargs a b", ["The command to run on each input", "An argument for that command"]),
+    ("xargs a b c", ["The command to run on each input", "An argument for that command", "An argument for that command"]),
+    ("xargs a b c d", ["The command to run on each input", "An argument for that command", "An argument for that command", "An argument for that command"]),
+    ("xargs {{x}} {{y}}", ["The command to run on each input", "An argument for that command"]),
+    ("xargs 'quoted one' b", ["The command to run on each input", "An argument for that command"]),
+    ("jq", []),
+    ("jq a", ["The jq filter"]),
+    ("jq a b", ["The jq filter", "A JSON file"]),
+    ("jq a b c", ["The jq filter", "A JSON file", "A JSON file"]),
+    ("jq a b c d", ["The jq filter", "A JSON file", "A JSON file", "A JSON file"]),
+    ("jq {{x}} {{y}}", ["The jq filter", "A JSON file"]),
+    ("jq 'quoted one' b", ["The jq filter", "A JSON file"]),
+    ("mdfind", []),
+    ("mdfind a", ["What to search for"]),
+    ("mdfind a b", ["What to search for", "What to search for"]),
+    ("mdfind a b c", ["What to search for", "What to search for", "What to search for"]),
+    ("mdfind a b c d", ["What to search for", "What to search for", "What to search for", "What to search for"]),
+    ("mdfind {{x}} {{y}}", ["What to search for", "What to search for"]),
+    ("mdfind 'quoted one' b", ["What to search for", "What to search for"]),
+    ("lsof", []),
+    ("lsof a", ["A file to check"]),
+    ("lsof a b", ["A file to check", "A file to check"]),
+    ("lsof a b c", ["A file to check", "A file to check", "A file to check"]),
+    ("lsof a b c d", ["A file to check", "A file to check", "A file to check", "A file to check"]),
+    ("lsof {{x}} {{y}}", ["A file to check", "A file to check"]),
+    ("lsof 'quoted one' b", ["A file to check", "A file to check"]),
+    ("ls . x", ["The current folder", "A folder or file to list"]),
+    ("ls ./ x", ["A folder or file to list", "A folder or file to list"]),
+    ("ls .", ["The current folder"]),
+    ("ls -l .", ["The current folder"]),
+    ("grep -e x a b", ["A file to search", "A file to search"]),
+    ("grep -f p a", ["A file to search"]),
+    ("grep --regexp=x a", ["A file to search"]),
+    ("grep --file=p a", ["A file to search"]),
+    ("grep -i x a b", ["The pattern to look for", "A file to search", "A file to search"]),
+    ("grep -ie x a", ["A file to search"]),
+    ("sed -e s/a/b/ f", ["A file to edit"]),
+    ("sed -f s.sed f", ["A file to edit"]),
+    ("sed -n s/a/b/p f g", ["The edit to apply", "A file to edit", "A file to edit"]),
+    ("awk -f p.awk f g", ["A file to read", "A file to read"]),
+    ("awk -F: {print} f", ["The awk program, run on every line", "A file to read"]),
+    ("find . -name x y", ["Where to start looking", "A path to search"]),
+    ("find -name x", []),
+    ("cp -r a b", ["What to copy", "Where to copy to"]),
+    ("mv -f a b c", ["What to move", "What to move", "Where to move it to (or the new name)"]),
+    ("scp a b", ["What to copy", "Where to copy to"]),
+    ("scp -r a b c", ["What to copy", "What to copy", "Where to copy to"]),
+    ("git clone u d", ["The repository address", "The folder to clone into"]),
+    ("git reset --hard HEAD~1", ["The commit: one commit before the latest"]),
+    ("git push origin main", ["The remote (usually origin)", "The branch"]),
+    ("git add a b", ["A file or folder to stage", "A file or folder to stage"]),
+    ("git log a", ["A commit, branch or file"]),
+    ("ssh h ls -l", ["Where to connect (user@host)", "A command to run there"]),
+    ("ssh -p 22 h", ["Where to connect (user@host)"]),
+    ("head -n 3 f g", ["A file to read", "A file to read"]),
+    ("tail -3 f", ["A file to read"]),
+    ("chmod -R 755 a b", ["The new permissions", "A file to change", "A file to change"]),
+    ("ln -s a b", ["What to link to", "The name of the link"]),
+    ("uniq -c a b", ["A file to read", "Where to write the result"]),
+    ("xargs -n1 echo a", ["The command to run on each input", "An argument for that command"]),
+    ("jq .a f g", ["The jq filter", "A JSON file", "A JSON file"]),
+    ("ps aux", []),
+    ("nonesuch a b", ["An argument", "An argument"]),
+]
+
+// MARK: Command arguments: what each plain argument is (phase 2)
+
+func checkCommandArguments() {
+    typealias X = CommandExplainer
+    // The labels the explainer gave every argument before they came from the table, for a spread of lines:
+    // none may change when a tool's arguments move into the table.
+    for (line, labels) in goldenArgumentLabels {
+        let got = X.explain(line).stages.flatMap { st in st.rows.filter { $0.kind == .arg }.map(\.label) }
+        check(got == labels, "argument labels for `\(line)`: \(got) (was \(labels))")
+    }
+    func issues(_ line: String) -> [String] { X.explain(line).issues.map(\.text) }
+    func labels(_ line: String, context: X.Context = X.Context()) -> [String] {
+        X.explain(line, context: context).stages.flatMap { st in st.rows.filter { $0.kind == .arg }.map(\.label) }
+    }
+
+    // --- The table
+    check(CommandSpecs.problems.isEmpty, "the table is sound with its arg lines: \(CommandSpecs.problems)")
+    let withSlots = CommandSpecs.toolNames.filter { !(CommandSpecs.spec(named: $0)?.args.isEmpty ?? true) }
+    check(withSlots.count == 35, "35 tools name their arguments in the table: \(withSlots.count)")
+    for tool in ["ls", "scp", "git"] {
+        check(CommandSpecs.spec(named: tool)?.args.isEmpty == true, "\(tool) still names its arguments in code, for what slots cannot say")
+    }
+    let grep = CommandSpecs.spec(named: "grep")?.args
+    check(grep?.map(\.role) == ["The pattern to look for", "A file to search"] && grep?.first?.kind == .regex && grep?.first?.unless == ["-e", "-f", "--regexp=", "--file="],
+          "grep's slots: \(String(describing: grep))")
+    check(CommandSpecs.spec(named: "cp")?.args.map(\.isLast) == [false, true], "cp's destination is the last slot")
+
+    // --- What the lines say
+    check(labels("grep x a b") == ["The pattern to look for", "A file to search", "A file to search"], "grep: a pattern, then files")
+    check(labels("grep -e x a b") == ["A file to search", "A file to search"], "grep -e gave the pattern, so the first is a file")
+    check(labels("cp a") == ["What to copy"] && labels("cp a b") == ["What to copy", "Where to copy to"], "cp a is not yet a destination")
+    check(labels("cp a b c d") == ["What to copy", "What to copy", "What to copy", "Where to copy to"], "cp: everything but the last is what to copy")
+    check(labels("ln a b c") == ["What to link to", "The name of the link", "The name of the link"], "the last slot covers the rest")
+    check(labels("cat {{file}}") == ["A file to read"], "a fill-in takes its slot's role, as it always did")
+    check(labels("nonesuch {{file}}") == ["Yours to fill in: file"] && labels("nonesuch a") == ["An argument"], "a tool with no slots and no case is as it was")
+
+    // --- A tool is described, with no code
+    let table = CommandSpecs.parse("""
+    cmd widget
+    opt | -p <pattern> | A pattern
+    opt | -f <file> | Patterns from a file
+    arg | What to look for | kind: regex | unless: -p, -f
+    arg | Where to look
+    arg | Where to put it | last
+    """)
+    check(table.problems.isEmpty, "a table with arg lines is sound: \(table.problems)")
+    let ctx = X.Context(spec: { table.specs[$0] })
+    check(labels("widget a", context: ctx) == ["What to look for"], "one argument: the first slot")
+    check(labels("widget a b", context: ctx) == ["What to look for", "Where to put it"], "two: the last takes the destination")
+    check(labels("widget a b c d", context: ctx) == ["What to look for", "Where to look", "Where to look", "Where to put it"], "four: the middle slot covers the rest")
+    check(labels("widget -p x a b", context: ctx) == ["Where to look", "Where to put it"], "-p supplied the first, so it is not there")
+    check(X.explain("widget a*", context: ctx).issues.contains { $0.text.hasPrefix("The shell may turn a* into file names before widget") }, "a pattern slot warns about an unquoted wildcard")
+
+    func problems(_ text: String) -> [String] { CommandSpecs.parse(text).problems }
+    check(!problems("arg | x").isEmpty, "an arg line outside a cmd is a problem")
+    check(!problems("cmd t\nopt | -a | x\narg").isEmpty && !problems("cmd t\nopt | -a | x\narg | ").isEmpty, "an arg line needs a role")
+    check(!problems("cmd t\nopt | -a | x\narg | Role.").isEmpty, "a role has no full stop, like a description")
+    check(!problems("cmd t\nopt | -a | x\narg | R | last").isEmpty, "the last argument comes after another one")
+    check(!problems("cmd t\nopt | -a | x\narg | A\narg | B | last\narg | C | last").isEmpty, "a tool has one last argument")
+    check(!problems("cmd t\nopt | -a | x\narg | A\narg | B | last\narg | C").isEmpty, "nothing comes after the last argument")
+    check(!problems("cmd t\nopt | -a | x\narg | A | unless: -nope").isEmpty, "a flag the tool does not have, in unless, is a problem")
+    check(problems("cmd t\nopt | -a | x\narg | A | unless: -a").isEmpty, "…and one it has is fine")
+    check(!problems("cmd t\nopt | -a | x\narg | A | unless: -a,").isEmpty, "an empty name in unless is a problem")
+    check(!problems("cmd t\nopt | -a | x\narg | A | kind: nonsense").isEmpty, "an unknown kind is a problem")
+    check(!problems("cmd t\nopt | -a | x\narg | A | says: x").isEmpty, "an unknown part is a problem")
+    check(!problems("cmd t\nopt | -a | x\narg | A | last | last").isEmpty, "last given twice is a problem")
+    check(problems("cmd t\nopt | -a | x\narg | A | kind: choice a=b").isEmpty, "a choice is a kind an argument can have")
+
+    // --- Typed arguments: a pattern is read by the program, so the shell must leave it alone
+    check(issues("grep a* notes.txt").contains("The shell may turn a* into file names before grep sees it. Quote it: 'a*'."), "an unquoted pattern: \(issues("grep a* notes.txt"))")
+    check(issues("grep [0-9]+ notes.txt").contains { $0.hasPrefix("The shell may turn [0-9]+ into file names") }, "a bracket expression too")
+    for fine in ["grep 'a*' notes.txt", "grep \"a*\" notes.txt", "grep a\\* notes.txt", "grep error notes.txt", "grep -i error *.log", "grep -e foo b* c?", "grep {{pattern}} f",
+                 "grep $p f", "ls *.log", "cat a*", "rm a*", "find . -name x", "cp a* b", "echo a*"] {
+        check(!issues(fine).contains { $0.hasPrefix("The shell may turn") }, "no wildcard warning for \(fine): \(issues(fine))")
+    }
+    check(issues("grep -e a* b").contains { $0.hasPrefix("The shell may turn a* ") } == true, "-e's own value is still checked: \(issues("grep -e a* b"))")
+}
+checkCommandArguments()
+
 // MARK: The command simulator
 
 func checkCommandSimulator() {

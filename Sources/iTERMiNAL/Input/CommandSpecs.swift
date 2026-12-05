@@ -683,6 +683,8 @@ enum CommandSpecs {
     opt | -@ | Show extended attributes (with -l)
 
     cmd cp
+    arg | What to copy
+    arg | Where to copy to | last
     opt | -R, -r | Copy folders and everything in them
     opt | -i | Ask before overwriting
     opt | -f | Overwrite without asking
@@ -693,6 +695,8 @@ enum CommandSpecs {
     opt | -c | Clone files (copy on write) where the volume can
 
     cmd mv
+    arg | What to move
+    arg | Where to move it to (or the new name) | last
     opt | -i | Ask before overwriting
     opt | -f | Overwrite without asking
     opt | -n | Never overwrite an existing file
@@ -713,6 +717,8 @@ enum CommandSpecs {
     opt | -v | Show each folder as it is made
 
     cmd ln
+    arg | What to link to
+    arg | The name of the link
     opt | -s | Make a symbolic link
     opt | -f | Replace an existing destination
     opt | -i | Ask before replacing
@@ -763,6 +769,8 @@ enum CommandSpecs {
     opt | -o <file> | Write the result to a file
 
     cmd diff
+    arg | The first file or folder
+    arg | The second file or folder
     opt | -u | Unified format
     opt | -r | Compare folders recursively
     opt | -q | Only say whether the files differ
@@ -771,6 +779,8 @@ enum CommandSpecs {
     opt | -i | Ignore upper and lower case
 
     cmd grep
+    arg | The pattern to look for | kind: regex | unless: -e, -f, --regexp=, --file=
+    arg | A file to search
     opt | -i, --ignore-case | Ignore upper and lower case
     opt | -v, --invert-match | Show lines that do not match
     opt | -n, --line-number | Show line numbers
@@ -800,6 +810,8 @@ enum CommandSpecs {
     opt | --color, --colour | Highlight the matches
 
     cmd sed
+    arg | The edit to apply | unless: -e, -f
+    arg | A file to edit
     opt | -i <suffix> | Edit files in place (macOS needs a suffix; use '' for none)
     opt | -E | Use extended regular expressions
     opt | -n | Only print what the script prints
@@ -807,6 +819,8 @@ enum CommandSpecs {
     opt | -f <file> | Read the script from a file
 
     cmd find
+    arg | Where to start looking
+    arg | A path to search
     opt | -name <pattern> | Name matches the pattern (case sensitive) | kind: glob
     opt | -iname <pattern> | Name matches the pattern (ignoring case) | kind: glob
     opt | -type <kind> | Kind: f file, d folder, l link | kind: choice b=block-device c=character-device d=folder f=file l=link p=pipe s=socket
@@ -839,6 +853,8 @@ enum CommandSpecs {
     opt | --strip-components=<n> | Drop this many leading folders when extracting
 
     cmd unzip
+    arg | The archive to open
+    arg | What to extract
     opt | -l | List what is in the archive
     opt | -d <dir> | Extract into this folder
     opt | -o | Overwrite without asking
@@ -863,6 +879,8 @@ enum CommandSpecs {
     opt | -i | Show inode counts
 
     cmd jq
+    arg | The jq filter
+    arg | A JSON file
     opt | -r | Print strings without quotes
     opt | -c | Compact output, one value per line
     opt | -s | Read all the input into one array
@@ -895,6 +913,8 @@ enum CommandSpecs {
     opt | --retry <n> | Retry this many times on a temporary error
 
     cmd ssh
+    arg | Where to connect (user@host)
+    arg | A command to run there
     opt | -p <port> | Port to connect to
     opt | -i <file> | Private key to use
     opt | -l <user> | Log in as this user
@@ -1499,10 +1519,14 @@ enum CommandSpecs {
     # the BSD manual pages and kept to flags that are certain; check them against Apple's
     # pages the way the rest of the table was before relying on them.
     cmd chmod
+    arg | The new permissions
+    arg | A file to change
     opt | -R | Change folders and everything in them
     opt | -v | Print each file as it is changed
     opt | -h | Change a link itself, not what it points to
     cmd chown
+    arg | The new owner
+    arg | A file to change
     opt | -R | Change folders and everything in them
     opt | -v | Print each file as it is changed
     opt | -h | Change a link itself, not what it points to
@@ -1583,6 +1607,8 @@ enum CommandSpecs {
     sopt split-window | -h | Split side by side
     sopt split-window | -v | Split top and bottom
     cmd xargs
+    arg | The command to run on each input
+    arg | An argument for that command
     opt | -n <count> | Use at most this many arguments per command
     opt | -I <name> | Replace this name in the command with each input line
     opt | -0 | Input items are separated by NUL, not whitespace
@@ -1590,6 +1616,8 @@ enum CommandSpecs {
     opt | -p | Ask before running each command
     opt | -t | Print each command before running it
     cmd zip
+    arg | The archive to make
+    arg | What to put in it
     opt | -r | Include folders and everything in them
     opt | -e | Encrypt with a password
     opt | -q | Run quietly
@@ -1597,11 +1625,15 @@ enum CommandSpecs {
     opt | -x <pattern> | Leave out files that match
     opt | -9 | Compress as much as possible
     cmd awk
+    arg | The awk program, run on every line | unless: -f
+    arg | A file to read
     opt | -F <separator> | Split each line on this separator
     opt | -f <file> | Read the program from a file
     opt | -v <name=value> | Set a variable before the program runs
     # Pipeline staples with no page of ours; tldr-pages has one for each.
     cmd uniq
+    arg | A file to read
+    arg | Where to write the result
     opt | -c | Put the number of repeats in front of each line
     opt | -d | Show only lines that are repeated
     opt | -u | Show only lines that are not repeated

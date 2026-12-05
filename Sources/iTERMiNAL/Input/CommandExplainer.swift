@@ -579,27 +579,13 @@ enum CommandExplainer {
 
     private static func positionalRole(_ st: Stage, _ i: Int, _ w: Word) -> String {
         if let slot = argSlot(st, i) { return slot.role }
+        // What the table's `arg` lines cannot say. `ls` names the current folder by its value; `git`
+        // by its subcommand and the revision written; `scp` calls even a lone argument the
+        // destination, where `cp` calls it what to copy, and its labels are kept as they were.
         let c = st.command ?? "", total = st.positional.count, v = w.value
-        let file = "A file to read"
         switch c {
         case "ls": return v == "." ? "The current folder" : "A folder or file to list"
-        case "uniq": return i == 0 ? file : "Where to write the result"
-        case "grep": return (i == 0 && !st.has("-e", "-f", "--regexp=", "--file=")) ? "The pattern to look for" : "A file to search"
-        case "sed": return (i == 0 && !st.has("-e", "-f")) ? "The edit to apply" : "A file to edit"
-        case "awk": return (i == 0 && !st.has("-f")) ? "The awk program, run on every line" : "A file to read"
-        case "find": return i == 0 ? "Where to start looking" : "A path to search"
-        case "cp": return i == total - 1 && total > 1 ? "Where to copy to" : "What to copy"
-        case "mv": return i == total - 1 && total > 1 ? "Where to move it to (or the new name)" : "What to move"
-        case "ln": return i == 0 ? "What to link to" : "The name of the link"
-        case "chmod": return i == 0 ? "The new permissions" : "A file to change"
-        case "chown": return i == 0 ? "The new owner" : "A file to change"
-        case "ssh": return i == 0 ? "Where to connect (user@host)" : "A command to run there"
         case "scp": return i == total - 1 ? "Where to copy to" : "What to copy"
-        case "diff": return i == 0 ? "The first file or folder" : "The second file or folder"
-        case "zip": return i == 0 ? "The archive to make" : "What to put in it"
-        case "unzip": return i == 0 ? "The archive to open" : "What to extract"
-        case "xargs": return i == 0 ? "The command to run on each input" : "An argument for that command"
-        case "jq": return i == 0 ? "The jq filter" : "A JSON file"
         case "git": return gitPositional(st, i, w)
         default:
             if let name = placeholderName(v), !name.isEmpty { return "Yours to fill in: \(name)" }
@@ -1031,6 +1017,13 @@ enum CommandExplainer {
             for u in st.uses where !u.synthetic && !u.missingValue {
                 if let problem = valueProblem(u, in: st, text: parsed.text) { add(problem.level, problem.text) }
             }
+            // A plain argument the table says is a pattern is read by the program, not the shell.
+            for (i, w) in st.positional.enumerated() {
+                guard let slot = argSlot(st, i), slot.kind == .regex || slot.kind == .glob,
+                      !w.quoted, !w.raw.contains("\\"), !isPlaceholder(w.value), !w.value.contains("$"), !w.value.contains("`"),
+                      w.value.contains(where: { "*?[".contains($0) }) else { continue }
+                add(.warn, unexpandedPattern(w.value, command: st.command))
+            }
         }
         for n in notes where n.level != .info { add(n.level, n.text) }
         return out
@@ -1058,10 +1051,14 @@ enum CommandExplainer {
             // Written bare, the shell reads * ? and [ itself and may replace them with
             // file names before the program sees the pattern.
             guard value.contains(where: { "*?[".contains($0) }), isBare(u, text: text) else { return nil }
-            return (.warn, "The shell may turn \(value) into file names before \(st.command ?? "the program") sees it. Quote it: \(shellQuote(value)).")
+            return (.warn, unexpandedPattern(value, command: st.command))
         default:
             return nil
         }
+    }
+
+    private static func unexpandedPattern(_ value: String, command: String?) -> String {
+        "The shell may turn \(value) into file names before \(command ?? "the program") sees it. Quote it: \(shellQuote(value))."
     }
 
     /// Whether the value was typed with no quote or backslash around it, from the text as typed.
