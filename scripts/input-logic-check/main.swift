@@ -20455,6 +20455,21 @@ func checkCommandEdgeCases() {
     check(X.explain("rm -rf ./temporary").sentence == "Delete ./temporary and everything inside folders, without asking.",
           "rm -rf sentence: \(X.explain("rm -rf ./temporary").sentence)")
 
+    // Syntax the explainer reads as one word is said to be unchecked, not passed over in silence.
+    func notes(_ line: String) -> [String] { X.explain(line).notes.map(\.text) }
+    let substitution = "A command substitution ($(…) or backticks) runs another command first. That command is not checked here."
+    check(notes("echo $(date)").contains(substitution), "$(…) is named as unchecked: \(notes("echo $(date)"))")
+    check(notes("echo `date`").contains(substitution), "backticks too: \(notes("echo `date`"))")
+    check(notes("echo \"$(date)\"").contains(substitution), "inside double quotes the shell still runs it: \(notes("echo \"$(date)\""))")
+    check(!notes("echo '$(date)'").contains(substitution), "inside single quotes it is only text: \(notes("echo '$(date)'"))")
+    check(!notes("echo hello").contains(substitution), "a plain line says nothing of the kind")
+    check(problems("echo $(date)").isEmpty, "…and it is information, not a warning: \(problems("echo $(date)"))")
+    check(X.explain("eval \"ls\"").notes.contains { $0.risk == .careful && $0.text.hasPrefix("eval runs the text") }, "eval is careful")
+    check(X.explain("bash -c \"ls\"").notes.contains { $0.risk == .careful && $0.text.hasPrefix("bash runs the text") }, "bash -c is careful")
+    check(!X.explain("bash script.sh").notes.contains { $0.text.hasPrefix("bash runs the text") }, "bash on a script file is not")
+    check(X.explain("echo $(rm -rf /)").risk.level == .normal && X.explain("echo $(rm -rf /)").notes.contains { $0.text == substitution },
+          "the inner command is not assessed, and the line says so rather than looking clean")
+
     // A command the table does not know is said to be unknown, never read as if it were understood.
     check(X.explain("nonesuch -x").issues.contains(X.Issue(level: .info, text: "nonesuch is not in the cheatsheet, so its flags cannot be checked.")),
           "an unknown command is named as unknown")
