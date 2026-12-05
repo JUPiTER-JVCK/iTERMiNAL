@@ -123,8 +123,8 @@ struct CommandDraft: Equatable {
     }
 
     /// The draft with the `index`th `{{name}}` filled in, or nil when there is no such one.
-    func filling(placeholder index: Int, with value: String,
+    func filling(placeholder index: Int, with value: String, expand: Bool = false,
                  context: CommandExplainer.Context = CommandExplainer.Context()) -> CommandDraft? {
-        CommandExplainer.fillPlaceholder(in: text, index: index, with: value).map { CommandDraft($0, context: context) }
+        CommandExplainer.fillPlaceholder(in: text, index: index, with: value, expand: expand).map { CommandDraft($0, context: context) }
     }
 }

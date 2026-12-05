@@ -21598,6 +21598,76 @@ func checkCommandTable() {
 }
 checkCommandTable()
 
+func checkCommandEditing() {
+    typealias X = CommandExplainer
+
+    // --- Literal (the default) hands the program exactly the text; expand leaves it to the shell.
+    let values = ["two words", "*.log", "it's", "say \"hi\"", "$HOME/x", "$(date)", "`date`", "a\\b", "~/x"]
+    for v in values {
+        for line in ["grep {{p}} f", "grep '{{p}}' f", "grep \"{{p}}\" f", "grep pre{{p}}post f"] {
+            guard let out = X.fillPlaceholder(in: line, index: 0, with: v) else { check(false, "fill \(line) with \(v)"); continue }
+            let word = X.explain(out).stages.first?.positional.first?.value ?? ""
+            let expected = line.contains("pre{{") ? "pre\(v)post" : v
+            // Inside double quotes the reader drops every backslash pair as the shell does for these.
+            check(word == expected, "literal \(v) in \(line): the program receives it unchanged: \(out) → \(word)")
+            let at = (line as NSString).range(of: "{{p}}")
+            check(out.hasPrefix((line as NSString).substring(to: at.location)) && out.hasSuffix((line as NSString).substring(from: at.location + at.length)),
+                  "…and nothing outside the placeholder moves: \(out)")
+        }
+        check(X.fillPlaceholder(in: "echo {{v}} end", index: 0, with: v, expand: true) == "echo \(v) end", "expand writes \(v) as typed outside quotes")
+    }
+    check(X.fillPlaceholder(in: "echo \"{{v}}\"", index: 0, with: "$HOME/x", expand: true) == "echo \"$HOME/x\"", "expand in double quotes keeps $ live")
+    check(X.fillPlaceholder(in: "echo \"{{v}}\"", index: 0, with: "say \"hi\" a\\b", expand: true) == "echo \"say \\\"hi\\\" a\\\\b\"", "…escaping only quotes and backslashes")
+    check(X.fillPlaceholder(in: "echo '{{v}}'", index: 0, with: "$HOME", expand: true) == "echo ''$HOME''", "in single quotes, where nothing expands, the quote is closed around it")
+    for v in ["$(date)", "`date`"] {
+        let out = X.fillPlaceholder(in: "echo {{v}}", index: 0, with: v, expand: true) ?? ""
+        check(X.explain(out).notes.contains { $0.text.hasPrefix("A command substitution") }, "an expanded substitution is flagged as not checked: \(out)")
+        let lit = X.fillPlaceholder(in: "echo {{v}}", index: 0, with: v) ?? ""
+        check(!X.explain(lit).notes.contains { $0.text.hasPrefix("A command substitution") }, "…a literal one runs nothing: \(lit)")
+    }
+    check(CommandDraft("echo {{v}}").filling(placeholder: 0, with: "$x", expand: true)?.text == "echo $x"
+          && CommandDraft("echo {{v}}").filling(placeholder: 0, with: "$x")?.text == "echo '$x'", "a draft fills either way")
+    check(X.written("*.log") == "'*.log'" && X.written("*.log", expand: true) == "*.log", "a flag's value is written the same two ways")
+
+    // --- What a value would mean if written as typed.
+    let meanings: [(String, X.ShellMeaning)] = [
+        ("abc", .plain), ("a/b.txt", .plain), ("{{v}}", .plain),
+        ("two words", .literalSpecial), ("it\\'s", .literalSpecial), ("'$x'", .literalSpecial), ("a;b'", .separatesCommands), ("'a;b'", .literalSpecial),
+        ("$HOME", .expands), ("\"$HOME\"", .expands), ("$(date)", .expands), ("`date`", .expands), ("*.log", .expands), ("~/x", .expands), ("{a,b}", .expands), ("$(ls | wc)", .expands),
+        ("a; rm x", .separatesCommands), ("a && b", .separatesCommands), ("a | b", .separatesCommands), ("x > f", .separatesCommands), ("a\nb", .separatesCommands),
+    ]
+    for (v, m) in meanings {
+        check(X.shellMeaning(v) == m, "\(v) is \(m): \(X.shellMeaning(v))")
+    }
+
+    // --- An added flag goes where the tool needs it, and taking one out takes its value.
+    func flag(_ tool: String, _ name: String, sub: String? = nil) -> SpecEntry {
+        let spec = CommandSpecs.spec(named: tool)!
+        let list = sub.map { spec.subcommandOptions[$0] ?? [] } ?? spec.options
+        return list.first { $0.names.contains(name) }!
+    }
+    func toggle(_ line: String, _ tool: String, _ name: String, sub: String? = nil) -> String {
+        X.toggleFlag(in: line, program: tool, flag: flag(tool, name, sub: sub), subcommand: sub)
+    }
+    check(flag("find", "-delete").place == .last && flag("find", "-name").place == .afterArgs && flag("ls", "-l").place == nil, "find's flags say where they go")
+    check(toggle("find . -name x", "find", "-delete") == "find . -name x -delete", "-delete goes after the test: \(toggle("find . -name x", "find", "-delete"))")
+    check(toggle("find .", "find", "-name") == "find . -name {{value}}", "a test goes after the path: \(toggle("find .", "find", "-name"))")
+    check(toggle("find . -delete", "find", "-name") == "find . -name {{value}} -delete", "…and before -delete: \(toggle("find . -delete", "find", "-name"))")
+    check(toggle("find . -name x > out.txt", "find", "-delete") == "find . -name x -delete > out.txt", "a redirect stays last")
+    check(toggle("find . -name x | wc -l", "find", "-empty") == "find . -name x -empty | wc -l", "only find's stage changes")
+    check(toggle("find", "find", "-delete") == "find -delete", "bare find")
+    check(toggle("git log", "git", "--author=", sub: "log") == "git log --author={{value}}", "an = flag gets its value after the =: \(toggle("git log", "git", "--author=", sub: "log"))")
+    check(toggle("git log --author=bob -p", "git", "--author=", sub: "log") == "git log -p", "…and loses it when removed")
+    check(toggle("find . -name '*.log' -delete", "find", "-name") == "find . -delete", "a value goes with its flag")
+    check(toggle("grep -A 3 foo f", "grep", "-A") == "grep foo f", "-A 3")
+    check(toggle("grep -A3 foo f", "grep", "-A") == "grep foo f", "-A3 leaves no lone dash: \(toggle("grep -A3 foo f", "grep", "-A"))")
+    check(toggle("grep -rA3 foo f", "grep", "-A") == "grep -r foo f", "-rA3 keeps -r: \(toggle("grep -rA3 foo f", "grep", "-A"))")
+    check(toggle("grep -rA 3 foo f", "grep", "-A") == "grep -r foo f", "-rA 3 keeps -r: \(toggle("grep -rA 3 foo f", "grep", "-A"))")
+    check(!CommandSpecs.parse("cmd t\nopt | -a | x | place: first").problems.isEmpty
+          && !CommandSpecs.parse("cmd t\nsub go | x | place: last").problems.isEmpty, "a bad place is a problem")
+}
+checkCommandEditing()
+
 // MARK: The command simulator
 
 func checkCommandSimulator() {

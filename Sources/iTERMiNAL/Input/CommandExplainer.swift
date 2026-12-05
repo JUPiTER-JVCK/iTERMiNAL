@@ -1366,7 +1366,8 @@ extension CommandExplainer {
         let ns = text as NSString
         func cut(_ a: Int, _ b: Int) -> String { ns.substring(with: NSRange(location: a, length: b - a)) }
         let name = flag.names[0]
-        let value = flag.takesSeparateValue ? " {{value}}" : ""
+        // `--author=` takes its value straight after the `=`.
+        let value = name.hasSuffix("=") ? "{{value}}" : (flag.takesSeparateValue ? " {{value}}" : "")
 
         guard let st = parsed.stages.first(where: { $0.command == program && (subcommand == nil || $0.subcommand?.names[0] == subcommand) }) else {
             let sub = subcommand.map { " " + $0 } ?? ""
@@ -1380,8 +1381,21 @@ extension CommandExplainer {
                 return cut(0, u.start) + cut(u.end, ns.length)
             }
             var s = u.start
+            // `-A3`: the value is attached to the only letter, so the dash goes with them.
+            if let w = st.words.first(where: { u.start == $0.start + 1 && u.end == $0.end && $0.raw.hasPrefix("-") && !$0.raw.hasPrefix("--") }) {
+                s = w.start
+            }
             while s > 0, ns.character(at: s - 1) == 0x20 { s -= 1 }
             return cut(0, s) + cut(u.end, ns.length)
+        }
+        if let place = flag.place {
+            // A test added after `-delete` would come too late to narrow it.
+            if place == .afterArgs, let last = st.uses.first(where: { !$0.synthetic && $0.entry.place == .last }) {
+                return cut(0, last.start) + name + value + " " + cut(last.start, ns.length)
+            }
+            // The end of the command's own words, so a redirect stays after them.
+            let end = st.words.last?.end ?? st.commandWord!.end
+            return cut(0, end) + " " + name + value + cut(end, ns.length)
         }
         let anchor = st.subWord ?? st.commandWord!
         let isLetter = matches("^-[A-Za-z0-9]$", name) && !flag.takesSeparateValue
@@ -1396,8 +1410,55 @@ extension CommandExplainer {
         return cut(0, anchor.end) + " " + name + value + cut(anchor.end, ns.length)
     }
 
-    /// Replaces the `index`th `{{placeholder}}` with `value`, quoting it when it holds a space and is not already inside quotes.
-    static func fillPlaceholder(in text: String, index: Int, with value: String) -> String? {
+    /// What a value would mean to the shell if it were written into a line just as typed.
+    enum ShellMeaning: Equatable {
+        /// Nothing in it means anything to the shell.
+        case plain
+        /// Spaces, quotes or the like, which have to be quoted to reach the program unchanged.
+        case literalSpecial
+        /// Something the shell would replace: `$VAR`, `$(…)`, backticks, wildcards, braces, a leading `~`.
+        case expands
+        /// Something that would end the command or redirect it: `;`, `&`, `|`, `<`, `>`, a new line.
+        case separatesCommands
+    }
+
+    static func shellMeaning(_ value: String) -> ShellMeaning {
+        if isPlaceholder(value) || (shellQuote(value) == value && !value.hasPrefix("~")) { return .plain }
+        let chars = Array(value)
+        var quote: Character?
+        var depth = 0
+        var backtick = false
+        var expands = value.hasPrefix("~") || matches("\\{[^{}]*(,|\\.\\.)[^{}]*\\}", value)
+        var i = 0
+        while i < chars.count {
+            let c = chars[i]
+            if c == "\\", quote != "'" { i += 2; continue }
+            if quote == "'" { if c == "'" { quote = nil } }
+            else if c == "`" { backtick.toggle(); expands = true }
+            else if c == "$", i + 1 < chars.count, chars[i + 1] == "(" { depth += 1; expands = true; i += 1 }
+            else if c == "$", i + 1 < chars.count { expands = true }
+            else if quote == "\"" { if c == "\"" { quote = nil } }
+            else if c == "'" || c == "\"" { quote = c }
+            else if c == ")", depth > 0 { depth -= 1 }
+            else if depth == 0, !backtick, ";&|<>()\n".contains(c) { return .separatesCommands }
+            else if "*?[".contains(c) { expands = true }
+            i += 1
+        }
+        return expands ? .expands : .literalSpecial
+    }
+
+    /// `value` as it is written into a line outside any quotes. Literal (the default) is one shell
+    /// word the program receives unchanged; `expand` writes it as typed, for the shell to work on.
+    static func written(_ value: String, expand: Bool = false) -> String {
+        expand ? value : shellQuote(value)
+    }
+
+    /// Replaces the `index`th `{{placeholder}}` with `value`, written to suit the quotes it sits in.
+    ///
+    /// By default the program receives exactly `value`. With `expand` the shell works on it: it is
+    /// written as typed, or inside double quotes with only `"` and `\` escaped, so `$VAR` and `$(…)`
+    /// stay live; inside single quotes, where nothing expands, the quote is closed around it.
+    static func fillPlaceholder(in text: String, index: Int, with value: String, expand: Bool = false) -> String? {
         let all = placeholders(in: text)
         guard index >= 0, index < all.count, !value.isEmpty else { return nil }
         let r = all[index].range
@@ -1406,13 +1467,14 @@ extension CommandExplainer {
         // Inside quotes the value only has to not end them; outside, it is written as a shell word.
         let shown: String
         switch openQuote(in: before) {
-        case "'"?: shown = value.replacingOccurrences(of: "'", with: "'\\''")
+        case "'"?: shown = expand ? "'" + value + "'" : value.replacingOccurrences(of: "'", with: "'\\''")
         case "\""?:
+            let escaped = expand ? "\\\"" : "\\\"$`"
             shown = value.reduce(into: "") { out, c in
-                if "\\\"$`".contains(c) { out.append("\\") }
+                if escaped.contains(c) { out.append("\\") }
                 out.append(c)
             }
-        default: shown = shellQuote(value)
+        default: shown = written(value, expand: expand)
         }
         return before + shown + ns.substring(from: r.upperBound)
     }

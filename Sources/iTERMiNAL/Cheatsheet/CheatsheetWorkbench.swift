@@ -112,8 +112,8 @@ final class WorkbenchModel: ObservableObject {
         replace(w.start..<w.end, with: name)
     }
 
-    func setValue(of use: CommandExplainer.Use, to value: String) {
-        let q = Self.quote(value)
+    func setValue(of use: CommandExplainer.Use, to value: String, expand: Bool = false) {
+        let q = CommandExplainer.written(value, expand: expand)
         if let w = use.valueWord {
             replace(w.start..<w.end, with: q)
         } else if use.entry.takesSeparateValue {
