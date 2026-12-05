@@ -89,5 +89,6 @@ subcommand, flag uses and positional arguments. The text of the line stays the t
 (`toggleFlag`, `setValue`, `setArgument`, `fillPlaceholder`, `useSubcommand`) splices it and reads it
 again. `CommandDraft.forms()` lists each step's controls from the table (label, kind, section, on or
 off, why a flag is ruled out), so a view only renders them. An argument slot has no name of its own;
-a field refers to it by its place among the tool's `arg` lines. The Command Studio is a view on this,
+a field refers to it by its place among the tool's `arg` lines. An `arg` line's `start:` is one word
+the builder puts in that place when it starts the command, as `find` starts by looking in `.`. The Command Studio is a view on this,
 not a second parser.

@@ -16,6 +16,7 @@ struct StudioRiskBanner: View {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 6) {
                     Image(systemName: risk.level == .normal ? "info.circle" : "exclamationmark.triangle.fill")
+                        .accessibilityHidden(true)
                     Text(words)
                 }
                 .font(.system(size: 12, weight: .semibold))
@@ -73,6 +74,7 @@ struct StudioChecks: View {
     private func title(_ words: String) -> some View {
         Text(words.uppercased()).font(.system(size: 10, weight: .semibold)).tracking(0.6)
             .foregroundStyle(theme.textSecondary)
+            .accessibilityAddTraits(.isHeader)
     }
 
     private func issues(_ name: String, _ found: [CommandExplainer.Issue]) -> some View {
@@ -84,7 +86,7 @@ struct StudioChecks: View {
             ForEach(Array(found.enumerated()), id: \.offset) { _, issue in
                 let tint: Color = issue.level == .danger ? .red : (issue.level == .warn ? .orange : theme.textSecondary)
                 row(issue.level == .danger ? "xmark.octagon.fill" : (issue.level == .warn ? "exclamationmark.triangle.fill" : "info.circle"),
-                    tint, issue.text)
+                    tint, issue.text, said: issue.level == .danger ? "Error: " : (issue.level == .warn ? "Warning: " : ""))
             }
         }
     }
@@ -106,13 +108,15 @@ struct StudioChecks: View {
         }
     }
 
-    private func row(_ symbol: String, _ tint: Color, _ words: String) -> some View {
+    /// `said` is what the symbol shows, for a screen reader.
+    private func row(_ symbol: String, _ tint: Color, _ words: String, said: String = "") -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             Image(systemName: symbol).font(.system(size: 10)).foregroundStyle(tint)
             Text(words).font(.system(size: 12)).foregroundStyle(theme.textPrimary)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
         }
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(said + words)
     }
 }

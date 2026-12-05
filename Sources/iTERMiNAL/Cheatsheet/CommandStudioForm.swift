@@ -40,8 +40,10 @@ struct StudioOptions: View {
     let theme: Theme
     let form: CommandDraft.Form
 
-    /// The sections opened or closed by hand; the rest follow whether anything in them is on.
+    /// The sections opened or closed by hand; the rest follow whether anything in them is on,
+    /// and start closed where there is little room.
     @State private var opened: [String: Bool] = [:]
+    @Environment(\.studioCompact) private var compact
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -50,7 +52,7 @@ struct StudioOptions: View {
                 let fields = form.options.filter { $0.group == group }
                 let on = fields.filter(\.isOn).count
                 DisclosureGroup(isExpanded: Binding(
-                    get: { opened[group] ?? (on > 0) },
+                    get: { opened[group] ?? (!compact && on > 0) },
                     set: { opened[group] = $0 }
                 )) {
                     VStack(alignment: .leading, spacing: 6) {
@@ -63,7 +65,7 @@ struct StudioOptions: View {
                     // The whole row opens the section; the arrow alone is a small target.
                     Button {
                         withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.15)) {
-                            opened[group] = !(opened[group] ?? (on > 0))
+                            opened[group] = !(opened[group] ?? (!compact && on > 0))
                         }
                     } label: {
                         HStack(spacing: 6) {
@@ -84,7 +86,8 @@ struct StudioOptions: View {
         VStack(alignment: .leading, spacing: 4) {
             if case .flag(_, 0) = field.source {
                 Toggle(isOn: Binding(get: { field.isOn }, set: { _ in model.toggle(field) })) {
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    (compact ? AnyLayout(VStackLayout(alignment: .leading, spacing: 1))
+                             : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))) {
                         Text(field.label)
                             .font(.system(size: 12, weight: .medium, design: .monospaced))
                             .foregroundStyle(theme.textPrimary)
@@ -272,5 +275,17 @@ struct StudioCheckboxStyle: ToggleStyle {
                 }
                 .frame(width: 14, height: 14)
         }
+    }
+}
+
+private struct StudioCompactKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    /// The workbench has room for one pane, so the form stacks what it would set side by side.
+    var studioCompact: Bool {
+        get { self[StudioCompactKey.self] }
+        set { self[StudioCompactKey.self] = newValue }
     }
 }

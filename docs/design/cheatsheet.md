@@ -215,7 +215,9 @@ subcommands and examples on the page. Nothing is run; the design mock and its no
 - `CommandSimulator` (Foundation-only) runs `ls cat head tail wc sort uniq cut grep find
   echo sed awk pbcopy` over a made-up folder, `~/projects/atlas`. Anything else is shown as
   not simulated, and mutating commands are skipped, never faked.
-- `CheatsheetWorkbench.swift` is the SwiftUI view over both, kept thin. `CommandStudio.swift` holds
+- The SwiftUI views over both are kept thin: `CheatsheetWorkbench.swift` (the model, the dock, the
+  preview and the Blueprint), `CommandStudioBuild.swift` and `CommandStudioForm.swift` (the builder),
+  and `CommandStudio.swift`, which holds
   the dock's command bar (the line; icon buttons for Copy, Insert and Expand) and the two readings:
   the check status heads the builder and the risk reading heads the preview, or both move into the bar
   while the dock is closed. The builder and the preview sit side by side; expanded, the Blueprint
@@ -227,6 +229,9 @@ subcommands and examples on the page. Nothing is run; the design mock and its no
   checks as three lists (`CommandStudioChecks.swift`, from `CommandDraft.checks`): structure,
   compatibility, and environment. A program not found is "not checked", never "missing", since the
   shell's aliases and functions are out of the app's sight.
+- The page gives way as its panel narrows. Under 880 points the Blueprint loses its column and
+  becomes the dock's Explain mode; under 720 points of dock width, Build, Explain and Preview share
+  one pane behind a picker and the option sections start closed. Escape shrinks an expanded dock.
 - Both logic files are compiled and checked in CI by `scripts/input-logic-check`.
 - The flag tables added for the Essentials (chmod, chown, kill, ps, lsof, mdfind, pbcopy,
   ping, rsync, tmux, xargs, zip, awk) were drafted from memory and still need checking
