@@ -972,6 +972,18 @@ enum CommandExplainer {
             else if c == "rm" && st.has("-f") { push(.warn, "rm -f deletes without asking, and says nothing if the file is missing.", i, risk: .destructive) }
             else if c == "rm" { push(.info, "rm deletes for good. There is no Trash.", i, risk: .destructive) }
             if c == "rm", targets.contains(where: { ["/", "~", "/*", "$HOME"].contains($0) }) { push(.danger, "That target is your whole disk or home folder.", i, risk: .destructive) }
+            // Syntax this reads as one opaque word. What runs inside it is not looked at, so the line
+            // is not assessed past it: a risk of "normal" here would mean "not found", never "safe".
+            let runsInner = st.words.contains { w in
+                guard w.kind == .word, !(w.raw.hasPrefix("'") && w.raw.hasSuffix("'") && w.raw.count > 1) else { return false }
+                return w.raw.contains("$(") || w.raw.contains("`")
+            }
+            if runsInner {
+                push(.info, "A command substitution ($(…) or backticks) runs another command first. That command is not checked here.", i)
+            }
+            if ["eval", "sh", "bash", "zsh"].contains(c), c == "eval" || st.words.contains(where: { $0.kind == .word && $0.value == "-c" }) {
+                push(.warn, "\(c) runs the text it is given as a command. That text is not checked here.", i, risk: .careful)
+            }
             if st.prefixes.contains(where: { $0.value == "sudo" }) { push(.warn, "sudo runs this as the administrator, so a mistake can reach system files.", i, risk: .careful) }
             if c == "chmod" && st.has("-R") && targets.first == "777" { push(.danger, "chmod -R 777 lets everyone change everything below this folder.", i, risk: .careful) }
             else if c == "chmod" && targets.first == "777" { push(.warn, "777 lets every user on the Mac read, change and run the file.", i, risk: .careful) }
