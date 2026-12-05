@@ -20201,6 +20201,219 @@ func checkCommandExplainer() {
 }
 checkCommandExplainer()
 
+// MARK: Command metadata: value kinds, risk, validation and quoting (phase 1)
+
+func checkCommandMetadata() {
+    typealias X = CommandExplainer
+    func issues(_ line: String) -> [String] { X.explain(line).issues.map(\.text) }
+    func entry(_ tool: String, _ flag: String, sub: String? = nil) -> SpecEntry? {
+        guard let spec = CommandSpecs.spec(named: tool) else { return nil }
+        let list = sub.flatMap { s in spec.subcommand(named: s).map { spec.options(after: $0) } } ?? spec.options
+        return list.first { $0.names.contains(flag) }
+    }
+
+    // --- The table's new parts parse, and what they get wrong is reported.
+    let sample = CommandSpecs.parse("""
+    cmd widget
+    opt | -n <count> | How many | kind: number
+    opt | -d <depth> | How deep, and a note: with a colon
+    opt | -m <seconds> | A time | kind: text
+    opt | -t <kind> | A kind | kind: choice a=apple b=banana
+    opt | --zap | Remove everything | risk: destructive
+    opt | --touch | Change something | risk: careful
+    opt | --pat=<pattern> | A pattern | kind: regex | risk: careful
+    sub go | Go somewhere | risk: careful
+    """)
+    check(sample.problems.isEmpty, "a table with kind and risk parts is sound: \(sample.problems)")
+    let widget = sample.specs["widget"]
+    func w(_ flag: String) -> SpecEntry? { widget?.options.first { $0.names.contains(flag) } }
+    check(w("-n")?.valueKind == .number && w("-n")?.kind == .number, "an explicit kind is read")
+    check(w("-d")?.valueKind == .number && w("-d")?.kind == nil, "no kind: the placeholder's name says number, as a fallback")
+    check(w("-d")?.detail == "How deep, and a note: with a colon", "a colon in a description is not a part: \(String(describing: w("-d")?.detail))")
+    check(w("-m")?.valueKind == .text, "an explicit kind wins over the placeholder")
+    check(w("-t")?.valueKind == .choice([.init(value: "a", label: "apple"), .init(value: "b", label: "banana")]), "a choice lists its values and what they mean")
+    check(w("--zap")?.risk == .destructive && w("--zap")?.valueKind == nil, "a flag with no value has no kind, and keeps its risk")
+    check(w("--pat=")?.valueKind == .regex && w("--pat=")?.risk == .careful, "both parts, on a flag whose value follows =")
+    check(widget?.subcommand(named: "go")?.risk == .careful, "a subcommand can carry a risk")
+    check(w("-n")?.risk == .normal, "no risk part is normal")
+
+    func problems(_ text: String) -> [String] { CommandSpecs.parse(text).problems }
+    check(!problems("cmd t\nopt | -a | x | risk: scary").isEmpty, "an unknown risk is a problem, not a harmless flag")
+    check(!problems("cmd t\nopt | -a | x | risk: normal").isEmpty, "normal is what no part means, so it is not accepted")
+    check(!problems("cmd t\nopt | -a | x | kind: number").isEmpty, "a kind on a flag with no value is a problem")
+    check(!problems("cmd t\nopt | -a <n> | x | kind: numbr").isEmpty, "an unknown kind is a problem")
+    check(!problems("cmd t\nopt | -a <n> | x | says: hi").isEmpty, "an unknown part is a problem, not dropped")
+    check(!problems("cmd t\nopt | -a <n> | x | kind: number | kind: text").isEmpty, "a part given twice is a problem")
+    check(!problems("cmd t\nopt | -a <n> | x | kind: choice").isEmpty, "a choice with no values is a problem")
+    check(!problems("cmd t\nopt | -a <n> | x | kind: choice a").isEmpty, "a choice value with no meaning is a problem")
+    check(!problems("cmd t\nopt | -a <n> | x | kind: choice a=x a=y").isEmpty, "a choice value given twice is a problem")
+    check(!problems("cmd t\nsub go | x | kind: number").isEmpty, "a subcommand has no value to give a kind")
+    check(!problems("cmd t\nopt | -a | x | nonsense").isEmpty, "a part without a colon is a problem")
+    check(problems("cmd t\nopt | -a | x").isEmpty, "a plain line is still fine")
+
+    // --- The real table: find and grep carry the new parts, and other tools are untouched.
+    check(CommandSpecs.problems.isEmpty, "the real table is sound with them: \(CommandSpecs.problems)")
+    check(entry("find", "-delete")?.risk == .destructive, "find -delete is marked destructive")
+    check(entry("find", "-name")?.valueKind == .glob && entry("find", "-iname")?.valueKind == .glob, "find -name takes a glob")
+    check(entry("grep", "-e")?.valueKind == .regex, "grep -e takes a regular expression")
+    check(entry("find", "-name")?.valueKind != entry("grep", "-e")?.valueKind, "<pattern> is not one thing: a glob for find, a regex for grep")
+    check(entry("git", "--author=", sub: "log")?.valueKind == .text, "…and plain text for git, where the table says nothing more")
+    check({ if case .choice(let c)? = entry("find", "-type")?.valueKind { return c.map(\.value) == ["b", "c", "d", "f", "l", "p", "s"] } else { return false } }(),
+          "find -type lists the seven kinds BSD find knows")
+    check(entry("find", "-maxdepth")?.valueKind == .number && entry("grep", "-A")?.valueKind == .number, "numbers read from <levels> and <num>")
+    check(entry("grep", "--include=")?.valueKind == .glob, "a <glob> placeholder is a glob")
+    check(entry("grep", "-f")?.valueKind == .file && entry("tar", "-C")?.valueKind == .folder, "<file> and <dir>")
+    check(entry("tail", "-n")?.valueKind == .signedNumber, "tail -n takes +5, so a count may carry a sign")
+    // The placeholders that look like numbers and are not: none is guessed to be one.
+    check(entry("curl", "-m")?.valueKind == .text, "curl -m takes 2.5, so <seconds> is not a whole number")
+    check(entry("find", "-mtime")?.valueKind == .text, "find -mtime takes units on macOS, so it is not guessed")
+    check(entry("ssh", "-D")?.valueKind == .text, "ssh -D takes host:port")
+    check(entry("ps", "-p")?.valueKind == .text, "ps -p takes a list")
+    check(entry("docker", "--tail", sub: "logs")?.valueKind == .text, "docker --tail takes all")
+    check(entry("find", "-empty")?.valueKind == nil, "a flag with no value has no kind")
+
+    // --- Valid commands are not complained about.
+    for ok in ["find . -type f -mtime +7", "find . -type p", "find . -maxdepth 2 -name '*.log'", "grep -A 3 foo notes.txt", "grep -rn foo .",
+               "tail -n +5 notes.txt", "head -n 5 notes.txt", "curl -m 2.5 example.com", "ssh -D localhost:1080 host", "ps -p 1,2",
+               "git log --author=bob", "grep -A $n foo notes.txt", "grep -A {{num}} foo notes.txt", "find . -type $kind",
+               "grep -e 'a*' notes.txt", "find . -name \\*.log", "grep --include='*.swift' foo .", "find . -name \"*.log\""] {
+        check(issues(ok).isEmpty, "no issue with \(ok): \(issues(ok))")
+    }
+
+    // --- Values of the wrong kind are.
+    let badType = X.explain("find . -type x")
+    check(badType.issues.contains { $0.level == .danger && $0.text == "-type takes one of b, c, d, f, l, p, s, not “x”." }, "a bad choice is an error: \(badType.issues)")
+    check(X.explain("grep -A three foo notes.txt").issues.contains { $0.level == .warn && $0.text == "-A takes a whole number, not “three”." },
+          "a number read from a placeholder is a warning, not an error: \(issues("grep -A three foo notes.txt"))")
+    check(X.explain("find . -maxdepth ten").issues.contains { $0.text.hasPrefix("-maxdepth takes a whole number") }, "find -maxdepth ten")
+    check(issues("tail -n -x notes.txt").contains { $0.hasPrefix("-n takes a whole number (it may start with + or -)") }, "tail -n -x: \(issues("tail -n -x notes.txt"))")
+    check(issues("grep -A -3 foo f").isEmpty == false, "a negative count for grep -A is not a number")
+
+    // --- The shell may expand a pattern before the program sees it.
+    check(issues("find . -name *.log").contains("The shell may turn *.log into file names before find sees it. Quote it: '*.log'."), "an unquoted glob: \(issues("find . -name *.log"))")
+    check(issues("grep -r --include=*.swift foo .").contains { $0.hasPrefix("The shell may turn *.swift into file names") }, "…also after an =: \(issues("grep -r --include=*.swift foo ."))")
+    check(issues("grep -e a* notes.txt").contains { $0.hasPrefix("The shell may turn a* into file names") }, "…and an unquoted regular expression")
+    check(issues("find . -name '*.log'").isEmpty && issues("find . -name \"*.log\"").isEmpty && issues("find . -name \\*.log").isEmpty, "quoted or escaped, it is left alone")
+    check(issues("find . -name notes").isEmpty, "a glob with nothing special in it is left alone")
+
+    // --- The checks that moved here from the view keep saying what they said.
+    check(X.explain("").issues.isEmpty && X.explain("   ").issues.isEmpty, "an empty line has no issues")
+    check(issues("echo 'hi").contains("A quote is opened and never closed."), "an open quote")
+    check(!issues("echo 'it'\\''s'").contains("A quote is opened and never closed."), "a closed one")
+    check(X.explain("ls |").issues.first == X.Issue(level: .danger, text: "The line ends with |, and nothing follows it."), "a line that ends at a pipe: \(issues("ls |"))")
+    check(!issues("ls ;").contains { $0.hasPrefix("The line ends with") }, "a ; at the end is fine")
+    check(X.explain("grep -e").issues.contains(X.Issue(level: .danger, text: "-e needs a value.")), "a flag missing its value: \(issues("grep -e"))")
+    check(X.explain("ls -Z").issues.contains(X.Issue(level: .warn, text: "-Z is not a flag ls lists.")), "a flag the tool does not list: \(issues("ls -Z"))")
+    check(X.explain("nonesuch -x").issues.contains(X.Issue(level: .info, text: "nonesuch is not in the cheatsheet, so its flags cannot be checked.")), "a tool not in the table")
+    check(X.explain("cat {{file}}").issues.contains(X.Issue(level: .warn, text: "Fill in {{file}} before running.")), "a placeholder still to fill in")
+    check(X.explain("rm -rf x").issues.contains { $0.level == .danger && $0.text.hasPrefix("rm -rf deletes") }, "a note that is not just information is an issue")
+    check(!X.explain("sed -i '' s/a/b/ f").issues.contains { $0.text.hasPrefix("sed -i '' edits") }, "an information note is not")
+
+    // --- Risk is read from the whole line.
+    func risk(_ line: String) -> Risk { X.explain(line).risk.level }
+    func why(_ line: String) -> [String] { X.explain(line).risk.reasons.map(\.text) }
+    check(risk("find . -name '*.o'") == .normal && X.explain("find . -name '*.o'").risk.reasons.isEmpty, "find on its own is not destructive")
+    check(risk("find . -name '*.o' -delete") == .destructive, "find -delete is: \(why("find . -name '*.o' -delete"))")
+    check(why("find . -name '*.o' -delete").contains { $0.hasPrefix("-delete: delete what matches.") && $0.contains("Marked destructive") }, "…and says which flag: \(why("find . -name '*.o' -delete"))")
+    check(X.explain("find . -name '*.o' -delete").notes.contains { $0.level == .danger && $0.risk == .destructive }, "…shown as a danger")
+    func narrows(_ line: String) -> Bool { why(line).contains { $0.hasPrefix("Nothing narrows this") } }
+    func ordered(_ line: String) -> Bool { why(line).contains { $0.contains("left to right") } }
+    check(!narrows("find . -name '*.o' -delete") && !ordered("find . -name '*.o' -delete"), "a test before -delete is the safe order")
+    check(narrows("find . -delete") && narrows("find . -maxdepth 1 -delete") && narrows("find . -delete -print0"), "-delete with no test removes everything it reaches")
+    check(ordered("find . -delete -name '*.o'") && !narrows("find . -delete -name '*.o'"), "a test after -delete comes too late: \(why("find . -delete -name '*.o'"))")
+    check(why("find . -delete -name '*.o'").contains { $0.contains("-name comes after -delete") }, "…and names it")
+    check(!ordered("find . -name x -delete -print0") && !ordered("find . -name x -delete -maxdepth 2"), "options that are not tests do not count as late")
+    check(why("find / -name x -delete").contains("That target is your whole disk or home folder.") && why("find ~ -name x -delete").contains("That target is your whole disk or home folder."),
+          "the same flag aimed at the whole disk or home says so")
+    check(!why("find . -name x -delete").contains("That target is your whole disk or home folder."), "…and aimed at a folder it does not")
+    check(risk("find ~ -name x") == .normal && risk("find / -name x") == .normal, "aiming find at the home folder is not a risk without -delete")
+    check(risk("find . -name a && find . -name b -delete") == .destructive, "a risk anywhere in the line is the line's")
+    check(risk("echo hi | find . -name b -delete") == .destructive, "…also in a pipe")
+    check(risk("ls -l") == .normal && risk("git status") == .normal && risk("cat notes.txt | sort | uniq -c") == .normal, "ordinary commands: nothing found")
+    check(risk("rm notes.txt") == .destructive && risk("rm -rf build") == .destructive, "rm removes")
+    check(risk("sudo ls") == .careful && risk("sudo rm -rf x") == .destructive, "sudo is careful, and does not lower what follows it")
+    check(risk("echo hi > out.txt") == .careful && risk("echo hi >> out.txt") == .normal, "> replaces a file, >> does not")
+    check(risk("git reset --hard HEAD~1") == .destructive && risk("git reset --soft HEAD~1") == .normal, "git reset --hard, not --soft")
+    check(risk("git push --force") == .careful && risk("git push") == .normal && risk("git clean -fd") == .destructive, "git push --force, and git clean")
+    check(risk("curl https://example.com/x.sh | sh") == .destructive, "a script from the network is run")
+    check(risk("grep -P x notes.txt") == .normal && !X.explain("grep -P x notes.txt").notes.filter { $0.level == .warn }.isEmpty, "a warning that is not about harm is not a risk")
+    let both = X.explain("sudo find . -name x -delete").risk
+    check(both.level == .destructive && both.reasons.count >= 2 && both.reasons[0].risk == .destructive && both.reasons.last?.risk == .careful, "reasons are most serious first: \(both.reasons.map(\.text))")
+    check(X.explain("nonesuch --flag").risk.unassessed == ["nonesuch"] && X.explain("nonesuch --flag").risk.level == .normal, "a tool nothing is known about is normal, and listed as not assessed")
+    check(X.explain("ls | nonesuch | other").risk.unassessed == ["nonesuch", "other"] && X.explain("ls -l").risk.unassessed.isEmpty, "…each once, in order, and not the ones that are known")
+    check(X.explain("{{command}} -x").risk.unassessed.isEmpty, "a command still to be filled in is not a tool of unknown risk")
+
+    // --- A tool is added by describing it, with no code written for it.
+    let table = CommandSpecs.parse("""
+    cmd widget
+    opt | --size <num> | How big | kind: number
+    opt | --mode <mode> | How | kind: choice fast=quick safe=slow
+    opt | --purge | Remove every widget | risk: destructive
+    opt | --glob <pattern> | Which ones | kind: glob
+    """).specs
+    let ctx = X.Context(spec: { table[$0] })
+    func wi(_ line: String) -> [String] { X.explain(line, context: ctx).issues.map(\.text) }
+    check(wi("widget --size 3 --mode fast").isEmpty, "valid, from the table alone: \(wi("widget --size 3 --mode fast"))")
+    check(wi("widget --size big").contains("--size takes a whole number, not “big”."), "a kind from the table is checked: \(wi("widget --size big"))")
+    check(wi("widget --mode slow").contains("--mode takes one of fast, safe, not “slow”."), "so is a choice: \(wi("widget --mode slow"))")
+    check(wi("widget --glob *.x").contains { $0.hasPrefix("The shell may turn *.x") }, "so is a glob")
+    check(X.explain("widget --purge", context: ctx).risk.level == .destructive, "a risk from the table is the line's")
+    check(X.explain("widget --size 3", context: ctx).risk.level == .normal, "…and without that flag it is not")
+
+    // --- Quoting: a value is what the program receives; the quoted form is how to write it.
+    func unquote(_ text: String) -> String {
+        var result = ""
+        var index = text.startIndex
+        var quoted = false
+        while index < text.endIndex {
+            let character = text[index]
+            if quoted {
+                if character == "'" { quoted = false } else { result.append(character) }
+            } else if character == "'" {
+                quoted = true
+            } else if character == "\\" {
+                index = text.index(after: index)
+                if index < text.endIndex { result.append(text[index]) }
+            } else {
+                result.append(character)
+            }
+            index = text.index(after: index)
+        }
+        return result
+    }
+    let awkward = ["a b", "it's", "''", "'", "a'b'c", "\\", "a\\'b", "$x", "$(rm -rf x)", "`x`", "*.log", "*", "?", "[a]", "~x/", "x~", "#x", "a#b", "a&b",
+                   "a|b", "a;b", "a>b", "a<b", "(x)", "{a,b}", "{1..3}", "a\nb", "a\tb", " lead", "trail ", "=x", "!x", "^x", "a\"b", "日本", "😀", "é"]
+    for v in awkward {
+        let q = X.shellQuote(v)
+        check(unquote(q) == v, "POSIX quoting round-trips \(v.debugDescription) as \(q)")
+        let parsed = X.explain("echo " + q).stages.first?.positional.map(\.value)
+        check(parsed == [v], "the explainer reads \(q) back as one word, \(v.debugDescription): \(String(describing: parsed))")
+        check(X.explain("echo " + q).stages.count == 1 && X.explain("echo " + q).links.isEmpty, "\(q) does not start another command")
+    }
+    for plain in ["plain", "file.txt", "a-b_c", "src/main.swift", "/usr/local/bin", "~", "~/notes", "a=b", "+7", "-n", "1,2", "user@host:/path", "50%", "日本語", "é"] {
+        check(X.shellQuote(plain) == plain, "left alone: \(plain)")
+    }
+    check(X.shellQuote("") == "''", "an empty value is two quotes")
+    check(X.shellQuote("{{file}}") == "{{file}}", "a placeholder is still to be filled in, so it is not quoted")
+    check(X.shellQuote("{{a}} {{b}}") == "'{{a}} {{b}}'", "…but two together are text")
+    check(X.shellQuote("it's") == "'it'\\''s'", "a single quote inside single quotes: \(X.shellQuote("it's"))")
+    for glob in ["*.log", "[ab]", "a?", "{a,b}"] {
+        check(X.shellQuote(glob).hasPrefix("'"), "a wildcard is quoted so the shell does not expand it: \(glob)")
+    }
+    // The value and its written form are different things, and editing keeps the rest of the line as typed.
+    check(X.fillPlaceholder(in: "find . -name {{pattern}} -type f", index: 0, with: "*.log") == "find . -name '*.log' -type f", "a fill is quoted, and the rest is untouched")
+    check(X.fillPlaceholder(in: "find .   -name {{pattern}}   -type f", index: 0, with: "my file*") == "find .   -name 'my file*'   -type f", "…including the spaces the user typed")
+    check(X.fillPlaceholder(in: "find . -name {{pattern}}", index: 0, with: "*.log") == "find . -name '*.log'", "a wildcard filled in is quoted, so the shell leaves it alone")
+    check(X.fillPlaceholder(in: "echo {{text}}", index: 0, with: "it's here") == "echo 'it'\\''s here'", "a single quote in a fill is escaped: \(String(describing: X.fillPlaceholder(in: "echo {{text}}", index: 0, with: "it's here")))")
+    check(X.fillPlaceholder(in: "grep -i '{{text}}' f", index: 0, with: "it's") == "grep -i 'it'\\''s' f", "a single quote filled in inside single quotes does not end them")
+    check(X.fillPlaceholder(in: "echo \"{{text}}\"", index: 0, with: "a \"b\" $c") == "echo \"a \\\"b\\\" \\$c\"", "inside double quotes, \" and $ are escaped")
+    check(X.fillPlaceholder(in: "echo \"it's {{text}}\"", index: 0, with: "x y") == "echo \"it's x y\"", "an apostrophe inside double quotes does not count as an open quote")
+    check(X.fillPlaceholder(in: "cat {{file}}", index: 0, with: "notes.txt") == "cat notes.txt", "a plain fill is left bare")
+    let round = X.explain("find . -name " + X.shellQuote("a b*.log")).stages[0].uses.first?.value
+    check(round == "a b*.log", "a value written and read again is the same value: \(String(describing: round))")
+}
+checkCommandMetadata()
+
 // MARK: The command simulator
 
 func checkCommandSimulator() {
