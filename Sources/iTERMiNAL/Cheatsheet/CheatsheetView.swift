@@ -27,26 +27,31 @@ struct CheatsheetView: View {
     var body: some View {
         let theme = Theme.current(for: colorScheme, themeID: appThemeID)
         VStack(alignment: .leading, spacing: 0) {
-            header(theme: theme)
-            FadedDivider()
-            askPanel(theme: theme)
-            HStack(spacing: 0) {
-                programColumn(theme: theme)
-                    .frame(width: 250)
-                FadedDivider(axis: .vertical)
-                detail(theme: theme)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                FadedDivider(axis: .vertical)
-                ScrollView {
-                    BlueprintPanel(model: workbench, theme: theme, accent: settings.accentColor)
-                        .padding(16)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+            // Expanded, the workbench has the page to itself.
+            if !workbench.expanded {
+                header(theme: theme)
+                FadedDivider()
+                askPanel(theme: theme)
+                HStack(spacing: 0) {
+                    programColumn(theme: theme)
+                        .frame(width: 250)
+                    FadedDivider(axis: .vertical)
+                    detail(theme: theme)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    FadedDivider(axis: .vertical)
+                    blueprintColumn(theme: theme)
                 }
-                .frame(width: 320)
+                FadedDivider()
             }
-            FadedDivider()
-            WorkbenchDock(model: workbench, theme: theme, accent: settings.accentColor) { text in
-                workspace.insertIntoComposer(text)
+            HStack(alignment: .top, spacing: 0) {
+                WorkbenchDock(model: workbench, theme: theme, accent: settings.accentColor) { text in
+                    workspace.insertIntoComposer(text)
+                }
+                // The Blueprint stays beside the workbench when the page above it is put away.
+                if workbench.expanded {
+                    FadedDivider(axis: .vertical)
+                    blueprintColumn(theme: theme)
+                }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -67,6 +72,15 @@ struct CheatsheetView: View {
         )) {
             CheatsheetAskSheet(cheats: cheats)
         }
+    }
+
+    private func blueprintColumn(theme: Theme) -> some View {
+        ScrollView {
+            BlueprintPanel(model: workbench, theme: theme, accent: settings.accentColor)
+                .padding(16)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .frame(width: 320)
     }
 
     private var isConfirming: Bool {

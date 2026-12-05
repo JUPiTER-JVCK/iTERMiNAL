@@ -112,6 +112,17 @@ struct CommandDraft: Equatable {
     /// Nothing was found wrong and nothing was left unread. Not a claim that the command is safe.
     var isClean: Bool { problems.isEmpty && uncheckedParts.isEmpty && risk.level == .normal }
 
+    /// The few words a badge says about the line's risk; nil when no command is written yet.
+    /// There is no word for safe: nothing here can say that.
+    var riskBadge: String? {
+        guard stages.contains(where: { $0.executable != nil }) else { return nil }
+        switch risk.level {
+        case .destructive: return "Destructive"
+        case .careful: return "Careful"
+        case .normal: return uncheckedParts.isEmpty ? "No known risk" : "Not fully checked"
+        }
+    }
+
     // MARK: Edits
 
     /// The draft with `flag` of `program` added, or taken out when it is there.
