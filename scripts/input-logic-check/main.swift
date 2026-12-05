@@ -20511,7 +20511,10 @@ func checkCommandDraft() {
     let sub = CommandDraft("echo $(date)")
     check(sub.stages[0].runsInnerCommand && sub.uncheckedParts == ["a command substitution"] && !sub.isClean, "a command substitution: \(sub.uncheckedParts)")
     check(!CommandDraft("echo '$(date)'").stages[0].runsInnerCommand, "inside single quotes it is only text")
-    check(CommandDraft("").stages.isEmpty && CommandDraft("").isClean, "an empty line has no parts")
+    // The parse keeps one empty stage for an empty line, so stages and links stay in step.
+    let blank = CommandDraft("")
+    check(blank.stages.count == 1 && blank.stages[0].executable == nil && blank.stages[0].options.isEmpty && blank.stages[0].arguments.isEmpty && blank.links.isEmpty && blank.isClean,
+          "an empty line has no parts: \(blank.stages)")
 
     // Stages and what joins them.
     let pipe = CommandDraft("ls -l | grep -i foo && echo done")
