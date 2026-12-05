@@ -166,6 +166,11 @@ final class WorkbenchModel: ObservableObject {
     }
 
     func removeStage(_ stage: CommandExplainer.Stage) {
+        // The only step is the whole line, redirects included.
+        if explanation.stages.count <= 1 {
+            text = ""
+            return
+        }
         var lo = stage.range.lowerBound, hi = stage.range.upperBound
         let links = explanation.links
         if stage.index >= 1, stage.index - 1 < links.count {
@@ -736,7 +741,7 @@ struct CommandBuilder: View {
                 let forms = model.forms
                 ForEach(list, id: \.index) { st in
                     if st.index != list.first?.index { connector(before: st) }
-                    stageCard(st, forms: forms, number: list.count > 1 ? (list.firstIndex { $0.index == st.index } ?? 0) + 1 : nil, canRemove: list.count > 1)
+                    stageCard(st, forms: forms, number: list.count > 1 ? (list.firstIndex { $0.index == st.index } ?? 0) + 1 : nil)
                 }
                 footerControls
             }
@@ -823,7 +828,7 @@ struct CommandBuilder: View {
 
     // MARK: One step
 
-    private func stageCard(_ st: CommandExplainer.Stage, forms: [CommandDraft.Form], number: Int?, canRemove: Bool) -> some View {
+    private func stageCard(_ st: CommandExplainer.Stage, forms: [CommandDraft.Form], number: Int?) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 if let number { wbNumberBadge(number, theme: theme) }
@@ -831,14 +836,12 @@ struct CommandBuilder: View {
                     .frame(width: 120)
                 subcommandMenu(st)
                 Spacer(minLength: 0)
-                if canRemove {
-                    Button { model.removeStage(st) } label: {
-                        Image(systemName: "trash").font(.system(size: 11)).foregroundStyle(theme.textSecondary)
-                    }
-                    .buttonStyle(.plain)
-                    .help("Remove this step")
-                    .accessibilityLabel("Remove this step")
+                Button { model.removeStage(st) } label: {
+                    Image(systemName: "trash").font(.system(size: 11)).foregroundStyle(theme.textSecondary)
                 }
+                .buttonStyle(.plain)
+                .help(number == nil ? "Clear the command" : "Remove this step")
+                .accessibilityLabel(number == nil ? "Clear the command" : "Remove this step")
             }
             let form = forms.first { $0.stage == st.index }
             if let form, form.coversArguments {
