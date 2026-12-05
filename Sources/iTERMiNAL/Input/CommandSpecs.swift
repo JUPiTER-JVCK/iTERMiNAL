@@ -46,14 +46,17 @@ enum ValueKind: Equatable {
     /// A wrong "must be a number" on a command that works costs more trust than
     /// the check earns, so those are left as text and an explicit `kind:` can
     /// say more.
+    ///
+    /// No name means a number here, not even `<num>` or `<count>`: BSD `tail`
+    /// takes `-n 1k`, and `git log -n -1` means no limit. A flag is a number
+    /// only when its line says `kind: number`, written after checking the
+    /// macOS man page and the tool itself.
     static func inferred(fromPlaceholder name: String?) -> ValueKind {
         switch name {
         case "file", "path": return .file
         case "dir", "folder", "directory": return .folder
         case "glob": return .glob
         case "regex": return .regex
-        case "num", "number", "levels", "depth": return .number
-        case "count", "bytes": return .signedNumber
         default: return .text
         }
     }
@@ -621,7 +624,7 @@ enum CommandSpecs {
     sopt log | --all | Include every branch
     sopt log | -p, --patch | Show the changes in each commit
     sopt log | --stat | Show which files changed and by how much
-    sopt log | -n <number>, --max-count=<number> | Limit the number of commits
+    sopt log | -n <number>, --max-count=<number> | Limit the number of commits | kind: signed-number
     sopt log | --author=<pattern> | Only commits by matching authors
     sopt log | --since=<date> | Only commits after the date
     sopt log | --until=<date> | Only commits before the date
@@ -788,8 +791,8 @@ enum CommandSpecs {
 
     cmd head
     arg | A file to read
-    opt | -n <count> | Number of lines to show
-    opt | -c <bytes> | Number of bytes to show
+    opt | -n <count> | Number of lines to show | kind: number
+    opt | -c <bytes> | Number of bytes to show | kind: number
 
     cmd tail
     arg | A file to read
@@ -846,16 +849,16 @@ enum CommandSpecs {
     opt | -o, --only-matching | Show only the matching part of each line
     opt | -E, --extended-regexp | Use extended regular expressions
     opt | -F, --fixed-strings | Treat the pattern as plain text
-    opt | -A <num>, --after-context=<num> | Also show this many lines after each match
-    opt | -B <num>, --before-context=<num> | Also show this many lines before each match
-    opt | -C <num>, --context=<num> | Also show this many lines around each match
+    opt | -A <num>, --after-context=<num> | Also show this many lines after each match | kind: number
+    opt | -B <num>, --before-context=<num> | Also show this many lines before each match | kind: number
+    opt | -C <num>, --context=<num> | Also show this many lines around each match | kind: number
     opt | -h, --no-filename | Do not print file names
     opt | -H, --with-filename | Always print file names
     opt | -q, --quiet, --silent | No output; only the exit status
     opt | -s, --no-messages | Hide errors about unreadable files
     opt | -e <pattern>, --regexp=<pattern> | Use this pattern (can be repeated) | kind: regex
     opt | -f <file>, --file=<file> | Read patterns from a file
-    opt | -m <num>, --max-count=<num> | Stop after this many matching lines
+    opt | -m <num>, --max-count=<num> | Stop after this many matching lines | kind: number
     opt | -I | Skip binary files
     opt | --include=<glob> | Search only files whose name matches
     opt | --exclude=<glob> | Skip files whose name matches
@@ -882,8 +885,8 @@ enum CommandSpecs {
     opt | -name <pattern> | Name matches the pattern (case sensitive) | kind: glob
     opt | -iname <pattern> | Name matches the pattern (ignoring case) | kind: glob
     opt | -type <kind> | Kind: f file, d folder, l link | kind: choice b=block-device c=character-device d=folder f=file l=link p=pipe s=socket
-    opt | -maxdepth <levels> | Go no deeper than this
-    opt | -mindepth <levels> | Skip entries above this depth
+    opt | -maxdepth <levels> | Go no deeper than this | kind: number
+    opt | -mindepth <levels> | Skip entries above this depth | kind: number
     opt | -mtime <days> | Modified this many days ago (+n older, -n newer)
     opt | -size <size> | Size, for example +10M for over 10 MB
     opt | -newer <file> | Modified more recently than the file
@@ -924,7 +927,7 @@ enum CommandSpecs {
     arg | A folder or file to measure | kind: file | says: by {v}
     opt | -h | Sizes people can read | says: with sizes people can read
     opt | -s | Show only a total for each argument | says: as one total for each argument
-    opt | -d <depth> | Go this many levels down | says: going {v} levels down
+    opt | -d <depth> | Go this many levels down | kind: number | says: going {v} levels down
     opt | -a | Show files as well as folders | says: counting files as well as folders
     opt | -c | Add a grand total | says: with a grand total
     opt | -x | Stay on one file system | says: staying on one file system
@@ -1641,7 +1644,7 @@ enum CommandSpecs {
     cmd ping
     does | send test packets
     arg | The machine to contact | says: to {v}
-    opt | -c <count> | Stop after this many replies | says: stopping after {v} replies
+    opt | -c <count> | Stop after this many replies | kind: number | says: stopping after {v} replies
     opt | -i <seconds> | Wait this long between packets
     opt | -t <seconds> | Give up after this long
     opt | -q | Print only the summary | says: printing only the summary
@@ -1674,7 +1677,7 @@ enum CommandSpecs {
     cmd xargs
     arg | The command to run on each input
     arg | An argument for that command
-    opt | -n <count> | Use at most this many arguments per command
+    opt | -n <count> | Use at most this many arguments per command | kind: number
     opt | -I <name> | Replace this name in the command with each input line
     opt | -0 | Input items are separated by NUL, not whitespace
     opt | -P <jobs> | Run this many commands at once

@@ -20228,7 +20228,7 @@ func checkCommandMetadata() {
     let widget = sample.specs["widget"]
     func w(_ flag: String) -> SpecEntry? { widget?.options.first { $0.names.contains(flag) } }
     check(w("-n")?.valueKind == .number && w("-n")?.kind == .number, "an explicit kind is read")
-    check(w("-d")?.valueKind == .number && w("-d")?.kind == nil, "no kind: the placeholder's name says number, as a fallback")
+    check(w("-d")?.valueKind == .text && w("-d")?.kind == nil, "no kind: a numeric-sounding placeholder (<depth>) is text, not a guessed number")
     check(w("-d")?.detail == "How deep, and a note: with a colon", "a colon in a description is not a part: \(String(describing: w("-d")?.detail))")
     check(w("-m")?.valueKind == .text, "an explicit kind wins over the placeholder")
     check(w("-t")?.valueKind == .choice([.init(value: "a", label: "apple"), .init(value: "b", label: "banana")]), "a choice lists its values and what they mean")
@@ -20260,10 +20260,15 @@ func checkCommandMetadata() {
     check(entry("git", "--author=", sub: "log")?.valueKind == .text, "…and plain text for git, where the table says nothing more")
     check({ if case .choice(let c)? = entry("find", "-type")?.valueKind { return c.map(\.value) == ["b", "c", "d", "f", "l", "p", "s"] } else { return false } }(),
           "find -type lists the seven kinds BSD find knows")
-    check(entry("find", "-maxdepth")?.valueKind == .number && entry("grep", "-A")?.valueKind == .number, "numbers read from <levels> and <num>")
+    // Numbers only where the table says so, each checked against the macOS man page and the tool itself.
+    for (tool, flag) in [("head", "-n"), ("head", "-c"), ("grep", "-A"), ("grep", "-B"), ("grep", "-C"), ("grep", "-m"),
+                         ("find", "-maxdepth"), ("find", "-mindepth"), ("du", "-d"), ("ping", "-c"), ("xargs", "-n")] {
+        check(entry(tool, flag)?.kind == .number, "\(tool) \(flag) is an explicit number: \(String(describing: entry(tool, flag)?.kind))")
+    }
+    check(entry("git", "-n", sub: "log")?.kind == .signedNumber, "git log -n is an explicit signed number: -1 means no limit")
     check(entry("grep", "--include=")?.valueKind == .glob, "a <glob> placeholder is a glob")
     check(entry("grep", "-f")?.valueKind == .file && entry("tar", "-C")?.valueKind == .folder, "<file> and <dir>")
-    check(entry("tail", "-n")?.valueKind == .signedNumber, "tail -n takes +5, so a count may carry a sign")
+    check(entry("tail", "-n")?.valueKind == .text && entry("tail", "-c")?.valueKind == .text, "tail -n and -c take 1k on macOS, so they are not numbers")
     // The placeholders that look like numbers and are not: none is guessed to be one.
     check(entry("curl", "-m")?.valueKind == .text, "curl -m takes 2.5, so <seconds> is not a whole number")
     check(entry("find", "-mtime")?.valueKind == .text, "find -mtime takes units on macOS, so it is not guessed")
@@ -20276,18 +20281,21 @@ func checkCommandMetadata() {
     for ok in ["find . -type f -mtime +7", "find . -type p", "find . -maxdepth 2 -name '*.log'", "grep -A 3 foo notes.txt", "grep -rn foo .",
                "tail -n +5 notes.txt", "head -n 5 notes.txt", "curl -m 2.5 example.com", "ssh -D localhost:1080 host", "ps -p 1,2",
                "git log --author=bob", "grep -A $n foo notes.txt", "grep -A {{num}} foo notes.txt", "find . -type $kind",
-               "grep -e 'a*' notes.txt", "find . -name \\*.log", "grep --include='*.swift' foo .", "find . -name \"*.log\""] {
+               "grep -e 'a*' notes.txt", "find . -name \\*.log", "grep --include='*.swift' foo .", "find . -name \"*.log\"",
+               "tail -n 1k notes.txt", "tail -c 1k notes.txt", "tail -n -3 notes.txt", "git log -n -1", "du -d 0 .", "ping -c 3 example.com"] {
         check(issues(ok).isEmpty, "no issue with \(ok): \(issues(ok))")
     }
 
     // --- Values of the wrong kind are.
     let badType = X.explain("find . -type x")
     check(badType.issues.contains { $0.level == .danger && $0.text == "-type takes one of b, c, d, f, l, p, s, not “x”." }, "a bad choice is an error: \(badType.issues)")
-    check(X.explain("grep -A three foo notes.txt").issues.contains { $0.level == .warn && $0.text == "-A takes a whole number, not “three”." },
-          "a number read from a placeholder is a warning, not an error: \(issues("grep -A three foo notes.txt"))")
-    check(X.explain("find . -maxdepth ten").issues.contains { $0.text.hasPrefix("-maxdepth takes a whole number") }, "find -maxdepth ten")
-    check(issues("tail -n -x notes.txt").contains { $0.hasPrefix("-n takes a whole number (it may start with + or -)") }, "tail -n -x: \(issues("tail -n -x notes.txt"))")
+    check(X.explain("grep -A three foo notes.txt").issues.contains { $0.level == .danger && $0.text == "-A takes a whole number, not “three”." },
+          "the table says -A is a number, so a word is an error: \(issues("grep -A three foo notes.txt"))")
+    check(X.explain("find . -maxdepth ten").issues.contains { $0.level == .danger && $0.text.hasPrefix("-maxdepth takes a whole number") }, "find -maxdepth ten")
+    check(X.explain("git log -n x").issues.contains { $0.level == .danger && $0.text.hasPrefix("-n takes a whole number (it may start with + or -)") },
+          "git log -n x: \(issues("git log -n x"))")
     check(issues("grep -A -3 foo f").isEmpty == false, "a negative count for grep -A is not a number")
+    check(issues("tail -n -x notes.txt").allSatisfy { !$0.contains("whole number") }, "tail -n has no kind, so its value is not judged: \(issues("tail -n -x notes.txt"))")
 
     // --- The shell may expand a pattern before the program sees it.
     check(issues("find . -name *.log").contains("The shell may turn *.log into file names before find sees it. Quote it: '*.log'."), "an unquoted glob: \(issues("find . -name *.log"))")
@@ -20359,6 +20367,32 @@ func checkCommandMetadata() {
     check(wi("widget --glob *.x").contains { $0.hasPrefix("The shell may turn *.x") }, "so is a glob")
     check(X.explain("widget --purge", context: ctx).risk.level == .destructive, "a risk from the table is the line's")
     check(X.explain("widget --size 3", context: ctx).risk.level == .normal, "…and without that flag it is not")
+
+    // --- Explicit against guessed: a kind the table wrote is an error when the value breaks it, a kind
+    // guessed from the placeholder only a warning, and a numeric-sounding placeholder is guessed as nothing.
+    let kinds = CommandSpecs.parse("""
+    cmd gadget
+    arg | How many to make | kind: number
+    arg | Which way | kind: choice up=rising down=falling
+    arg | Anything else
+    opt | --count <count> | How many, with no kind written
+    opt | --files <glob> | Which files, guessed from the placeholder
+    opt | --name <pattern> | Which files, said by the table | kind: glob
+    """)
+    check(kinds.problems.isEmpty, "arg lines can carry number and choice kinds: \(kinds.problems)")
+    let kctx = X.Context(spec: { kinds.specs[$0] })
+    func gi(_ line: String) -> [X.Issue] { X.explain(line, context: kctx).issues }
+    check(gi("gadget 3 up extra").isEmpty, "arguments of the right kinds: \(gi("gadget 3 up extra").map(\.text))")
+    check(gi("gadget three up").contains { $0.level == .danger && $0.text == "“How many to make” takes a whole number, not “three”." },
+          "an argument's explicit kind is checked like a flag's, as an error: \(gi("gadget three up").map(\.text))")
+    check(gi("gadget 3 sideways").contains { $0.level == .danger && $0.text == "“Which way” takes one of up, down, not “sideways”." },
+          "…a choice too: \(gi("gadget 3 sideways").map(\.text))")
+    for unchecked in ["gadget {{n}} up", "gadget $n up", "gadget `n` up", "gadget 3 $dir", "gadget 3 up --count lots"] {
+        check(gi(unchecked).allSatisfy { $0.level != .danger }, "never rejected: \(unchecked): \(gi(unchecked).map(\.text))")
+    }
+    check(gi("gadget 3 up --files *.x").contains { $0.level == .warn && $0.text.hasPrefix("The shell may turn *.x") }
+          && gi("gadget 3 up --name *.x").contains { $0.level == .warn && $0.text.hasPrefix("The shell may turn *.x") },
+          "a guessed glob and an explicit one both warn about the shell expanding them")
 
     // --- Quoting: a value is what the program receives; the quoted form is how to write it.
     func unquote(_ text: String) -> String {
@@ -20495,7 +20529,9 @@ func checkCommandDraft() {
 
     // A signed count, and a number-looking value that takes a word.
     let t = CommandDraft("tail -n +5 logfile.log")
-    check(t.stages[0].options.first?.value == "+5" && t.stages[0].options.first?.kind == .signedNumber && t.problems.isEmpty, "tail -n +5: \(t.stages[0].options) \(t.problems)")
+    check(t.stages[0].options.first?.value == "+5" && t.stages[0].options.first?.kind == .text && t.problems.isEmpty, "tail -n +5 (text: tail also takes 1k): \(t.stages[0].options) \(t.problems)")
+    let gl = CommandDraft("git log -n -1")
+    check(gl.stages[0].options.first?.value == "-1" && gl.stages[0].options.first?.kind == .signedNumber && gl.problems.isEmpty, "git log -n -1: \(gl.stages[0].options) \(gl.problems)")
     let d = CommandDraft("docker logs --tail all container")
     check(d.stages[0].subcommand == "logs" && d.stages[0].options.first?.name == "--tail" && d.stages[0].options.first?.value == "all" && d.problems.isEmpty,
           "docker logs --tail all: \(d.stages[0].subcommand ?? "nil") \(d.stages[0].options) \(d.problems)")
@@ -21448,7 +21484,8 @@ func checkCommandTable() {
     // --- Which placeholder names mean a type is a rule of its own, so it is pinned, including the names deliberately left as text.
     let inference: [(String?, ValueKind)] = [
         ("file", .file), ("path", .file), ("dir", .folder), ("folder", .folder), ("directory", .folder), ("glob", .glob), ("regex", .regex),
-        ("num", .number), ("number", .number), ("levels", .number), ("depth", .number), ("count", .signedNumber), ("bytes", .signedNumber),
+        // Numeric-sounding names are text: a number is only ever written in the table.
+        ("num", .text), ("number", .text), ("levels", .text), ("depth", .text), ("count", .text), ("bytes", .text),
         ("pattern", .text), ("n", .text), ("seconds", .text), ("pid", .text), ("port", .text), ("days", .text), ("size", .text),
         ("message", .text), ("", .text), (nil, .text),
     ]
