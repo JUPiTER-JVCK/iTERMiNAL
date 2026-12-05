@@ -220,6 +220,13 @@ subcommands and examples on the page. Nothing is run; the design mock and its no
   the check status heads the builder and the risk reading heads the preview, or both move into the bar
   while the dock is closed. The builder and the preview sit side by side; expanded, the Blueprint
   column stays beside them. The coloured line sits at the top of the Blueprint column.
+- The words of that line can be pressed (`CommandTokenLine.swift`): a popover says what the piece
+  is and takes its edits, through the same splices as the builder. The pieces, and which control
+  edits each, come from `CommandDraft.tokens` and `CommandDraft.field(for:)`.
+- The Blueprint also gives the risk reading with its reasons and what was not assessed, and the
+  checks as three lists (`CommandStudioChecks.swift`, from `CommandDraft.checks`): structure,
+  compatibility, and environment. A program not found is "not checked", never "missing", since the
+  shell's aliases and functions are out of the app's sight.
 - Both logic files are compiled and checked in CI by `scripts/input-logic-check`.
 - The flag tables added for the Essentials (chmod, chown, kill, ps, lsof, mdfind, pbcopy,
   ping, rsync, tmux, xargs, zip, awk) were drafted from memory and still need checking

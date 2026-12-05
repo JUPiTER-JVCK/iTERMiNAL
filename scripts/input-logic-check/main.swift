@@ -20318,11 +20318,15 @@ func checkCommandMetadata() {
     // --- Valid commands are not complained about.
     for ok in ["find . -type f -mtime +7", "find . -type p", "find . -maxdepth 2 -name '*.log'", "grep -A 3 foo notes.txt", "grep -rn foo .",
                "tail -n +5 notes.txt", "head -n 5 notes.txt", "curl -m 2.5 example.com", "ssh -D localhost:1080 host", "ps -p 1,2",
-               "git log --author=bob", "grep -A $n foo notes.txt", "grep -A {{num}} foo notes.txt", "find . -type $kind",
+               "git log --author=bob", "grep -A $n foo notes.txt", "find . -type $kind",
                "grep -e 'a*' notes.txt", "find . -name \\*.log", "grep --include='*.swift' foo .", "find . -name \"*.log\"",
                "tail -n 1k notes.txt", "tail -c 1k notes.txt", "tail -n -3 notes.txt", "git log -n -1", "du -d 0 .", "ping -c 3 example.com"] {
         check(issues(ok).isEmpty, "no issue with \(ok): \(issues(ok))")
     }
+
+    // A value still to be filled in is not a wrong one: the only thing said is to fill it in.
+    check(issues("grep -A {{num}} foo notes.txt") == ["Fill in {{num}} before running."],
+          "an unfilled value is only asked for: \(issues("grep -A {{num}} foo notes.txt"))")
 
     // --- Values of the wrong kind are.
     let badType = X.explain("find . -type x")
@@ -21948,6 +21952,48 @@ func checkBuildForm() {
     }
 }
 checkBuildForm()
+
+/// The Studio's sorted checks, and the line cut into tokens with the control for each.
+func checkChecksAndTokens() {
+    typealias D = CommandDraft
+    func explain(_ line: String) -> CommandExplainer.Explanation { CommandExplainer.explain(line) }
+    func checks(_ line: String) -> D.Checks { D.checks(for: explain(line)) { $0 == "cd" ? .builtIn : ($0 == "nonesuch" ? .notChecked : .found) } }
+
+    let unfilled = explain("grep -A {{lines}} x f").issues.filter { $0.text.contains("{{lines}}") }
+    check(unfilled.count == 1, "a flag's unfilled value is said once: \(explain("grep -A {{lines}} x f").issues.map(\.text))")
+    check(explain("cat {{file}}").issues.filter { $0.text.contains("{{file}}") }.count == 1, "an argument's is not said twice")
+
+    let both = checks("grep -E -F x f | nonesuch | cd | grep y")
+    check(both.compatibility.count == 1 && both.structural.allSatisfy { !$0.isCompatibility }, "compatibility is its own list")
+    check(both.environment.map(\.name) == ["grep", "nonesuch", "cd"], "each program once: \(both.environment.map(\.name))")
+    check(both.environment.map(\.words) == ["found on this Mac's PATH", "not checked", "built into the shell"], "what is known of each")
+    check(checks("{{command}} -x").environment.isEmpty, "a command still to be filled in is not looked up")
+    let risky = explain("rm -rf build")
+    check(!risky.risk.reasons.isEmpty && Set(checks("rm -rf build").structural.map(\.text)).isDisjoint(with: risky.risk.reasons.map(\.text)),
+          "what the risk reading says is not listed again")
+    check(CommandDraft("ls -l").nothingFoundWords == "The command checks out"
+          && CommandDraft("echo $(date)").nothingFoundWords == "Nothing found in what was checked", "an unread part is not called checked")
+
+    for line in ["ls -lth | head -3", "grep -in --include='*.swift' -r 'a b' . > out.txt 2>&1", "head -3 f && tail -n +5 g ; echo hi # note",
+                 "sudo env A=1 find . -name '*.log' -delete", "grep -A3 x f", "git commit -am 'x y'", "echo \"é 🙂\" | wc", "  ls  ", "", "cat 'open"] {
+        let tokens = D.tokens(for: explain(line))
+        check(tokens.map(\.text).joined().filter { !$0.isWhitespace } == line.filter { !$0.isWhitespace }
+              && zip(tokens, tokens.dropFirst()).allSatisfy { $0.range.upperBound <= $1.range.lowerBound },
+              "\(line) is cut into tokens with nothing lost: \(tokens.map(\.text))")
+    }
+    check(D.tokens(for: explain("ls | wc")).map(\.link) == [nil, 0, nil], "a pipe is a token of its own")
+
+    func field(_ line: String, _ text: String) -> D.Field? {
+        guard let row = D.tokens(for: explain(line)).first(where: { $0.text == text })?.row else { return nil }
+        return D(line).field(for: row)
+    }
+    check(field("grep -n -A 3 x f", "-A 3")?.id == "s0.flag.-A", "a flag's token has the flag's control")
+    check(field("grep -e a -e b f", "-e b")?.value == "b", "a repeated flag's token has its own")
+    check(field("grep x f g", "g")?.value == "g", "an argument's token has its slot's control")
+    check(field("ls | grep x", "x")?.stage == 1, "in the right step")
+    check(field("grep x f", "grep") == nil && field("nonesuch -a", "-a") == nil, "a command, or a tool the table lacks, has none")
+}
+checkChecksAndTokens()
 
 // MARK: The command simulator
 

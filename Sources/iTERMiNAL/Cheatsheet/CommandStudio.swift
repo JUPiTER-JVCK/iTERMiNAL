@@ -81,7 +81,7 @@ struct StudioCommandBar: View {
     }
 }
 
-/// The draft's reading of the risk. The reasons are in the Blueprint, and here on hover.
+/// The draft's reading of the risk, in a word or two. The reasons are in the Blueprint, and here on hover.
 struct StudioRisk: View {
     @ObservedObject var model: WorkbenchModel
     let theme: Theme
@@ -109,7 +109,9 @@ struct StudioCheck: View {
         if !model.text.trimmingCharacters(in: .whitespaces).isEmpty {
             let issues = model.issues
             if issues.isEmpty {
-                label("The command checks out", "checkmark.circle.fill", Color(nsColor: .systemGreen))
+                let read = model.draft.uncheckedParts.isEmpty
+                label(model.draft.nothingFoundWords, read ? "checkmark.circle.fill" : "questionmark.circle",
+                      read ? Color(nsColor: .systemGreen) : theme.textSecondary)
             } else {
                 let danger = issues.contains { $0.level == .danger }
                 label(issues.count == 1 ? "1 thing to check" : "\(issues.count) things to check",

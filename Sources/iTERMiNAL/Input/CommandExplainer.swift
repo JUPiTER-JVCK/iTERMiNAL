@@ -1204,6 +1204,9 @@ enum CommandExplainer {
                 add(.warn, unexpandedPattern(w.value, command: st.command))
             }
         }
+        // A value still to be filled in leaves the line unfinished wherever it sits, a flag's
+        // included. One already said for its word above is not said twice.
+        for p in placeholders(in: parsed.text) { add(.warn, "Fill in {{\(p.name)}} before running.") }
         for n in notes where n.level != .info { add(n.level, n.text) }
         return out
     }

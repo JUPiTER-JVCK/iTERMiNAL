@@ -297,30 +297,6 @@ struct WorkbenchDock: View {
         }
     }
 
-    static func colored(_ text: String, _ x: CommandExplainer.Explanation, hot: String?, accent: Color) -> AttributedString {
-        var a = AttributedString(text)
-        a.font = .system(size: 13, design: .monospaced)
-        func span(_ r: Range<Int>) -> Range<AttributedString.Index>? {
-            let units = text.utf16.count
-            guard r.lowerBound >= 0, r.upperBound <= units, r.lowerBound < r.upperBound else { return nil }
-            let lo = String.Index(utf16Offset: r.lowerBound, in: text)
-            let hi = String.Index(utf16Offset: r.upperBound, in: text)
-            guard let l = AttributedString.Index(lo, within: a), let h = AttributedString.Index(hi, within: a) else { return nil }
-            return l..<h
-        }
-        for l in x.links { if let s = span(l.range) { a[s].foregroundColor = Color(nsColor: .systemBlue) } }
-        for st in x.stages {
-            for row in st.rows {
-                guard let s = span(row.range) else { continue }
-                let quoted = row.text.hasPrefix("'") || row.text.hasPrefix("\"")
-                a[s].foregroundColor = color(row.kind, placeholder: row.placeholder != nil, quoted: quoted)
-                if row.kind == .unknown { a[s].underlineStyle = .single }
-                if row.id == hot { a[s].backgroundColor = accent.opacity(0.28) }
-            }
-        }
-        return a
-    }
-
     // MARK: Shared bits
 
     private func paneTitle(_ s: String, trailing: String? = nil) -> some View {
@@ -584,14 +560,18 @@ struct BlueprintPanel: View {
                 Text(x.sentence).font(.system(size: 14)).foregroundStyle(theme.textPrimary).fixedSize(horizontal: false, vertical: true)
             }
             if let p = x.pattern { Text(p).font(.system(size: 12)).foregroundStyle(accent) }
+            StudioRiskBanner(model: model, theme: theme)
             let stages = visibleStages
             ForEach(Array(stages.enumerated()), id: \.offset) { k, st in
                 if k > 0 { pipeCaption(before: st.index, step: k) }
                 stageCard(st, number: stages.count > 1 ? k + 1 : nil)
             }
-            if !x.notes.isEmpty {
+            StudioChecks(model: model, theme: theme)
+            // Warnings are in the checks and risks in the banner; what is left is worth knowing.
+            let remarks = x.notes.filter { $0.level == .info && $0.risk == .normal }
+            if !remarks.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
-                    ForEach(Array(x.notes.enumerated()), id: \.offset) { _, n in noteRow(n) }
+                    ForEach(Array(remarks.enumerated()), id: \.offset) { _, n in noteRow(n) }
                 }
                 .padding(.top, 4)
             }
@@ -603,9 +583,7 @@ struct BlueprintPanel: View {
     /// The line coloured by what each word is, with the key to the colours.
     private var highlighted: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(WorkbenchDock.colored(model.text, x, hot: model.hotRow, accent: accent))
-                .textSelection(.enabled)
-                .fixedSize(horizontal: false, vertical: true)
+            CommandTokenLine(model: model, theme: theme, accent: accent)
                 .padding(.horizontal, 10).padding(.vertical, 8)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(theme.background))
@@ -780,7 +758,7 @@ struct CommandBuilder: View {
     private var stages: [CommandExplainer.Stage] { x.stages.filter { $0.commandWord != nil } }
 
     private static let starters = ["ls", "grep", "find", "git", "tar", "curl", "sed", "awk", "chmod", "ssh"]
-    private static let connectors: [(op: String, words: String)] = [
+    static let connectors: [(op: String, words: String)] = [
         ("|", "feeds the next step"),
         ("&&", "next step only if this worked"),
         ("||", "next step only if this failed"),

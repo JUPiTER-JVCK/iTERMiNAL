@@ -356,3 +356,129 @@ extension CommandDraft {
         return suggestions(kind: .text, name: found.name)
     }
 }
+
+// MARK: - Checks
+
+extension CommandDraft {
+    /// What is known about whether a program is there to run. There is no "missing": aliases and
+    /// functions live in the user's shell, out of this app's sight.
+    enum Presence: Equatable { case builtIn, found, notChecked }
+
+    struct Program: Equatable, Identifiable {
+        var name: String
+        var presence: Presence
+        var id: String { name }
+
+        var words: String {
+            switch presence {
+            case .builtIn: return "built into the shell"
+            case .found: return name.contains("/") ? "found on this Mac" : "found on this Mac's PATH"
+            case .notChecked: return "not checked"
+            }
+        }
+    }
+
+    /// The check, sorted by what each finding is about.
+    struct Checks: Equatable {
+        /// How the line is put together: quotes, operators, flags, values, what is still to fill in.
+        var structural: [CommandExplainer.Issue]
+        /// Flags that do not go together, or that need another.
+        var compatibility: [CommandExplainer.Issue]
+        /// Each program the line runs, once.
+        var environment: [Program]
+    }
+
+    /// `presence` looks a program up; nothing here reads the disk. What the risk reading already
+    /// says is left to it.
+    static func checks(for e: CommandExplainer.Explanation, presence: (String) -> Presence) -> Checks {
+        let said = Set(e.risk.reasons.map(\.text))
+        var programs: [Program] = []
+        for st in e.stages {
+            guard let name = st.command, !st.commandIsPlaceholder, !programs.contains(where: { $0.name == name }) else { continue }
+            programs.append(Program(name: name, presence: presence(name)))
+        }
+        return Checks(structural: e.issues.filter { !$0.isCompatibility && !said.contains($0.text) },
+                      compatibility: e.issues.filter(\.isCompatibility),
+                      environment: programs)
+    }
+
+    /// What to say when the check found nothing. With a part left unread it cannot say more.
+    var nothingFoundWords: String {
+        uncheckedParts.isEmpty ? "The command checks out" : "Nothing found in what was checked"
+    }
+}
+
+// MARK: - Tokens
+
+extension CommandDraft {
+    /// One word, or run of words that belong together, of the line as written.
+    struct Token: Equatable, Identifiable {
+        var id: Int
+        /// UTF-16 offsets into the text.
+        var range: Range<Int>
+        var text: String
+        /// What it is; nil for an operator, or text nothing is said about (a comment).
+        var row: CommandExplainer.Row?
+        /// Which of the explanation's links it is.
+        var link: Int?
+        var spaceBefore: Bool
+    }
+
+    /// The line cut into its pieces, in order. Nothing but spaces is left out.
+    static func tokens(for e: CommandExplainer.Explanation) -> [Token] {
+        let ns = e.text as NSString
+        var marks: [(range: Range<Int>, row: CommandExplainer.Row?, link: Int?)] = e.stages.flatMap(\.rows).map { ($0.range, $0, nil) }
+        marks += e.links.enumerated().map { ($0.element.range, nil, $0.offset) }
+        marks.sort { ($0.range.lowerBound, $0.range.upperBound) < ($1.range.lowerBound, $1.range.upperBound) }
+        var out: [Token] = []
+        var cursor = 0
+        func isSpace(_ i: Int) -> Bool {
+            guard let c = Unicode.Scalar(ns.character(at: i)) else { return false }
+            return CharacterSet.whitespacesAndNewlines.contains(c)
+        }
+        func add(_ range: Range<Int>, _ row: CommandExplainer.Row?, _ link: Int?) {
+            out.append(Token(id: out.count, range: range,
+                             text: ns.substring(with: NSRange(location: range.lowerBound, length: range.count)),
+                             row: row, link: link, spaceBefore: range.lowerBound > 0 && isSpace(range.lowerBound - 1)))
+        }
+        func addGap(upTo end: Int) {
+            var lo = cursor, hi = end
+            while lo < hi, isSpace(lo) { lo += 1 }
+            while hi > lo, isSpace(hi - 1) { hi -= 1 }
+            if lo < hi { add(lo..<hi, nil, nil) }
+        }
+        for mark in marks {
+            let lo = max(mark.range.lowerBound, cursor), hi = min(mark.range.upperBound, ns.length)
+            guard lo < hi else { continue }
+            addGap(upTo: lo)
+            add(lo..<hi, mark.row, mark.link)
+            cursor = hi
+        }
+        addGap(upTo: ns.length)
+        return out
+    }
+
+    /// The form control that edits the flag or argument a row stands for, if the form has one.
+    func field(for row: CommandExplainer.Row, context: CommandExplainer.Context = CommandExplainer.Context()) -> Field? {
+        let stages = CommandExplainer.explain(text, context: context).stages
+        guard stages.indices.contains(row.stage), let spec = stages[row.stage].spec,
+              let form = forms(context: context).first(where: { $0.stage == row.stage }) else { return nil }
+        let st = stages[row.stage]
+        let source: Field.Source
+        switch row.kind {
+        case .flag:
+            let used = st.uses.filter { $0.shorthand || !$0.synthetic }
+            guard let i = used.firstIndex(where: { $0.start == row.range.lowerBound }) else { return nil }
+            let entry = used[i].entry
+            let before = used[..<i].filter { $0.entry.names.contains(entry.names[0]) }.count
+            source = .flag(name: entry.names[0], occurrence: entry.takesValue ? before : 0)
+        case .arg:
+            guard let i = st.positional.firstIndex(where: { $0.start == row.range.lowerBound }),
+                  let slot = CommandExplainer.argSlot(st, i), let j = spec.args.firstIndex(of: slot) else { return nil }
+            source = .argument(slot: j, occurrence: (0..<i).filter { CommandExplainer.argSlot(st, $0) == slot }.count)
+        default:
+            return nil
+        }
+        return (form.arguments + form.options).first { $0.source == source }
+    }
+}
