@@ -39,27 +39,16 @@ struct StudioCommandBar: View {
                 .frame(height: 28)
                 .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(theme.background))
                 .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(theme.surfaceBorder))
-            riskBadge
-            Button(copied ? "Copied" : "Copy") {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(model.text, forType: .string)
-                copied = true
-                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { copied = false }
+            // Closed, the pane headers that carry these are out of sight.
+            if collapsed, !isEmpty {
+                VStack(alignment: .leading, spacing: 2) {
+                    StudioRisk(model: model, theme: theme)
+                    StudioCheck(model: model, theme: theme)
+                }
+                .font(.system(size: 11, weight: .medium))
+                .fixedSize()
             }
-            .frame(width: 64)
-            .help("Copy this command")
-            Button("Insert") { onInsert(model.text) }
-                .frame(width: 64)
-                .help("Put this in the composer's input. It is not run.")
-                .disabled(isEmpty)
-            Button {
-                if !model.expanded { collapsed = false }
-                model.expanded.toggle()
-            } label: {
-                Image(systemName: model.expanded ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
-            }
-            .help(model.expanded ? "Shrink the workbench back to the bottom of the page" : "Fill the page with the workbench")
-            .accessibilityLabel(model.expanded ? "Shrink the workbench" : "Expand the workbench")
+            actions
         }
         .controlSize(.regular)
         .padding(.horizontal, 16)
@@ -67,24 +56,149 @@ struct StudioCommandBar: View {
         .padding(.bottom, 10)
     }
 
-    /// The draft's reading of the risk. The reasons are in the Blueprint, and here on hover.
-    @ViewBuilder
-    private var riskBadge: some View {
+    /// Copy, Insert and Expand, drawn as the window bar's buttons are.
+    private var actions: some View {
+        HStack(spacing: 2) {
+            BarIconButton(icon: copied ? "checkmark" : "doc.on.doc",
+                          help: copied ? "Copied" : "Copy this command",
+                          isActive: copied) {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(model.text, forType: .string)
+                copied = true
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { copied = false }
+            }
+            BarIconButton(icon: "text.insert",
+                          help: "Insert into the composer's input. It is not run.",
+                          isActive: false) { onInsert(model.text) }
+                .disabled(isEmpty)
+            BarIconButton(icon: model.expanded ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
+                          help: model.expanded ? "Shrink the workbench back to the bottom of the page" : "Fill the page with the workbench",
+                          isActive: model.expanded) {
+                if !model.expanded { collapsed = false }
+                model.expanded.toggle()
+            }
+        }
+    }
+}
+
+/// The draft's reading of the risk. The reasons are in the Blueprint, and here on hover.
+struct StudioRisk: View {
+    @ObservedObject var model: WorkbenchModel
+    let theme: Theme
+
+    var body: some View {
         if let words = model.draft.riskBadge {
             let level = model.draft.risk.level
             let tint: Color = level == .destructive ? .red : (level == .careful ? .orange : theme.textSecondary)
             let reasons = model.draft.risk.reasons.map(\.text)
             Text(words)
-                .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(tint)
                 .lineLimit(1)
-                .fixedSize()
-                .padding(.horizontal, 8)
-                .frame(height: 22)
-                .background(Capsule().fill(tint.opacity(0.12)))
-                .overlay(Capsule().strokeBorder(tint.opacity(0.5)))
                 .help(reasons.isEmpty ? "Read from the text of the command. It is not a promise that the command is harmless." : reasons.joined(separator: "\n"))
                 .accessibilityLabel("Risk: \(words)")
+        }
+    }
+}
+
+/// Whether anything in the line needs a look. A count; the builder lists what each one is.
+struct StudioCheck: View {
+    @ObservedObject var model: WorkbenchModel
+    let theme: Theme
+
+    var body: some View {
+        if !model.text.trimmingCharacters(in: .whitespaces).isEmpty {
+            let issues = model.issues
+            if issues.isEmpty {
+                label("The command checks out", "checkmark.circle.fill", Color(nsColor: .systemGreen))
+            } else {
+                let danger = issues.contains { $0.level == .danger }
+                label(issues.count == 1 ? "1 thing to check" : "\(issues.count) things to check",
+                      danger ? "xmark.octagon.fill" : "exclamationmark.triangle.fill",
+                      danger ? .red : (issues.contains { $0.level == .warn } ? .orange : theme.textSecondary))
+                    .help(issues.map(\.text).joined(separator: "\n"))
+            }
+        }
+    }
+
+    private func label(_ words: String, _ symbol: String, _ tint: Color) -> some View {
+        HStack(spacing: 4) {
+            Image(systemName: symbol)
+            Text(words).lineLimit(1)
+        }
+        .foregroundStyle(tint)
+    }
+}
+
+/// The page's text buttons: the theme's surface and text, where the system would tint them with
+/// the accent colour.
+struct StudioButtonStyle: ButtonStyle {
+    let theme: Theme
+
+    func makeBody(configuration: Configuration) -> some View {
+        Face(theme: theme, configuration: configuration)
+    }
+
+    private struct Face: View {
+        let theme: Theme
+        let configuration: ButtonStyleConfiguration
+
+        @State private var hovering = false
+        @Environment(\.isEnabled) private var isEnabled
+        @Environment(\.controlSize) private var controlSize
+
+        var body: some View {
+            let small = controlSize == .small || controlSize == .mini
+            configuration.label
+                .font(.system(size: small ? 11 : 12, weight: .medium))
+                .foregroundStyle(theme.textPrimary)
+                .lineLimit(1)
+                .padding(.horizontal, small ? 8 : 10)
+                .frame(minHeight: small ? 22 : 26)
+                .background(RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(theme.surface.opacity(configuration.isPressed || hovering ? 1 : 0.6)))
+                .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(theme.surfaceBorder))
+                .opacity(isEnabled ? 1 : 0.45)
+                .contentShape(Rectangle())
+                .onHover { hovering = $0 }
+        }
+    }
+}
+
+/// A segmented choice in the theme's own colours; the system's fills with the accent colour.
+struct StudioSegments<Value: Hashable>: View {
+    let title: String
+    let options: [(value: Value, label: String)]
+    @Binding var selection: Value
+    let theme: Theme
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(options, id: \.value) { option in
+                let on = option.value == selection
+                Button { selection = option.value } label: {
+                    Text(option.label)
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(on ? theme.textPrimary : theme.textSecondary)
+                        .lineLimit(1)
+                        .padding(.horizontal, 9)
+                        .frame(minHeight: 18)
+                        .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(on ? theme.surface : .clear))
+                        .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous)
+                            .strokeBorder(on ? theme.textSecondary.opacity(0.55) : .clear))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(2)
+        .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(theme.surface.opacity(0.45)))
+        .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(theme.surfaceBorder))
+        .fixedSize()
+        .accessibilityRepresentation {
+            Picker(title, selection: $selection) {
+                ForEach(options, id: \.value) { Text($0.label).tag($0.value) }
+            }
+            .pickerStyle(.segmented)
         }
     }
 }

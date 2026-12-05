@@ -17,8 +17,6 @@ final class WorkbenchModel: ObservableObject {
     @Published private(set) var draft: CommandDraft
     /// The dock fills the Cheatsheet's content area.
     @Published var expanded = false
-    /// The form fields (by `CommandDraft.Field.id`) whose value is written for the shell to expand.
-    @Published var expandingValues: Set<String> = []
     /// The blueprint row under the pointer, to light up its words in the command.
     @Published var hotRow: String?
     /// The `{{placeholder}}` being filled in, by position.
@@ -50,7 +48,6 @@ final class WorkbenchModel: ObservableObject {
         // Opens the dock if it was folded away; it reads this same stored setting.
         UserDefaults.standard.set(false, forKey: "cheatsheet.workbench.collapsed")
         fillIndex = nil
-        expandingValues = []
         text = newText
     }
 
@@ -114,7 +111,19 @@ final class WorkbenchModel: ObservableObject {
         }
     }
 
-    func start(_ program: String) { text = program }
+    func start(_ program: String) { text = CommandDraft.starter(for: program) }
+
+    // MARK: Form edits
+
+    var forms: [CommandDraft.Form] { draft.forms(context: Self.context()) }
+
+    func toggle(_ field: CommandDraft.Field) {
+        text = draft.toggling(field, context: Self.context()).text
+    }
+
+    func set(_ field: CommandDraft.Field, to value: String, expand: Bool) {
+        text = draft.setting(field, to: value, expand: expand, context: Self.context()).text
+    }
 
     func rename(_ stage: CommandExplainer.Stage, to name: String) {
         guard let w = stage.commandWord else { return }
@@ -133,7 +142,12 @@ final class WorkbenchModel: ObservableObject {
         ends += stage.uses.map { max($0.end, $0.valueWord?.end ?? 0) }
         ends += stage.positional.map { $0.end }
         guard let end = ends.max() else { return }
-        replace(end..<end, with: " {{argument}}")
+        // A flag that goes after the arguments (`find`'s tests) has to stay after this one.
+        if let flag = stage.uses.first(where: { !$0.synthetic && $0.entry.place != nil }) {
+            replace(flag.start..<flag.start, with: "{{argument}} ")
+        } else {
+            replace(end..<end, with: " {{argument}}")
+        }
     }
 
     func setLink(_ index: Int, to op: String) {
@@ -152,6 +166,11 @@ final class WorkbenchModel: ObservableObject {
     }
 
     func removeStage(_ stage: CommandExplainer.Stage) {
+        // The only step is the whole line, redirects included.
+        if explanation.stages.count <= 1 {
+            text = ""
+            return
+        }
         var lo = stage.range.lowerBound, hi = stage.range.upperBound
         let links = explanation.links
         if stage.index >= 1, stage.index - 1 < links.count {
@@ -188,14 +207,21 @@ struct WorkbenchDock: View {
                 fills
                 FadedDivider()
                 HStack(alignment: .top, spacing: 0) {
-                    ScrollView { CommandBuilder(model: model, theme: theme, accent: accent).padding(16).frame(maxWidth: .infinity, alignment: .leading) }
+                    VStack(spacing: 0) {
+                        builderHeader
+                        ScrollView { CommandBuilder(model: model, theme: theme, accent: accent).padding(16).frame(maxWidth: .infinity, alignment: .leading) }
+                    }
                     FadedDivider(axis: .vertical)
-                    ScrollView { preview.padding(16).frame(maxWidth: .infinity, alignment: .leading) }
+                    VStack(spacing: 0) {
+                        previewHeader
+                        ScrollView { preview.padding(16).frame(maxWidth: .infinity, alignment: .leading) }
+                    }
                 }
                 .frame(height: model.expanded ? nil : CGFloat(height))
                 .frame(maxHeight: model.expanded ? .infinity : nil)
             }
         }
+        .buttonStyle(StudioButtonStyle(theme: theme))
         .background(theme.sidebar)
     }
 
@@ -307,9 +333,34 @@ struct WorkbenchDock: View {
 
     // MARK: Preview
 
+    // The two headers stay put while their panes scroll.
+    private var builderHeader: some View {
+        HStack(spacing: 8) {
+            Text("VISUAL COMMAND BUILDER").font(.system(size: 10, weight: .semibold)).tracking(0.6)
+                .foregroundStyle(theme.textSecondary).lineLimit(1)
+            Spacer(minLength: 0)
+            StudioCheck(model: model, theme: theme).font(.system(size: 11))
+        }
+        .frame(height: 14)
+        .padding(.horizontal, 16).padding(.top, 14)
+    }
+
+    private var previewHeader: some View {
+        HStack(spacing: 8) {
+            StudioRisk(model: model, theme: theme)
+                .textCase(.uppercase)
+            Spacer(minLength: 0)
+            Text(x.lens != nil ? "PREVIEW · DIAGRAM" : "PREVIEW")
+                .foregroundStyle(theme.textSecondary).lineLimit(1)
+                .help("Worked out on a made-up folder, ~/projects/atlas. Nothing is run.")
+        }
+        .font(.system(size: 10, weight: .semibold)).tracking(0.6)
+        .frame(height: 14)
+        .padding(.horizontal, 16).padding(.top, 14)
+    }
+
     private var preview: some View {
         VStack(alignment: .leading, spacing: 10) {
-            paneTitle(x.lens != nil ? "Preview · diagram" : "Preview", trailing: "Made-up folder ~/projects/atlas · nothing is run")
             if let lens = x.lens {
                 lensView(lens)
             } else if !model.pipelines.contains(where: { $0.stages.contains { $0.stage.command != nil } }) {
@@ -525,6 +576,7 @@ struct BlueprintPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             paneTitle("Blueprint")
+            if !model.text.isEmpty { highlighted }
             if x.sentence.isEmpty {
                 Text("Type a command and it is explained here, one piece at a time.")
                     .font(.system(size: 12)).foregroundStyle(theme.textSecondary)
@@ -544,6 +596,32 @@ struct BlueprintPanel: View {
                 .padding(.top, 4)
             }
         }
+    }
+
+    // MARK: Live syntax highlighting
+
+    /// The line coloured by what each word is, with the key to the colours.
+    private var highlighted: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(WorkbenchDock.colored(model.text, x, hot: model.hotRow, accent: accent))
+                .textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 10).padding(.vertical, 8)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(theme.background))
+                .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(theme.surfaceBorder))
+            HStack(spacing: 10) {
+                legend("program", Color(nsColor: .systemGreen))
+                legend("flag", Color(nsColor: .systemTeal))
+                legend("text", Color(nsColor: .systemBrown))
+                legend("pipe", Color(nsColor: .systemBlue))
+                legend("{{fill in}}", Color.orange)
+            }
+        }
+    }
+
+    private func legend(_ word: String, _ color: Color) -> some View {
+        Text(word).font(.system(size: 10, design: .monospaced)).foregroundStyle(color)
     }
 
     private func pipeCaption(before index: Int, step: Int) -> some View {
@@ -663,7 +741,7 @@ fileprivate func wbNumberBadge(_ n: Int, theme: Theme) -> some View {
 
 /// A one-line text field that hands back what was typed as it is typed, and follows the command
 /// when something else changes it. An empty field changes nothing.
-private struct BuilderField: View {
+struct BuilderField: View {
     let value: String
     let placeholder: String
     let theme: Theme
@@ -692,7 +770,7 @@ private struct BuilderField: View {
 
 /// Builds a command from parts: choose the program and subcommand, switch flags on from a list, edit
 /// each value and argument in its own field, join steps with pipes and conditions, and see the line
-/// coloured and checked as it grows. It edits the same text as the field above it, so either can be used.
+/// checked as it grows. It edits the same text as the field above it, so either can be used.
 struct CommandBuilder: View {
     @ObservedObject var model: WorkbenchModel
     let theme: Theme
@@ -712,74 +790,37 @@ struct CommandBuilder: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            wbPaneTitle("Visual command builder", trailing: "Edits the command above", theme: theme)
-            highlighted
             validation
             if stages.isEmpty {
                 starter
             } else {
                 let list = stages
+                let forms = model.forms
                 ForEach(list, id: \.index) { st in
                     if st.index != list.first?.index { connector(before: st) }
-                    stageCard(st, number: list.count > 1 ? (list.firstIndex { $0.index == st.index } ?? 0) + 1 : nil, canRemove: list.count > 1)
+                    stageCard(st, forms: forms, number: list.count > 1 ? (list.firstIndex { $0.index == st.index } ?? 0) + 1 : nil)
                 }
                 footerControls
             }
         }
     }
 
-    // MARK: Live syntax highlighting
-
-    private var highlighted: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Group {
-                if model.text.isEmpty {
-                    Text("Your command appears here, coloured as you build it.")
-                        .font(.system(size: 12)).foregroundStyle(theme.textSecondary)
-                } else {
-                    Text(WorkbenchDock.colored(model.text, x, hot: model.hotRow, accent: accent))
-                        .textSelection(.enabled)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            .padding(.horizontal, 10).padding(.vertical, 8)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(theme.background))
-            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(theme.surfaceBorder))
-            HStack(spacing: 10) {
-                legend("program", Color(nsColor: .systemGreen))
-                legend("flag", Color(nsColor: .systemTeal))
-                legend("text", Color(nsColor: .systemBrown))
-                legend("pipe", Color(nsColor: .systemBlue))
-                legend("{{fill in}}", Color.orange)
-            }
-        }
-    }
-
-    private func legend(_ word: String, _ color: Color) -> some View {
-        Text(word).font(.system(size: 10, design: .monospaced)).foregroundStyle(color)
-    }
-
     // MARK: Command validation
 
     @ViewBuilder
     private var validation: some View {
-        if !model.text.trimmingCharacters(in: .whitespaces).isEmpty {
-            let issues = model.issues
+        // A line with nothing to report says so in the command bar.
+        let issues = model.text.trimmingCharacters(in: .whitespaces).isEmpty ? [] : model.issues
+        if !issues.isEmpty {
             VStack(alignment: .leading, spacing: 4) {
-                if issues.isEmpty {
-                    Label("The command checks out", systemImage: "checkmark.circle.fill")
-                        .font(.system(size: 12)).foregroundStyle(Color(nsColor: .systemGreen))
-                } else {
-                    ForEach(Array(issues.enumerated()), id: \.offset) { _, issue in
-                        let tint: Color = issue.level == .danger ? .red : (issue.level == .warn ? .orange : theme.textSecondary)
-                        HStack(alignment: .firstTextBaseline, spacing: 6) {
-                            Image(systemName: issue.level == .danger ? "xmark.octagon.fill" : "exclamationmark.triangle.fill")
-                                .font(.system(size: 10)).foregroundStyle(tint)
-                            Text(issue.text).font(.system(size: 12)).foregroundStyle(theme.textPrimary)
-                                .fixedSize(horizontal: false, vertical: true)
-                            Spacer(minLength: 0)
-                        }
+                ForEach(Array(issues.enumerated()), id: \.offset) { _, issue in
+                    let tint: Color = issue.level == .danger ? .red : (issue.level == .warn ? .orange : theme.textSecondary)
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Image(systemName: issue.level == .danger ? "xmark.octagon.fill" : "exclamationmark.triangle.fill")
+                            .font(.system(size: 10)).foregroundStyle(tint)
+                        Text(issue.text).font(.system(size: 12)).foregroundStyle(theme.textPrimary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 0)
                     }
                 }
             }
@@ -808,27 +849,42 @@ struct CommandBuilder: View {
 
     // MARK: One step
 
-    private func stageCard(_ st: CommandExplainer.Stage, number: Int?, canRemove: Bool) -> some View {
+    private func stageCard(_ st: CommandExplainer.Stage, forms: [CommandDraft.Form], number: Int?) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 if let number { wbNumberBadge(number, theme: theme) }
                 BuilderField(value: st.commandWord?.value ?? "", placeholder: "program", theme: theme) { model.rename(st, to: $0) }
                     .frame(width: 120)
                 subcommandMenu(st)
-                flagMenu(st)
                 Spacer(minLength: 0)
-                if canRemove {
-                    Button { model.removeStage(st) } label: {
-                        Image(systemName: "trash").font(.system(size: 11)).foregroundStyle(theme.textSecondary)
-                    }
-                    .buttonStyle(.plain)
-                    .help("Remove this step")
-                    .accessibilityLabel("Remove this step")
+                Button { model.removeStage(st) } label: {
+                    Image(systemName: "trash").font(.system(size: 11)).foregroundStyle(theme.textSecondary)
                 }
+                .buttonStyle(.plain)
+                .help(number == nil ? "Clear the command" : "Remove this step")
+                .accessibilityLabel(number == nil ? "Clear the command" : "Remove this step")
             }
-            ForEach(Array(st.uses.enumerated()), id: \.offset) { _, use in
-                if !use.synthetic && (use.entry.takesSeparateValue || use.value != nil) { valueEditor(use) }
+            let form = forms.first { $0.stage == st.index }
+            if let form, form.coversArguments {
+                StudioArguments(model: model, theme: theme, form: form)
+            } else {
+                wordFields(st)
             }
+            Button { model.addArgument(to: st) } label: { Label("Add argument", systemImage: "plus") }
+                .controlSize(.small)
+                .help("Add a file, folder, pattern or other argument to this step")
+            if let form {
+                StudioOptions(model: model, theme: theme, form: form)
+            }
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(theme.background))
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(theme.surfaceBorder))
+    }
+
+    /// The plain arguments as numbered words, for a program whose arguments the table does not name.
+    private func wordFields(_ st: CommandExplainer.Stage) -> some View {
             ForEach(Array(st.positional.enumerated()), id: \.offset) { i, word in
                 HStack(spacing: 8) {
                     Text("argument \(i + 1)")
@@ -846,44 +902,9 @@ struct CommandBuilder: View {
                     .accessibilityLabel("Remove argument \(i + 1)")
                 }
             }
-            Button { model.addArgument(to: st) } label: { Label("Add argument", systemImage: "plus") }
-                .controlSize(.small)
-                .help("Add a file, folder, pattern or other argument to this step")
-        }
-        .padding(10)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(theme.background))
-        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(theme.surfaceBorder))
     }
 
-    /// A flag that takes a value, with a field for it.
-    private func valueEditor(_ use: CommandExplainer.Use) -> some View {
-        HStack(spacing: 8) {
-            Text(use.entry.names[0])
-                .font(.system(size: 12, weight: .medium, design: .monospaced))
-                .foregroundStyle(Color(nsColor: .systemTeal))
-                .frame(width: 84, alignment: .leading)
-                .lineLimit(1)
-            if case .choice(let choices)? = use.entry.valueKind {
-                // A value the table lists is picked, not typed.
-                Menu {
-                    ForEach(choices, id: \.value) { choice in
-                        Button("\(choice.value)   \(choice.label)") { model.setValue(of: use, to: choice.value) }
-                    }
-                } label: {
-                    Text(use.value.map { v in choices.first { $0.value == v }.map { "\(v)   \($0.label)" } ?? v } ?? "choose")
-                        .font(.system(size: 12, design: .monospaced))
-                }
-                .menuStyle(.borderlessButton)
-                .fixedSize()
-                Spacer(minLength: 0)
-            } else {
-                BuilderField(value: use.value ?? "", placeholder: "value", theme: theme) { model.setValue(of: use, to: $0) }
-            }
-        }
-    }
-
-    // MARK: Subcommands and flags
+    // MARK: Subcommands
 
     @ViewBuilder
     private func subcommandMenu(_ st: CommandExplainer.Stage) -> some View {
@@ -895,35 +916,9 @@ struct CommandBuilder: View {
             } label: {
                 Text(st.subcommand?.names[0] ?? "subcommand")
             }
-            .menuStyle(.borderlessButton)
+            .menuStyle(.button)
             .fixedSize()
             .help("Choose what \(program) should do")
-        }
-    }
-
-    @ViewBuilder
-    private func flagMenu(_ st: CommandExplainer.Stage) -> some View {
-        if let spec = st.spec, let program = st.command {
-            let sub = st.subcommand?.names[0]
-            let options = spec.options(after: st.subcommand)
-            Menu {
-                ForEach(options, id: \.display) { entry in
-                    let on = model.isActive(program: program, flag: entry, subcommand: sub)
-                    Button { model.toggle(program: program, flag: entry, subcommand: sub) } label: {
-                        if on {
-                            Label(entry.display, systemImage: "checkmark")
-                        } else {
-                            Text(entry.display)
-                        }
-                    }
-                }
-            } label: {
-                Label("Flags", systemImage: "flag")
-            }
-            .menuStyle(.borderlessButton)
-            .fixedSize()
-            .disabled(options.isEmpty)
-            .help(options.isEmpty && spec.hasSubcommands && st.subcommand == nil ? "Choose a subcommand first" : "Switch flags on or off")
         }
     }
 
@@ -945,7 +940,7 @@ struct CommandBuilder: View {
                         .font(.system(size: 11)).foregroundStyle(theme.textSecondary)
                 }
             }
-            .menuStyle(.borderlessButton)
+            .menuStyle(.button)
             .fixedSize()
             .padding(.leading, 10)
             .help("Change how this step is joined to the one before")
@@ -961,7 +956,7 @@ struct CommandBuilder: View {
             } label: {
                 Label("Add step", systemImage: "plus.circle")
             }
-            .menuStyle(.borderlessButton)
+            .menuStyle(.button)
             .fixedSize()
             .help("Join another program on, as a pipe or a condition")
             Menu {
@@ -971,7 +966,7 @@ struct CommandBuilder: View {
             } label: {
                 Label("Redirect", systemImage: "arrow.right.doc.on.clipboard")
             }
-            .menuStyle(.borderlessButton)
+            .menuStyle(.button)
             .fixedSize()
             .help("Send the output to a file")
             Spacer(minLength: 0)

@@ -55,6 +55,8 @@ struct CheatsheetView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        // Before the sheet, which keeps the system's buttons.
+        .buttonStyle(StudioButtonStyle(theme: theme))
         .onAppear {
             searchFocused = true
             cheats.loadMoreIfNeeded()
@@ -111,14 +113,10 @@ struct CheatsheetView: View {
     private func modeRow(theme: Theme) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 6) {
-                Picker("Search by", selection: $cheats.mode) {
-                    ForEach(CheatSearchMode.allCases) { mode in
-                        Text(mode.title).tag(mode)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .controlSize(.small)
+                StudioSegments(title: "Search by",
+                               options: CheatSearchMode.allCases.map { (value: $0, label: $0.title) },
+                               selection: $cheats.mode,
+                               theme: theme)
                 .help("Letters finds what contains them in order, as fzf does: gitcm finds git commit -m. Words finds what a sentence means: undo my last commit. Auto decides from what you typed.")
                 Button {
                     cheats.beginAsk(baseURL: settings.assistantBaseURL)

@@ -21884,6 +21884,71 @@ func checkRiskBadge() {
 }
 checkRiskBadge()
 
+func checkBuildForm() {
+    func fields(_ line: String) -> [CommandDraft.Field] { CommandDraft(line).forms().flatMap { $0.arguments + $0.options } }
+    func field(_ line: String, _ id: String) -> CommandDraft.Field? { fields(line).first { $0.id == id } }
+    func set(_ line: String, _ id: String, _ value: String, expand: Bool = false) -> String {
+        guard let f = field(line, id) else { return "no field \(id)" }
+        return CommandDraft(line).setting(f, to: value, expand: expand).text
+    }
+    func toggle(_ line: String, _ id: String) -> String {
+        guard let f = field(line, id) else { return "no field \(id)" }
+        return CommandDraft(line).toggling(f).text
+    }
+
+    // find, built from nothing.
+    check(CommandDraft.starter(for: "find") == "find .", "find starts looking in .: \(CommandDraft.starter(for: "find"))")
+    check(CommandDraft.starter(for: "grep") == "grep" && CommandDraft.starter(for: "frobnicate") == "frobnicate", "others start bare")
+    check(!CommandSpecs.parse("cmd x\nopt | -a | One\narg | A thing | start: a b").problems.isEmpty, "a start of two words is a problem")
+    let named = set(toggle("find .", "s0.flag.-name"), "s0.flag.-name", "*.log")
+    check(named == "find . -name '*.log'", "-name is added and filled: \(named)")
+    let deleting = toggle(named, "s0.flag.-delete")
+    check(deleting == "find . -name '*.log' -delete" && CommandDraft(deleting).riskBadge == "Destructive", "-delete goes last: \(deleting)")
+    let bare = toggle(deleting, "s0.flag.-name")
+    check(bare == "find . -delete" && CommandDraft(bare).problems.contains { $0.text.hasPrefix("Nothing narrows this") }, "unticking -name warns: \(bare)")
+
+    // grep.
+    check(toggle(toggle("grep", "s0.flag.-i"), "s0.flag.-n") == "grep -in", "-i and -n cluster")
+    let three = set("grep -A {{value}} x f", "s0.flag.-A", "three")
+    check(field(three, "s0.flag.-A")?.problem != nil, "-A three is an error on its field: \(three)")
+    check(set("grep --include={{value}} x f", "s0.flag.--include=", "*.swift") == "grep --include='*.swift' x f", "an include pattern is quoted")
+
+    // Whether the shell expands a value is read from the line and kept.
+    check(field("grep x *.log", "s0.arg1.0")?.isExpanded == true, "a bare wildcard is expanded")
+    check(field("grep x '*.log'", "s0.arg1.0")?.isExpanded == false, "a quoted one is not")
+    check(field("grep x \"$HOME/a\"", "s0.arg1.0")?.isExpanded == true, "a variable in double quotes is expanded")
+    check(field("grep x \"*.log\"", "s0.arg1.0")?.isExpanded == false, "a wildcard in double quotes is not")
+    for (line, value, expand, result) in [
+        ("grep x *.log", "*.txt", true, "grep x *.txt"),
+        ("grep x *.log", "*.log", false, "grep x '*.log'"),
+        ("grep x '*.log'", "*.log", true, "grep x *.log"),
+        ("grep x \"$HOME/a\"", "$HOME/b", true, "grep x \"$HOME/b\""),
+        ("grep x *.log", "my notes", true, "grep x 'my notes'"),
+        ("grep x f", "a;rm", true, "grep x 'a;rm'"),
+    ] {
+        let got = set(line, "s0.arg1.0", value, expand: expand)
+        check(got == result, "\(line) set to \(value), expand \(expand): \(got)")
+    }
+    check(field("grep --include=*.c x f", "s0.flag.--include=")?.isExpanded == true, "a bare include pattern is expanded")
+
+    // A repeated flag has a field each time, and a tool's own flags stay reachable after a subcommand.
+    check(fields("grep -e a -e b f").filter { $0.id.hasPrefix("s0.flag.-e") }.map(\.value) == ["a", "b"], "both -e values show")
+    check(set("grep -e a -e b f", "s0.flag.-e.1", "c") == "grep -e a -e c f", "the second -e is edited")
+    check(field("git -C dir status", "s0.flag.-C")?.group == CommandDraft.beforeSubcommandGroup, "git -C shows after status")
+    check(set("git -C dir status", "s0.flag.-C", "other") == "git -C other status", "git -C is edited")
+    check(toggle("git -C dir status", "s0.flag.-C") == "git status", "git -C is taken out")
+
+    // Arguments the table does not name stay as words.
+    check(CommandDraft("ls a b").forms().first?.coversArguments == false || CommandSpecs.spec(named: "ls")?.args.isEmpty == false, "ls keeps its words")
+    check(CommandDraft("grep a b c").forms().first?.coversArguments == true, "grep's arguments all have fields")
+
+    for (value, delta, kind, result) in [("3", 1, ValueKind.number, "4"), ("0", -1, .number, nil), ("", 1, .number, "1"), ("three", 1, .number, nil),
+                                         ("+5", 1, .signedNumber, "+6"), ("0", -1, .signedNumber, "-1"), ("3", 1, .text, nil)] as [(String, Int, ValueKind, String?)] {
+        check(CommandDraft.stepped(value, by: delta, kind: kind) == result, "\(value) stepped by \(delta): \(CommandDraft.stepped(value, by: delta, kind: kind) ?? "nothing")")
+    }
+}
+checkBuildForm()
+
 // MARK: The command simulator
 
 func checkCommandSimulator() {
