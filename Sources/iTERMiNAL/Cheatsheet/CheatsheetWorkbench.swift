@@ -6,7 +6,7 @@ import AppKit
 @MainActor
 final class WorkbenchModel: ObservableObject {
     /// What the dock shows the first time it is opened.
-    static let sample = "ls -lth | head -3"
+    nonisolated static let sample = "ls -lth | head -3"
 
     @Published var text: String {
         didSet { if text != oldValue { refresh() } }
