@@ -11,6 +11,7 @@ none of them should decide a command's meaning on its own.
 | Flags, subcommands, what a value is (`kind:`) | `opt`, `sub`, `sopt` | validator, builder, explainer |
 | What a plain argument is, in order (`arg`, `unless:`, `last`) | `arg` | explainer, validator |
 | What a flag risks by itself (`risk:`) | `opt`, `sub` | risk reader |
+| Where an added flag goes (`place:`) | `opt` | builder edits |
 | How a tool reads in a sentence (`does`, `says:`) | `does`, `opt`, `arg` | explainer |
 
 `CommandSpecs.problems` must be empty; the harness enforces it.
@@ -25,6 +26,48 @@ none of them should decide a command's meaning on its own.
   `sh -c`): a note that the inner command is not checked.
 - **`risk.level == .normal`** means no danger was found, never that the
   command is safe. It is a reading of the text, not a verdict.
+
+## Two readings of risk
+
+There are two, with different jobs. Do not add a third.
+
+| | `RiskAssessment` (`CommandExplainer`) | `CommandRisk` (`AI/CommandRisk.swift`) |
+| --- | --- | --- |
+| Answers | normal, careful or destructive, with reasons and what was not assessed | a list of short warnings |
+| Knows | the table's flags and the whole parsed line | a handful of well-known dangers, no table |
+| Used by | the Cheatsheet Workbench and `CommandDraft` | `AutomationsView`, the AI fixes in `ErrorAssistViews`, the composer's notes (`CommandNotes`) |
+
+Neither claims a command is safe. Where they differ today:
+
+| Line | Explainer | `CommandRisk` |
+| --- | --- | --- |
+| `rm notes.txt` | destructive | silent |
+| `git push --force-with-lease` | careful | silent |
+| `git push --force --dry-run` | normal | warns of overwritten history |
+| `git clean -d` (no `-f`) | careful | silent |
+| `sed -i …`, `chmod 777`, `chmod a+rwx`, `sh -c …` | careful | silent |
+| `rm -rf '$HOME'` | destructive, not called the home folder | calls it a very broad location |
+| `rm -rf .` | destructive | also calls it a very broad location |
+| `git checkout .`, `git branch -D` | normal (gap) | warns |
+| `chmod -R`, `chown -R` | normal (gap) | warns |
+| `dd of=`, `diskutil eraseDisk`, `shutdown` | normal (gap) | warns |
+| `… \| bash` from anything but `curl` | normal (gap) | warns |
+
+`checkRiskParity` in the harness pins both outputs for these lines. A change that moves either one
+updates the corpus and this table together.
+
+## Values: literal or expanded
+
+A value written into a line is literal by default: `shellQuote` makes it one word the program receives
+unchanged, except that a leading `~` is left for the shell, as the home folder. With `expand: true`
+(`fillPlaceholder`, `CommandDraft.filling`, `written`) it is left for the shell: as typed outside
+quotes, with only `"` and `\` escaped inside double quotes. That escaping also reaches quotes inside a
+`$(…)` there. `shellMeaning` says what a value would mean if written as typed.
+
+## What has not been checked
+
+[command-metadata-coverage.md](command-metadata-coverage.md) lists value flags with no `kind:` and tools
+with no `arg` or `does` lines.
 
 ## Clauses still written in code
 

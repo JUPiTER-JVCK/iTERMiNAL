@@ -113,6 +113,16 @@ struct SpecEntry: Equatable {
     /// How the flag reads in a sentence about the command (`says:`): "named {v}", with `{v}` where its
     /// value goes. Without one, the sentence uses the flag's description.
     var says: String? = nil
+    /// Where the builder puts the flag when it adds it (`place:`). Without one it goes right after
+    /// the command word, which is wrong for a tool like `find` that wants its paths first.
+    var place: Placement? = nil
+
+    enum Placement: Equatable {
+        /// After the plain arguments, and before any flag that goes last.
+        case afterArgs
+        /// At the end of the command: `find -delete`, after every test that narrows it.
+        case last
+    }
 
     /// A value follows, separately (`-m text`) or after an `=` (`--author=x`).
     var takesValue: Bool { takesSeparateValue || names.contains { $0.hasSuffix("=") } }
@@ -210,6 +220,7 @@ struct CommandSpec: Equatable {
 ///     kind: number | signed-number | file | folder | glob | regex | text
 ///     kind: choice f=file d=folder          (what a value may be, and what each means)
 ///     risk: careful | destructive           (what using the flag does by itself)
+///     place: after-args | last              (where an added flag goes, when not after the command)
 ///
 /// `kind` overrides what the `<placeholder>`'s name suggests, which is only a
 /// fallback (see `ValueKind.inferred`). `risk` is the flag's own; the risk of a
@@ -398,8 +409,18 @@ enum CommandSpecs {
                     continue
                 }
                 if let says = checkedSays(value, takesValue: entry.takesValue, problem: problem) { entry.says = says }
+            case "place":
+                guard isOption else {
+                    problem("`place:` is for a flag")
+                    continue
+                }
+                switch value {
+                case "after-args": entry.place = .afterArgs
+                case "last": entry.place = .last
+                default: problem("`place:` is after-args or last, not `\(value)`")
+                }
             default:
-                problem("`\(key):` is not a part a line can have (they are kind, risk and says)")
+                problem("`\(key):` is not a part a line can have (they are kind, risk, says and place)")
             }
         }
     }
@@ -882,19 +903,19 @@ enum CommandSpecs {
     cmd find
     arg | Where to start looking
     arg | A path to search
-    opt | -name <pattern> | Name matches the pattern (case sensitive) | kind: glob
-    opt | -iname <pattern> | Name matches the pattern (ignoring case) | kind: glob
-    opt | -type <kind> | Kind: f file, d folder, l link | kind: choice b=block-device c=character-device d=folder f=file l=link p=pipe s=socket
-    opt | -maxdepth <levels> | Go no deeper than this | kind: number
-    opt | -mindepth <levels> | Skip entries above this depth | kind: number
-    opt | -mtime <days> | Modified this many days ago (+n older, -n newer)
-    opt | -size <size> | Size, for example +10M for over 10 MB
-    opt | -newer <file> | Modified more recently than the file
-    opt | -perm <mode> | Permissions match the mode
-    opt | -empty | An empty file or folder
-    opt | -print0 | Separate names with NUL (for xargs -0)
-    opt | -delete | Delete what matches | risk: destructive
-    opt | -not | Reverse the next test
+    opt | -name <pattern> | Name matches the pattern (case sensitive) | kind: glob | place: after-args
+    opt | -iname <pattern> | Name matches the pattern (ignoring case) | kind: glob | place: after-args
+    opt | -type <kind> | Kind: f file, d folder, l link | kind: choice b=block-device c=character-device d=folder f=file l=link p=pipe s=socket | place: after-args
+    opt | -maxdepth <levels> | Go no deeper than this | kind: number | place: after-args
+    opt | -mindepth <levels> | Skip entries above this depth | kind: number | place: after-args
+    opt | -mtime <days> | Modified this many days ago (+n older, -n newer) | place: after-args
+    opt | -size <size> | Size, for example +10M for over 10 MB | place: after-args
+    opt | -newer <file> | Modified more recently than the file | place: after-args
+    opt | -perm <mode> | Permissions match the mode | place: after-args
+    opt | -empty | An empty file or folder | place: after-args
+    opt | -print0 | Separate names with NUL (for xargs -0) | place: after-args
+    opt | -delete | Delete what matches | risk: destructive | place: last
+    opt | -not | Reverse the next test | place: after-args
 
     cmd tar
     arg | A file or folder
