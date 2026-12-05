@@ -216,8 +216,9 @@ subcommands and examples on the page. Nothing is run; the design mock and its no
   echo sed awk pbcopy` over a made-up folder, `~/projects/atlas`. Anything else is shown as
   not simulated, and mutating commands are skipped, never faked.
 - `CheatsheetWorkbench.swift` is the SwiftUI view over both, kept thin. `CommandStudio.swift` holds
-  the dock's command bar (the line, its risk badge, Copy, Insert, Expand). Under it the builder and the
-  preview sit side by side; expanded, the Blueprint column stays beside them.
+  the dock's command bar (the line; its risk reading and check status; icon buttons for Copy, Insert
+  and Expand). Under it the builder and the preview sit side by side; expanded, the Blueprint column
+  stays beside them. The coloured line sits at the top of the Blueprint column.
 - Both logic files are compiled and checked in CI by `scripts/input-logic-check`.
 - The flag tables added for the Essentials (chmod, chown, kill, ps, lsof, mdfind, pbcopy,
   ping, rsync, tmux, xargs, zip, awk) were drafted from memory and still need checking

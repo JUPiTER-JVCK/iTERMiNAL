@@ -778,22 +778,18 @@ struct CommandBuilder: View {
 
     @ViewBuilder
     private var validation: some View {
-        if !model.text.trimmingCharacters(in: .whitespaces).isEmpty {
-            let issues = model.issues
+        // A line with nothing to report says so in the command bar.
+        let issues = model.text.trimmingCharacters(in: .whitespaces).isEmpty ? [] : model.issues
+        if !issues.isEmpty {
             VStack(alignment: .leading, spacing: 4) {
-                if issues.isEmpty {
-                    Label("The command checks out", systemImage: "checkmark.circle.fill")
-                        .font(.system(size: 12)).foregroundStyle(Color(nsColor: .systemGreen))
-                } else {
-                    ForEach(Array(issues.enumerated()), id: \.offset) { _, issue in
-                        let tint: Color = issue.level == .danger ? .red : (issue.level == .warn ? .orange : theme.textSecondary)
-                        HStack(alignment: .firstTextBaseline, spacing: 6) {
-                            Image(systemName: issue.level == .danger ? "xmark.octagon.fill" : "exclamationmark.triangle.fill")
-                                .font(.system(size: 10)).foregroundStyle(tint)
-                            Text(issue.text).font(.system(size: 12)).foregroundStyle(theme.textPrimary)
-                                .fixedSize(horizontal: false, vertical: true)
-                            Spacer(minLength: 0)
-                        }
+                ForEach(Array(issues.enumerated()), id: \.offset) { _, issue in
+                    let tint: Color = issue.level == .danger ? .red : (issue.level == .warn ? .orange : theme.textSecondary)
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Image(systemName: issue.level == .danger ? "xmark.octagon.fill" : "exclamationmark.triangle.fill")
+                            .font(.system(size: 10)).foregroundStyle(tint)
+                        Text(issue.text).font(.system(size: 12)).foregroundStyle(theme.textPrimary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 0)
                     }
                 }
             }

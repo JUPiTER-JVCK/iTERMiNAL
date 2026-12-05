@@ -39,27 +39,8 @@ struct StudioCommandBar: View {
                 .frame(height: 28)
                 .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(theme.background))
                 .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(theme.surfaceBorder))
-            riskBadge
-            Button(copied ? "Copied" : "Copy") {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(model.text, forType: .string)
-                copied = true
-                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { copied = false }
-            }
-            .frame(width: 64)
-            .help("Copy this command")
-            Button("Insert") { onInsert(model.text) }
-                .frame(width: 64)
-                .help("Put this in the composer's input. It is not run.")
-                .disabled(isEmpty)
-            Button {
-                if !model.expanded { collapsed = false }
-                model.expanded.toggle()
-            } label: {
-                Image(systemName: model.expanded ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
-            }
-            .help(model.expanded ? "Shrink the workbench back to the bottom of the page" : "Fill the page with the workbench")
-            .accessibilityLabel(model.expanded ? "Shrink the workbench" : "Expand the workbench")
+            readings
+            actions
         }
         .controlSize(.regular)
         .padding(.horizontal, 16)
@@ -67,24 +48,72 @@ struct StudioCommandBar: View {
         .padding(.bottom, 10)
     }
 
+    /// What the text of the line says: its risk, and under that whether anything needs a look.
+    @ViewBuilder
+    private var readings: some View {
+        if !isEmpty {
+            VStack(alignment: .leading, spacing: 2) {
+                risk
+                check
+            }
+            .font(.system(size: 12, weight: .medium))
+            .lineLimit(1)
+            .fixedSize()
+        }
+    }
+
     /// The draft's reading of the risk. The reasons are in the Blueprint, and here on hover.
     @ViewBuilder
-    private var riskBadge: some View {
+    private var risk: some View {
         if let words = model.draft.riskBadge {
             let level = model.draft.risk.level
             let tint: Color = level == .destructive ? .red : (level == .careful ? .orange : theme.textSecondary)
             let reasons = model.draft.risk.reasons.map(\.text)
             Text(words)
-                .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(tint)
-                .lineLimit(1)
-                .fixedSize()
-                .padding(.horizontal, 8)
-                .frame(height: 22)
-                .background(Capsule().fill(tint.opacity(0.12)))
-                .overlay(Capsule().strokeBorder(tint.opacity(0.5)))
                 .help(reasons.isEmpty ? "Read from the text of the command. It is not a promise that the command is harmless." : reasons.joined(separator: "\n"))
                 .accessibilityLabel("Risk: \(words)")
+        }
+    }
+
+    /// A count here; the builder lists what each one is.
+    @ViewBuilder
+    private var check: some View {
+        let issues = model.issues
+        if issues.isEmpty {
+            Label("The command checks out", systemImage: "checkmark.circle.fill")
+                .foregroundStyle(Color(nsColor: .systemGreen))
+        } else {
+            let danger = issues.contains { $0.level == .danger }
+            let tint: Color = danger ? .red : (issues.contains { $0.level == .warn } ? .orange : theme.textSecondary)
+            Label(issues.count == 1 ? "1 thing to check" : "\(issues.count) things to check",
+                  systemImage: danger ? "xmark.octagon.fill" : "exclamationmark.triangle.fill")
+                .foregroundStyle(tint)
+                .help(issues.map(\.text).joined(separator: "\n"))
+        }
+    }
+
+    /// Copy, Insert and Expand, drawn as the window bar's buttons are.
+    private var actions: some View {
+        HStack(spacing: 2) {
+            BarIconButton(icon: copied ? "checkmark" : "doc.on.doc",
+                          help: copied ? "Copied" : "Copy this command",
+                          isActive: copied) {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(model.text, forType: .string)
+                copied = true
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { copied = false }
+            }
+            BarIconButton(icon: "text.insert",
+                          help: "Insert into the composer's input. It is not run.",
+                          isActive: false) { onInsert(model.text) }
+                .disabled(isEmpty)
+            BarIconButton(icon: model.expanded ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
+                          help: model.expanded ? "Shrink the workbench back to the bottom of the page" : "Fill the page with the workbench",
+                          isActive: model.expanded) {
+                if !model.expanded { collapsed = false }
+                model.expanded.toggle()
+            }
         }
     }
 }
