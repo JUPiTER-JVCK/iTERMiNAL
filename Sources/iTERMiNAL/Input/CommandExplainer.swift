@@ -71,6 +71,32 @@ enum CommandExplainer {
         var level: NoteLevel
         var text: String
         var stage: Int?
+        /// What this note says the command risks. Separate from `level`, which is
+        /// how the note is shown: "macOS grep has no -P" is a warning, not a risk.
+        var risk: Risk = .normal
+    }
+
+    /// One thing wrong, or worth a look, in the command as it stands: an open
+    /// quote, a line that stops at an operator, a flag the program does not list,
+    /// a value of the wrong kind, what is still to be filled in.
+    struct Issue: Equatable {
+        var level: NoteLevel
+        var text: String
+    }
+
+    /// What the whole command, read together, is known to risk.
+    ///
+    /// Advice, never a gate: nothing here runs, blocks or allows a command, and
+    /// no caller may use it to decide to run one. `level == .normal` means no
+    /// danger was found among the ones this knows, not that the command is safe:
+    /// `unassessed` names the commands it knows nothing about.
+    struct RiskAssessment: Equatable {
+        var level: Risk
+        /// The notes behind `level`, most serious first.
+        var reasons: [Note]
+        /// Commands in the line that are not in the table of tools, so nothing
+        /// is known about what they do.
+        var unassessed: [String]
     }
 
     /// Before and after of a `chmod`, as nine read/write/run bits.
@@ -113,6 +139,8 @@ enum CommandExplainer {
         var lens: Lens?
         /// `{{name}}` still to be filled in, in order.
         var placeholders: [(name: String, range: Range<Int>)]
+        var issues: [Issue]
+        var risk: RiskAssessment
     }
 
     /// What the caller knows about the world the line would run in.
@@ -136,15 +164,18 @@ enum CommandExplainer {
 
     static func explain(_ text: String, context: Context = Context()) -> Explanation {
         let parsed = parse(text, context: context)
+        let notes = notes(parsed)
         return Explanation(
             text: text,
             stages: parsed.stages,
             links: parsed.links,
             sentence: sentence(parsed, context),
             pattern: pattern(parsed),
-            notes: notes(parsed),
+            notes: notes,
             lens: lens(parsed, context),
-            placeholders: placeholders(in: text))
+            placeholders: placeholders(in: text),
+            issues: issues(parsed, notes: notes),
+            risk: assessment(parsed, notes: notes))
     }
 
     // MARK: Lexer
@@ -888,8 +919,8 @@ enum CommandExplainer {
 
     private static func notes(_ parsed: Parsed) -> [Note] {
         var notes: [Note] = []
-        func push(_ level: NoteLevel, _ text: String, _ stage: Int? = nil) {
-            if !notes.contains(where: { $0.text == text }) { notes.append(Note(level: level, text: text, stage: stage)) }
+        func push(_ level: NoteLevel, _ text: String, _ stage: Int? = nil, risk: Risk = .normal) {
+            if !notes.contains(where: { $0.text == text }) { notes.append(Note(level: level, text: text, stage: stage, risk: risk)) }
         }
         let stages = parsed.stages, links = parsed.links
         if let u = parsed.unterminated {
@@ -902,21 +933,42 @@ enum CommandExplainer {
             let targets = st.positional.map { $0.value }
             let rec = st.has("-r", "-R")
             let sub = st.subcommand?.names[0]
-            if c == "rm" && rec && st.has("-f") { push(.danger, "rm -rf deletes without asking and cannot be undone. There is no Trash.", i) }
-            else if c == "rm" && rec { push(.warn, "rm -r deletes folders and everything in them. There is no Trash.", i) }
-            else if c == "rm" && st.has("-f") { push(.warn, "rm -f deletes without asking, and says nothing if the file is missing.", i) }
-            else if c == "rm" { push(.info, "rm deletes for good. There is no Trash.", i) }
-            if c == "rm", targets.contains(where: { ["/", "~", "/*", "$HOME"].contains($0) }) { push(.danger, "That target is your whole disk or home folder.", i) }
-            if st.prefixes.contains(where: { $0.value == "sudo" }) { push(.warn, "sudo runs this as the administrator, so a mistake can reach system files.", i) }
-            if c == "chmod" && st.has("-R") && targets.first == "777" { push(.danger, "chmod -R 777 lets everyone change everything below this folder.", i) }
-            else if c == "chmod" && targets.first == "777" { push(.warn, "777 lets every user on the Mac read, change and run the file.", i) }
-            if c == "find" && st.has("-delete") { push(.warn, "find -delete removes what matches. Run it once without -delete to see the list.", i) }
-            if c == "git" && sub == "reset" && st.has("--hard") { push(.danger, "git reset --hard throws away uncommitted work. It cannot be brought back.", i) }
-            if c == "git" && sub == "push" && st.has("-f", "--force") { push(.warn, "A forced push overwrites the remote branch. --force-with-lease is safer.", i) }
-            if c == "git" && sub == "clean" { push(.warn, "git clean deletes untracked files for good.", i) }
+            if c == "rm" && rec && st.has("-f") { push(.danger, "rm -rf deletes without asking and cannot be undone. There is no Trash.", i, risk: .destructive) }
+            else if c == "rm" && rec { push(.warn, "rm -r deletes folders and everything in them. There is no Trash.", i, risk: .destructive) }
+            else if c == "rm" && st.has("-f") { push(.warn, "rm -f deletes without asking, and says nothing if the file is missing.", i, risk: .destructive) }
+            else if c == "rm" { push(.info, "rm deletes for good. There is no Trash.", i, risk: .destructive) }
+            if c == "rm", targets.contains(where: { ["/", "~", "/*", "$HOME"].contains($0) }) { push(.danger, "That target is your whole disk or home folder.", i, risk: .destructive) }
+            if st.prefixes.contains(where: { $0.value == "sudo" }) { push(.warn, "sudo runs this as the administrator, so a mistake can reach system files.", i, risk: .careful) }
+            if c == "chmod" && st.has("-R") && targets.first == "777" { push(.danger, "chmod -R 777 lets everyone change everything below this folder.", i, risk: .careful) }
+            else if c == "chmod" && targets.first == "777" { push(.warn, "777 lets every user on the Mac read, change and run the file.", i, risk: .careful) }
+            // What a flag risks by itself comes from the table. What the whole line
+            // risks also depends on what it is aimed at and what else is on it.
+            for u in st.uses where !u.synthetic && u.entry.risk > .normal {
+                push(u.entry.risk == .destructive ? .danger : .warn,
+                     "\(u.typed): \(lc(u.entry.detail)). Marked \(u.entry.risk.word), so look at what it would touch before you run it.",
+                     i, risk: u.entry.risk)
+            }
+            if st.uses.contains(where: { !$0.synthetic && $0.entry.risk > .normal }),
+               targets.contains(where: { ["/", "~", "/*", "$HOME"].contains($0) }) {
+                push(.danger, "That target is your whole disk or home folder.", i, risk: .destructive)
+            }
+            if c == "find", let del = st.uses.first(where: { !$0.synthetic && $0.entry.names.contains("-delete") }) {
+                // -maxdepth and -mindepth limit how far find goes, -print0 only prints:
+                // none of them chooses what is deleted.
+                let notTests: Set<String> = ["-maxdepth", "-mindepth", "-print0"]
+                let others = st.uses.filter { !$0.synthetic && $0.start != del.start && !notTests.contains($0.entry.names[0]) }
+                if others.isEmpty {
+                    push(.danger, "Nothing narrows this: with no test such as -name or -type, -delete removes everything find reaches.", i, risk: .destructive)
+                } else if let late = others.first(where: { $0.start > del.start }) {
+                    push(.danger, "find checks its tests from left to right, so \(late.typed) comes after -delete, when what it would have kept is already gone. Put -delete last.", i, risk: .destructive)
+                }
+            }
+            if c == "git" && sub == "reset" && st.has("--hard") { push(.danger, "git reset --hard throws away uncommitted work. It cannot be brought back.", i, risk: .destructive) }
+            if c == "git" && sub == "push" && st.has("-f", "--force") { push(.warn, "A forced push overwrites the remote branch. --force-with-lease is safer.", i, risk: .careful) }
+            if c == "git" && sub == "clean" { push(.warn, "git clean deletes untracked files for good.", i, risk: .destructive) }
             if c == "sed" && st.has("-i") {
                 if let suffix = st.value("-i") {
-                    if suffix.isEmpty { push(.info, "sed -i '' edits the file in place, with no backup.", i) }
+                    if suffix.isEmpty { push(.info, "sed -i '' edits the file in place, with no backup.", i, risk: .careful) }
                     else { push(.info, "sed -i edits the file in place and keeps a backup with that suffix.", i) }
                 } else {
                     push(.warn, "On macOS, sed -i needs a suffix argument. Use  sed -i '' …  to edit in place without a backup.", i)
@@ -938,14 +990,138 @@ enum CommandExplainer {
                 }
             }
             for r in st.redirects where r.op == ">" {
-                if let w = r.word { push(.warn, "> replaces \(w.value) if it already exists. >> would add to it instead.", i) }
+                if let w = r.word { push(.warn, "> replaces \(w.value) if it already exists. >> would add to it instead.", i, risk: .careful) }
             }
             if c == "curl", i < links.count, links[i].op == "|", i + 1 < stages.count, let next = stages[i + 1].command, ["sh", "bash", "zsh"].contains(next) {
-                push(.danger, "This runs whatever the address returns as a script. Read it first.", i)
+                push(.danger, "This runs whatever the address returns as a script. Read it first.", i, risk: .destructive)
             }
             if st.commandIsPlaceholder { push(.info, "The command in {{command}} is yours to fill in.", i) }
         }
         return notes
+    }
+
+    // MARK: Issues and risk
+
+    /// The command checked. This is the list the builder shows, kept here, with
+    /// no SwiftUI in reach, so what it says and when it stays quiet is checked off
+    /// a Mac.
+    private static func issues(_ parsed: Parsed, notes: [Note]) -> [Issue] {
+        let t = parsed.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty else { return [] }
+        var out: [Issue] = []
+        var seen = Set<String>()
+        func add(_ level: NoteLevel, _ s: String) {
+            if seen.insert(s).inserted { out.append(Issue(level: level, text: s)) }
+        }
+        if hasOpenQuote(t) { add(.danger, "A quote is opened and never closed.") }
+        if let op = ["&&", "||", "|"].first(where: { t.hasSuffix($0) }) {
+            add(.danger, "The line ends with \(op), and nothing follows it.")
+        }
+        for st in parsed.stages {
+            for row in st.rows {
+                if row.missingValue { add(.danger, "\(row.text) needs a value.") }
+                if row.kind == .unknown && row.text.hasPrefix("-") {
+                    add(.warn, "\(row.text) is not a flag \(st.command ?? "this program") lists.")
+                }
+                if row.unknownTool { add(.info, "\(row.text) is not in the cheatsheet, so its flags cannot be checked.") }
+                if let name = row.placeholder { add(.warn, "Fill in {{\(name)}} before running.") }
+            }
+            for u in st.uses where !u.synthetic && !u.missingValue {
+                if let problem = valueProblem(u, in: st, text: parsed.text) { add(problem.level, problem.text) }
+            }
+        }
+        for n in notes where n.level != .info { add(n.level, n.text) }
+        return out
+    }
+
+    /// What is wrong with a flag's value for the kind of value the flag takes, if anything.
+    ///
+    /// A value the command cannot be checked on is left alone: one still to be
+    /// filled in (`{{name}}`), or one the shell works out (`$x`, `$(…)`, a
+    /// backtick). A kind the table wrote down is trusted more than one guessed
+    /// from a placeholder's name, so a mismatch with the first is an error and
+    /// with the second only a warning.
+    private static func valueProblem(_ u: Use, in st: Stage, text: String) -> (level: NoteLevel, text: String)? {
+        guard let value = u.value, let kind = u.entry.valueKind, !isPlaceholder(value),
+              !value.contains("$"), !value.contains("`") else { return nil }
+        let level: NoteLevel = u.entry.kind == nil ? .warn : .danger
+        switch kind {
+        case .number where !matches("^[0-9]+$", value):
+            return (level, "\(u.typed) takes a whole number, not “\(value)”.")
+        case .signedNumber where !matches("^[+-]?[0-9]+$", value):
+            return (level, "\(u.typed) takes a whole number (it may start with + or -), not “\(value)”.")
+        case .choice(let choices) where !choices.contains(where: { $0.value == value }):
+            return (level, "\(u.typed) takes one of \(choices.map(\.value).joined(separator: ", ")), not “\(value)”.")
+        case .glob, .regex:
+            // Written bare, the shell reads * ? and [ itself and may replace them with
+            // file names before the program sees the pattern.
+            guard value.contains(where: { "*?[".contains($0) }), isBare(u, text: text) else { return nil }
+            return (.warn, "The shell may turn \(value) into file names before \(st.command ?? "the program") sees it. Quote it: \(shellQuote(value)).")
+        default:
+            return nil
+        }
+    }
+
+    /// Whether the value was typed with no quote or backslash around it, from the text as typed.
+    private static func isBare(_ u: Use, text: String) -> Bool {
+        if let w = u.valueWord { return !w.quoted && !w.raw.contains("\\") }
+        guard !u.attached, u.typed.hasPrefix("--") else { return false }
+        let ns = text as NSString
+        guard u.start >= 0, u.end <= ns.length, u.start < u.end else { return false }
+        let raw = ns.substring(with: NSRange(location: u.start, length: u.end - u.start))
+        guard let eq = raw.firstIndex(of: "=") else { return false }
+        let after = raw[raw.index(after: eq)...]
+        return !after.contains { $0 == "'" || $0 == "\"" || $0 == "\\" }
+    }
+
+    private static func hasOpenQuote(_ s: String) -> Bool { openQuote(in: s) != nil }
+
+    /// The quote still open at the end of `s`, if one is: `'` or `"`.
+    private static func openQuote(in s: String) -> Character? {
+        var open: Character?
+        var escaped = false
+        for c in s {
+            if escaped { escaped = false; continue }
+            if c == "\\" && open != "'" { escaped = true; continue }
+            if let q = open { if c == q { open = nil } } else if c == "\"" || c == "'" { open = c }
+        }
+        return open
+    }
+
+    /// What the line as a whole is known to risk: the most serious of its notes,
+    /// with the notes that say why. Reads the text; never runs, blocks or allows it.
+    private static func assessment(_ parsed: Parsed, notes: [Note]) -> RiskAssessment {
+        let reasons = notes.enumerated()
+            .filter { $0.element.risk > .normal }
+            .sorted { $0.element.risk != $1.element.risk ? $0.element.risk > $1.element.risk : $0.offset < $1.offset }
+            .map(\.element)
+        var unassessed: [String] = []
+        for st in parsed.stages {
+            if let c = st.command, st.spec == nil, !st.commandIsPlaceholder, !unassessed.contains(c) { unassessed.append(c) }
+        }
+        return RiskAssessment(level: reasons.first?.risk ?? .normal, reasons: reasons, unassessed: unassessed)
+    }
+
+    // MARK: Quoting
+
+    /// `value` as one shell word: as it is when nothing in it means anything to
+    /// the shell, otherwise in single quotes. The value is what the program is to
+    /// receive; this is how to write it. `{{name}}` is left as it is, since it is
+    /// still to be filled in.
+    ///
+    /// It does not stop a value that starts with `-` from being read as a flag as
+    /// well. That takes a `--` before it, which is the command's business.
+    static func shellQuote(_ value: String) -> String {
+        if value.isEmpty { return "''" }
+        if isPlaceholder(value) { return value }
+        let plain = value.enumerated().allSatisfy { i, c in
+            if c.isLetter || c.isNumber || "-_./:@%+,".contains(c) { return true }
+            if c == "=" { return i > 0 }   // a word that starts with = is expanded by zsh
+            if c == "~" { return i == 0 }  // ~ is the home folder only at the start
+            return false
+        }
+        if plain { return value }
+        return "'" + value.replacingOccurrences(of: "'", with: "'\\''") + "'"
     }
 
     // MARK: Lenses
@@ -1092,9 +1268,17 @@ extension CommandExplainer {
         let r = all[index].range
         let ns = text as NSString
         let before = ns.substring(to: r.lowerBound)
-        func odd(_ c: Character) -> Bool { before.filter { $0 == c }.count % 2 == 1 }
-        let quoted = odd("\"") || odd("'")
-        let shown = !quoted && value.contains(where: { $0 == " " || $0 == "\t" }) ? "'\(value)'" : value
+        // Inside quotes the value only has to not end them; outside, it is written as a shell word.
+        let shown: String
+        switch openQuote(in: before) {
+        case "'"?: shown = value.replacingOccurrences(of: "'", with: "'\\''")
+        case "\""?:
+            shown = value.reduce(into: "") { out, c in
+                if "\\\"$`".contains(c) { out.append("\\") }
+                out.append(c)
+            }
+        default: shown = shellQuote(value)
+        }
         return before + shown + ns.substring(from: r.upperBound)
     }
 

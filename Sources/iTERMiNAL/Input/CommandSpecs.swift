@@ -1,5 +1,94 @@
 import Foundation
 
+/// What a flag's value is. It decides which control the builder offers and what
+/// is checked about the value, and nothing else: it never makes a command safe.
+enum ValueKind: Equatable {
+    case text
+    /// A whole number, 0 or more: `grep -A 3`.
+    case number
+    /// A whole number that may start with + or -: `tail -n +5`.
+    case signedNumber
+    /// A path. Used for any path not known to be a folder.
+    case file
+    case folder
+    /// A wildcard pattern the program itself reads (`find -name '*.log'`), so
+    /// it has to reach the program without the shell expanding it first.
+    case glob
+    case regex
+    case choice([Choice])
+
+    struct Choice: Equatable {
+        var value: String
+        var label: String
+    }
+
+    /// The word the table spells it with. A choice is written out in full.
+    static func named(_ word: String) -> ValueKind? {
+        switch word {
+        case "text": return .text
+        case "number": return .number
+        case "signed-number": return .signedNumber
+        case "file": return .file
+        case "folder": return .folder
+        case "glob": return .glob
+        case "regex": return .regex
+        default: return nil
+        }
+    }
+
+    /// The kind a `<placeholder>` name says, when it says one without doubt.
+    ///
+    /// Deliberately short. `<pattern>` is a glob for `find`, a regular
+    /// expression for `grep` and an author pattern for `git`, so it stays text
+    /// until the table says which. `<n>` is a number for `git --depth` but `all`
+    /// is allowed for `docker --tail`; `<seconds>` takes `2.5` for `curl`;
+    /// `<pid>` takes a list for `ps`; `<port>` takes `host:port` for `ssh -D`.
+    /// A wrong "must be a number" on a command that works costs more trust than
+    /// the check earns, so those are left as text and an explicit `kind:` can
+    /// say more.
+    static func inferred(fromPlaceholder name: String?) -> ValueKind {
+        switch name {
+        case "file", "path": return .file
+        case "dir", "folder", "directory": return .folder
+        case "glob": return .glob
+        case "regex": return .regex
+        case "num", "number", "levels", "depth": return .number
+        case "count", "bytes": return .signedNumber
+        default: return .text
+        }
+    }
+}
+
+/// How much harm a flag, or a whole command, could do. A reading of the text
+/// for the dangers the table and the explainer know about, and nothing more:
+/// `normal` means none was found, never that the command is safe.
+enum Risk: Int, Comparable {
+    /// No known danger was found.
+    case normal
+    /// Can overwrite, expose or change things, or reach beyond what was named.
+    case careful
+    /// Removes or overwrites data in a way that cannot be taken back.
+    case destructive
+
+    static func < (a: Risk, b: Risk) -> Bool { a.rawValue < b.rawValue }
+
+    var word: String {
+        switch self {
+        case .normal: return "normal"
+        case .careful: return "careful"
+        case .destructive: return "destructive"
+        }
+    }
+
+    init?(word: String) {
+        switch word {
+        case "careful": self = .careful
+        case "destructive": self = .destructive
+        default: return nil
+        }
+    }
+}
+
 /// One flag or one subcommand a tool understands, as the composer lists it.
 struct SpecEntry: Equatable {
     /// Every spelling that means it, as typed: `-a`, `--all`. A name that ends
@@ -11,6 +100,29 @@ struct SpecEntry: Equatable {
     var detail: String
     /// The next word is this flag's value: `-m "text"`.
     var takesSeparateValue: Bool
+    /// What the value is, when the table says (`kind:`). It wins over what the
+    /// placeholder's name suggests.
+    var kind: ValueKind? = nil
+    /// What using this flag risks by itself (`risk:`). What the whole command
+    /// risks is worked out from every flag and argument together, by
+    /// `CommandExplainer`.
+    var risk: Risk = .normal
+
+    /// A value follows, separately (`-m text`) or after an `=` (`--author=x`).
+    var takesValue: Bool { takesSeparateValue || names.contains { $0.hasSuffix("=") } }
+
+    /// The first `<name>` in how the flag is shown: `num` for `-A <num>`.
+    var placeholder: String? {
+        guard let open = display.firstIndex(of: "<"), let close = display[open...].firstIndex(of: ">") else { return nil }
+        return String(display[display.index(after: open)..<close])
+    }
+
+    /// What the value is: written in the table, else read from the placeholder,
+    /// else text. Nil for a flag that takes no value.
+    var valueKind: ValueKind? {
+        guard takesValue else { return nil }
+        return kind ?? ValueKind.inferred(fromPlaceholder: placeholder)
+    }
 }
 
 /// What the composer knows about one tool.
@@ -54,6 +166,16 @@ struct CommandSpec: Equatable {
 ///
 /// `NAMES` are comma-separated. `-m <message>` takes the next word as its value;
 /// `--author=<pattern>` takes it after the `=`.
+///
+/// A `sub`, `opt` or `sopt` line may end with more ` | key: value` parts:
+///
+///     kind: number | signed-number | file | folder | glob | regex | text
+///     kind: choice f=file d=folder          (what a value may be, and what each means)
+///     risk: careful | destructive           (what using the flag does by itself)
+///
+/// `kind` overrides what the `<placeholder>`'s name suggests, which is only a
+/// fallback (see `ValueKind.inferred`). `risk` is the flag's own; the risk of a
+/// whole command is worked out from all of it by `CommandExplainer`.
 enum CommandSpecs {
     static func spec(named name: String) -> CommandSpec? {
         table.specs[name]
@@ -93,10 +215,21 @@ enum CommandSpecs {
                 problems.append("line \(number + 1): \(message): \(line)")
             }
 
-            let parts = line.components(separatedBy: " | ")
-            let head = parts[0].split(separator: " ", maxSplits: 1).map(String.init)
+            let allParts = line.components(separatedBy: " | ")
+            let head = allParts[0].split(separator: " ", maxSplits: 1).map(String.init)
             guard let directive = head.first else { continue }
             let argument = head.count > 1 ? head[1] : ""
+            // What a directive has to say comes first; anything after is a
+            // `key: value` part. Counting from the front means a description
+            // that contains a colon is never mistaken for one.
+            let fixedParts: Int
+            switch directive {
+            case "opt", "sopt": fixedParts = 3
+            case "sub": fixedParts = 2
+            default: fixedParts = allParts.count
+            }
+            let parts = Array(allParts.prefix(fixedParts))
+            let attributes = Array(allParts.dropFirst(fixedParts))
 
             switch directive {
             case "cmd":
@@ -113,7 +246,8 @@ enum CommandSpecs {
                     problem("an opt line is `opt | names | description`, inside a cmd")
                     continue
                 }
-                guard let entry = entry(names: parts[1], detail: parts[2], isOption: true, problem: problem) else { continue }
+                guard var entry = entry(names: parts[1], detail: parts[2], isOption: true, problem: problem) else { continue }
+                apply(attributes, to: &entry, isOption: true, problem: problem)
                 if let clash = clashing(entry, with: current!.options) { problem("\(clash) is given twice") }
                 current!.options.append(entry)
 
@@ -122,7 +256,8 @@ enum CommandSpecs {
                     problem("a sub line is `sub names | description`, inside a cmd")
                     continue
                 }
-                guard let entry = entry(names: argument, detail: parts[1], isOption: false, problem: problem) else { continue }
+                guard var entry = entry(names: argument, detail: parts[1], isOption: false, problem: problem) else { continue }
+                apply(attributes, to: &entry, isOption: false, problem: problem)
                 if let clash = clashing(entry, with: current!.subcommands) { problem("\(clash) is given twice") }
                 current!.subcommands.append(entry)
 
@@ -131,7 +266,8 @@ enum CommandSpecs {
                     problem("a sopt line is `sopt subs | names | description`, inside a cmd")
                     continue
                 }
-                guard let entry = entry(names: parts[1], detail: parts[2], isOption: true, problem: problem) else { continue }
+                guard var entry = entry(names: parts[1], detail: parts[2], isOption: true, problem: problem) else { continue }
+                apply(attributes, to: &entry, isOption: true, problem: problem)
                 for word in argument.components(separatedBy: ", ") {
                     guard let sub = current!.subcommand(named: word) else {
                         problem("\(word) is not a subcommand of \(current!.name) (declare it with sub first)")
@@ -149,6 +285,75 @@ enum CommandSpecs {
         }
         finish()
         return (specs, problems)
+    }
+
+    /// Reads the trailing `key: value` parts of a line into the entry. A part
+    /// it does not understand is a problem, never silently dropped: a typo in
+    /// `risk:` would otherwise leave a destructive flag looking harmless.
+    private static func apply(_ attributes: [String], to entry: inout SpecEntry, isOption: Bool, problem: (String) -> Void) {
+        var seen = Set<String>()
+        for attribute in attributes {
+            guard let colon = attribute.firstIndex(of: ":") else {
+                problem("`\(attribute)` is not a `key: value` part")
+                continue
+            }
+            let key = attribute[..<colon].trimmingCharacters(in: .whitespaces)
+            let value = attribute[attribute.index(after: colon)...].trimmingCharacters(in: .whitespaces)
+            guard seen.insert(key).inserted else {
+                problem("`\(key):` is given twice")
+                continue
+            }
+            switch key {
+            case "risk":
+                guard let risk = Risk(word: value) else {
+                    problem("`risk:` is careful or destructive, not `\(value)`")
+                    continue
+                }
+                entry.risk = risk
+            case "kind":
+                guard isOption, entry.takesValue else {
+                    problem("`kind:` is for a flag that takes a value")
+                    continue
+                }
+                if let kind = parseKind(value, problem: problem) { entry.kind = kind }
+            default:
+                problem("`\(key):` is not a part a line can have (they are kind and risk)")
+            }
+        }
+    }
+
+    /// `number`, `glob` and the rest by name, or `choice f=file d=folder`.
+    private static func parseKind(_ text: String, problem: (String) -> Void) -> ValueKind? {
+        let words = text.split(separator: " ").map(String.init)
+        guard let first = words.first else {
+            problem("`kind:` needs a kind")
+            return nil
+        }
+        if first != "choice" {
+            guard words.count == 1, let kind = ValueKind.named(first) else {
+                problem("`kind: \(text)` is not text, number, signed-number, file, folder, glob, regex or choice")
+                return nil
+            }
+            return kind
+        }
+        var choices: [ValueKind.Choice] = []
+        for word in words.dropFirst() {
+            let pair = word.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false).map(String.init)
+            guard pair.count == 2, !pair[0].isEmpty, !pair[1].isEmpty else {
+                problem("a choice is written `value=label`, not `\(word)`")
+                return nil
+            }
+            if choices.contains(where: { $0.value == pair[0] }) {
+                problem("choice `\(pair[0])` is given twice")
+                return nil
+            }
+            choices.append(ValueKind.Choice(value: pair[0], label: pair[1]))
+        }
+        guard !choices.isEmpty else {
+            problem("`kind: choice` needs at least one `value=label`")
+            return nil
+        }
+        return .choice(choices)
     }
 
     private static func clashing(_ entry: SpecEntry, with others: [SpecEntry]) -> String? {
@@ -497,7 +702,7 @@ enum CommandSpecs {
     opt | -H, --with-filename | Always print file names
     opt | -q, --quiet, --silent | No output; only the exit status
     opt | -s, --no-messages | Hide errors about unreadable files
-    opt | -e <pattern>, --regexp=<pattern> | Use this pattern (can be repeated)
+    opt | -e <pattern>, --regexp=<pattern> | Use this pattern (can be repeated) | kind: regex
     opt | -f <file>, --file=<file> | Read patterns from a file
     opt | -m <num>, --max-count=<num> | Stop after this many matching lines
     opt | -I | Skip binary files
@@ -514,9 +719,9 @@ enum CommandSpecs {
     opt | -f <file> | Read the script from a file
 
     cmd find
-    opt | -name <pattern> | Name matches the pattern (case sensitive)
-    opt | -iname <pattern> | Name matches the pattern (ignoring case)
-    opt | -type <kind> | Kind: f file, d folder, l link
+    opt | -name <pattern> | Name matches the pattern (case sensitive) | kind: glob
+    opt | -iname <pattern> | Name matches the pattern (ignoring case) | kind: glob
+    opt | -type <kind> | Kind: f file, d folder, l link | kind: choice b=block-device c=character-device d=folder f=file l=link p=pipe s=socket
     opt | -maxdepth <levels> | Go no deeper than this
     opt | -mindepth <levels> | Skip entries above this depth
     opt | -mtime <days> | Modified this many days ago (+n older, -n newer)
@@ -525,7 +730,7 @@ enum CommandSpecs {
     opt | -perm <mode> | Permissions match the mode
     opt | -empty | An empty file or folder
     opt | -print0 | Separate names with NUL (for xargs -0)
-    opt | -delete | Delete what matches (careful)
+    opt | -delete | Delete what matches | risk: destructive
     opt | -not | Reverse the next test
 
     cmd tar

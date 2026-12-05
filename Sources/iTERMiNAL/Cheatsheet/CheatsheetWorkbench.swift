@@ -69,58 +69,15 @@ final class WorkbenchModel: ObservableObject {
 
     // MARK: Builder edits
 
-    /// One thing wrong, or worth a look, in the command as it stands.
-    struct Issue {
-        var level: CommandExplainer.NoteLevel
-        var text: String
-    }
+    typealias Issue = CommandExplainer.Issue
 
     /// The command checked: unclosed quotes, a line that stops at an operator, flags the program does not
-    /// list, flags missing their value, and what is still to be filled in.
-    var issues: [Issue] {
-        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !t.isEmpty else { return [] }
-        var out: [Issue] = []
-        if Self.hasOpenQuote(t) { out.append(Issue(level: .danger, text: "A quote is opened and never closed.")) }
-        if let op = ["&&", "||", "|"].first(where: { t.hasSuffix($0) }) {
-            out.append(Issue(level: .danger, text: "The line ends with \(op), and nothing follows it."))
-        }
-        var seen = Set<String>()
-        func add(_ level: CommandExplainer.NoteLevel, _ s: String) {
-            if seen.insert(s).inserted { out.append(Issue(level: level, text: s)) }
-        }
-        for st in explanation.stages {
-            for row in st.rows {
-                if row.missingValue { add(.danger, "\(row.text) needs a value.") }
-                if row.kind == .unknown && row.text.hasPrefix("-") {
-                    add(.warn, "\(row.text) is not a flag \(st.command ?? "this program") lists.")
-                }
-                if row.unknownTool { add(.info, "\(row.text) is not in the cheatsheet, so its flags cannot be checked.") }
-                if let name = row.placeholder { add(.warn, "Fill in {{\(name)}} before running.") }
-            }
-        }
-        for n in explanation.notes where n.level != .info { add(n.level, n.text) }
-        return out
-    }
+    /// list, flags missing their value, values of the wrong kind, and what is still to be filled in.
+    /// The checks are in `CommandExplainer`, where they are tested without a window.
+    var issues: [Issue] { explanation.issues }
 
-    private static func hasOpenQuote(_ s: String) -> Bool {
-        var open: Character?
-        var escaped = false
-        for c in s {
-            if escaped { escaped = false; continue }
-            if c == "\\" && open != "'" { escaped = true; continue }
-            if let q = open { if c == q { open = nil } } else if c == "\"" || c == "'" { open = c }
-        }
-        return open != nil
-    }
-
-    /// `value` as one shell word: left bare when it is plain, otherwise in single quotes.
-    static func quote(_ value: String) -> String {
-        if value.isEmpty { return "''" }
-        let plain = value.allSatisfy { $0.isLetter || $0.isNumber || "-_./:=@%+,~{}".contains($0) }
-        if plain { return value }
-        return "'" + value.replacingOccurrences(of: "'", with: "'\\''") + "'"
-    }
+    /// `value` as one shell word. See `CommandExplainer.shellQuote`.
+    static func quote(_ value: String) -> String { CommandExplainer.shellQuote(value) }
 
     func replace(_ range: Range<Int>, with s: String) {
         let ns = text as NSString
@@ -961,6 +918,19 @@ struct CommandBuilder: View {
                 .lineLimit(1)
             if use.attached {
                 Text(use.value ?? "").font(.system(size: 12, design: .monospaced)).foregroundStyle(theme.textSecondary)
+                Spacer(minLength: 0)
+            } else if case .choice(let choices)? = use.entry.valueKind {
+                // A value the table lists is picked, not typed.
+                Menu {
+                    ForEach(choices, id: \.value) { choice in
+                        Button("\(choice.value)   \(choice.label)") { model.setValue(of: use, to: choice.value) }
+                    }
+                } label: {
+                    Text(use.value.map { v in choices.first { $0.value == v }.map { "\(v)   \($0.label)" } ?? v } ?? "choose")
+                        .font(.system(size: 12, design: .monospaced))
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
                 Spacer(minLength: 0)
             } else {
                 BuilderField(value: use.value ?? "", placeholder: "value", theme: theme) { model.setValue(of: use, to: $0) }
