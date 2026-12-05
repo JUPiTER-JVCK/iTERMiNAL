@@ -163,3 +163,42 @@ struct StudioButtonStyle: ButtonStyle {
         }
     }
 }
+
+/// A segmented choice in the theme's own colours; the system's fills with the accent colour.
+struct StudioSegments<Value: Hashable>: View {
+    let title: String
+    let options: [(value: Value, label: String)]
+    @Binding var selection: Value
+    let theme: Theme
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(options, id: \.value) { option in
+                let on = option.value == selection
+                Button { selection = option.value } label: {
+                    Text(option.label)
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(on ? theme.textPrimary : theme.textSecondary)
+                        .lineLimit(1)
+                        .padding(.horizontal, 9)
+                        .frame(minHeight: 18)
+                        .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(on ? theme.surface : .clear))
+                        .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous)
+                            .strokeBorder(on ? theme.textSecondary.opacity(0.55) : .clear))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(2)
+        .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(theme.surface.opacity(0.45)))
+        .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(theme.surfaceBorder))
+        .fixedSize()
+        .accessibilityRepresentation {
+            Picker(title, selection: $selection) {
+                ForEach(options, id: \.value) { Text($0.label).tag($0.value) }
+            }
+            .pickerStyle(.segmented)
+        }
+    }
+}

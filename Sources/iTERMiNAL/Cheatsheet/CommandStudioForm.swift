@@ -199,12 +199,10 @@ struct StudioValue: View {
     private func choice(_ choices: [ValueKind.Choice]) -> some View {
         let picked = Binding(get: { value }, set: { model.set(field, to: $0, expand: false) })
         if choices.count <= 4 {
-            Picker(field.label, selection: picked) {
-                ForEach(choices, id: \.value) { Text($0.label).tag($0.value) }
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .fixedSize()
+            StudioSegments(title: field.label,
+                           options: choices.map { (value: $0.value, label: $0.label) },
+                           selection: picked,
+                           theme: theme)
         } else {
             Menu {
                 ForEach(choices, id: \.value) { c in
