@@ -717,9 +717,13 @@ enum CommandExplainer {
             special = f0.map { "show the first \(plural(n, "line")) of \(quote($0))" } ?? "keep only the first \(plural(n, "line"))"
         case "tail":
             let n = val("-n") ?? "10"
-            let from = matches("^\\+[0-9]+$", n) ? "everything from line \(n.dropFirst()) on" : "the last \(plural(n, "line"))"
-            let body = has("-r") && val("-n") == nil ? "all lines, last first" : from
-            special = f0.map { "show \(body) of \(quote($0))" } ?? "keep only \(body)"
+            if matches("^\\+[0-9]+$", n) {
+                let from = "from line \(n.dropFirst()) on"
+                special = f0.map { "show everything \(from) in \(quote($0))" } ?? "keep everything \(from)"
+            } else {
+                let body = has("-r") && val("-n") == nil ? "all lines, last first" : "the last \(plural(n, "line"))"
+                special = f0.map { "show \(body) of \(quote($0))" } ?? "keep only \(body)"
+            }
         case "wc":
             var what: [String] = []
             if has("-l") { what.append("lines") }

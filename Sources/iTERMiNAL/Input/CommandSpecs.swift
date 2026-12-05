@@ -738,6 +738,10 @@ enum CommandSpecs {
     opt | -v | Show each file as it is copied
     opt | -a | Archive: recursive, keeping attributes and links
     opt | -c | Clone files (copy on write) where the volume can
+    opt | -H | With -R, follow links named on the command line
+    opt | -L | With -R, follow every link to a folder
+    opt | -P | With -R, copy links as links (the default)
+    opt | -x | Stay on the same volume
 
     cmd mv
     arg | What to move
@@ -754,6 +758,9 @@ enum CommandSpecs {
     opt | -i | Ask before each removal
     opt | -v | Show each file as it is removed
     opt | -d | Remove empty folders too
+    opt | -I | Ask once before removing more than three files
+    opt | -P | Overwrite the file's contents before removing it
+    opt | -x | Stay on the same volume when removing folders
 
     cmd mkdir
     arg | The folder to make
@@ -791,6 +798,7 @@ enum CommandSpecs {
     opt | -f | Keep showing new lines as they are added
     opt | -F | Like -f, but follow a file that is renamed or replaced
     opt | -r | Show the lines in reverse order
+    opt | -q | Never print file name headers
 
     cmd wc
     arg | A file to read
@@ -853,6 +861,11 @@ enum CommandSpecs {
     opt | --exclude=<glob> | Skip files whose name matches
     opt | --exclude-dir=<glob> | Skip folders whose name matches
     opt | --color, --colour | Highlight the matches
+    opt | -a, --text | Treat binary files as text
+    opt | -b, --byte-offset | Show the byte offset of each match
+    opt | --null | Print a zero byte after each file name
+    opt | --line-buffered | Flush output after every line
+    opt | --binary-files=<type> | What to do with binary files: binary, text or without-match
 
     cmd sed
     arg | The edit to apply | unless: -e, -f
@@ -1560,6 +1573,9 @@ enum CommandSpecs {
     sopt logs | -f, --follow | Keep showing new output
     sopt logs | --tail <n> | Show only the last n lines
     sopt logs | -t, --timestamps | Show timestamps
+    sopt logs | --since <time> | Only output after a time or age, such as 10m
+    sopt logs | --until <time> | Only output before a time or age, such as 1h
+    sopt logs | --details | Show extra details given to the container
     sopt rm | -f, --force | Remove even if running
     sopt rm | -v, --volumes | Also remove anonymous volumes
     sopt rmi | -f, --force | Force removal
