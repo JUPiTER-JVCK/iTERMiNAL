@@ -984,7 +984,7 @@ enum CommandExplainer {
             else if c == "rm" && rec { push(.warn, "rm -r deletes folders and everything in them. There is no Trash.", i, risk: .destructive) }
             else if c == "rm" && st.has("-f") { push(.warn, "rm -f deletes without asking, and says nothing if the file is missing.", i, risk: .destructive) }
             else if c == "rm" { push(.info, "rm deletes for good. There is no Trash.", i, risk: .destructive) }
-            if c == "rm", targets.contains(where: { ["/", "~", "/*", "$HOME"].contains($0) }) { push(.danger, "That target is your whole disk or home folder.", i, risk: .destructive) }
+            if c == "rm", let wide = broadTarget(st, currentFolder: true) { push(.danger, wide, i, risk: .destructive) }
             // Syntax this reads as one opaque word. What runs inside it is not looked at, so the line
             // is not assessed past it: a risk of "normal" here would mean "not found", never "safe".
             if runsInnerCommand(st) {
@@ -994,8 +994,12 @@ enum CommandExplainer {
                 push(.warn, "\(c) runs the text it is given as a command. That text is not checked here.", i, risk: .careful)
             }
             if st.prefixes.contains(where: { $0.value == "sudo" }) { push(.warn, "sudo runs this as the administrator, so a mistake can reach system files.", i, risk: .careful) }
-            if c == "chmod" && st.has("-R") && targets.first == "777" { push(.danger, "chmod -R 777 lets everyone change everything below this folder.", i, risk: .careful) }
-            else if c == "chmod" && targets.first == "777" { push(.warn, "777 lets every user on the Mac read, change and run the file.", i, risk: .careful) }
+            // 0777, a+rwx and ugo=rwx open a file as wide as 777 does.
+            if c == "chmod", let mode = targets.first, opensToEveryone(mode) {
+                let same = mode == "777" ? "" : " (the same as 777)"
+                if st.has("-R") { push(.danger, "chmod -R \(mode) lets everyone change everything below this folder\(same).", i, risk: .careful) }
+                else { push(.warn, "\(mode) lets every user on the Mac read, change and run the file\(same).", i, risk: .careful) }
+            }
             // What a flag risks by itself comes from the table. What the whole line
             // risks also depends on what it is aimed at and what else is on it.
             for u in st.uses where !u.synthetic && u.entry.risk > .normal {
@@ -1003,9 +1007,8 @@ enum CommandExplainer {
                      "\(u.typed): \(lc(u.entry.detail)). Marked \(u.entry.risk.word), so look at what it would touch before you run it.",
                      i, risk: u.entry.risk)
             }
-            if st.uses.contains(where: { !$0.synthetic && $0.entry.risk > .normal }),
-               targets.contains(where: { ["/", "~", "/*", "$HOME"].contains($0) }) {
-                push(.danger, "That target is your whole disk or home folder.", i, risk: .destructive)
+            if st.uses.contains(where: { !$0.synthetic && $0.entry.risk > .normal }), let wide = broadTarget(st) {
+                push(.danger, wide, i, risk: .destructive)
             }
             if c == "find", let del = st.uses.first(where: { !$0.synthetic && $0.entry.names.contains("-delete") }) {
                 // -maxdepth and -mindepth limit how far find goes, -print0 only prints:
@@ -1019,14 +1022,31 @@ enum CommandExplainer {
                 }
             }
             if c == "git" && sub == "reset" && st.has("--hard") { push(.danger, "git reset --hard throws away uncommitted work. It cannot be brought back.", i, risk: .destructive) }
-            if c == "git" && sub == "push" && st.has("-f", "--force") { push(.warn, "A forced push overwrites the remote branch. --force-with-lease is safer.", i, risk: .careful) }
-            if c == "git" && sub == "clean" { push(.warn, "git clean deletes untracked files for good.", i, risk: .destructive) }
+            if c == "git" && sub == "push" {
+                // A + before a refspec (git push origin +main) forces that branch as --force does.
+                let force = st.has("-f", "--force") || targets.contains { $0.hasPrefix("+") && $0.count > 1 }
+                let lease = st.has("--force-with-lease")
+                if st.has("-n", "--dry-run") {
+                    if force || lease { push(.info, "--dry-run only shows what would be pushed. Nothing on the remote changes.", i) }
+                } else if force {
+                    // With both, the plain force is assumed: what wins is not something to guess low on.
+                    push(.danger, "A forced push overwrites the remote branch, and commits only the remote had are lost. --force-with-lease is safer.", i, risk: .destructive)
+                } else if lease {
+                    push(.warn, "--force-with-lease overwrites the remote branch, but only if it is still where you last fetched it.", i, risk: .careful)
+                }
+            }
+            if c == "git" && sub == "clean" {
+                if st.has("-n", "--dry-run") { push(.info, "git clean -n only lists what it would delete.", i) }
+                else if st.has("-f", "--force") { push(.warn, "git clean deletes untracked files for good.", i, risk: .destructive) }
+                else if st.has("-i", "--interactive") { push(.warn, "git clean -i asks what to delete, then deletes it for good.", i, risk: .careful) }
+                else { push(.info, "Without -f, git clean refuses to delete anything, unless clean.requireForce is set to false.", i, risk: .careful) }
+            }
             if c == "sed" && st.has("-i") {
                 if let suffix = st.value("-i") {
                     if suffix.isEmpty { push(.info, "sed -i '' edits the file in place, with no backup.", i, risk: .careful) }
-                    else { push(.info, "sed -i edits the file in place and keeps a backup with that suffix.", i) }
+                    else { push(.info, "sed -i edits the file in place and keeps a backup with that suffix.", i, risk: .careful) }
                 } else {
-                    push(.warn, "On macOS, sed -i needs a suffix argument. Use  sed -i '' …  to edit in place without a backup.", i)
+                    push(.warn, "On macOS, sed -i needs a suffix argument. Use  sed -i '' …  to edit in place without a backup.", i, risk: .careful)
                 }
             }
             if c == "ls" && st.words.contains(where: { $0.value == "--color" || $0.value.hasPrefix("--color=") }) { push(.warn, "macOS ls has no --color. Use -G, or set CLICOLOR=1.", i) }
@@ -1044,8 +1064,11 @@ enum CommandExplainer {
                     push(.info, "ls -l prints a “total” line first, which counts as one of the lines head keeps.", i)
                 }
             }
-            for r in st.redirects where r.op == ">" {
-                if let w = r.word { push(.warn, "> replaces \(w.value) if it already exists. >> would add to it instead.", i, risk: .careful) }
+            // >, 2> and &> all replace a file. Thrown away in /dev/null, the output overwrites nothing.
+            for r in st.redirects {
+                guard let append = ["&>": "&>>", "2>": "2>>", ">": ">>"][r.op], let w = r.word,
+                      !["/dev/null", "/dev/stdout", "/dev/stderr", "/dev/tty"].contains(w.value) else { continue }
+                push(.warn, "\(r.op) replaces \(w.value) if it already exists. \(append) would add to it instead.", i, risk: .careful)
             }
             if c == "curl", i < links.count, links[i].op == "|", i + 1 < stages.count, let next = stages[i + 1].command, ["sh", "bash", "zsh"].contains(next) {
                 push(.danger, "This runs whatever the address returns as a script. Read it first.", i, risk: .destructive)
@@ -1053,6 +1076,33 @@ enum CommandExplainer {
             if st.commandIsPlaceholder { push(.info, "The command in {{command}} is yours to fill in.", i) }
         }
         return notes
+    }
+
+    /// What a stage's plain arguments reach that is wider than they look: the whole disk or home
+    /// folder, or everything in the current folder. Read from each word as typed, so a name the
+    /// shell will not expand is just a name: `'$HOME'` and `'~'` are files called that, while
+    /// `"$HOME"`, `~/` and an unquoted `*` are what they stand for.
+    ///
+    /// The current folder counts only for what deletes its arguments (`rm *`): for `find . -delete`
+    /// the `.` is where the search starts, and macOS `rm` refuses `.` itself.
+    private static func broadTarget(_ st: Stage, currentFolder: Bool = false) -> String? {
+        let home = "(\\$HOME|\\$\\{HOME\\}|\"\\$HOME\"|\"\\$\\{HOME\\}\"|\"\\$HOME/\"|~)"
+        for w in st.positional {
+            let r = w.raw
+            if w.value == "/" || r == "/*" || matches("^\(home)(/|/\\*)?$", r) {
+                return "That target is your whole disk or home folder."
+            }
+        }
+        for w in st.positional where currentFolder && ["*", "./*"].contains(w.raw) {
+            return "That target is everything in the current folder."
+        }
+        return nil
+    }
+
+    /// Whether a `chmod` mode leaves a file readable, writable and runnable by every user, starting
+    /// from nothing: `777`, `0777`, `a+rwx`, `ugo=rwx`.
+    static func opensToEveryone(_ mode: String) -> Bool {
+        applyMode(Array(repeating: false, count: 9), mode, isDirectory: false) == Array(repeating: true, count: 9)
     }
 
     // MARK: Issues and risk
