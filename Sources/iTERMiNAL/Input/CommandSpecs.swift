@@ -116,6 +116,20 @@ struct SpecEntry: Equatable {
     /// Where the builder puts the flag when it adds it (`place:`). Without one it goes right after
     /// the command word, which is wrong for a tool like `find` that wants its paths first.
     var place: Placement? = nil
+    /// The section a form lists the flag under (`group:`). Without one it is with the rest.
+    var group: String? = nil
+    /// The flag does nothing unless one of these is there too (`requires:`).
+    var requires: [String] = []
+    /// The tool refuses the flag together with any of these (`conflicts:`).
+    var conflicts: [String] = []
+    /// The tool takes both, but only one of the two takes effect (`overrides:`).
+    var overrides: [String] = []
+
+    /// Whether this flag and `other` cannot both take effect, whichever of the two the table says it on.
+    func excludes(_ other: SpecEntry) -> Bool {
+        (conflicts + overrides).contains { other.names.contains($0) }
+            || (other.conflicts + other.overrides).contains { names.contains($0) }
+    }
 
     enum Placement: Equatable {
         /// After the plain arguments, and before any flag that goes last.
@@ -221,6 +235,10 @@ struct CommandSpec: Equatable {
 ///     kind: choice f=file d=folder          (what a value may be, and what each means)
 ///     risk: careful | destructive           (what using the flag does by itself)
 ///     place: after-args | last              (where an added flag goes, when not after the command)
+///     group: Match                          (the section a form lists the flag under)
+///     requires: -a, -r                      (does nothing without one of these)
+///     conflicts: -c                         (the tool refuses the two together)
+///     overrides: -f                         (both are taken, but only one takes effect)
 ///
 /// `kind` overrides what the `<placeholder>`'s name suggests, which is only a
 /// fallback (see `ValueKind.inferred`). `risk` is the flag's own; the risk of a
@@ -239,6 +257,7 @@ enum CommandSpecs {
     private static let table = parse(text)
 
     static let maxDetailLength = 64
+    static let maxGroupLength = 24
 
     // MARK: Parsing
 
@@ -258,6 +277,16 @@ enum CommandSpecs {
             for slot in spec.args {
                 for name in slot.unless where !flags.contains(name) {
                     problems.append("\(spec.name): `\(name)` in `unless:` is not a flag of \(spec.name)")
+                }
+            }
+            // The same for the flags another flag names, which have to be in the same list.
+            for list in [spec.options] + spec.subcommandOptions.sorted(by: { $0.key < $1.key }).map(\.value) {
+                let known = Set(list.flatMap(\.names))
+                for entry in list {
+                    for name in entry.requires + entry.conflicts + entry.overrides {
+                        if entry.names.contains(name) { problems.append("\(spec.name): \(entry.names[0]) names itself") }
+                        else if !known.contains(name) { problems.append("\(spec.name): `\(name)`, named by \(entry.names[0]), is not a flag beside it") }
+                    }
                 }
             }
             specs[spec.name] = spec
@@ -419,8 +448,31 @@ enum CommandSpecs {
                 case "last": entry.place = .last
                 default: problem("`place:` is after-args or last, not `\(value)`")
                 }
+            case "group":
+                guard isOption else {
+                    problem("`group:` is for a flag")
+                    continue
+                }
+                guard !value.isEmpty, value.count <= maxGroupLength else {
+                    problem("`group:` is a name of at most \(maxGroupLength) characters")
+                    continue
+                }
+                entry.group = value
+            case "requires", "conflicts", "overrides":
+                guard isOption else {
+                    problem("`\(key):` is for a flag")
+                    continue
+                }
+                let names = value.components(separatedBy: ",").map { $0.trimmingCharacters(in: .whitespaces) }
+                guard !names.contains(where: \.isEmpty) else {
+                    problem("`\(key):` is a list of flags, separated by commas")
+                    continue
+                }
+                if key == "requires" { entry.requires = names }
+                else if key == "conflicts" { entry.conflicts = names }
+                else { entry.overrides = names }
             default:
-                problem("`\(key):` is not a part a line can have (they are kind, risk, says and place)")
+                problem("`\(key):` is not a part a line can have (they are kind, risk, says, place, group, requires, conflicts and overrides)")
             }
         }
     }
@@ -604,7 +656,7 @@ enum CommandSpecs {
     sopt commit | --allow-empty | Allow a commit that changes nothing
     sopt commit | -p, --patch | Choose the hunks to commit
     sopt push | -u, --set-upstream | Remember this remote branch for pull and push
-    sopt push | -f, --force | Overwrite the remote branch, even if it loses commits
+    sopt push | -f, --force | Overwrite the remote branch, even if it loses commits | overrides: --force-with-lease
     sopt push | --force-with-lease | Overwrite only if the remote is as you last saw it
     sopt push | --tags | Push all tags
     sopt push | --delete | Delete the remote branch
@@ -756,8 +808,8 @@ enum CommandSpecs {
     arg | Where to copy to | last
     opt | -R, -r | Copy folders and everything in them
     opt | -i | Ask before overwriting
-    opt | -f | Overwrite without asking
-    opt | -n | Never overwrite an existing file
+    opt | -f | Overwrite without asking | overrides: -i
+    opt | -n | Never overwrite an existing file | overrides: -f, -i
     opt | -p | Keep times, modes and ownership
     opt | -v | Show each file as it is copied
     opt | -a | Archive: recursive, keeping attributes and links
@@ -779,7 +831,7 @@ enum CommandSpecs {
     arg | What to delete
     opt | -r, -R | Remove folders and everything in them
     opt | -f | Never ask; ignore files that do not exist
-    opt | -i | Ask before each removal
+    opt | -i | Ask before each removal | overrides: -f
     opt | -v | Show each file as it is removed
     opt | -d | Remove empty folders too
     opt | -I | Ask once before removing more than three files
@@ -812,7 +864,7 @@ enum CommandSpecs {
 
     cmd head
     arg | A file to read
-    opt | -n <count> | Number of lines to show | kind: number
+    opt | -n <count> | Number of lines to show | kind: number | conflicts: -c
     opt | -c <bytes> | Number of bytes to show | kind: number
 
     cmd tail
@@ -858,38 +910,38 @@ enum CommandSpecs {
     cmd grep
     arg | The pattern to look for | kind: regex | unless: -e, -f, --regexp=, --file=
     arg | A file to search
-    opt | -i, --ignore-case | Ignore upper and lower case
-    opt | -v, --invert-match | Show lines that do not match
-    opt | -n, --line-number | Show line numbers
-    opt | -r, -R, --recursive | Search folders recursively
-    opt | -l, --files-with-matches | Show only the names of files that match
-    opt | -L, --files-without-match | Show only the names of files with no match
-    opt | -c, --count | Show a count of matching lines per file
-    opt | -w, --word-regexp | Match whole words only
-    opt | -x, --line-regexp | Match whole lines only
-    opt | -o, --only-matching | Show only the matching part of each line
-    opt | -E, --extended-regexp | Use extended regular expressions
-    opt | -F, --fixed-strings | Treat the pattern as plain text
-    opt | -A <num>, --after-context=<num> | Also show this many lines after each match | kind: number
-    opt | -B <num>, --before-context=<num> | Also show this many lines before each match | kind: number
-    opt | -C <num>, --context=<num> | Also show this many lines around each match | kind: number
-    opt | -h, --no-filename | Do not print file names
-    opt | -H, --with-filename | Always print file names
-    opt | -q, --quiet, --silent | No output; only the exit status
-    opt | -s, --no-messages | Hide errors about unreadable files
-    opt | -e <pattern>, --regexp=<pattern> | Use this pattern (can be repeated) | kind: regex
-    opt | -f <file>, --file=<file> | Read patterns from a file | kind: file
-    opt | -m <num>, --max-count=<num> | Stop after this many matching lines | kind: number
-    opt | -I | Skip binary files
-    opt | --include=<glob> | Search only files whose name matches | kind: glob
-    opt | --exclude=<glob> | Skip files whose name matches | kind: glob
-    opt | --exclude-dir=<glob> | Skip folders whose name matches | kind: glob
+    opt | -i, --ignore-case | Ignore upper and lower case | group: Match
+    opt | -v, --invert-match | Show lines that do not match | group: Match
+    opt | -n, --line-number | Show line numbers | group: Output
+    opt | -r, -R, --recursive | Search folders recursively | group: Files
+    opt | -l, --files-with-matches | Show only the names of files that match | group: Output
+    opt | -L, --files-without-match | Show only the names of files with no match | group: Output
+    opt | -c, --count | Show a count of matching lines per file | group: Output
+    opt | -w, --word-regexp | Match whole words only | group: Match
+    opt | -x, --line-regexp | Match whole lines only | group: Match
+    opt | -o, --only-matching | Show only the matching part of each line | group: Output
+    opt | -E, --extended-regexp | Use extended regular expressions | overrides: -F | group: Match
+    opt | -F, --fixed-strings | Treat the pattern as plain text | group: Match
+    opt | -A <num>, --after-context=<num> | Also show this many lines after each match | kind: number | group: Context
+    opt | -B <num>, --before-context=<num> | Also show this many lines before each match | kind: number | group: Context
+    opt | -C <num>, --context=<num> | Also show this many lines around each match | kind: number | group: Context
+    opt | -h, --no-filename | Do not print file names | group: Output
+    opt | -H, --with-filename | Always print file names | group: Output
+    opt | -q, --quiet, --silent | No output; only the exit status | group: Output
+    opt | -s, --no-messages | Hide errors about unreadable files | group: Files
+    opt | -e <pattern>, --regexp=<pattern> | Use this pattern (can be repeated) | kind: regex | group: Match
+    opt | -f <file>, --file=<file> | Read patterns from a file | kind: file | group: Match
+    opt | -m <num>, --max-count=<num> | Stop after this many matching lines | kind: number | group: Output
+    opt | -I | Skip binary files | group: Files
+    opt | --include=<glob> | Search only files whose name matches | kind: glob | group: Files
+    opt | --exclude=<glob> | Skip files whose name matches | kind: glob | group: Files
+    opt | --exclude-dir=<glob> | Skip folders whose name matches | kind: glob | group: Files
     opt | --color, --colour | Highlight the matches
-    opt | -a, --text | Treat binary files as text
-    opt | -b, --byte-offset | Show the byte offset of each match
+    opt | -a, --text | Treat binary files as text | group: Files
+    opt | -b, --byte-offset | Show the byte offset of each match | group: Output
     opt | --null | Print a zero byte after each file name
     opt | --line-buffered | Flush output after every line
-    opt | --binary-files=<type> | What to do with binary files: binary, text or without-match | kind: choice binary=search-as-binary without-match=skip-binary-files text=treat-as-text
+    opt | --binary-files=<type> | What to do with binary files: binary, text or without-match | kind: choice binary=search-as-binary without-match=skip-binary-files text=treat-as-text | group: Files
 
     cmd sed
     arg | The edit to apply | unless: -e, -f
@@ -903,19 +955,19 @@ enum CommandSpecs {
     cmd find
     arg | Where to start looking
     arg | A path to search
-    opt | -name <pattern> | Name matches the pattern (case sensitive) | kind: glob | place: after-args
-    opt | -iname <pattern> | Name matches the pattern (ignoring case) | kind: glob | place: after-args
-    opt | -type <kind> | Kind: f file, d folder, l link | kind: choice b=block-device c=character-device d=folder f=file l=link p=pipe s=socket | place: after-args
-    opt | -maxdepth <levels> | Go no deeper than this | kind: number | place: after-args
-    opt | -mindepth <levels> | Skip entries above this depth | kind: number | place: after-args
-    opt | -mtime <days> | Modified this many days ago (+n older, -n newer) | place: after-args | kind: text
-    opt | -size <size> | Size, for example +10M for over 10 MB | place: after-args | kind: text
-    opt | -newer <file> | Modified more recently than the file | place: after-args | kind: file
-    opt | -perm <mode> | Permissions match the mode | place: after-args | kind: text
-    opt | -empty | An empty file or folder | place: after-args
-    opt | -print0 | Separate names with NUL (for xargs -0) | place: after-args
-    opt | -delete | Delete what matches | risk: destructive | place: last
-    opt | -not | Reverse the next test | place: after-args
+    opt | -name <pattern> | Name matches the pattern (case sensitive) | kind: glob | place: after-args | group: Match
+    opt | -iname <pattern> | Name matches the pattern (ignoring case) | kind: glob | place: after-args | group: Match
+    opt | -type <kind> | Kind: f file, d folder, l link | kind: choice b=block-device c=character-device d=folder f=file l=link p=pipe s=socket | place: after-args | group: Match
+    opt | -maxdepth <levels> | Go no deeper than this | kind: number | place: after-args | group: Depth
+    opt | -mindepth <levels> | Skip entries above this depth | kind: number | place: after-args | group: Depth
+    opt | -mtime <days> | Modified this many days ago (+n older, -n newer) | place: after-args | kind: text | group: Match
+    opt | -size <size> | Size, for example +10M for over 10 MB | place: after-args | kind: text | group: Match
+    opt | -newer <file> | Modified more recently than the file | place: after-args | kind: file | group: Match
+    opt | -perm <mode> | Permissions match the mode | place: after-args | kind: text | group: Match
+    opt | -empty | An empty file or folder | place: after-args | group: Match
+    opt | -print0 | Separate names with NUL (for xargs -0) | place: after-args | group: Act
+    opt | -delete | Delete what matches | risk: destructive | place: last | group: Act
+    opt | -not | Reverse the next test | place: after-args | group: Match
 
     cmd tar
     arg | A file or folder
@@ -1672,13 +1724,15 @@ enum CommandSpecs {
     opt | -n | Show addresses, not names | says: showing addresses, not names
     cmd rsync
     opt | -a, --archive | Keep permissions, dates and links; copy folders
+    opt | -r, --recursive | Copy folders and everything in them
+    opt | -d, --dirs | Copy folders themselves, without going into them
     opt | -v, --verbose | Show each file as it is copied
     opt | -z, --compress | Compress data on the way
     opt | -n, --dry-run | Show what would be copied
     opt | -h, --human-readable | Show sizes people can read
     opt | -P | Show progress and keep partly copied files
     opt | --progress | Show progress for each file
-    opt | --delete | Delete files at the destination that are not in the source
+    opt | --delete | Delete files at the destination that are not in the source | requires: -a, -r, -d
     opt | --exclude=<pattern> | Leave out files that match
     opt | -e <command> | Use this remote shell, for example ssh
     cmd tmux

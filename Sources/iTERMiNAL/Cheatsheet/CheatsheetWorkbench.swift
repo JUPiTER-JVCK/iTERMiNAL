@@ -13,6 +13,12 @@ final class WorkbenchModel: ObservableObject {
     }
     @Published private(set) var explanation: CommandExplainer.Explanation
     @Published private(set) var pipelines: [CommandSimulator.Pipeline]
+    /// The line as structured data, read from the same explanation.
+    @Published private(set) var draft: CommandDraft
+    /// The dock fills the Cheatsheet's content area.
+    @Published var expanded = false
+    /// The form fields (by `CommandDraft.Field.id`) whose value is written for the shell to expand.
+    @Published var expandingValues: Set<String> = []
     /// The blueprint row under the pointer, to light up its words in the command.
     @Published var hotRow: String?
     /// The `{{placeholder}}` being filled in, by position.
@@ -28,12 +34,14 @@ final class WorkbenchModel: ObservableObject {
         let e = CommandExplainer.explain(text, context: WorkbenchModel.context())
         self.text = text
         self.explanation = e
+        self.draft = CommandDraft(e)
         self.pipelines = CommandSimulator.simulate(e)
     }
 
     private func refresh() {
         let e = CommandExplainer.explain(text, context: Self.context())
         explanation = e
+        draft = CommandDraft(e)
         pipelines = CommandSimulator.simulate(e)
         if let i = fillIndex, i >= e.placeholders.count { fillIndex = nil }
     }
@@ -42,6 +50,7 @@ final class WorkbenchModel: ObservableObject {
         // Opens the dock if it was folded away; it reads this same stored setting.
         UserDefaults.standard.set(false, forKey: "cheatsheet.workbench.collapsed")
         fillIndex = nil
+        expandingValues = []
         text = newText
     }
 
@@ -113,12 +122,7 @@ final class WorkbenchModel: ObservableObject {
     }
 
     func setValue(of use: CommandExplainer.Use, to value: String, expand: Bool = false) {
-        let q = CommandExplainer.written(value, expand: expand)
-        if let w = use.valueWord {
-            replace(w.start..<w.end, with: q)
-        } else if use.entry.takesSeparateValue {
-            replace(use.end..<use.end, with: " " + q)
-        }
+        text = CommandExplainer.setValue(in: text, of: use, to: value, expand: expand)
     }
 
     /// A new argument after the last thing the step already has.
@@ -159,18 +163,6 @@ final class WorkbenchModel: ObservableObject {
         guard lo >= 0, hi <= ns.length, lo <= hi else { return }
         text = ns.replacingCharacters(in: NSRange(location: lo, length: hi - lo), with: "")
             .trimmingCharacters(in: .whitespaces)
-    }
-
-    /// Values worth offering for a placeholder, from its name.
-    static func suggestions(for name: String) -> [String] {
-        let n = name.lowercased()
-        if Int(n) != nil { return ["3", "5", "10", "20"] }
-        if n.contains("file") || n.contains("path") || n.contains("name") { return ["notes.txt", "names.txt", "server.log", "data.csv", "readme.md"] }
-        if n.contains("folder") || n.contains("dir") { return [".", "src", "photos"] }
-        if n.contains("text") || n.contains("pattern") || n.contains("query") || n.contains("string") { return ["error", "warn", "TODO"] }
-        if n.contains("branch") { return ["main", "dev"] }
-        if n.contains("count") || n == "n" || n.contains("number") { return ["3", "5", "10"] }
-        return []
     }
 }
 
@@ -282,7 +274,7 @@ struct WorkbenchDock: View {
                         .textFieldStyle(.roundedBorder)
                         .frame(width: 140)
                         .onSubmit { commitFill(fillValue) }
-                    ForEach(WorkbenchModel.suggestions(for: phs[i].name), id: \.self) { s in
+                    ForEach(CommandDraft.suggestions(forPlaceholder: i, in: x), id: \.self) { s in
                         Button(s) { commitFill(s) }.controlSize(.small)
                     }
                     Button("Cancel") { model.fillIndex = nil }.controlSize(.small)
@@ -916,10 +908,7 @@ struct CommandBuilder: View {
                 .foregroundStyle(Color(nsColor: .systemTeal))
                 .frame(width: 84, alignment: .leading)
                 .lineLimit(1)
-            if use.attached {
-                Text(use.value ?? "").font(.system(size: 12, design: .monospaced)).foregroundStyle(theme.textSecondary)
-                Spacer(minLength: 0)
-            } else if case .choice(let choices)? = use.entry.valueKind {
+            if case .choice(let choices)? = use.entry.valueKind {
                 // A value the table lists is picked, not typed.
                 Menu {
                     ForEach(choices, id: \.value) { choice in

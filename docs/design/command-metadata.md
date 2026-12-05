@@ -12,9 +12,15 @@ none of them should decide a command's meaning on its own.
 | What a plain argument is, in order (`arg`, `unless:`, `last`) | `arg` | explainer, validator |
 | What a flag risks by itself (`risk:`) | `opt`, `sub` | risk reader |
 | Where an added flag goes (`place:`) | `opt` | builder edits |
+| Which section a form lists a flag under (`group:`) | `opt` | the form |
+| Flags that need or rule out each other (`requires:`, `conflicts:`, `overrides:`) | `opt`, `sopt` | validator, the form |
 | How a tool reads in a sentence (`does`, `says:`) | `does`, `opt`, `arg` | explainer |
 
 `CommandSpecs.problems` must be empty; the harness enforces it.
+
+`requires:` means one of the listed flags has to be there too. `conflicts:` is for a pair the tool
+refuses (an error); `overrides:` is for a pair it accepts where only one takes effect (a warning).
+Add either only after trying the pair on macOS or reading it in the man page.
 
 ## What the answer means
 
@@ -76,11 +82,12 @@ off the list only when its golden sentences can stay as they are or change on
 purpose; most of the goldens pin wording the table cannot yet produce
 (`wc -l -w -c` reads "lines and words and bytes").
 
-## Next: `CommandDraft`
+## `CommandDraft` and the form
 
-The explainer's parse is already the draft: stages, each with a command, a
-subcommand, flag uses (entry, typed form, value) and positional arguments
-matched to slots. `CommandDraft` is that structure made public and editable,
-with a function back to the command line (`toggleFlag`, `fillPlaceholder` and
-`useSubcommand` are the first of those). The Command Studio should be a view on
-it, not a second parser.
+`CommandDraft` is the explainer's parse made public and editable: stages, each with a command, a
+subcommand, flag uses and positional arguments. The text of the line stays the truth: every edit
+(`toggleFlag`, `setValue`, `setArgument`, `fillPlaceholder`, `useSubcommand`) splices it and reads it
+again. `CommandDraft.forms()` lists each step's controls from the table (label, kind, section, on or
+off, why a flag is ruled out), so a view only renders them. An argument slot has no name of its own;
+a field refers to it by its place among the tool's `arg` lines. The Command Studio is a view on this,
+not a second parser.

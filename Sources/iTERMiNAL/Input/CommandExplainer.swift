@@ -82,6 +82,8 @@ enum CommandExplainer {
     struct Issue: Equatable {
         var level: NoteLevel
         var text: String
+        /// About flags that do not go together, or one that needs another.
+        var isCompatibility = false
     }
 
     /// What the whole command, read together, is known to risk.
@@ -442,7 +444,8 @@ enum CommandExplainer {
             // BSD ps takes its flags with no dash: `ps aux`.
             let bareCluster = stage.command == "ps" && stage.positional.isEmpty && stage.uses.isEmpty
                 && !v.isEmpty && v.allSatisfy { $0.isASCII && $0.isLetter }
-            let flagish = v.count > 1 && v.hasPrefix("-") && !w.quoted
+            // `--include='*.swift'` is still the flag: only its value is quoted.
+            let flagish = v.count > 1 && v.hasPrefix("-") && (!w.quoted || matches("^--[A-Za-z0-9][A-Za-z0-9-]*=", w.raw))
             if !flagish && !bareCluster {
                 if let spec, spec.hasSubcommands, stage.subcommand == nil, let sub = spec.subcommand(named: v) {
                     stage.subcommand = sub
@@ -510,7 +513,8 @@ enum CommandExplainer {
             if matches("^-[0-9]+$", v), let cmd = stage.command {
                 let digits = String(v.dropFirst())
                 if let detail = numericShorthand(cmd, digits) {
-                    let entry = SpecEntry(names: ["-n"], display: v, detail: detail, takesSeparateValue: true)
+                    var entry = SpecEntry(names: ["-n"], display: v, detail: detail, takesSeparateValue: true)
+                    entry.conflicts = find("-n")?.conflicts ?? []
                     var u = use(entry, v, w.start, w.end, digits)
                     u.shorthand = true
                     u.synthetic = true
@@ -1164,8 +1168,8 @@ enum CommandExplainer {
         guard !t.isEmpty else { return [] }
         var out: [Issue] = []
         var seen = Set<String>()
-        func add(_ level: NoteLevel, _ s: String) {
-            if seen.insert(s).inserted { out.append(Issue(level: level, text: s)) }
+        func add(_ level: NoteLevel, _ s: String, compatibility: Bool = false) {
+            if seen.insert(s).inserted { out.append(Issue(level: level, text: s, isCompatibility: compatibility)) }
         }
         if hasOpenQuote(t) { add(.danger, "A quote is opened and never closed.") }
         if let op = ["&&", "||", "|"].first(where: { t.hasSuffix($0) }) {
@@ -1183,6 +1187,7 @@ enum CommandExplainer {
             for u in st.uses where !u.synthetic && !u.missingValue {
                 if let problem = valueProblem(u, in: st, text: parsed.text) { add(problem.level, problem.text) }
             }
+            for found in compatibility(st) { add(found.level, found.text, compatibility: true) }
             // A plain argument is held to the kind its slot names, as a flag's value is.
             // Slot kinds are only ever written in the table, so a mismatch is an error.
             for (i, w) in st.positional.enumerated() {
@@ -1201,6 +1206,32 @@ enum CommandExplainer {
         }
         for n in notes where n.level != .info { add(n.level, n.text) }
         return out
+    }
+
+    /// Flags that do not go together, and flags that need another, as the table says. Each pair is
+    /// said once, in the order the two were typed.
+    private static func compatibility(_ st: Stage) -> [(level: NoteLevel, text: String)] {
+        let uses = st.uses.filter { !$0.synthetic || $0.shorthand }
+        var out: [(level: NoteLevel, text: String)] = []
+        for (i, a) in uses.enumerated() {
+            for b in uses.dropFirst(i + 1) where a.entry.names != b.entry.names && a.entry.excludes(b.entry) {
+                let refused = a.entry.conflicts.contains { b.entry.names.contains($0) }
+                    || b.entry.conflicts.contains { a.entry.names.contains($0) }
+                if refused {
+                    out.append((.danger, "\(st.command ?? "This program") does not take \(a.typed) and \(b.typed) together."))
+                } else {
+                    out.append((.warn, "\(a.typed) and \(b.typed) do not combine: only one of them takes effect."))
+                }
+            }
+            if !a.entry.requires.isEmpty, !st.hasAny(a.entry.requires) {
+                out.append((.danger, "\(a.typed) needs \(either(a.entry.requires)) as well."))
+            }
+        }
+        return out
+    }
+
+    private static func either(_ names: [String]) -> String {
+        names.count < 2 ? names.joined() : names.dropLast().joined(separator: ", ") + " or " + names.last!
     }
 
     /// What is wrong with a flag's value for the kind of value the flag takes, if anything.
@@ -1410,7 +1441,7 @@ enum CommandExplainer {
 extension CommandExplainer {
     /// Adds a flag of `program` to the line, or takes it out when it is already there. A letter joins an
     /// existing cluster (`-lt` + `h` is `-lth`); a program not in the line is appended as a new stage.
-    static func toggleFlag(in text: String, program: String, flag: SpecEntry, subcommand: String? = nil, context: Context = Context()) -> String {
+    static func toggleFlag(in text: String, program: String, flag: SpecEntry, subcommand: String? = nil, stage: Int? = nil, context: Context = Context()) -> String {
         let parsed = parse(text, context: context)
         let ns = text as NSString
         func cut(_ a: Int, _ b: Int) -> String { ns.substring(with: NSRange(location: a, length: b - a)) }
@@ -1418,7 +1449,7 @@ extension CommandExplainer {
         // `--author=` takes its value straight after the `=`.
         let value = name.hasSuffix("=") ? "{{value}}" : (flag.takesSeparateValue ? " {{value}}" : "")
 
-        guard let st = parsed.stages.first(where: { $0.command == program && (subcommand == nil || $0.subcommand?.names[0] == subcommand) }) else {
+        guard let st = parsed.stages.first(where: { $0.command == program && (subcommand == nil || $0.subcommand?.names[0] == subcommand) && (stage == nil || $0.index == stage) }) else {
             let sub = subcommand.map { " " + $0 } ?? ""
             let base = !text.trimmingCharacters(in: .whitespaces).isEmpty && !parsed.stages.isEmpty ? text.trimmingCharacters(in: .whitespaces) + " | " : ""
             return base + program + sub + " " + name + value
@@ -1500,6 +1531,69 @@ extension CommandExplainer {
     /// word the program receives unchanged; `expand` writes it as typed, for the shell to work on.
     static func written(_ value: String, expand: Bool = false) -> String {
         expand ? value : shellQuote(value)
+    }
+
+    /// The line with `use`'s value set: in the word after the flag, after its `=`, or straight after
+    /// its letter, wherever it was written. A flag that takes no value is left alone.
+    static func setValue(in text: String, of use: Use, to value: String, expand: Bool = false) -> String {
+        let ns = text as NSString
+        let q = written(value, expand: expand)
+        func replacing(_ a: Int, _ b: Int, _ s: String) -> String {
+            guard a >= 0, a <= b, b <= ns.length else { return text }
+            return ns.replacingCharacters(in: NSRange(location: a, length: b - a), with: s)
+        }
+        guard use.entry.takesValue, !use.synthetic || use.shorthand else { return text }
+        // `head -3`: the number is the whole word after the dash.
+        if use.shorthand { return replacing(use.start + 1, use.end, q) }
+        if let w = use.valueWord { return replacing(w.start, w.end, q) }
+        if use.attached { return replacing(use.start + 1, use.end, q) }
+        if use.value != nil {
+            let word = ns.substring(with: NSRange(location: use.start, length: use.end - use.start))
+            guard let eq = word.firstIndex(of: "=") else { return text }
+            return replacing(use.start, use.end, String(word[...eq]) + q)
+        }
+        return replacing(use.end, use.end, " " + q)
+    }
+
+    /// The line with the `occurrence`th argument of slot `slot` of step `stage` set to `value`. A slot
+    /// with nothing in it yet gets a new word in its place, with `{{argument}}` for any that has to come
+    /// before it. An empty value takes the argument out, or leaves `{{argument}}` when others follow.
+    static func setArgument(in text: String, stage: Int, slot: Int, occurrence: Int = 0, to value: String,
+                            expand: Bool = false, context: Context = Context()) -> String {
+        let parsed = parse(text, context: context)
+        guard parsed.stages.indices.contains(stage) else { return text }
+        let st = parsed.stages[stage]
+        guard let spec = st.spec, spec.args.indices.contains(slot), let command = st.commandWord else { return text }
+        let wanted = spec.args[slot]
+        guard wanted.unless.isEmpty || !st.hasAny(wanted.unless) else { return text }
+        let ns = text as NSString
+        func replacing(_ a: Int, _ b: Int, _ s: String) -> String {
+            ns.replacingCharacters(in: NSRange(location: a, length: b - a), with: s)
+        }
+        let held = st.positional.indices.filter { argSlot(st, $0) == wanted }
+        if held.indices.contains(occurrence) {
+            let i = held[occurrence], w = st.positional[i]
+            if !value.isEmpty { return replacing(w.start, w.end, written(value, expand: expand)) }
+            if i < st.positional.count - 1 { return replacing(w.start, w.end, "{{argument}}") }
+            var from = w.start
+            while from > 0, ns.character(at: from - 1) == 0x20 { from -= 1 }
+            return replacing(from, w.end, "")
+        }
+        guard !value.isEmpty else { return text }
+        let present = spec.args.filter { $0.unless.isEmpty || !st.hasAny($0.unless) }
+        let leading = st.positional.indices.filter { argSlot(st, $0)?.isLast != true }.map { st.positional[$0] }
+        let before = wanted.isLast ? 1 : (present.filter { !$0.isLast }.firstIndex(of: wanted) ?? 0) + occurrence
+        let padding = Array(repeating: "{{argument}}", count: max(0, before - leading.count))
+        let new = (padding + [written(value, expand: expand)]).joined(separator: " ")
+        if let last = (wanted.isLast ? st.positional.last : leading.last) {
+            return replacing(last.end, last.end, " " + new)
+        }
+        // A flag that goes after the arguments (`find`'s tests) has to stay after this one.
+        if let flag = st.uses.first(where: { !$0.synthetic && $0.entry.place != nil }) {
+            return replacing(flag.start, flag.start, new + " ")
+        }
+        let end = st.words.last?.end ?? command.end
+        return replacing(end, end, " " + new)
     }
 
     /// Replaces the `index`th `{{placeholder}}` with `value`, written to suit the quotes it sits in.
