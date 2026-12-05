@@ -830,6 +830,7 @@ enum CommandExplainer {
         default: break
         }
         if let special { return special }
+        if let sentence = tableSentence(st) { return sentence }
 
         var s: String
         if let sub = st.subcommand { s = lc(sub.detail) }
@@ -840,6 +841,51 @@ enum CommandExplainer {
         }
         if !mods.isEmpty { s += " (\(mods.prefix(2).joined(separator: "; "))\(mods.count > 2 ? "; …" : ""))" }
         return s
+    }
+
+    /// The sentence a tool's own table gives it: what it does, then its arguments, then its flags in
+    /// the order they were typed, each as the table says it reads. Nil for a tool whose table does
+    /// not say what it does, which keeps the plain description. Used only where `phrase` has no
+    /// clause written by hand, since a clause written for one tool can say what a template cannot.
+    private static func tableSentence(_ st: Stage) -> String? {
+        guard let spec = st.spec, let verb = spec.verb else { return nil }
+        // Arguments, by slot, in the order the slots come.
+        var bySlot: [(slot: ArgSlot, values: [String])] = []
+        for (i, w) in st.positional.enumerated() {
+            guard let slot = argSlot(st, i) else { continue }
+            if let at = bySlot.firstIndex(where: { $0.slot == slot }) { bySlot[at].values.append(shown(w.value, slot.kind)) }
+            else { bySlot.append((slot, [shown(w.value, slot.kind)])) }
+        }
+        var s = verb
+        for (slot, values) in bySlot {
+            if let says = slot.says { s += " " + says.replacingOccurrences(of: "{v}", with: values.joined(separator: " and ")) }
+        }
+        // Flags the table gives words for read as part of the sentence. The rest are listed after it, as
+        // the plain description always has: a description is an instruction ("use this pattern"), and
+        // would read badly as a clause.
+        var plain: [String] = []
+        for u in st.uses where !u.synthetic && !u.missingValue {
+            let entry = u.entry
+            if let says = entry.says {
+                s += ", " + says.replacingOccurrences(of: "{v}", with: shown(u.value ?? "", entry.valueKind ?? .text))
+            } else {
+                plain.append(lc(entry.detail.replacingOccurrences(of: "\\s*\\(.*\\)$", with: "", options: .regularExpression)))
+            }
+        }
+        if !plain.isEmpty { s += " (\(plain.prefix(2).joined(separator: "; "))\(plain.count > 2 ? "; …" : ""))" }
+        return s
+    }
+
+    /// A value as a sentence shows it: text, a pattern or an expression in quotes, a number or a path as it is,
+    /// a choice by what it means. A value still to be filled in is shown as written.
+    private static func shown(_ value: String, _ kind: ValueKind) -> String {
+        if isPlaceholder(value) { return value }
+        switch kind {
+        case .text, .glob, .regex: return "“\(value)”"
+        case .number, .signedNumber: return value
+        case .file, .folder: return quote(value)
+        case .choice(let choices): return choices.first { $0.value == value }?.label ?? value
+        }
     }
 
     private static func linkWords(_ op: String) -> String {

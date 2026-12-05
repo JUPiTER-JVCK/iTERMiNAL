@@ -107,6 +107,9 @@ struct SpecEntry: Equatable {
     /// risks is worked out from every flag and argument together, by
     /// `CommandExplainer`.
     var risk: Risk = .normal
+    /// How the flag reads in a sentence about the command (`says:`): "named {v}", with `{v}` where its
+    /// value goes. Without one, the sentence uses the flag's description.
+    var says: String? = nil
 
     /// A value follows, separately (`-m text`) or after an `=` (`--author=x`).
     var takesValue: Bool { takesSeparateValue || names.contains { $0.hasSuffix("=") } }
@@ -139,6 +142,8 @@ struct ArgSlot: Equatable {
     /// The slot is not there when any of these flags is: `grep -e x file` has no
     /// pattern argument, since the flag gave it.
     var unless: [String] = []
+    /// How the argument reads in a sentence ("under {v}"). Without one it is left out of it.
+    var says: String? = nil
 }
 
 /// What the composer knows about one tool.
@@ -153,6 +158,10 @@ struct CommandSpec: Equatable {
     /// What its plain arguments are, in order. Empty for a tool whose arguments
     /// are named in code (`CommandExplainer.positionalRole`).
     var args: [ArgSlot] = []
+    /// What the tool does, as the start of a sentence ("find files and folders"). A tool that has
+    /// one gets its sentence from this, its arguments' and its flags' `says`; one that has not
+    /// keeps the plain description the explainer falls back to.
+    var verb: String? = nil
 
     var hasSubcommands: Bool { !subcommands.isEmpty }
 
@@ -185,6 +194,9 @@ struct CommandSpec: Equatable {
 ///
 /// `NAMES` are comma-separated. `-m <message>` takes the next word as its value;
 /// `--author=<pattern>` takes it after the `=`.
+///
+/// `does | VERB` says what a tool does, as the start of a sentence; `says: named {v}` on a flag or an
+/// `arg` line says how it reads in one. A tool with a `does` line is explained from these.
 ///
 /// `arg | ROLE` says what a plain argument is, in order, with the same optional parts and
 /// `unless: -e, -f` (the slot is absent when any of those flags is) and a bare `last`
@@ -256,7 +268,7 @@ enum CommandSpecs {
             let fixedParts: Int
             switch directive {
             case "opt", "sopt": fixedParts = 3
-            case "sub", "arg": fixedParts = 2
+            case "sub", "arg", "does": fixedParts = 2
             default: fixedParts = allParts.count
             }
             let parts = Array(allParts.prefix(fixedParts))
@@ -291,6 +303,19 @@ enum CommandSpecs {
                 apply(attributes, to: &entry, isOption: false, problem: problem)
                 if let clash = clashing(entry, with: current!.subcommands) { problem("\(clash) is given twice") }
                 current!.subcommands.append(entry)
+
+            case "does":
+                guard current != nil, parts.count == 2, argument.isEmpty, attributes.isEmpty else {
+                    problem("a does line is `does | what it does`, inside a cmd")
+                    continue
+                }
+                let verb = parts[1].trimmingCharacters(in: .whitespaces)
+                guard !verb.isEmpty, !verb.contains("{"), verb.count <= maxDetailLength, !verb.hasSuffix(".") else {
+                    problem("what a tool does is one line of at most \(maxDetailLength) characters, with no full stop and no `{`")
+                    continue
+                }
+                if current!.verb != nil { problem("\(current!.name) says what it does twice") }
+                current!.verb = verb
 
             case "arg":
                 guard current != nil, parts.count == 2, argument.isEmpty else {
@@ -364,8 +389,14 @@ enum CommandSpecs {
                     continue
                 }
                 if let kind = parseKind(value, problem: problem) { entry.kind = kind }
+            case "says":
+                guard isOption else {
+                    problem("`says:` is for a flag")
+                    continue
+                }
+                if let says = checkedSays(value, takesValue: entry.takesValue, problem: problem) { entry.says = says }
             default:
-                problem("`\(key):` is not a part a line can have (they are kind and risk)")
+                problem("`\(key):` is not a part a line can have (they are kind, risk and says)")
             }
         }
     }
@@ -397,10 +428,24 @@ enum CommandSpecs {
                 let names = value.components(separatedBy: ",").map { $0.trimmingCharacters(in: .whitespaces) }
                 if names.contains(where: \.isEmpty) { problem("`unless:` is a list of flags, separated by commas") }
                 else { slot.unless = names }
+            case "says":
+                if let says = checkedSays(value, takesValue: true, problem: problem) { slot.says = says }
             default:
-                problem("`\(key):` is not a part an arg line can have (they are kind, unless and last)")
+                problem("`\(key):` is not a part an arg line can have (they are kind, says, unless and last)")
             }
         }
+    }
+
+    /// A `says:` fragment: it has `{v}` once where the value goes if there is a value, and not otherwise.
+    private static func checkedSays(_ text: String, takesValue: Bool, problem: (String) -> Void) -> String? {
+        let slots = text.components(separatedBy: "{v}").count - 1
+        let stray = text.replacingOccurrences(of: "{v}", with: "").contains { $0 == "{" || $0 == "}" }
+        guard !text.isEmpty, text.count <= maxDetailLength, !text.hasSuffix("."), !stray, slots == (takesValue ? 1 : 0) else {
+            problem("`says: \(text)` is a fragment of at most \(maxDetailLength) characters with no full stop, "
+                + (takesValue ? "with `{v}` once, where the value goes" : "and no `{v}`, since the flag takes no value"))
+            return nil
+        }
+        return text
     }
 
     /// `number`, `glob` and the rest by name, or `choice f=file d=folder`.
@@ -862,21 +907,23 @@ enum CommandSpecs {
     opt | -q | Quiet
 
     cmd du
-    arg | A folder or file to measure
-    opt | -h | Sizes people can read
-    opt | -s | Show only a total for each argument
-    opt | -d <depth> | Go this many levels down
-    opt | -a | Show files as well as folders
-    opt | -c | Add a grand total
-    opt | -x | Stay on one file system
-    opt | -k | Sizes in kilobytes
+    does | show how much space is used
+    arg | A folder or file to measure | kind: file | says: by {v}
+    opt | -h | Sizes people can read | says: with sizes people can read
+    opt | -s | Show only a total for each argument | says: as one total for each argument
+    opt | -d <depth> | Go this many levels down | says: going {v} levels down
+    opt | -a | Show files as well as folders | says: counting files as well as folders
+    opt | -c | Add a grand total | says: with a grand total
+    opt | -x | Stay on one file system | says: staying on one file system
+    opt | -k | Sizes in kilobytes | says: in kilobytes
 
     cmd df
-    arg | A volume or folder
-    opt | -h | Sizes people can read (powers of 1024)
-    opt | -H | Sizes people can read (powers of 1000)
-    opt | -k | Sizes in kilobytes
-    opt | -i | Show inode counts
+    does | show free space on disks
+    arg | A volume or folder | kind: file | says: for {v}
+    opt | -h | Sizes people can read (powers of 1024) | says: in sizes people can read (powers of 1024)
+    opt | -H | Sizes people can read (powers of 1000) | says: in sizes people can read (powers of 1000)
+    opt | -k | Sizes in kilobytes | says: in kilobytes
+    opt | -i | Show inode counts | says: with inode counts
 
     cmd jq
     arg | The jq filter
@@ -961,15 +1008,16 @@ enum CommandSpecs {
 
     # --- macOS ---------------------------------------------------------------
     cmd open
-    arg | What to open
-    opt | -a <app> | Open with this application
-    opt | -b <bundle-id> | Open with the application that has this bundle id
-    opt | -e | Open in TextEdit
-    opt | -t | Open in the default text editor
-    opt | -R | Reveal in Finder instead of opening
-    opt | -n | Open a new instance of the application
-    opt | -W | Wait until the application quits
-    opt | -g | Do not bring the application to the front
+    does | open
+    arg | What to open | kind: file | says: {v}
+    opt | -a <app> | Open with this application | says: with {v}
+    opt | -b <bundle-id> | Open with the application that has this bundle id | says: with the application whose bundle id is {v}
+    opt | -e | Open in TextEdit | says: in TextEdit
+    opt | -t | Open in the default text editor | says: in the default text editor
+    opt | -R | Reveal in Finder instead of opening | says: revealing it in Finder instead of opening it
+    opt | -n | Open a new instance of the application | says: in a new instance of the application
+    opt | -W | Wait until the application quits | says: and waiting until the application quits
+    opt | -g | Do not bring the application to the front | says: without bringing the application to the front
 
     cmd defaults
     sub read | Print a setting, or all the settings of a domain
@@ -1575,12 +1623,13 @@ enum CommandSpecs {
     arg | Unused: pbcopy reads what is piped in
     opt | -pboard <name> | Use this pasteboard instead of the general one
     cmd ping
-    arg | The machine to contact
-    opt | -c <count> | Stop after this many replies
+    does | send test packets
+    arg | The machine to contact | says: to {v}
+    opt | -c <count> | Stop after this many replies | says: stopping after {v} replies
     opt | -i <seconds> | Wait this long between packets
     opt | -t <seconds> | Give up after this long
-    opt | -q | Print only the summary
-    opt | -n | Show addresses, not names
+    opt | -q | Print only the summary | says: printing only the summary
+    opt | -n | Show addresses, not names | says: showing addresses, not names
     cmd rsync
     opt | -a, --archive | Keep permissions, dates and links; copy folders
     opt | -v, --verbose | Show each file as it is copied
