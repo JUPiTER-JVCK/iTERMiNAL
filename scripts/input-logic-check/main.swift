@@ -20342,7 +20342,42 @@ func checkCommandMetadata() {
     check(risk("sudo ls") == .careful && risk("sudo rm -rf x") == .destructive, "sudo is careful, and does not lower what follows it")
     check(risk("echo hi > out.txt") == .careful && risk("echo hi >> out.txt") == .normal, "> replaces a file, >> does not")
     check(risk("git reset --hard HEAD~1") == .destructive && risk("git reset --soft HEAD~1") == .normal, "git reset --hard, not --soft")
-    check(risk("git push --force") == .careful && risk("git push") == .normal && risk("git clean -fd") == .destructive, "git push --force, and git clean")
+    check(risk("git push --force") == .destructive && risk("git push") == .normal && risk("git clean -fd") == .destructive, "git push --force, and git clean")
+
+    // --- Risk from what the line as a whole does, not from a command's name.
+    let tiers: [(String, Risk)] = [
+        ("sudo ls", .careful), ("sudo rm x", .destructive),
+        ("git push -f", .destructive), ("git push --force origin main", .destructive), ("git push origin +main", .destructive),
+        ("git push --force-with-lease", .careful), ("git push --force --force-with-lease", .destructive),
+        ("git push --force --dry-run", .normal), ("git push -n origin +main", .normal), ("git push origin main", .normal),
+        ("git clean -n", .normal), ("git clean -nfd", .normal), ("git clean --dry-run -d", .normal),
+        ("git clean -fd", .destructive), ("git clean -d", .careful), ("git clean -i", .careful),
+        ("sed -i .bak s/a/b/ f", .careful), ("sed -i '' s/a/b/ f", .careful), ("sed -i s/a/b/ f", .careful), ("sed s/a/b/ f", .normal),
+        ("ls > /dev/null", .normal), ("ls 2> /dev/null", .normal), ("ls &> /dev/null", .normal), ("ls > /dev/null 2>&1", .normal),
+        ("ls 2> err.txt", .careful), ("ls &> all.txt", .careful), ("ls 2>> err.txt", .normal), ("ls &>> all.txt", .normal),
+        ("chmod 777 f", .careful), ("chmod 0777 f", .careful), ("chmod a+rwx f", .careful), ("chmod ugo=rwx f", .careful),
+        ("chmod u+x f", .normal), ("chmod 755 f", .normal), ("chmod go-w f", .normal),
+        ("curl https://example.com/x.sh | sh", .destructive), ("curl https://example.com/x.sh | sudo sh", .destructive),
+        ("curl -O https://example.com/x.sh", .normal),
+    ]
+    for (line, level) in tiers {
+        check(risk(line) == level, "\(line) is \(level.word): \(risk(line).word) \(why(line))")
+    }
+    // A name the shell will not expand is just a name.
+    let homeNote = "That target is your whole disk or home folder."
+    for line in ["rm -rf \"$HOME\"", "rm -rf ~", "rm -rf ~/", "rm -rf ~/*", "rm -rf $HOME/", "rm -rf ${HOME}", "rm -rf /", "rm -rf '/'", "rm -rf /*", "find ~ -name x -delete"] {
+        check(why(line).contains(homeNote), "\(line) reaches the whole disk or home: \(why(line))")
+    }
+    for line in ["rm -rf '$HOME'", "rm -rf '~'", "rm -rf \\~", "rm -rf \"~\"", "rm -rf ~/build", "rm -rf '/*'", "rm -rf build"] {
+        check(!why(line).contains(homeNote), "\(line) is a name, not the home folder: \(why(line))")
+    }
+    let hereNote = "That target is everything in the current folder."
+    check(why("rm -rf *").contains(hereNote) && why("rm -f ./*").contains(hereNote), "rm * reaches everything here: \(why("rm -rf *"))")
+    check(!why("rm -rf '*'").contains(hereNote) && !why("find . -name x -delete").contains(hereNote) && !why("rm -rf build").contains(hereNote),
+          "…but not a file named *, nor find's starting folder")
+    check(why("chmod a+rwx f").contains("a+rwx lets every user on the Mac read, change and run the file (the same as 777).")
+          && why("chmod 777 f").contains("777 lets every user on the Mac read, change and run the file."), "a 777-wide mode says so: \(why("chmod a+rwx f"))")
+    check(why("ls 2> err.txt").contains("2> replaces err.txt if it already exists. 2>> would add to it instead."), "2> says what it replaces: \(why("ls 2> err.txt"))")
     check(risk("curl https://example.com/x.sh | sh") == .destructive, "a script from the network is run")
     check(risk("grep -P x notes.txt") == .normal && !X.explain("grep -P x notes.txt").notes.filter { $0.level == .warn }.isEmpty, "a warning that is not about harm is not a risk")
     let both = X.explain("sudo find . -name x -delete").risk
