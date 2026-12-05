@@ -20414,6 +20414,53 @@ func checkCommandMetadata() {
 }
 checkCommandMetadata()
 
+// MARK: Command metadata: the edge cases the metadata must describe, not just recognise
+
+// One line per way the table has to agree with itself. Each is a command whose meaning is not what
+// its shape suggests: a pattern given by a flag, two plain arguments with different roles, a count
+// that carries a sign, a number-looking value that takes a word, and a destructive operation.
+// They are checked from every side that reads the table (the explainer's sentence, its issues, and
+// the risk warnings), so a change to the table that breaks one of them cannot pass quietly.
+func checkCommandEdgeCases() {
+    typealias X = CommandExplainer
+    // What would stop the user: anything that is not just information.
+    func problems(_ line: String) -> [String] { X.explain(line).issues.filter { $0.level != .info }.map(\.text) }
+
+    // grep: the pattern came from -e, so no pattern argument is demanded and the one argument is a file.
+    let grepLine = "grep -e \"error\" app.log"
+    let grepE = X.explain(grepLine)
+    check(problems(grepLine).isEmpty, "grep -e: nothing is demanded or rejected: \(problems(grepLine))")
+    check(grepE.sentence == "Keep the lines that contain “error” in app.log.", "grep -e: the sentence reads the pattern from the flag: \(grepE.sentence)")
+
+    // cp: a flag and two plain arguments, the last of which is the destination.
+    let cpR = X.explain("cp -R source destination")
+    check(problems("cp -R source destination").isEmpty, "cp -R: \(problems("cp -R source destination"))")
+    check(cpR.sentence == "Copy source to destination, folders included.", "cp -R: \(cpR.sentence)")
+
+    // tail: a count with a sign is a number, and means "from line N on".
+    let tailPlus = X.explain("tail -n +5 logfile.log")
+    check(problems("tail -n +5 logfile.log").isEmpty, "tail -n +5: \(problems("tail -n +5 logfile.log"))")
+    check(tailPlus.sentence.contains("from line 5"), "tail -n +5 is read as 'from line 5 on', not as five lines: \(tailPlus.sentence)")
+    check(!tailPlus.sentence.contains("last"), "…and not as the last lines: \(tailPlus.sentence)")
+
+    // docker logs: --tail looks numeric and takes a word as well.
+    check(problems("docker logs --tail all container").isEmpty, "docker logs --tail all: \(problems("docker logs --tail all container"))")
+    check(problems("docker logs --tail 100 container").isEmpty, "docker logs --tail 100: \(problems("docker logs --tail 100 container"))")
+
+    // rm -rf: destructive, said by the explainer and by the risk reader alike.
+    check(CommandRisk.warnings(for: "rm -rf ./temporary") == ["Deletes folders and everything in them, without asking."],
+          "rm -rf ./temporary is destructive and not 'broad': \(CommandRisk.warnings(for: "rm -rf ./temporary"))")
+    check(X.explain("rm -rf ./temporary").issues.contains { $0.level == .danger && $0.text.hasPrefix("rm -rf deletes") },
+          "the explainer calls it a danger: \(X.explain("rm -rf ./temporary").issues)")
+    check(X.explain("rm -rf ./temporary").sentence == "Delete ./temporary and everything inside folders, without asking.",
+          "rm -rf sentence: \(X.explain("rm -rf ./temporary").sentence)")
+
+    // A command the table does not know is said to be unknown, never read as if it were understood.
+    check(X.explain("nonesuch -x").issues.contains(X.Issue(level: .info, text: "nonesuch is not in the cheatsheet, so its flags cannot be checked.")),
+          "an unknown command is named as unknown")
+}
+checkCommandEdgeCases()
+
 let goldenArgumentLabels: [(String, [String])] = [
     ("ls", []),
     ("ls a", ["A folder or file to list"]),
