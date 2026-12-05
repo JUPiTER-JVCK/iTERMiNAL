@@ -955,6 +955,15 @@ enum CommandExplainer {
         return nil
     }
 
+    /// The stage has a word with a command substitution in it (`$(…)` or backticks, not inside single
+    /// quotes). What it runs is not read, so nothing said about the stage covers it.
+    static func runsInnerCommand(_ st: Stage) -> Bool {
+        st.words.contains { w in
+            guard w.kind == .word, !(w.raw.hasPrefix("'") && w.raw.hasSuffix("'") && w.raw.count > 1) else { return false }
+            return w.raw.contains("$(") || w.raw.contains("`")
+        }
+    }
+
     private static func notes(_ parsed: Parsed) -> [Note] {
         var notes: [Note] = []
         func push(_ level: NoteLevel, _ text: String, _ stage: Int? = nil, risk: Risk = .normal) {
@@ -978,11 +987,7 @@ enum CommandExplainer {
             if c == "rm", targets.contains(where: { ["/", "~", "/*", "$HOME"].contains($0) }) { push(.danger, "That target is your whole disk or home folder.", i, risk: .destructive) }
             // Syntax this reads as one opaque word. What runs inside it is not looked at, so the line
             // is not assessed past it: a risk of "normal" here would mean "not found", never "safe".
-            let runsInner = st.words.contains { w in
-                guard w.kind == .word, !(w.raw.hasPrefix("'") && w.raw.hasSuffix("'") && w.raw.count > 1) else { return false }
-                return w.raw.contains("$(") || w.raw.contains("`")
-            }
-            if runsInner {
+            if runsInnerCommand(st) {
                 push(.info, "A command substitution ($(…) or backticks) runs another command first. That command is not checked here.", i)
             }
             if ["eval", "sh", "bash", "zsh"].contains(c), c == "eval" || st.words.contains(where: { $0.kind == .word && $0.value == "-c" }) {
