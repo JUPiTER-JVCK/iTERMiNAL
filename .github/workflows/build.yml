@@ -140,6 +140,7 @@ jobs:
             Sources/iTERMiNAL/Input/SuggestionState.swift \
             Sources/iTERMiNAL/Input/CommandSpecs.swift \
             Sources/iTERMiNAL/Input/CommandExplainer.swift \
+            Sources/iTERMiNAL/Input/CommandDraft.swift \
             Sources/iTERMiNAL/Input/CommandSimulator.swift \
             Sources/iTERMiNAL/Input/OptionCompleter.swift \
             Sources/iTERMiNAL/Input/Skill.swift \

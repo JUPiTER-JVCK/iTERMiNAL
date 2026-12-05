@@ -20476,6 +20476,78 @@ func checkCommandEdgeCases() {
 }
 checkCommandEdgeCases()
 
+// MARK: CommandDraft: a line as structured data
+
+func checkCommandDraft() {
+    // The line, read once, as the parts the Cheatsheet, the builder and the validator share.
+    let g = CommandDraft("grep -i -n \"error\" app.log")
+    check(g.stages.count == 1 && g.stages[0].executable == "grep" && g.stages[0].isKnown && g.links.isEmpty, "grep: one known stage: \(g.stages)")
+    check(g.stages[0].options.map(\.name) == ["-i", "-n"], "grep's options: \(g.stages[0].options.map(\.name))")
+    check(g.stages[0].arguments.map(\.value) == ["error", "app.log"], "grep's arguments: \(g.stages[0].arguments.map(\.value))")
+    check(g.stages[0].arguments.map(\.role) == ["The pattern to look for", "A file to search"], "…by their roles: \(g.stages[0].arguments.map(\.role))")
+    check(g.stages[0].arguments[0].text == "\"error\"", "an argument keeps how it was written: \(g.stages[0].arguments[0].text)")
+    check(g.commandLine == "grep -i -n \"error\" app.log" && g.isClean, "a clean line, unchanged: \(g.problems) \(g.uncheckedParts)")
+
+    // Pattern given by a flag: it is the option's value, and the one argument is a file.
+    let e = CommandDraft("grep -e \"error\" app.log")
+    check(e.stages[0].options.first?.value == "error" && e.stages[0].options.first?.kind == .regex, "grep -e carries its pattern: \(e.stages[0].options)")
+    check(e.stages[0].arguments.map(\.role) == ["A file to search"] && e.problems.isEmpty, "…and asks for no other: \(e.stages[0].arguments.map(\.role)) \(e.problems)")
+
+    // A signed count, and a number-looking value that takes a word.
+    let t = CommandDraft("tail -n +5 logfile.log")
+    check(t.stages[0].options.first?.value == "+5" && t.stages[0].options.first?.kind == .signedNumber && t.problems.isEmpty, "tail -n +5: \(t.stages[0].options) \(t.problems)")
+    let d = CommandDraft("docker logs --tail all container")
+    check(d.stages[0].subcommand == "logs" && d.stages[0].options.first?.name == "--tail" && d.stages[0].options.first?.value == "all" && d.problems.isEmpty,
+          "docker logs --tail all: \(d.stages[0].subcommand ?? "nil") \(d.stages[0].options) \(d.problems)")
+
+    // Danger is carried, and a clean-looking line is not called clean when it is not.
+    let rm = CommandDraft("rm -rf ./temporary")
+    check(rm.risk.level == .destructive && rm.problems.contains { $0.level == .danger } && !rm.isClean, "rm -rf: \(rm.risk.level) \(rm.problems)")
+    check(rm.stages[0].arguments.map(\.value) == ["./temporary"] && rm.stages[0].arguments[0].role == "What to delete", "…and its argument: \(rm.stages[0].arguments)")
+
+    // What was not read is named, so the draft never reports 'valid' for it.
+    let unknown = CommandDraft("nonesuch -x")
+    check(!unknown.stages[0].isKnown && unknown.uncheckedParts == ["nonesuch"] && !unknown.isClean, "an unknown tool: \(unknown.uncheckedParts)")
+    let sub = CommandDraft("echo $(date)")
+    check(sub.stages[0].runsInnerCommand && sub.uncheckedParts == ["a command substitution"] && !sub.isClean, "a command substitution: \(sub.uncheckedParts)")
+    check(!CommandDraft("echo '$(date)'").stages[0].runsInnerCommand, "inside single quotes it is only text")
+    // The parse keeps one empty stage for an empty line, so stages and links stay in step.
+    let blank = CommandDraft("")
+    check(blank.stages.count == 1 && blank.stages[0].executable == nil && blank.stages[0].options.isEmpty && blank.stages[0].arguments.isEmpty && blank.links.isEmpty && blank.isClean,
+          "an empty line has no parts: \(blank.stages)")
+
+    // Stages and what joins them.
+    let pipe = CommandDraft("ls -l | grep -i foo && echo done")
+    check(pipe.stages.map(\.executable) == ["ls", "grep", "echo"] && pipe.links == ["|", "&&"], "stages and links: \(pipe.stages.map(\.executable)) \(pipe.links)")
+    check(pipe.stages[1].options.map(\.name) == ["-i"] && pipe.stages[1].arguments.map(\.value) == ["foo"], "each stage keeps its own parts")
+
+    // Editing goes through the text and reads it again, so draft and line agree.
+    guard let ls = CommandSpecs.spec(named: "ls"), let all = ls.options.first(where: { $0.names.contains("-a") }) else { check(false, "ls -a is in the table"); return }
+    let added = CommandDraft("ls").toggling(all, of: "ls")
+    check(added.commandLine == "ls -a" && added.stages[0].options.map(\.name) == ["-a"], "toggling a flag on: \(added.commandLine)")
+    let removed = added.toggling(all, of: "ls")
+    check(removed.commandLine == "ls" && removed.stages[0].options.isEmpty, "…and off: \(removed.commandLine)")
+    check(CommandDraft("git").using(subcommand: "log", of: "git").stages[0].subcommand == "log", "a subcommand")
+    let filled = CommandDraft("cat {{file}}").filling(placeholder: 0, with: "notes.txt")
+    check(filled?.commandLine == "cat notes.txt" && filled?.stages[0].arguments.first?.placeholder == nil, "a placeholder filled: \(filled?.commandLine ?? "nil")")
+    check(CommandDraft("cat {{file}}").stages[0].arguments.first?.placeholder == "file", "…and before it is filled")
+    check(CommandDraft("cat a").filling(placeholder: 0, with: "x") == nil, "no placeholder, no fill")
+
+    // Every flag the table lists, used on its own, is read back as that flag.
+    var swept = 0
+    for tool in CommandSpecs.toolNames {
+        guard let spec = CommandSpecs.spec(named: tool) else { continue }
+        for flag in spec.options where !flag.takesValue && flag.names[0].count > 1 && flag.names[0].hasPrefix("-") {
+            swept += 1
+            let draft = CommandDraft("\(tool) \(flag.names[0])")
+            check(draft.stages.count == 1 && draft.stages[0].options.contains { $0.name == flag.names[0] } && draft.stages[0].unrecognized.isEmpty,
+                  "\(tool) \(flag.names[0]) is read back as itself: \(draft.stages.map(\.options))")
+        }
+    }
+    check(swept > 200, "the sweep covered the table (\(swept) flags)")
+}
+checkCommandDraft()
+
 let goldenArgumentLabels: [(String, [String])] = [
     ("ls", []),
     ("ls a", ["A folder or file to list"]),
