@@ -789,7 +789,7 @@ enum CommandSpecs {
     cmd mkdir
     arg | The folder to make
     opt | -p | Make parent folders as needed
-    opt | -m <mode> | Set the mode of the new folder
+    opt | -m <mode> | Set the mode of the new folder | kind: text
     opt | -v | Show each folder as it is made
 
     cmd ln
@@ -817,8 +817,8 @@ enum CommandSpecs {
 
     cmd tail
     arg | A file to read
-    opt | -n <count> | Number of lines to show
-    opt | -c <bytes> | Number of bytes to show
+    opt | -n <count> | Number of lines to show | kind: text
+    opt | -c <bytes> | Number of bytes to show | kind: text
     opt | -f | Keep showing new lines as they are added
     opt | -F | Like -f, but follow a file that is renamed or replaced
     opt | -r | Show the lines in reverse order
@@ -836,14 +836,14 @@ enum CommandSpecs {
     opt | -n | Compare as numbers
     opt | -r | Reverse the order
     opt | -u | Keep only the first of equal lines
-    opt | -k <key> | Sort on this field (for example 2,2)
-    opt | -t <char> | Field separator
+    opt | -k <key> | Sort on this field (for example 2,2) | kind: text
+    opt | -t <char> | Field separator | kind: text
     opt | -f | Ignore upper and lower case
     opt | -h | Compare sizes like 2K and 1G
     opt | -V | Sort by version number
     opt | -b | Ignore leading blanks
     opt | -s | Keep equal lines in their original order
-    opt | -o <file> | Write the result to a file
+    opt | -o <file> | Write the result to a file | kind: file
 
     cmd diff
     arg | The first file or folder
@@ -878,18 +878,18 @@ enum CommandSpecs {
     opt | -q, --quiet, --silent | No output; only the exit status
     opt | -s, --no-messages | Hide errors about unreadable files
     opt | -e <pattern>, --regexp=<pattern> | Use this pattern (can be repeated) | kind: regex
-    opt | -f <file>, --file=<file> | Read patterns from a file
+    opt | -f <file>, --file=<file> | Read patterns from a file | kind: file
     opt | -m <num>, --max-count=<num> | Stop after this many matching lines | kind: number
     opt | -I | Skip binary files
-    opt | --include=<glob> | Search only files whose name matches
-    opt | --exclude=<glob> | Skip files whose name matches
-    opt | --exclude-dir=<glob> | Skip folders whose name matches
+    opt | --include=<glob> | Search only files whose name matches | kind: glob
+    opt | --exclude=<glob> | Skip files whose name matches | kind: glob
+    opt | --exclude-dir=<glob> | Skip folders whose name matches | kind: glob
     opt | --color, --colour | Highlight the matches
     opt | -a, --text | Treat binary files as text
     opt | -b, --byte-offset | Show the byte offset of each match
     opt | --null | Print a zero byte after each file name
     opt | --line-buffered | Flush output after every line
-    opt | --binary-files=<type> | What to do with binary files: binary, text or without-match
+    opt | --binary-files=<type> | What to do with binary files: binary, text or without-match | kind: choice binary=search-as-binary without-match=skip-binary-files text=treat-as-text
 
     cmd sed
     arg | The edit to apply | unless: -e, -f
@@ -908,10 +908,10 @@ enum CommandSpecs {
     opt | -type <kind> | Kind: f file, d folder, l link | kind: choice b=block-device c=character-device d=folder f=file l=link p=pipe s=socket | place: after-args
     opt | -maxdepth <levels> | Go no deeper than this | kind: number | place: after-args
     opt | -mindepth <levels> | Skip entries above this depth | kind: number | place: after-args
-    opt | -mtime <days> | Modified this many days ago (+n older, -n newer) | place: after-args
-    opt | -size <size> | Size, for example +10M for over 10 MB | place: after-args
-    opt | -newer <file> | Modified more recently than the file | place: after-args
-    opt | -perm <mode> | Permissions match the mode | place: after-args
+    opt | -mtime <days> | Modified this many days ago (+n older, -n newer) | place: after-args | kind: text
+    opt | -size <size> | Size, for example +10M for over 10 MB | place: after-args | kind: text
+    opt | -newer <file> | Modified more recently than the file | place: after-args | kind: file
+    opt | -perm <mode> | Permissions match the mode | place: after-args | kind: text
     opt | -empty | An empty file or folder | place: after-args
     opt | -print0 | Separate names with NUL (for xargs -0) | place: after-args
     opt | -delete | Delete what matches | risk: destructive | place: last
@@ -922,17 +922,17 @@ enum CommandSpecs {
     opt | -c | Create an archive
     opt | -x | Extract an archive
     opt | -t | List what is in an archive
-    opt | -f <file> | The archive to use
+    opt | -f <file> | The archive to use | kind: file
     opt | -v | List files as they are processed
     opt | -z | Compress with gzip
     opt | -j | Compress with bzip2
     opt | -J | Compress with xz
     opt | -a | Pick the compression from the file name
-    opt | -C <dir> | Change to this folder first
+    opt | -C <dir> | Change to this folder first | kind: folder
     opt | -p | Keep permissions when extracting
     opt | -k | Do not overwrite existing files
-    opt | --exclude=<pattern> | Leave out files that match
-    opt | --strip-components=<n> | Drop this many leading folders when extracting
+    opt | --exclude=<pattern> | Leave out files that match | kind: glob
+    opt | --strip-components=<n> | Drop this many leading folders when extracting | kind: number
 
     cmd unzip
     arg | The archive to open
@@ -977,37 +977,37 @@ enum CommandSpecs {
     opt | -s, --silent | No progress meter or error messages
     opt | -S, --show-error | Show errors even with -s
     opt | -L, --location | Follow redirects
-    opt | -o <file>, --output <file> | Write the response to a file
+    opt | -o <file>, --output <file> | Write the response to a file | kind: file
     opt | -O, --remote-name | Save under the name the server gives
-    opt | -X <method>, --request <method> | Use this HTTP method
-    opt | -H <header>, --header <header> | Add a request header
-    opt | -d <data>, --data <data> | Send this data in a POST
-    opt | -F <name=content>, --form <name=content> | Send a multipart form field
-    opt | -T <file>, --upload-file <file> | Upload a file
+    opt | -X <method>, --request <method> | Use this HTTP method | kind: text
+    opt | -H <header>, --header <header> | Add a request header | kind: text
+    opt | -d <data>, --data <data> | Send this data in a POST | kind: text
+    opt | -F <name=content>, --form <name=content> | Send a multipart form field | kind: text
+    opt | -T <file>, --upload-file <file> | Upload a file | kind: file
     opt | -I, --head | Fetch the headers only
     opt | -i, --include | Include the response headers in the output
     opt | -v, --verbose | Show the whole exchange
-    opt | -u <user:password>, --user <user:password> | Log in as user:password (shows up in ps)
-    opt | -A <name>, --user-agent <name> | Send this User-Agent
+    opt | -u <user:password>, --user <user:password> | Log in as user:password (shows up in ps) | kind: text
+    opt | -A <name>, --user-agent <name> | Send this User-Agent | kind: text
     opt | -k, --insecure | Skip certificate checks (unsafe)
     opt | -f, --fail | Fail on HTTP errors instead of printing them
-    opt | -m <seconds>, --max-time <seconds> | Give up after this many seconds
-    opt | --connect-timeout <seconds> | Give up connecting after this many seconds
+    opt | -m <seconds>, --max-time <seconds> | Give up after this many seconds | kind: text
+    opt | --connect-timeout <seconds> | Give up connecting after this many seconds | kind: text
     opt | --compressed | Ask for a compressed response
-    opt | --retry <n> | Retry this many times on a temporary error
+    opt | --retry <n> | Retry this many times on a temporary error | kind: number
 
     cmd ssh
     arg | Where to connect (user@host)
     arg | A command to run there
-    opt | -p <port> | Port to connect to
-    opt | -i <file> | Private key to use
-    opt | -l <user> | Log in as this user
-    opt | -L <spec> | Forward a local port (port:host:hostport)
-    opt | -R <spec> | Forward a remote port (port:host:hostport)
-    opt | -D <port> | Forward a local port as a SOCKS proxy
-    opt | -J <host> | Connect through a jump host
-    opt | -o <option> | Set an option, as in ssh_config (Name=value)
-    opt | -F <file> | Use this config file
+    opt | -p <port> | Port to connect to | kind: text
+    opt | -i <file> | Private key to use | kind: file
+    opt | -l <user> | Log in as this user | kind: text
+    opt | -L <spec> | Forward a local port (port:host:hostport) | kind: text
+    opt | -R <spec> | Forward a remote port (port:host:hostport) | kind: text
+    opt | -D <port> | Forward a local port as a SOCKS proxy | kind: text
+    opt | -J <host> | Connect through a jump host | kind: text
+    opt | -o <option> | Set an option, as in ssh_config (Name=value) | kind: text
+    opt | -F <file> | Use this config file | kind: file
     opt | -N | Do not run a command (for forwarding only)
     opt | -f | Go to the background before running the command
     opt | -t | Force a terminal, even for a command
@@ -1022,33 +1022,33 @@ enum CommandSpecs {
 
     cmd scp
     opt | -r | Copy folders recursively
-    opt | -P <port> | Port to connect to
-    opt | -i <file> | Private key to use
-    opt | -J <host> | Connect through a jump host
-    opt | -o <option> | Set an option, as in ssh_config (Name=value)
-    opt | -F <file> | Use this ssh config file
+    opt | -P <port> | Port to connect to | kind: text
+    opt | -i <file> | Private key to use | kind: file
+    opt | -J <host> | Connect through a jump host | kind: text
+    opt | -o <option> | Set an option, as in ssh_config (Name=value) | kind: text
+    opt | -F <file> | Use this ssh config file | kind: file
     opt | -C | Compress the transfer
     opt | -p | Keep times and modes
     opt | -q | Quiet: hide the progress meter
     opt | -v | Verbose
 
     cmd ssh-keygen
-    opt | -t <type> | Key type: ed25519, rsa or ecdsa
-    opt | -b <bits> | Key size in bits (rsa, ecdsa)
-    opt | -C <comment> | Comment stored with the key
-    opt | -f <file> | File to write the key to, or read
+    opt | -t <type> | Key type: ed25519, rsa or ecdsa | kind: text
+    opt | -b <bits> | Key size in bits (rsa, ecdsa) | kind: number
+    opt | -C <comment> | Comment stored with the key | kind: text
+    opt | -f <file> | File to write the key to, or read | kind: file
     opt | -l | Show the fingerprint of a key
     opt | -y | Print the public key for a private key
     opt | -p | Change the passphrase of a key
-    opt | -R <host> | Remove a host from known_hosts
-    opt | -E <hash> | Hash for fingerprints: sha256 or md5
+    opt | -R <host> | Remove a host from known_hosts | kind: text
+    opt | -E <hash> | Hash for fingerprints: sha256 or md5 | kind: text
 
     # --- macOS ---------------------------------------------------------------
     cmd open
     does | open
     arg | What to open | kind: file | says: {v}
-    opt | -a <app> | Open with this application | says: with {v}
-    opt | -b <bundle-id> | Open with the application that has this bundle id | says: with the application whose bundle id is {v}
+    opt | -a <app> | Open with this application | says: with {v} | kind: text
+    opt | -b <bundle-id> | Open with the application that has this bundle id | says: with the application whose bundle id is {v} | kind: text
     opt | -e | Open in TextEdit | says: in TextEdit
     opt | -t | Open in the default text editor | says: in the default text editor
     opt | -R | Reveal in Finder instead of opening | says: revealing it in Finder instead of opening it
@@ -1169,27 +1169,27 @@ enum CommandSpecs {
     opt | -n | Show addresses and ports as numbers
     opt | -r | Show the routing table
     opt | -i | Show the network interfaces and their traffic
-    opt | -I <interface> | Limit to one interface
+    opt | -I <interface> | Limit to one interface | kind: text
     opt | -s | Show statistics for each protocol
-    opt | -p <protocol> | Show one protocol, such as tcp or udp
-    opt | -f <family> | Show one address family: inet, inet6 or unix
+    opt | -p <protocol> | Show one protocol, such as tcp or udp | kind: text
+    opt | -f <family> | Show one address family: inet, inet6 or unix | kind: text
     opt | -b | With -i, show the bytes in and out
     opt | -m | Show memory buffer (mbuf) statistics
     opt | -L | Show the sizes of the listen queues
-    opt | -w <seconds> | Repeat the interface display at this interval
+    opt | -w <seconds> | Repeat the interface display at this interval | kind: text
     opt | -v | Show more detail
 
     cmd traceroute
     opt | -n | Print addresses as numbers, without looking up names
-    opt | -m <max_ttl> | The most hops to try
-    opt | -q <nqueries> | How many probes to send for each hop
-    opt | -w <seconds> | How long to wait for each reply
+    opt | -m <max_ttl> | The most hops to try | kind: number
+    opt | -q <nqueries> | How many probes to send for each hop | kind: number
+    opt | -w <seconds> | How long to wait for each reply | kind: number
     opt | -I | Use ICMP echo requests instead of UDP
-    opt | -P <protocol> | Send probes using this protocol
-    opt | -p <port> | The port to probe
-    opt | -f <first_ttl> | Start at this hop
-    opt | -s <address> | Use this source address
-    opt | -i <interface> | Send probes from this interface
+    opt | -P <protocol> | Send probes using this protocol | kind: text
+    opt | -p <port> | The port to probe | kind: number
+    opt | -f <first_ttl> | Start at this hop | kind: number
+    opt | -s <address> | Use this source address | kind: text
+    opt | -i <interface> | Send probes from this interface | kind: text
     opt | -a | Look up the AS number of each hop
     opt | -S | Summarise how many probes went unanswered for each hop
     opt | -v | Show every ICMP packet received
@@ -1325,12 +1325,12 @@ enum CommandSpecs {
     opt | -x | Read and print values as hexadecimal
 
     cmd say
-    opt | -v <voice>, --voice=<voice> | The voice to use (-v '?' lists them)
-    opt | -r <rate>, --rate=<rate> | The speed, in words per minute
-    opt | -f <file>, --input-file=<file> | Speak the contents of a file
-    opt | -o <file>, --output-file=<file> | Write the speech to an audio file
-    opt | -a <device>, --audio-device=<device> | Play through this audio device
-    opt | --file-format=<format> | The format of the file to write
+    opt | -v <voice>, --voice=<voice> | The voice to use (-v '?' lists them) | kind: text
+    opt | -r <rate>, --rate=<rate> | The speed, in words per minute | kind: text
+    opt | -f <file>, --input-file=<file> | Speak the contents of a file | kind: file
+    opt | -o <file>, --output-file=<file> | Write the speech to an audio file | kind: file
+    opt | -a <device>, --audio-device=<device> | Play through this audio device | kind: text
+    opt | --file-format=<format> | The format of the file to write | kind: text
     opt | --progress | Show a progress meter
     opt | -i, --interactive | Print the text and highlight words as they are spoken
 
@@ -1338,12 +1338,12 @@ enum CommandSpecs {
     opt | -c | Send the picture to the clipboard
     opt | -i | Pick an area or a window with the mouse
     opt | -x | Do not play the shutter sound
-    opt | -T <seconds> | Wait this long before taking it
-    opt | -t <format> | The image format, such as png or jpg
+    opt | -T <seconds> | Wait this long before taking it | kind: text
+    opt | -t <format> | The image format, such as png or jpg | kind: text
     opt | -w | Only allow choosing a window
     opt | -s | Only allow choosing an area
-    opt | -R <x,y,w,h> | Capture this rectangle
-    opt | -l <windowid> | Capture the window with this id
+    opt | -R <x,y,w,h> | Capture this rectangle | kind: text
+    opt | -l <windowid> | Capture the window with this id | kind: text
     opt | -m | Only capture the main display
     opt | -C | Include the pointer
     opt | -o | Leave the window's shadow out
@@ -1385,8 +1385,8 @@ enum CommandSpecs {
     opt | -m | Keep the disk from idle sleeping
     opt | -s | Keep the Mac from sleeping while on the charger
     opt | -u | Say the user is active, which wakes the display
-    opt | -t <seconds> | Stop after this long
-    opt | -w <pid> | Stop when this process ends
+    opt | -t <seconds> | Stop after this long | kind: number
+    opt | -w <pid> | Stop when this process ends | kind: number
 
     # --- build tools ---------------------------------------------------------
     cmd make
@@ -1395,7 +1395,7 @@ enum CommandSpecs {
     opt | -k, --keep-going | Keep going after an error
     opt | -s, --silent, --quiet | Do not echo the commands
     opt | -B, --always-make | Rebuild everything
-    opt | -C <dir>, --directory=<dir> | Change to this folder first
+    opt | -C <dir>, --directory=<dir> | Change to this folder first | kind: folder
     opt | -f <file>, --file=<file> | Use this makefile
 
     cmd swift
@@ -1620,7 +1620,7 @@ enum CommandSpecs {
     opt | -h | Change a link itself, not what it points to
     cmd kill
     arg | A process ID
-    opt | -s <signal> | Send this signal by name
+    opt | -s <signal> | Send this signal by name | kind: text
     opt | -l | List the signal names
     opt | -9 | Stop at once (KILL); the program gets no chance to clean up
     opt | -15 | Ask politely to stop (TERM), the default
@@ -1641,22 +1641,22 @@ enum CommandSpecs {
     opt | -e | Show each process's environment as well
     opt | -r | Sort by CPU use
     opt | -m | Sort by memory use
-    opt | -p <pid> | Only this process
-    opt | -o <columns> | Choose the columns to show
+    opt | -p <pid> | Only this process | kind: text
+    opt | -o <columns> | Choose the columns to show | kind: text
     opt | -w | Use a wider line
     cmd lsof
     arg | A file to check
-    opt | -i <address> | Network connections, for example :8080
+    opt | -i <address> | Network connections, for example :8080 | kind: text
     opt | -t | Print only process IDs
-    opt | -p <pid> | Files opened by this process
-    opt | -u <user> | Files opened by this user
+    opt | -p <pid> | Files opened by this process | kind: text
+    opt | -u <user> | Files opened by this user | kind: text
     opt | -P | Show port numbers, not names
     opt | -n | Do not look up host names
-    opt | -c <name> | Processes whose command starts with this
+    opt | -c <name> | Processes whose command starts with this | kind: text
     cmd mdfind
     arg | What to search for
-    opt | -name <name> | Match file names only
-    opt | -onlyin <folder> | Search only inside this folder
+    opt | -name <name> | Match file names only | kind: text
+    opt | -onlyin <folder> | Search only inside this folder | kind: folder
     opt | -count | Print how many matched, not the matches
     opt | -0 | Separate results with NUL (for xargs -0)
     cmd pbcopy
@@ -1666,8 +1666,8 @@ enum CommandSpecs {
     does | send test packets
     arg | The machine to contact | says: to {v}
     opt | -c <count> | Stop after this many replies | kind: number | says: stopping after {v} replies
-    opt | -i <seconds> | Wait this long between packets
-    opt | -t <seconds> | Give up after this long
+    opt | -i <seconds> | Wait this long between packets | kind: text
+    opt | -t <seconds> | Give up after this long | kind: number
     opt | -q | Print only the summary | says: printing only the summary
     opt | -n | Show addresses, not names | says: showing addresses, not names
     cmd rsync
@@ -1699,9 +1699,9 @@ enum CommandSpecs {
     arg | The command to run on each input
     arg | An argument for that command
     opt | -n <count> | Use at most this many arguments per command | kind: number
-    opt | -I <name> | Replace this name in the command with each input line
+    opt | -I <name> | Replace this name in the command with each input line | kind: text
     opt | -0 | Input items are separated by NUL, not whitespace
-    opt | -P <jobs> | Run this many commands at once
+    opt | -P <jobs> | Run this many commands at once | kind: number
     opt | -p | Ask before running each command
     opt | -t | Print each command before running it
     cmd zip
@@ -1711,7 +1711,7 @@ enum CommandSpecs {
     opt | -e | Encrypt with a password
     opt | -q | Run quietly
     opt | -j | Store file names without their folders
-    opt | -x <pattern> | Leave out files that match
+    opt | -x <pattern> | Leave out files that match | kind: glob
     opt | -9 | Compress as much as possible
     cmd awk
     arg | The awk program, run on every line | unless: -f
@@ -1728,9 +1728,9 @@ enum CommandSpecs {
     opt | -u | Show only lines that are not repeated
     cmd cut
     arg | A file to read
-    opt | -d <char> | Fields are separated by this character
-    opt | -f <list> | Keep these fields, for example 1,3 or 2-4
-    opt | -c <list> | Keep these character positions
+    opt | -d <char> | Fields are separated by this character | kind: text
+    opt | -f <list> | Keep these fields, for example 1,3 or 2-4 | kind: text
+    opt | -c <list> | Keep these character positions | kind: text
     cmd echo
     arg | Text to print
     opt | -n | Do not print the final newline
