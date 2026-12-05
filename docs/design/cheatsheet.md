@@ -23,7 +23,8 @@ the command whose text shares none of them.
    line as `CommandSpecs`' do. Parsed at first use and checked in CI like `CommandSpecs`:
    no program or command twice, no description over 90 characters or ending in a full
    stop, no `{{` without its `}}`.
-3. **tldr-pages** (CC BY 4.0), English `common` and `osx`: 3,556 programs and 22,567
+3. **tldr-pages** (CC BY 4.0), English `common` and `osx`, cut to the 1,000 programs
+   in `scripts/cheatsheet-programs.txt` (about 10,400 examples). Unfiltered it is 3,556 programs and 22,567
    examples after the conversion in `scripts/tldr-convert.py`. Pinned in
    `scripts/tools.env` as a commit and by a SHA-256 of the pages the conversion reads
    (not of the release's `tldr.zip`, which tldr-pages re-uploads whenever it merges, so a
@@ -38,6 +39,10 @@ the command whose text shares none of them.
 A subcommand's own page (`git-reset`) is filed under its program as a section. The
 page's *title* decides, not its file name: `git-reset` is titled "git reset", while
 `ssh-keygen` is titled `ssh-keygen` and stays a program of its own.
+
+The list was ranked from the pages written for the app, the tools the composer
+completes, the commands in macOS's system folders, Homebrew's install counts and a
+few names added by hand. The measurements below were made on the unfiltered library.
 
 ## Search
 

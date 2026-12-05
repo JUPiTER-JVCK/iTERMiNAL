@@ -862,7 +862,7 @@ struct CheatsheetView: View {
             Text("Written by hand for the versions of these tools that macOS ships. Other systems' versions can differ. The lists of flags and subcommands were written from Apple's manual pages; the Manual section shows the page installed on this Mac.")
             if program.examples.contains(where: { $0.source == .tldr }) {
                 // CC BY 4.0 asks for credit, a link to the licence, and a note that it was changed.
-                Text("Examples marked tldr are from [tldr-pages](https://github.com/tldr-pages/tldr), licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). They are reformatted here: where tldr offers a short or a long option, the long one is used; descriptions are tidied; and a subcommand's examples are filed under its program.")
+                Text("Examples marked tldr are from [tldr-pages](https://github.com/tldr-pages/tldr), licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Only a selection of its programs is included, and they are reformatted here: where tldr offers a short or a long option, the long one is used; descriptions are tidied; and a subcommand's examples are filed under its program.")
             }
         }
         .font(.system(size: 11))

@@ -500,7 +500,7 @@ jobs:
           scripts/fetch-symbols-font.sh Vendor/Fonts
           ls -la Vendor/Fonts Vendor/Fonts/licenses
 
-          # The Cheatsheet page's examples for thousands of programs: tldr-pages,
+          # The Cheatsheet page's examples for the listed programs: tldr-pages,
           # fetched at the pinned commit, its pages checked against their hash and
           # converted to the one file the page reads. Vendor/Cheatsheets goes to
           # Contents/Resources/Cheatsheets by project.yml's copy phase.

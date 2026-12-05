@@ -203,7 +203,7 @@ def main() -> int:
             print(f"cheatsheets                = tldr-pages {data.get('version')}: {len(pages)} programs, {examples} examples")
             if data.get("format") != 1:
                 failures.append(f"Cheatsheets/tldr.json is format {data.get('format')!r}; the app reads format 1")
-            if len(pages) < 3000 or examples < 20000:
+            if len(pages) < 950 or examples < 9500:
                 failures.append(
                     f"Cheatsheets/tldr.json holds only {len(pages)} programs and {examples} examples; "
                     "the conversion lost most of tldr-pages"

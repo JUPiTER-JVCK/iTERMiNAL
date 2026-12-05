@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Turns the tldr-pages archive into the one JSON file the Cheatsheet page reads.
 
-    scripts/tldr-convert.py ARCHIVE OUTPUT_DIR VERSION [CONTENT_SHA256]
+    scripts/tldr-convert.py [--keep FILE] ARCHIVE OUTPUT_DIR VERSION [CONTENT_SHA256]
 
 Reads the English `common` and `osx` pages out of a tldr-pages archive — GitHub's
 source archive of one commit (`tldr-<commit>/pages/...`), or the release's own
@@ -17,6 +17,9 @@ are the ones listed below, and the page says the examples are reformatted.
 
 What is changed, and nothing else:
 
+  * With --keep, only the programs named in FILE are written (the app's build
+    passes scripts/cheatsheet-programs.txt). The choice is made after the pages
+    are checked and filed, so a program keeps all its subcommands.
   * `[c]reate` mnemonics lose their brackets, and the description's first
     letter is capitalised again.
   * `{{[-C|--directory]}}`, tldr's "short or long, as you prefer", becomes the
@@ -52,12 +55,13 @@ FORMAT = 1
 # Later wins: a page written for macOS replaces the common one of the same name.
 PLATFORMS = ("common", "osx")
 # A conversion that finds far less than this has gone wrong, and shipping the
-# result would look like it had worked. v2.3 gives 3,556 programs and 22,567
-# examples once subcommand pages are filed under their programs; these leave
-# room for the collection to be tidied without the build failing, and not for
-# half of it to go missing.
-MIN_PAGES = 3000
-MIN_EXAMPLES = 20000
+# result would look like it had worked. v2.3 cut to the programs in
+# cheatsheet-programs.txt gives 1,000 programs and about 10,400 examples; these
+# leave a little room for tidying the list, and none for much of it to go
+# missing. Lower them, here and where they are repeated (verify-bundle.py and
+# input-logic-check), if the list is cut further.
+MIN_PAGES = 950
+MIN_EXAMPLES = 9500
 
 MNEMONIC = re.compile(r"\[([A-Za-z0-9])\]")
 # Either side may be a bare "-" (colcrt has {{[-|--no-underlining]}}).
@@ -214,12 +218,23 @@ def convert(archive: zipfile.ZipFile, root: str = ""):
     return pages
 
 
+def read_keep(path: Path):
+    """The program names in a --keep file: one to a line, # starting a note."""
+    lines = (line.strip() for line in path.read_text(encoding="utf-8").splitlines())
+    return {line for line in lines if line and not line.startswith("#")}
+
+
 def main() -> int:
-    if len(sys.argv) not in (4, 5):
-        print("usage: tldr-convert.py ARCHIVE OUTPUT_DIR VERSION [CONTENT_SHA256]", file=sys.stderr)
+    args = sys.argv[1:]
+    keep_path = None
+    if args[:1] == ["--keep"] and len(args) > 1:
+        keep_path, args = Path(args[1]), args[2:]
+    if len(args) not in (3, 4):
+        print("usage: tldr-convert.py [--keep FILE] ARCHIVE OUTPUT_DIR VERSION [CONTENT_SHA256]", file=sys.stderr)
         return 2
-    archive_path, out_dir, version = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3]
-    expected = sys.argv[4].strip().lower() if len(sys.argv) == 5 else None
+    archive_path, out_dir, version = Path(args[0]), Path(args[1]), args[2]
+    expected = args[3].strip().lower() if len(args) == 4 else None
+    keep = read_keep(keep_path) if keep_path else None
     with zipfile.ZipFile(archive_path) as archive:
         try:
             root = archive_root(archive.namelist())
@@ -237,6 +252,12 @@ def main() -> int:
             return 1
         pages = convert(archive, root)
         licence = archive.read(f"{root}LICENSE.md").decode("utf-8")
+
+    if keep is not None:
+        unknown = sorted(keep - {p["n"] for p in pages})
+        if unknown:
+            print(f"warning: {len(unknown)} names in {keep_path} have no page: {' '.join(unknown[:20])}", file=sys.stderr)
+        pages = [p for p in pages if p["n"] in keep]
 
     if "Creative Commons Attribution 4.0" not in licence:
         print("error: the archive's LICENSE.md does not look like CC BY 4.0", file=sys.stderr)

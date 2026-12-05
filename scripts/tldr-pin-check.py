@@ -226,6 +226,16 @@ with tempfile.TemporaryDirectory() as folder:
     result = run(at("nolicence.zip"), at("out-nolicence"))
     check(result.returncode == 1 and "LICENSE.md" in result.stderr and not os.path.exists(at("out-nolicence")),
           "an archive without the licence is refused, since the licence has to travel with the pages")
+    pack(at("listed.zip"), files(count=9600))
+    with open(at("keep.txt"), "w", encoding="utf-8") as handle:
+        handle.write("# a note\n" + "".join(f"tool{n}\n" for n in range(1400)) + "nosuchtool\n")
+    result = subprocess.run([sys.executable, CONVERT, "--keep", at("keep.txt"), at("listed.zip"), at("out-keep"), "2.3"],
+                            capture_output=True, text=True)
+    kept = json.loads(read(os.path.join(at("out-keep"), "tldr.json")) or "{}").get("pages", [])
+    check(result.returncode == 0 and sorted(p["n"] for p in kept) == sorted(f"tool{n}" for n in range(1400)),
+          "with --keep only the named programs are written")
+    check("nosuchtool" in result.stderr, "and a name with no page is pointed out")
+
     pack(at("small.zip"), files(count=10))
     result = run(at("small.zip"), at("out-small"))
     check(result.returncode == 1 and "converted only" in result.stderr, "far fewer pages than expected is still an error")
