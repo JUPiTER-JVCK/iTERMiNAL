@@ -732,8 +732,8 @@ struct CommandBuilder: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             highlighted
-            wbPaneTitle("Visual command builder", trailing: "Edits the command above", theme: theme)
             validation
+            wbPaneTitle("Visual command builder", trailing: "Edits the command above", theme: theme)
             if stages.isEmpty {
                 starter
             } else {
