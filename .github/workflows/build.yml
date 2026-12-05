@@ -364,6 +364,13 @@ jobs:
       - name: Check API lists
         run: python3 scripts/api-lists-check.py
 
+      # The explainer's sentences come from the command table. A few tools still
+      # have a clause written in code, listed in the script; this fails when a
+      # new one appears or a listed one is gone, so the table stays the one
+      # place a command is described.
+      - name: Check explainer clauses
+        run: python3 scripts/explainer-clauses-check.py
+
       # The Cheatsheet data is not in the repo, so it is fetched here, the same
       # way the build job fetches it, to be checked with the harness above.
       - name: Fetch cheatsheet data
