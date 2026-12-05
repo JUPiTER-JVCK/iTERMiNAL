@@ -98,7 +98,7 @@ struct StudioOptions: View {
                         }
                     }
                 }
-                .toggleStyle(.checkbox)
+                .toggleStyle(StudioCheckboxStyle(theme: theme))
                 .disabled(field.disabledReason != nil)
                 if let reason = field.disabledReason {
                     Text(reason).font(.system(size: 10)).foregroundStyle(Color.orange).padding(.leading, 20)
@@ -136,7 +136,7 @@ struct StudioValue: View {
                     get: { field.isExpanded },
                     set: { model.set(field, to: value, expand: $0) }
                 ))
-                .toggleStyle(.checkbox)
+                .toggleStyle(StudioCheckboxStyle(theme: theme))
                 .font(.system(size: 11))
                 .help(field.isExpanded
                     ? "The shell replaces wildcards, variables and ~ before the program sees this."
@@ -228,6 +228,51 @@ struct StudioValue: View {
         panel.message = field.label
         if panel.runModal() == .OK, let url = panel.url {
             model.set(field, to: url.path, expand: false)
+        }
+    }
+}
+
+/// A checkbox in the theme's own colours; the system's fills with the accent colour.
+struct StudioCheckboxStyle: ToggleStyle {
+    let theme: Theme
+
+    func makeBody(configuration: Configuration) -> some View {
+        Face(theme: theme, configuration: configuration)
+    }
+
+    private struct Face: View {
+        let theme: Theme
+        let configuration: ToggleStyleConfiguration
+
+        @Environment(\.isEnabled) private var isEnabled
+
+        var body: some View {
+            Button { configuration.isOn.toggle() } label: {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    box.alignmentGuide(.firstTextBaseline) { $0[.bottom] - 3 }
+                    configuration.label
+                }
+                .opacity(isEnabled ? 1 : 0.45)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityRepresentation {
+                Toggle(isOn: configuration.$isOn) { configuration.label }
+            }
+        }
+
+        private var box: some View {
+            RoundedRectangle(cornerRadius: 4, style: .continuous)
+                .fill(theme.surface.opacity(configuration.isOn ? 1 : 0.5))
+                .overlay(RoundedRectangle(cornerRadius: 4, style: .continuous)
+                    .strokeBorder(theme.textSecondary.opacity(configuration.isOn ? 1 : 0.55)))
+                .overlay {
+                    if configuration.isOn {
+                        Image(systemName: "checkmark").font(.system(size: 9, weight: .bold))
+                            .foregroundStyle(theme.textPrimary)
+                    }
+                }
+                .frame(width: 14, height: 14)
         }
     }
 }
