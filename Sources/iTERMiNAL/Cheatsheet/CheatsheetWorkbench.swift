@@ -175,15 +175,15 @@ struct WorkbenchDock: View {
     @AppStorage("cheatsheet.workbench.collapsed") private var collapsed = false
     @AppStorage("cheatsheet.workbench.height") private var height = 380.0
     @State private var dragStart: Double?
-    @State private var copied = false
     @State private var fillValue = ""
 
     private var x: CommandExplainer.Explanation { model.explanation }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            grip
-            header
+            if !model.expanded { grip }
+            StudioCommandBar(model: model, theme: theme, collapsed: $collapsed, onInsert: onInsert)
+                .padding(.top, model.expanded ? 8 : 0)
             if !collapsed {
                 fills
                 FadedDivider()
@@ -192,7 +192,8 @@ struct WorkbenchDock: View {
                     FadedDivider(axis: .vertical)
                     ScrollView { preview.padding(16).frame(maxWidth: .infinity, alignment: .leading) }
                 }
-                .frame(height: CGFloat(height))
+                .frame(height: model.expanded ? nil : CGFloat(height))
+                .frame(maxHeight: model.expanded ? .infinity : nil)
             }
         }
         .background(theme.sidebar)
@@ -215,51 +216,6 @@ struct WorkbenchDock: View {
                 .onEnded { _ in dragStart = nil })
             .help("Drag to resize the workbench")
             .opacity(collapsed ? 0 : 1)
-    }
-
-    /// One row: the title, the command field, and Copy and Insert at the end.
-    private var header: some View {
-        HStack(spacing: 10) {
-            Button {
-                collapsed.toggle()
-            } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: collapsed ? "chevron.right" : "chevron.down")
-                        .font(.system(size: 9, weight: .semibold))
-                        .frame(width: 10)
-                    Text("Workbench").font(.system(size: 12, weight: .semibold))
-                }
-                .foregroundStyle(theme.textPrimary)
-                .frame(width: 100, alignment: .leading)
-            }
-            .buttonStyle(.plain)
-            .help(collapsed ? "Open the workbench" : "Close the workbench")
-            TextField("Type a command, or press Build on any example", text: $model.text)
-                .textFieldStyle(.plain)
-                .font(.system(size: 13, weight: .medium, design: .monospaced))
-                .autocorrectionDisabled()
-                .onSubmit { onInsert(model.text) }
-                .padding(.horizontal, 10)
-                .frame(height: 28)
-                .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(theme.background))
-                .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(theme.surfaceBorder))
-            Button(copied ? "Copied" : "Copy") {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(model.text, forType: .string)
-                copied = true
-                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { copied = false }
-            }
-            .frame(width: 64)
-            .help("Copy this command")
-            Button("Insert") { onInsert(model.text) }
-                .frame(width: 64)
-                .help("Put this in the composer's input. It is not run.")
-                .disabled(model.text.trimmingCharacters(in: .whitespaces).isEmpty)
-        }
-        .controlSize(.regular)
-        .padding(.horizontal, 16)
-        .padding(.top, 2)
-        .padding(.bottom, 10)
     }
 
     @ViewBuilder

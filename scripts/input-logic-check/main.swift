@@ -21875,6 +21875,15 @@ func checkStudioLogic() {
 }
 checkStudioLogic()
 
+func checkRiskBadge() {
+    for (line, words) in [("rm -rf x", "Destructive"), ("chmod -R 755 .", "Careful"), ("ls -l", "No known risk"),
+                          ("frobnicate --all", "Not fully checked"), ("ls $(frobnicate)", "Not fully checked")] {
+        check(CommandDraft(line).riskBadge == words, "\(line) reads \(words): \(CommandDraft(line).riskBadge ?? "nothing")")
+    }
+    check(CommandDraft("").riskBadge == nil, "an empty line has no badge")
+}
+checkRiskBadge()
+
 // MARK: The command simulator
 
 func checkCommandSimulator() {
