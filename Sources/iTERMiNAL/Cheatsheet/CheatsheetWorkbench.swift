@@ -207,9 +207,15 @@ struct WorkbenchDock: View {
                 fills
                 FadedDivider()
                 HStack(alignment: .top, spacing: 0) {
-                    ScrollView { CommandBuilder(model: model, theme: theme, accent: accent).padding(16).frame(maxWidth: .infinity, alignment: .leading) }
+                    VStack(spacing: 0) {
+                        builderHeader
+                        ScrollView { CommandBuilder(model: model, theme: theme, accent: accent).padding(16).frame(maxWidth: .infinity, alignment: .leading) }
+                    }
                     FadedDivider(axis: .vertical)
-                    ScrollView { preview.padding(16).frame(maxWidth: .infinity, alignment: .leading) }
+                    VStack(spacing: 0) {
+                        previewHeader
+                        ScrollView { preview.padding(16).frame(maxWidth: .infinity, alignment: .leading) }
+                    }
                 }
                 .frame(height: model.expanded ? nil : CGFloat(height))
                 .frame(maxHeight: model.expanded ? .infinity : nil)
@@ -326,9 +332,34 @@ struct WorkbenchDock: View {
 
     // MARK: Preview
 
+    // The two headers stay put while their panes scroll.
+    private var builderHeader: some View {
+        HStack(spacing: 8) {
+            Text("VISUAL COMMAND BUILDER").font(.system(size: 10, weight: .semibold)).tracking(0.6)
+                .foregroundStyle(theme.textSecondary).lineLimit(1)
+            Spacer(minLength: 0)
+            StudioCheck(model: model, theme: theme).font(.system(size: 11))
+        }
+        .frame(height: 14)
+        .padding(.horizontal, 16).padding(.top, 14)
+    }
+
+    private var previewHeader: some View {
+        HStack(spacing: 8) {
+            StudioRisk(model: model, theme: theme)
+                .textCase(.uppercase)
+            Spacer(minLength: 0)
+            Text(x.lens != nil ? "PREVIEW · DIAGRAM" : "PREVIEW")
+                .foregroundStyle(theme.textSecondary).lineLimit(1)
+                .help("Worked out on a made-up folder, ~/projects/atlas. Nothing is run.")
+        }
+        .font(.system(size: 10, weight: .semibold)).tracking(0.6)
+        .frame(height: 14)
+        .padding(.horizontal, 16).padding(.top, 14)
+    }
+
     private var preview: some View {
         VStack(alignment: .leading, spacing: 10) {
-            paneTitle(x.lens != nil ? "Preview · diagram" : "Preview", trailing: "Made-up folder ~/projects/atlas · nothing is run")
             if let lens = x.lens {
                 lensView(lens)
             } else if !model.pipelines.contains(where: { $0.stages.contains { $0.stage.command != nil } }) {
@@ -759,7 +790,6 @@ struct CommandBuilder: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             validation
-            wbPaneTitle("Visual command builder", trailing: "Edits the command above", theme: theme)
             if stages.isEmpty {
                 starter
             } else {

@@ -39,58 +39,21 @@ struct StudioCommandBar: View {
                 .frame(height: 28)
                 .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(theme.background))
                 .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(theme.surfaceBorder))
-            readings
+            // Closed, the pane headers that carry these are out of sight.
+            if collapsed, !isEmpty {
+                VStack(alignment: .leading, spacing: 2) {
+                    StudioRisk(model: model, theme: theme)
+                    StudioCheck(model: model, theme: theme)
+                }
+                .font(.system(size: 11, weight: .medium))
+                .fixedSize()
+            }
             actions
         }
         .controlSize(.regular)
         .padding(.horizontal, 16)
         .padding(.top, 2)
         .padding(.bottom, 10)
-    }
-
-    /// What the text of the line says: its risk, and under that whether anything needs a look.
-    @ViewBuilder
-    private var readings: some View {
-        if !isEmpty {
-            VStack(alignment: .leading, spacing: 2) {
-                risk
-                check
-            }
-            .font(.system(size: 12, weight: .medium))
-            .lineLimit(1)
-            .fixedSize()
-        }
-    }
-
-    /// The draft's reading of the risk. The reasons are in the Blueprint, and here on hover.
-    @ViewBuilder
-    private var risk: some View {
-        if let words = model.draft.riskBadge {
-            let level = model.draft.risk.level
-            let tint: Color = level == .destructive ? .red : (level == .careful ? .orange : theme.textSecondary)
-            let reasons = model.draft.risk.reasons.map(\.text)
-            Text(words)
-                .foregroundStyle(tint)
-                .help(reasons.isEmpty ? "Read from the text of the command. It is not a promise that the command is harmless." : reasons.joined(separator: "\n"))
-                .accessibilityLabel("Risk: \(words)")
-        }
-    }
-
-    /// A count here; the builder lists what each one is.
-    @ViewBuilder
-    private var check: some View {
-        let issues = model.issues
-        if issues.isEmpty {
-            Label("The command checks out", systemImage: "checkmark.circle.fill")
-                .foregroundStyle(Color(nsColor: .systemGreen))
-        } else {
-            let danger = issues.contains { $0.level == .danger }
-            let tint: Color = danger ? .red : (issues.contains { $0.level == .warn } ? .orange : theme.textSecondary)
-            Label(issues.count == 1 ? "1 thing to check" : "\(issues.count) things to check",
-                  systemImage: danger ? "xmark.octagon.fill" : "exclamationmark.triangle.fill")
-                .foregroundStyle(tint)
-                .help(issues.map(\.text).joined(separator: "\n"))
-        }
     }
 
     /// Copy, Insert and Expand, drawn as the window bar's buttons are.
@@ -115,5 +78,53 @@ struct StudioCommandBar: View {
                 model.expanded.toggle()
             }
         }
+    }
+}
+
+/// The draft's reading of the risk. The reasons are in the Blueprint, and here on hover.
+struct StudioRisk: View {
+    @ObservedObject var model: WorkbenchModel
+    let theme: Theme
+
+    var body: some View {
+        if let words = model.draft.riskBadge {
+            let level = model.draft.risk.level
+            let tint: Color = level == .destructive ? .red : (level == .careful ? .orange : theme.textSecondary)
+            let reasons = model.draft.risk.reasons.map(\.text)
+            Text(words)
+                .foregroundStyle(tint)
+                .lineLimit(1)
+                .help(reasons.isEmpty ? "Read from the text of the command. It is not a promise that the command is harmless." : reasons.joined(separator: "\n"))
+                .accessibilityLabel("Risk: \(words)")
+        }
+    }
+}
+
+/// Whether anything in the line needs a look. A count; the builder lists what each one is.
+struct StudioCheck: View {
+    @ObservedObject var model: WorkbenchModel
+    let theme: Theme
+
+    var body: some View {
+        if !model.text.trimmingCharacters(in: .whitespaces).isEmpty {
+            let issues = model.issues
+            if issues.isEmpty {
+                label("The command checks out", "checkmark.circle.fill", Color(nsColor: .systemGreen))
+            } else {
+                let danger = issues.contains { $0.level == .danger }
+                label(issues.count == 1 ? "1 thing to check" : "\(issues.count) things to check",
+                      danger ? "xmark.octagon.fill" : "exclamationmark.triangle.fill",
+                      danger ? .red : (issues.contains { $0.level == .warn } ? .orange : theme.textSecondary))
+                    .help(issues.map(\.text).joined(separator: "\n"))
+            }
+        }
+    }
+
+    private func label(_ words: String, _ symbol: String, _ tint: Color) -> some View {
+        HStack(spacing: 4) {
+            Image(systemName: symbol)
+            Text(words).lineLimit(1)
+        }
+        .foregroundStyle(tint)
     }
 }
