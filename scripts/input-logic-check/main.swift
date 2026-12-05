@@ -21306,6 +21306,91 @@ func checkCommandSentences() {
 }
 checkCommandSentences()
 
+// MARK: Whole-table invariants (phase 4)
+
+func checkCommandTable() {
+    typealias X = CommandExplainer
+
+    // --- Which placeholder names mean a type is a rule of its own, so it is pinned, including the names deliberately left as text.
+    let inference: [(String?, ValueKind)] = [
+        ("file", .file), ("path", .file), ("dir", .folder), ("folder", .folder), ("directory", .folder), ("glob", .glob), ("regex", .regex),
+        ("num", .number), ("number", .number), ("levels", .number), ("depth", .number), ("count", .signedNumber), ("bytes", .signedNumber),
+        ("pattern", .text), ("n", .text), ("seconds", .text), ("pid", .text), ("port", .text), ("days", .text), ("size", .text),
+        ("message", .text), ("", .text), (nil, .text),
+    ]
+    for (name, kind) in inference {
+        check(ValueKind.inferred(fromPlaceholder: name) == kind, "<\(name ?? "none")> is read as \(kind)")
+    }
+
+    // --- Every flag of every tool, used the way the table says, is accepted; its explanation says something; its risk is worked out.
+    func sample(_ e: SpecEntry) -> String? {
+        switch e.valueKind {
+        case nil: return nil
+        case .text?: return "x"
+        case .number?: return "3"
+        case .signedNumber?: return "+3"
+        case .file?: return "a.txt"
+        case .folder?: return "dir"
+        case .glob?: return "'*.x'"
+        case .regex?: return "'x.*'"
+        case .choice(let choices)?: return choices.first?.value ?? "x"
+        }
+    }
+    func line(_ tool: String, _ sub: SpecEntry?, _ e: SpecEntry) -> String {
+        var words = [tool]
+        if let sub { words.append(sub.names[0]) }
+        let name = e.names[0]
+        if name.hasSuffix("=") { words.append(name + (sample(e) ?? "x")) }
+        else { words.append(name); if let v = sample(e) { words.append(v) } }
+        return words.joined(separator: " ")
+    }
+    var lines = 0, risky = 0
+    for tool in CommandSpecs.toolNames {
+        guard let spec = CommandSpecs.spec(named: tool) else { continue }
+        var scopes: [SpecEntry?] = [nil]
+        scopes.append(contentsOf: spec.subcommands.map { Optional($0) })
+        for sub in scopes {
+            for e in spec.options(after: sub) {
+                let text = line(tool, sub, e)
+                lines += 1
+                let ex = X.explain(text)
+                let bad = ex.issues.filter { $0.text.contains("is not a flag") || $0.text.contains("needs a value") || $0.text.contains(" takes ") }
+                check(bad.isEmpty, "\(text) raises no complaint about its own flag: \(bad.map(\.text))")
+                check(!ex.sentence.isEmpty, "\(text) has a sentence")
+                if e.risk > .normal { risky += 1; check(ex.risk.level >= e.risk, "\(text) is at least as risky as its flag (\(e.risk))") }
+            }
+        }
+    }
+    check(risky >= 1, "the sweep met a flag the table marks risky (\(risky))")
+    check(lines > 800, "the sweep covered the table (\(lines) lines)")
+
+    // --- A value with awkward characters, quoted for the shell, comes back as that flag's value.
+    let awkward = ["a b", "it's", "*.log", "$HOME", "a;b", "a|b", "日本"]
+    var round = 0
+    for tool in CommandSpecs.toolNames {
+        guard let spec = CommandSpecs.spec(named: tool) else { continue }
+        for e in spec.options(after: nil) where e.takesSeparateValue && !e.names[0].hasSuffix("=") {
+            for v in awkward {
+                round += 1
+                let ex = X.explain("\(tool) \(e.names[0]) \(X.shellQuote(v))")
+                check(ex.stages.count == 1 && ex.stages[0].uses.first?.value == v, "\(tool) \(e.names[0]) reads \(v.debugDescription) back: \(String(describing: ex.stages.first?.uses.first?.value))")
+            }
+        }
+    }
+    check(round > 1100, "the round-trip sweep covered the table (\(round))")
+
+    // --- Risk tiers the hard-coded rules assign are pinned, since which tier is a judgement.
+    func risk(_ l: String) -> Risk { X.explain(l).risk.level }
+    check(risk("chmod 777 f") == .careful && risk("chmod 644 f") == .normal, "chmod 777, not 644")
+    check(risk("sed -i '' s/a/b/ f") == .careful && risk("sed s/a/b/ f") == .normal, "sed -i edits in place, sed does not")
+    check(risk("rm -i f") == .destructive, "rm -i still removes")
+    check(risk("echo x | sudo tee f") == .careful, "sudo anywhere in a pipe")
+    check(X.explain("rm -rf x").risk.level != .normal && !X.explain("rm -rf x").risk.reasons.isEmpty, "a risk always comes with its reasons")
+    for l in ["ls", "cat f", "git status", "find . -name x", "echo hi"] {
+        check(X.explain(l).risk.reasons.isEmpty, "\(l): nothing flagged, which is not the same as safe")
+    }
+}
+checkCommandTable()
 
 // MARK: The command simulator
 
