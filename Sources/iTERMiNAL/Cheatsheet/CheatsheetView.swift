@@ -55,6 +55,8 @@ struct CheatsheetView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        // Before the sheet, which keeps the system's buttons.
+        .buttonStyle(StudioButtonStyle(theme: theme))
         .onAppear {
             searchFocused = true
             cheats.loadMoreIfNeeded()

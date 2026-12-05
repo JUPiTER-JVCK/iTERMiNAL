@@ -87,7 +87,7 @@ struct StudioOptions: View {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Text(field.label)
                             .font(.system(size: 12, weight: .medium, design: .monospaced))
-                            .foregroundStyle(Color(nsColor: .systemTeal))
+                            .foregroundStyle(theme.textPrimary)
                         Text(field.detail)
                             .font(.system(size: 11)).foregroundStyle(theme.textSecondary)
                             .fixedSize(horizontal: false, vertical: true)
@@ -214,7 +214,7 @@ struct StudioValue: View {
                 Text(value.isEmpty ? "choose" : choices.first { $0.value == value }.map { "\($0.value)   \($0.label)" } ?? value)
                     .font(.system(size: 12, design: .monospaced))
             }
-            .menuStyle(.borderlessButton)
+            .menuStyle(.button)
             .fixedSize()
         }
     }

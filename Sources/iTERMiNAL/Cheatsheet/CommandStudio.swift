@@ -128,3 +128,38 @@ struct StudioCheck: View {
         .foregroundStyle(tint)
     }
 }
+
+/// The page's text buttons: the theme's surface and text, where the system would tint them with
+/// the accent colour.
+struct StudioButtonStyle: ButtonStyle {
+    let theme: Theme
+
+    func makeBody(configuration: Configuration) -> some View {
+        Face(theme: theme, configuration: configuration)
+    }
+
+    private struct Face: View {
+        let theme: Theme
+        let configuration: ButtonStyleConfiguration
+
+        @State private var hovering = false
+        @Environment(\.isEnabled) private var isEnabled
+        @Environment(\.controlSize) private var controlSize
+
+        var body: some View {
+            let small = controlSize == .small || controlSize == .mini
+            configuration.label
+                .font(.system(size: small ? 11 : 12, weight: .medium))
+                .foregroundStyle(theme.textPrimary)
+                .lineLimit(1)
+                .padding(.horizontal, small ? 8 : 10)
+                .frame(minHeight: small ? 22 : 26)
+                .background(RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(theme.surface.opacity(configuration.isPressed || hovering ? 1 : 0.6)))
+                .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(theme.surfaceBorder))
+                .opacity(isEnabled ? 1 : 0.45)
+                .contentShape(Rectangle())
+                .onHover { hovering = $0 }
+        }
+    }
+}

@@ -221,6 +221,7 @@ struct WorkbenchDock: View {
                 .frame(maxHeight: model.expanded ? .infinity : nil)
             }
         }
+        .buttonStyle(StudioButtonStyle(theme: theme))
         .background(theme.sidebar)
     }
 
@@ -915,7 +916,7 @@ struct CommandBuilder: View {
             } label: {
                 Text(st.subcommand?.names[0] ?? "subcommand")
             }
-            .menuStyle(.borderlessButton)
+            .menuStyle(.button)
             .fixedSize()
             .help("Choose what \(program) should do")
         }
@@ -939,7 +940,7 @@ struct CommandBuilder: View {
                         .font(.system(size: 11)).foregroundStyle(theme.textSecondary)
                 }
             }
-            .menuStyle(.borderlessButton)
+            .menuStyle(.button)
             .fixedSize()
             .padding(.leading, 10)
             .help("Change how this step is joined to the one before")
@@ -955,7 +956,7 @@ struct CommandBuilder: View {
             } label: {
                 Label("Add step", systemImage: "plus.circle")
             }
-            .menuStyle(.borderlessButton)
+            .menuStyle(.button)
             .fixedSize()
             .help("Join another program on, as a pipe or a condition")
             Menu {
@@ -965,7 +966,7 @@ struct CommandBuilder: View {
             } label: {
                 Label("Redirect", systemImage: "arrow.right.doc.on.clipboard")
             }
-            .menuStyle(.borderlessButton)
+            .menuStyle(.button)
             .fixedSize()
             .help("Send the output to a file")
             Spacer(minLength: 0)
