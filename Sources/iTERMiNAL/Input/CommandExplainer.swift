@@ -562,42 +562,44 @@ enum CommandExplainer {
         return nil
     }
 
+    /// The slot of the tool's table that argument `i` of `st` falls in, if the table names its arguments.
+    ///
+    /// Slots whose `unless:` flag is on the line are left out. With a `last` slot and two or more
+    /// arguments, the final argument takes it; any other takes the slot at its place, the last of
+    /// them covering the rest.
+    static func argSlot(_ st: Stage, _ i: Int) -> ArgSlot? {
+        guard let spec = st.spec, !spec.args.isEmpty else { return nil }
+        let present = spec.args.filter { slot in slot.unless.isEmpty || !st.hasAny(slot.unless) }
+        let last = present.first(where: \.isLast)
+        let rest = present.filter { !$0.isLast }
+        if let last, st.positional.count > 1, i == st.positional.count - 1 { return last }
+        if rest.isEmpty { return last }
+        return rest[min(i, rest.count - 1)]
+    }
+
     private static func positionalRole(_ st: Stage, _ i: Int, _ w: Word) -> String {
+        if let slot = argSlot(st, i) { return slot.role }
         let c = st.command ?? "", total = st.positional.count, v = w.value
         let file = "A file to read"
         switch c {
         case "ls": return v == "." ? "The current folder" : "A folder or file to list"
-        case "cat", "head", "tail", "wc", "cut", "sort": return file
         case "uniq": return i == 0 ? file : "Where to write the result"
         case "grep": return (i == 0 && !st.has("-e", "-f", "--regexp=", "--file=")) ? "The pattern to look for" : "A file to search"
         case "sed": return (i == 0 && !st.has("-e", "-f")) ? "The edit to apply" : "A file to edit"
         case "awk": return (i == 0 && !st.has("-f")) ? "The awk program, run on every line" : "A file to read"
         case "find": return i == 0 ? "Where to start looking" : "A path to search"
-        case "echo": return "Text to print"
         case "cp": return i == total - 1 && total > 1 ? "Where to copy to" : "What to copy"
         case "mv": return i == total - 1 && total > 1 ? "Where to move it to (or the new name)" : "What to move"
-        case "rm": return "What to delete"
-        case "mkdir": return "The folder to make"
         case "ln": return i == 0 ? "What to link to" : "The name of the link"
         case "chmod": return i == 0 ? "The new permissions" : "A file to change"
         case "chown": return i == 0 ? "The new owner" : "A file to change"
-        case "kill": return "A process ID"
-        case "ping": return "The machine to contact"
-        case "curl": return "The address (URL)"
         case "ssh": return i == 0 ? "Where to connect (user@host)" : "A command to run there"
         case "scp": return i == total - 1 ? "Where to copy to" : "What to copy"
-        case "du": return "A folder or file to measure"
-        case "df": return "A volume or folder"
-        case "open": return "What to open"
-        case "pbcopy": return "Unused: pbcopy reads what is piped in"
         case "diff": return i == 0 ? "The first file or folder" : "The second file or folder"
         case "zip": return i == 0 ? "The archive to make" : "What to put in it"
         case "unzip": return i == 0 ? "The archive to open" : "What to extract"
-        case "tar": return "A file or folder"
         case "xargs": return i == 0 ? "The command to run on each input" : "An argument for that command"
         case "jq": return i == 0 ? "The jq filter" : "A JSON file"
-        case "mdfind": return "What to search for"
-        case "lsof": return "A file to check"
         case "git": return gitPositional(st, i, w)
         default:
             if let name = placeholderName(v), !name.isEmpty { return "Yours to fill in: \(name)" }

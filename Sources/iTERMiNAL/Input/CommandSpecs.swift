@@ -125,6 +125,22 @@ struct SpecEntry: Equatable {
     }
 }
 
+/// What a plain argument (one that is not a flag or a flag's value) is, by its place.
+///
+/// A tool lists its slots in order. The last slot covers every argument past it, so
+/// `ln`'s "The name of the link" is the second slot and the rest.
+struct ArgSlot: Equatable {
+    var role: String
+    /// What the argument is, when the table says (`kind:`); text otherwise.
+    var kind: ValueKind = .text
+    /// Taken only by the final argument, and only when there are two or more
+    /// (`cp a b c`: the destination; `cp a`: just something to copy).
+    var isLast = false
+    /// The slot is not there when any of these flags is: `grep -e x file` has no
+    /// pattern argument, since the flag gave it.
+    var unless: [String] = []
+}
+
 /// What the composer knows about one tool.
 struct CommandSpec: Equatable {
     var name: String
@@ -134,6 +150,9 @@ struct CommandSpec: Equatable {
     var subcommands: [SpecEntry] = []
     /// A subcommand's flags, by the subcommand's first name.
     var subcommandOptions: [String: [SpecEntry]] = [:]
+    /// What its plain arguments are, in order. Empty for a tool whose arguments
+    /// are named in code (`CommandExplainer.positionalRole`).
+    var args: [ArgSlot] = []
 
     var hasSubcommands: Bool { !subcommands.isEmpty }
 
@@ -166,6 +185,10 @@ struct CommandSpec: Equatable {
 ///
 /// `NAMES` are comma-separated. `-m <message>` takes the next word as its value;
 /// `--author=<pattern>` takes it after the `=`.
+///
+/// `arg | ROLE` says what a plain argument is, in order, with the same optional parts and
+/// `unless: -e, -f` (the slot is absent when any of those flags is) and a bare `last`
+/// (the final argument, when there are two or more). The final slot covers any more.
 ///
 /// A `sub`, `opt` or `sopt` line may end with more ` | key: value` parts:
 ///
@@ -203,6 +226,14 @@ enum CommandSpecs {
             if spec.options.isEmpty && spec.subcommands.isEmpty {
                 problems.append("\(spec.name) has nothing in it")
             }
+            // A flag named here that the tool does not have would never be seen, and the
+            // slot would always be there.
+            let flags = Set(spec.options.flatMap(\.names) + spec.subcommandOptions.values.flatMap { $0.flatMap(\.names) })
+            for slot in spec.args {
+                for name in slot.unless where !flags.contains(name) {
+                    problems.append("\(spec.name): `\(name)` in `unless:` is not a flag of \(spec.name)")
+                }
+            }
             specs[spec.name] = spec
             current = nil
         }
@@ -225,7 +256,7 @@ enum CommandSpecs {
             let fixedParts: Int
             switch directive {
             case "opt", "sopt": fixedParts = 3
-            case "sub": fixedParts = 2
+            case "sub", "arg": fixedParts = 2
             default: fixedParts = allParts.count
             }
             let parts = Array(allParts.prefix(fixedParts))
@@ -260,6 +291,23 @@ enum CommandSpecs {
                 apply(attributes, to: &entry, isOption: false, problem: problem)
                 if let clash = clashing(entry, with: current!.subcommands) { problem("\(clash) is given twice") }
                 current!.subcommands.append(entry)
+
+            case "arg":
+                guard current != nil, parts.count == 2, argument.isEmpty else {
+                    problem("an arg line is `arg | role`, inside a cmd")
+                    continue
+                }
+                let role = parts[1].trimmingCharacters(in: .whitespaces)
+                guard !role.isEmpty, role.count <= maxDetailLength, !role.hasSuffix(".") else {
+                    problem("a role is one line of at most \(maxDetailLength) characters with no full stop")
+                    continue
+                }
+                var slot = ArgSlot(role: role)
+                applySlot(attributes, to: &slot, problem: problem)
+                if slot.isLast, current!.args.contains(where: \.isLast) { problem("a tool has one last argument") }
+                if slot.isLast, current!.args.isEmpty { problem("the last argument comes after another one") }
+                if current!.args.contains(where: \.isLast) { problem("no argument comes after the last one") }
+                current!.args.append(slot)
 
             case "sopt":
                 guard current != nil, parts.count == 3, !argument.isEmpty else {
@@ -318,6 +366,39 @@ enum CommandSpecs {
                 if let kind = parseKind(value, problem: problem) { entry.kind = kind }
             default:
                 problem("`\(key):` is not a part a line can have (they are kind and risk)")
+            }
+        }
+    }
+
+    /// The trailing parts of an `arg` line: `kind: regex`, `unless: -e, -f` and the bare word `last`.
+    private static func applySlot(_ attributes: [String], to slot: inout ArgSlot, problem: (String) -> Void) {
+        var seen = Set<String>()
+        for attribute in attributes {
+            let text = attribute.trimmingCharacters(in: .whitespaces)
+            if text == "last" {
+                if !seen.insert("last").inserted { problem("`last` is given twice") }
+                slot.isLast = true
+                continue
+            }
+            guard let colon = text.firstIndex(of: ":") else {
+                problem("`\(text)` is not `last` or a `key: value` part")
+                continue
+            }
+            let key = text[..<colon].trimmingCharacters(in: .whitespaces)
+            let value = text[text.index(after: colon)...].trimmingCharacters(in: .whitespaces)
+            guard seen.insert(key).inserted else {
+                problem("`\(key):` is given twice")
+                continue
+            }
+            switch key {
+            case "kind":
+                if let kind = parseKind(value, problem: problem) { slot.kind = kind }
+            case "unless":
+                let names = value.components(separatedBy: ",").map { $0.trimmingCharacters(in: .whitespaces) }
+                if names.contains(where: \.isEmpty) { problem("`unless:` is a list of flags, separated by commas") }
+                else { slot.unless = names }
+            default:
+                problem("`\(key):` is not a part an arg line can have (they are kind, unless and last)")
             }
         }
     }
@@ -618,6 +699,7 @@ enum CommandSpecs {
     opt | -v | Show each file as it is moved
 
     cmd rm
+    arg | What to delete
     opt | -r, -R | Remove folders and everything in them
     opt | -f | Never ask; ignore files that do not exist
     opt | -i | Ask before each removal
@@ -625,6 +707,7 @@ enum CommandSpecs {
     opt | -d | Remove empty folders too
 
     cmd mkdir
+    arg | The folder to make
     opt | -p | Make parent folders as needed
     opt | -m <mode> | Set the mode of the new folder
     opt | -v | Show each folder as it is made
@@ -636,6 +719,7 @@ enum CommandSpecs {
     opt | -v | Show each link as it is made
 
     cmd cat
+    arg | A file to read
     opt | -n | Number every line
     opt | -b | Number the lines that are not blank
     opt | -s | Squeeze runs of blank lines into one
@@ -645,10 +729,12 @@ enum CommandSpecs {
     opt | -u | Do not buffer the output
 
     cmd head
+    arg | A file to read
     opt | -n <count> | Number of lines to show
     opt | -c <bytes> | Number of bytes to show
 
     cmd tail
+    arg | A file to read
     opt | -n <count> | Number of lines to show
     opt | -c <bytes> | Number of bytes to show
     opt | -f | Keep showing new lines as they are added
@@ -656,12 +742,14 @@ enum CommandSpecs {
     opt | -r | Show the lines in reverse order
 
     cmd wc
+    arg | A file to read
     opt | -l | Count lines
     opt | -w | Count words
     opt | -c | Count bytes
     opt | -m | Count characters
 
     cmd sort
+    arg | A file to read
     opt | -n | Compare as numbers
     opt | -r | Reverse the order
     opt | -u | Keep only the first of equal lines
@@ -734,6 +822,7 @@ enum CommandSpecs {
     opt | -not | Reverse the next test
 
     cmd tar
+    arg | A file or folder
     opt | -c | Create an archive
     opt | -x | Extract an archive
     opt | -t | List what is in an archive
@@ -757,6 +846,7 @@ enum CommandSpecs {
     opt | -q | Quiet
 
     cmd du
+    arg | A folder or file to measure
     opt | -h | Sizes people can read
     opt | -s | Show only a total for each argument
     opt | -d <depth> | Go this many levels down
@@ -766,6 +856,7 @@ enum CommandSpecs {
     opt | -k | Sizes in kilobytes
 
     cmd df
+    arg | A volume or folder
     opt | -h | Sizes people can read (powers of 1024)
     opt | -H | Sizes people can read (powers of 1000)
     opt | -k | Sizes in kilobytes
@@ -780,6 +871,7 @@ enum CommandSpecs {
 
     # --- network and remote --------------------------------------------------
     cmd curl
+    arg | The address (URL)
     opt | -s, --silent | No progress meter or error messages
     opt | -S, --show-error | Show errors even with -s
     opt | -L, --location | Follow redirects
@@ -849,6 +941,7 @@ enum CommandSpecs {
 
     # --- macOS ---------------------------------------------------------------
     cmd open
+    arg | What to open
     opt | -a <app> | Open with this application
     opt | -b <bundle-id> | Open with the application that has this bundle id
     opt | -e | Open in TextEdit
@@ -1414,6 +1507,7 @@ enum CommandSpecs {
     opt | -v | Print each file as it is changed
     opt | -h | Change a link itself, not what it points to
     cmd kill
+    arg | A process ID
     opt | -s <signal> | Send this signal by name
     opt | -l | List the signal names
     opt | -9 | Stop at once (KILL); the program gets no chance to clean up
@@ -1439,6 +1533,7 @@ enum CommandSpecs {
     opt | -o <columns> | Choose the columns to show
     opt | -w | Use a wider line
     cmd lsof
+    arg | A file to check
     opt | -i <address> | Network connections, for example :8080
     opt | -t | Print only process IDs
     opt | -p <pid> | Files opened by this process
@@ -1447,13 +1542,16 @@ enum CommandSpecs {
     opt | -n | Do not look up host names
     opt | -c <name> | Processes whose command starts with this
     cmd mdfind
+    arg | What to search for
     opt | -name <name> | Match file names only
     opt | -onlyin <folder> | Search only inside this folder
     opt | -count | Print how many matched, not the matches
     opt | -0 | Separate results with NUL (for xargs -0)
     cmd pbcopy
+    arg | Unused: pbcopy reads what is piped in
     opt | -pboard <name> | Use this pasteboard instead of the general one
     cmd ping
+    arg | The machine to contact
     opt | -c <count> | Stop after this many replies
     opt | -i <seconds> | Wait this long between packets
     opt | -t <seconds> | Give up after this long
@@ -1508,10 +1606,12 @@ enum CommandSpecs {
     opt | -d | Show only lines that are repeated
     opt | -u | Show only lines that are not repeated
     cmd cut
+    arg | A file to read
     opt | -d <char> | Fields are separated by this character
     opt | -f <list> | Keep these fields, for example 1,3 or 2-4
     opt | -c <list> | Keep these character positions
     cmd echo
+    arg | Text to print
     opt | -n | Do not print the final newline
     """
     // swiftlint:enable line_length
