@@ -7,6 +7,8 @@ struct StudioCommandBar: View {
     @ObservedObject var model: WorkbenchModel
     let theme: Theme
     @Binding var collapsed: Bool
+    /// Too narrow for the word beside the arrow.
+    var narrow = false
     let onInsert: (String) -> Void
 
     @State private var copied = false
@@ -23,18 +25,28 @@ struct StudioCommandBar: View {
                     Image(systemName: collapsed ? "chevron.right" : "chevron.down")
                         .font(.system(size: 9, weight: .semibold))
                         .frame(width: 10)
-                    Text("Workbench").font(.system(size: 12, weight: .semibold))
+                    if !narrow { Text("Workbench").font(.system(size: 12, weight: .semibold)) }
                 }
                 .foregroundStyle(theme.textPrimary)
-                .frame(width: 100, alignment: .leading)
+                .frame(width: narrow ? 18 : 100, height: 24, alignment: .leading)
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .help(collapsed ? "Open the workbench" : "Close the workbench")
+            .accessibilityLabel("Workbench")
+            .accessibilityValue(collapsed ? "closed" : "open")
             TextField("Type a command, or press Build on any example", text: $model.text)
                 .textFieldStyle(.plain)
                 .font(.system(size: 13, weight: .medium, design: .monospaced))
                 .autocorrectionDisabled()
                 .onSubmit { onInsert(model.text) }
+                // The field takes Escape for itself, so the dock never hears it from here.
+                .onKeyPress(.escape) {
+                    guard model.expanded else { return .ignored }
+                    model.expanded = false
+                    return .handled
+                }
+                .accessibilityLabel("Command")
                 .padding(.horizontal, 10)
                 .frame(height: 28)
                 .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(theme.background))
@@ -81,7 +93,7 @@ struct StudioCommandBar: View {
     }
 }
 
-/// The draft's reading of the risk. The reasons are in the Blueprint, and here on hover.
+/// The draft's reading of the risk, in a word or two. The reasons are in the Blueprint, and here on hover.
 struct StudioRisk: View {
     @ObservedObject var model: WorkbenchModel
     let theme: Theme
@@ -109,7 +121,9 @@ struct StudioCheck: View {
         if !model.text.trimmingCharacters(in: .whitespaces).isEmpty {
             let issues = model.issues
             if issues.isEmpty {
-                label("The command checks out", "checkmark.circle.fill", Color(nsColor: .systemGreen))
+                let read = model.draft.uncheckedParts.isEmpty
+                label(model.draft.nothingFoundWords, read ? "checkmark.circle.fill" : "questionmark.circle",
+                      read ? Color(nsColor: .systemGreen) : theme.textSecondary)
             } else {
                 let danger = issues.contains { $0.level == .danger }
                 label(issues.count == 1 ? "1 thing to check" : "\(issues.count) things to check",
@@ -126,6 +140,8 @@ struct StudioCheck: View {
             Text(words).lineLimit(1)
         }
         .foregroundStyle(tint)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(words)
     }
 }
 
@@ -188,17 +204,15 @@ struct StudioSegments<Value: Hashable>: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityAddTraits(on ? .isSelected : [])
             }
         }
         .padding(2)
         .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(theme.surface.opacity(0.45)))
         .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(theme.surfaceBorder))
         .fixedSize()
-        .accessibilityRepresentation {
-            Picker(title, selection: $selection) {
-                ForEach(options, id: \.value) { Text($0.label).tag($0.value) }
-            }
-            .pickerStyle(.segmented)
-        }
+        // The buttons themselves are read, so that each is found where it is drawn.
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(title)
     }
 }

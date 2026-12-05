@@ -1,0 +1,122 @@
+import SwiftUI
+
+// What the Studio has found about the line: the risk reading with its reasons, and the checks sorted
+// by what each is about. Read from the text and from what is on disk; nothing is run.
+
+/// The risk reading in full: the word for it, why, and what was not assessed.
+struct StudioRiskBanner: View {
+    @ObservedObject var model: WorkbenchModel
+    let theme: Theme
+
+    var body: some View {
+        if let words = model.draft.riskBadge {
+            let risk = model.draft.risk
+            let tint: Color = risk.level == .destructive ? .red : (risk.level == .careful ? .orange : theme.textSecondary)
+            let unread = model.draft.uncheckedParts
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 6) {
+                    Image(systemName: risk.level == .normal ? "info.circle" : "exclamationmark.triangle.fill")
+                        .accessibilityHidden(true)
+                    Text(words)
+                }
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(tint)
+                ForEach(Array(risk.reasons.enumerated()), id: \.offset) { _, reason in
+                    line(reason.text, theme.textPrimary)
+                }
+                if !unread.isEmpty {
+                    line("Not assessed: \(unread.joined(separator: ", ")). Nothing is known about what that does.", theme.textPrimary)
+                }
+                Text("Read from the text of the command. It is not a promise about what running it will do.")
+                    .font(.system(size: 10)).foregroundStyle(theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(risk.level == .normal ? theme.surface : tint.opacity(0.12)))
+            .accessibilityElement(children: .combine)
+        }
+    }
+
+    private func line(_ words: String, _ tint: Color) -> some View {
+        Text(words).font(.system(size: 12)).foregroundStyle(tint).fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// The checks in three lists: how the line is put together, which flags go together, and what the
+/// line runs that can be seen on this Mac.
+struct StudioChecks: View {
+    @ObservedObject var model: WorkbenchModel
+    let theme: Theme
+
+    var body: some View {
+        if !model.text.trimmingCharacters(in: .whitespaces).isEmpty {
+            let checks = CommandDraft.checks(for: model.explanation, presence: Self.presence)
+            VStack(alignment: .leading, spacing: 10) {
+                issues("Structure", checks.structural)
+                issues("Compatibility", checks.compatibility)
+                if !checks.environment.isEmpty { environment(checks.environment) }
+            }
+            .padding(10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(theme.background))
+            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(theme.surfaceBorder))
+        }
+    }
+
+    /// Looks a program up without running it.
+    private static func presence(_ name: String) -> CommandDraft.Presence {
+        if CommandResolver.isBuiltin(name) { return .builtIn }
+        return CommandResolver.shared.isKnown(name, workingDirectory: nil) ? .found : .notChecked
+    }
+
+    private func title(_ words: String) -> some View {
+        Text(words.uppercased()).font(.system(size: 10, weight: .semibold)).tracking(0.6)
+            .foregroundStyle(theme.textSecondary)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    private func issues(_ name: String, _ found: [CommandExplainer.Issue]) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            title(name)
+            if found.isEmpty {
+                Text("Nothing found").font(.system(size: 12)).foregroundStyle(theme.textSecondary)
+            }
+            ForEach(Array(found.enumerated()), id: \.offset) { _, issue in
+                let tint: Color = issue.level == .danger ? .red : (issue.level == .warn ? .orange : theme.textSecondary)
+                row(issue.level == .danger ? "xmark.octagon.fill" : (issue.level == .warn ? "exclamationmark.triangle.fill" : "info.circle"),
+                    tint, issue.text, said: issue.level == .danger ? "Error: " : (issue.level == .warn ? "Warning: " : ""))
+            }
+        }
+    }
+
+    private func environment(_ programs: [CommandDraft.Program]) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            title("Environment")
+            ForEach(programs) { program in
+                let known = program.presence != .notChecked
+                row(known ? "checkmark.circle" : "questionmark.circle",
+                    known ? Color(nsColor: .systemGreen) : theme.textSecondary,
+                    "\(program.name): \(program.words)")
+            }
+            if programs.contains(where: { $0.presence == .notChecked }) {
+                Text("An alias or a function in your shell cannot be seen from here.")
+                    .font(.system(size: 10)).foregroundStyle(theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    /// `said` is what the symbol shows, for a screen reader.
+    private func row(_ symbol: String, _ tint: Color, _ words: String, said: String = "") -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Image(systemName: symbol).font(.system(size: 10)).foregroundStyle(tint)
+            Text(words).font(.system(size: 12)).foregroundStyle(theme.textPrimary)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(said + words)
+    }
+}

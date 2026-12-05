@@ -33,6 +33,9 @@ final class CommandResolver {
 
     private var cache: [String: (known: Bool, at: Date)] = [:]
 
+    /// Whether the shell handles `word` itself.
+    static func isBuiltin(_ word: String) -> Bool { builtins.contains(word) }
+
     func isKnown(_ word: String, workingDirectory: String?) -> Bool {
         guard !word.isEmpty else { return false }
         if Self.builtins.contains(word) { return true }

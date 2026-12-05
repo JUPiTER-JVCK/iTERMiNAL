@@ -23,10 +23,29 @@ struct CheatsheetView: View {
     @State private var showAllExamples = false
     @State private var expandedSubcommands: Set<String> = []
     @State private var manualOpen: Set<String> = []
+    /// The width the page has: a side panel can be much narrower than a window.
+    @State private var width: CGFloat = 1200
+
+    private static let blueprintWidth: CGFloat = 320
+
+    /// Wide enough for the Blueprint to have a column. When not, the workbench offers it as a mode.
+    private var showsBlueprint: Bool { width >= 880 }
+    private var programWidth: CGFloat { width >= 640 ? 250 : 210 }
+    /// A program's page is too narrow to keep things side by side.
+    private var narrowDetail: Bool { width - programWidth - (showsBlueprint ? Self.blueprintWidth : 0) < 480 }
 
     var body: some View {
+        GeometryReader { space in
+            page
+                .frame(width: space.size.width, height: space.size.height, alignment: .topLeading)
+                .onAppear { width = space.size.width }
+                .onChange(of: space.size.width) { _, new in width = new }
+        }
+    }
+
+    private var page: some View {
         let theme = Theme.current(for: colorScheme, themeID: appThemeID)
-        VStack(alignment: .leading, spacing: 0) {
+        return VStack(alignment: .leading, spacing: 0) {
             // Expanded, the workbench has the page to itself.
             if !workbench.expanded {
                 header(theme: theme)
@@ -34,21 +53,27 @@ struct CheatsheetView: View {
                 askPanel(theme: theme)
                 HStack(spacing: 0) {
                     programColumn(theme: theme)
-                        .frame(width: 250)
+                        .frame(width: programWidth)
+                        .focusSection()
                     FadedDivider(axis: .vertical)
                     detail(theme: theme)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                    FadedDivider(axis: .vertical)
-                    blueprintColumn(theme: theme)
+                        .focusSection()
+                    if showsBlueprint {
+                        FadedDivider(axis: .vertical)
+                        blueprintColumn(theme: theme)
+                    }
                 }
                 FadedDivider()
             }
             HStack(alignment: .top, spacing: 0) {
-                WorkbenchDock(model: workbench, theme: theme, accent: settings.accentColor) { text in
+                WorkbenchDock(model: workbench, theme: theme, accent: settings.accentColor,
+                              width: width - (workbench.expanded && showsBlueprint ? Self.blueprintWidth + 1 : 0),
+                              showsBlueprint: showsBlueprint) { text in
                     workspace.insertIntoComposer(text)
                 }
                 // The Blueprint stays beside the workbench when the page above it is put away.
-                if workbench.expanded {
+                if workbench.expanded, showsBlueprint {
                     FadedDivider(axis: .vertical)
                     blueprintColumn(theme: theme)
                 }
@@ -82,7 +107,8 @@ struct CheatsheetView: View {
                 .padding(16)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .frame(width: 320)
+        .frame(width: Self.blueprintWidth)
+        .focusSection()
     }
 
     private var isConfirming: Bool {
@@ -561,12 +587,15 @@ struct CheatsheetView: View {
     }
 
     private func flagRowBody(_ entry: SpecEntry, theme: Theme) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 16) {
+        let layout = narrowDetail
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 1))
+            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 16))
+        return layout {
             Text(entry.display)
                 .font(.system(size: 12, design: .monospaced))
                 .foregroundStyle(theme.textPrimary)
                 .textSelection(.enabled)
-                .frame(width: 240, alignment: .leading)
+                .frame(width: narrowDetail ? nil : 240, alignment: .leading)
             Text(entry.detail)
                 .font(.system(size: 12))
                 .foregroundStyle(theme.textSecondary)
@@ -798,20 +827,24 @@ struct CheatsheetView: View {
                         .help("From tldr-pages, licensed CC BY 4.0")
                 }
             }
-            HStack(alignment: .top, spacing: 10) {
+            // Narrow, the buttons go under the command so that it keeps the width.
+            (narrowDetail ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+                          : AnyLayout(HStackLayout(alignment: .top, spacing: 10))) {
                 styled(example.command, matched: hit?.commandIndices ?? [], placeholders: true, base: theme.textPrimary)
                     .font(.system(size: 12, design: .monospaced))
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                Button("Build") { workbench.set(example.command) }
-                    .controlSize(.small)
-                    .help("Open this in the Workbench to see it explained")
-                Button("Insert") { insert(example) }
-                    .controlSize(.small)
-                    .help("Go back to the terminal with this in the composer's input. It is not run.")
-                Button(copiedKey == key ? "Copied" : "Copy") { copy(example, key: key) }
-                    .controlSize(.small)
-                    .help("Copy this to the clipboard")
+                HStack(spacing: 10) {
+                    Button("Build") { workbench.set(example.command) }
+                        .controlSize(.small)
+                        .help("Open this in the Workbench to see it explained")
+                    Button("Insert") { insert(example) }
+                        .controlSize(.small)
+                        .help("Go back to the terminal with this in the composer's input. It is not run.")
+                    Button(copiedKey == key ? "Copied" : "Copy") { copy(example, key: key) }
+                        .controlSize(.small)
+                        .help("Copy this to the clipboard")
+                }
             }
             .padding(10)
             .background(
