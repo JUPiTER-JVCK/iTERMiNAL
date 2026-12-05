@@ -21788,6 +21788,93 @@ func checkSystemRisks() {
 }
 checkSystemRisks()
 
+/// The Command Studio's logic: which flags go together, the form read from the table, and its edits.
+func checkStudioLogic() {
+    func compatible(_ line: String) -> [CommandExplainer.Issue] { CommandExplainer.explain(line).issues.filter(\.isCompatibility) }
+    // Each pair was tried on macOS or read in its man page.
+    for (line, level) in [("head -n 1 -c 2 f", CommandExplainer.NoteLevel.danger), ("head -3 -c 2 f", .danger), ("rsync --delete a/ b/", .danger),
+                          ("grep -E -F x f", .warn), ("grep -FE x f", .warn), ("cp -n -f a b", .warn), ("cp -i -n a b", .warn), ("cp -f -i a b", .warn),
+                          ("rm -i -f a", .warn), ("git push --force --force-with-lease", .warn)] {
+        let found = compatible(line)
+        check(found.count == 1 && found.first?.level == level, "\(line) has one compatibility issue: \(found.map(\.text))")
+    }
+    for line in ["head -n 1 f", "grep -E x f", "grep -e a -e b f", "cp -R -n a b", "rm -rf a", "git push --force-with-lease",
+                 "rsync -a --delete a/ b/", "rsync -r --delete a/ b/", "rsync -d --delete a/ b/", "rsync --recursive --delete a/ b/"] {
+        check(compatible(line).isEmpty, "\(line) has no compatibility issue: \(compatible(line).map(\.text))")
+    }
+
+    // The table's new parts are parsed, and a mistake in one is reported.
+    let good = CommandSpecs.parse("cmd x\nopt | -a | One | group: Match | requires: -b\nopt | -b | Two | conflicts: -a | overrides: -a")
+    let first = good.specs["x"]?.options.first
+    check(good.problems.isEmpty && first?.group == "Match" && first?.requires == ["-b"], "group and requires parse: \(good.problems)")
+    for bad in ["opt | -a | One | requires: -z", "opt | -a | One | conflicts: -a", "opt | -a | One | overrides: ", "opt | -a | One | group: ",
+                "opt | -a | One | group: A section name that goes on and on", "sub go | Go | group: Match"] {
+        check(!CommandSpecs.parse("cmd x\n" + bad).problems.isEmpty, "\(bad) is a problem")
+    }
+
+    // A quoted value after `=` is still the flag's.
+    let quoted = CommandExplainer.explain("grep --include='*.swift' -r x .")
+    check(quoted.stages[0].value("--include=") == "*.swift" && quoted.stages[0].positional.map(\.value) == ["x", "."],
+          "--include='*.swift' is the flag: \(quoted.stages[0].positional.map(\.value))")
+
+    func fields(_ line: String) -> [CommandDraft.Field] { CommandDraft(line).forms().flatMap { $0.arguments + $0.options } }
+    let find = CommandDraft("find").forms().first
+    check(find?.arguments.map(\.label) == ["Where to start looking", "A path to search"], "find's arguments come from its arg lines")
+    check(find?.groups == ["Match", "Depth", "Act"], "find's flags are grouped: \(find?.groups ?? [])")
+    check(fields("grep -E x f").first { $0.id == "s0.flag.-F" }?.disabledReason == "conflicts with -E", "-E rules out -F")
+    check(fields("grep x f").first { $0.id == "s0.flag.-F" }?.disabledReason == nil, "-F is free without -E")
+    check(fields("grep -e x f").filter { $0.id.hasPrefix("s0.arg") }.map(\.label) == ["A file to search"], "-e takes the pattern's place")
+    check(Set(fields("grep a b c").map(\.id)).count == fields("grep a b c").count, "every field has its own id")
+
+    func set(_ line: String, _ id: String, _ value: String, expand: Bool = false) -> String {
+        let draft = CommandDraft(line)
+        guard let field = fields(line).first(where: { $0.id == id }) else { return "no field \(id)" }
+        return draft.setting(field, to: value, expand: expand).text
+    }
+    for (line, id, value, result) in [
+        ("find", "s0.arg0.0", ".", "find ."),
+        ("find -name x", "s0.arg0.0", ".", "find . -name x"),
+        ("find .", "s0.flag.-name", "*.log", "find . -name '*.log'"),
+        ("find . -delete", "s0.flag.-name", "*.log", "find . -name '*.log' -delete"),
+        ("grep -i", "s0.arg0.0", "error", "grep -i error"),
+        ("grep", "s0.arg1.0", "notes.txt", "grep {{argument}} notes.txt"),
+        ("grep -n x > out", "s0.arg1.0", "my notes", "grep -n x 'my notes' > out"),
+        ("cp", "s0.arg1.0", "dest", "cp {{argument}} dest"),
+        ("cp a", "s0.arg1.0", "dest", "cp a dest"),
+        ("cp a b", "s0.arg1.0", "c", "cp a c"),
+        ("cp a b", "s0.arg0.0", "", "cp {{argument}} b"),
+        ("cp a b", "s0.arg1.0", "", "cp a"),
+        ("grep -A3 x f", "s0.flag.-A", "5", "grep -A5 x f"),
+        ("grep -iA 3 x f", "s0.flag.-A", "5", "grep -iA 5 x f"),
+        ("grep --after-context=3 x f", "s0.flag.-A", "5", "grep --after-context=5 x f"),
+        ("grep --include='*.c' x f", "s0.flag.--include=", "*.swift", "grep --include='*.swift' x f"),
+        ("grep --include={{value}} x f", "s0.flag.--include=", "$P", "grep --include='$P' x f"),
+        ("head -3 f", "s0.flag.-n", "7", "head -7 f"),
+        ("grep x f | grep y", "s1.arg0.0", "z", "grep x f | grep z"),
+    ] {
+        let got = set(line, id, value)
+        check(got == result, "\(line), \(id) = \(value): \(got)")
+    }
+    check(set("grep --include={{value}} x f", "s0.flag.--include=", "$P", expand: true) == "grep --include=$P x f", "an expanded value is written as typed")
+    let second = CommandDraft("grep x f | grep y")
+    if let field = fields(second.text).first(where: { $0.id == "s1.flag.-i" }) {
+        check(second.toggling(field).text == "grep x f | grep -i y", "a flag is toggled on its own step: \(second.toggling(field).text)")
+    } else {
+        check(false, "the second grep has a form")
+    }
+
+    func offered(_ line: String) -> [[String]] {
+        let e = CommandExplainer.explain(line)
+        return e.placeholders.indices.map { CommandDraft.suggestions(forPlaceholder: $0, in: e) }
+    }
+    check(offered("find {{folder}} -name {{pattern}}") == [[".", "src", "photos"], ["*.txt", "*.log", "*.md"]], "find offers folders, then globs")
+    check(offered("grep {{pattern}} {{file}}").first?.contains("^TODO") == true, "grep's pattern is offered regular expressions")
+    check(offered("head -n {{count}} f") == [["3", "5", "10", "20"]], "a number flag is offered numbers")
+    check(CommandDraft.suggestions(kind: .text, name: "count").isEmpty && CommandDraft.suggestions(kind: .text, name: "3").isEmpty,
+          "a name alone never offers numbers")
+}
+checkStudioLogic()
+
 // MARK: The command simulator
 
 func checkCommandSimulator() {
