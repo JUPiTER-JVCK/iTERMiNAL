@@ -544,6 +544,7 @@ struct BlueprintPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             paneTitle("Blueprint")
+            if !model.text.isEmpty { highlighted }
             if x.sentence.isEmpty {
                 Text("Type a command and it is explained here, one piece at a time.")
                     .font(.system(size: 12)).foregroundStyle(theme.textSecondary)
@@ -563,6 +564,32 @@ struct BlueprintPanel: View {
                 .padding(.top, 4)
             }
         }
+    }
+
+    // MARK: Live syntax highlighting
+
+    /// The line coloured by what each word is, with the key to the colours.
+    private var highlighted: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(WorkbenchDock.colored(model.text, x, hot: model.hotRow, accent: accent))
+                .textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 10).padding(.vertical, 8)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(theme.background))
+                .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(theme.surfaceBorder))
+            HStack(spacing: 10) {
+                legend("program", Color(nsColor: .systemGreen))
+                legend("flag", Color(nsColor: .systemTeal))
+                legend("text", Color(nsColor: .systemBrown))
+                legend("pipe", Color(nsColor: .systemBlue))
+                legend("{{fill in}}", Color.orange)
+            }
+        }
+    }
+
+    private func legend(_ word: String, _ color: Color) -> some View {
+        Text(word).font(.system(size: 10, design: .monospaced)).foregroundStyle(color)
     }
 
     private func pipeCaption(before index: Int, step: Int) -> some View {
@@ -711,7 +738,7 @@ struct BuilderField: View {
 
 /// Builds a command from parts: choose the program and subcommand, switch flags on from a list, edit
 /// each value and argument in its own field, join steps with pipes and conditions, and see the line
-/// coloured and checked as it grows. It edits the same text as the field above it, so either can be used.
+/// checked as it grows. It edits the same text as the field above it, so either can be used.
 struct CommandBuilder: View {
     @ObservedObject var model: WorkbenchModel
     let theme: Theme
@@ -731,7 +758,6 @@ struct CommandBuilder: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            highlighted
             validation
             wbPaneTitle("Visual command builder", trailing: "Edits the command above", theme: theme)
             if stages.isEmpty {
@@ -746,38 +772,6 @@ struct CommandBuilder: View {
                 footerControls
             }
         }
-    }
-
-    // MARK: Live syntax highlighting
-
-    private var highlighted: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Group {
-                if model.text.isEmpty {
-                    Text("Your command appears here, coloured as you build it.")
-                        .font(.system(size: 12)).foregroundStyle(theme.textSecondary)
-                } else {
-                    Text(WorkbenchDock.colored(model.text, x, hot: model.hotRow, accent: accent))
-                        .textSelection(.enabled)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            .padding(.horizontal, 10).padding(.vertical, 8)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(theme.background))
-            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(theme.surfaceBorder))
-            HStack(spacing: 10) {
-                legend("program", Color(nsColor: .systemGreen))
-                legend("flag", Color(nsColor: .systemTeal))
-                legend("text", Color(nsColor: .systemBrown))
-                legend("pipe", Color(nsColor: .systemBlue))
-                legend("{{fill in}}", Color.orange)
-            }
-        }
-    }
-
-    private func legend(_ word: String, _ color: Color) -> some View {
-        Text(word).font(.system(size: 10, design: .monospaced)).foregroundStyle(color)
     }
 
     // MARK: Command validation
