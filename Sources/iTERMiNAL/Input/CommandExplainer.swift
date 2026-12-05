@@ -1000,6 +1000,14 @@ enum CommandExplainer {
                 if st.has("-R") { push(.danger, "chmod -R \(mode) lets everyone change everything below this folder\(same).", i, risk: .careful) }
                 else { push(.warn, "\(mode) lets every user on the Mac read, change and run the file\(same).", i, risk: .careful) }
             }
+            for found in systemRisks(st, sub: sub) { push(found.level, found.text, i, risk: found.risk) }
+            // A shell with nothing to read but the pipe runs whatever arrives on it. What a download
+            // sends it is reported on the downloading step.
+            if ["sh", "bash", "zsh", "dash", "ksh", "fish"].contains(c), i > 0, i - 1 < links.count, ["|", "|&"].contains(links[i - 1].op),
+               st.positional.isEmpty || st.words.contains(where: { $0.value == "-s" }),!st.words.contains(where: { $0.value == "-c" }),
+               !["curl", "wget", "fetch"].contains(stages[i - 1].command ?? "") {
+                push(.warn, "\(c) runs whatever is piped into it as commands. They are not checked here.", i, risk: .careful)
+            }
             // What a flag risks by itself comes from the table. What the whole line
             // risks also depends on what it is aimed at and what else is on it.
             for u in st.uses where !u.synthetic && u.entry.risk > .normal {
@@ -1070,7 +1078,8 @@ enum CommandExplainer {
                       !["/dev/null", "/dev/stdout", "/dev/stderr", "/dev/tty"].contains(w.value) else { continue }
                 push(.warn, "\(r.op) replaces \(w.value) if it already exists. \(append) would add to it instead.", i, risk: .careful)
             }
-            if c == "curl", i < links.count, links[i].op == "|", i + 1 < stages.count, let next = stages[i + 1].command, ["sh", "bash", "zsh"].contains(next) {
+            if ["curl", "wget", "fetch"].contains(c), i < links.count, links[i].op == "|", i + 1 < stages.count, let next = stages[i + 1].command,
+               ["sh", "bash", "zsh", "dash", "ksh", "fish"].contains(next) {
                 push(.danger, "This runs whatever the address returns as a script. Read it first.", i, risk: .destructive)
             }
             if st.commandIsPlaceholder { push(.info, "The command in {{command}} is yours to fill in.", i) }
@@ -1103,6 +1112,46 @@ enum CommandExplainer {
     /// from nothing: `777`, `0777`, `a+rwx`, `ugo=rwx`.
     static func opensToEveryone(_ mode: String) -> Bool {
         applyMode(Array(repeating: false, count: 9), mode, isDirectory: false) == Array(repeating: true, count: 9)
+    }
+
+    /// Dangers that come from a command and its words together, beyond what its flags are marked with.
+    private static func systemRisks(_ st: Stage, sub: String?) -> [(level: NoteLevel, text: String, risk: Risk)] {
+        guard let c = st.command, let cw = st.commandWord else { return [] }
+        let rest = st.words.filter { $0.start > cw.start }.map(\.value)
+        let plain = rest.filter { !$0.hasPrefix("-") }
+        var out: [(level: NoteLevel, text: String, risk: Risk)] = []
+        if ["chmod", "chown", "chgrp"].contains(c), rest.contains(where: { $0 == "--recursive" || matches("^-[A-Za-z]*R[A-Za-z]*$", $0) }) {
+            out.append((.warn, "\(c) -R changes everything in the folder tree below what is named.", .careful))
+        }
+        if c == "dd", let target = rest.first(where: { $0.hasPrefix("of=") })?.dropFirst(3), !["/dev/null", "/dev/stdout", "/dev/stderr"].contains(String(target)) {
+            out.append((.danger, "dd writes raw data straight over \(target). What was there cannot be brought back.", .destructive))
+        }
+        if c == "mkfs" || c.hasPrefix("mkfs.") || c == "newfs" || c.hasPrefix("newfs_") {
+            out.append((.danger, "\(c) makes a new, empty file system, erasing the disk or volume.", .destructive))
+        }
+        if c == "diskutil", let verb = plain.first?.lowercased() {
+            let erasing = ["erasedisk", "erasevolume", "reformat", "partitiondisk", "zerodisk", "randomdisk", "secureerase", "eraseoptical"]
+            let removing = ["deletecontainer", "deletevolume", "deletevolumegroup", "erasevolume", "deletesnapshot"]
+            if erasing.contains(verb) || (["apfs", "ap"].contains(verb) && plain.count > 1 && removing.contains(plain[1].lowercased())) {
+                out.append((.danger, "This diskutil command erases or removes a disk, volume or snapshot.", .destructive))
+            }
+        }
+        if ["shutdown", "reboot", "halt"].contains(c) {
+            out.append((.warn, "\(c) shuts down or restarts the Mac, and unsaved work in open programs can be lost.", .careful))
+        }
+        if c == "git", sub == "checkout" {
+            let afterDashes = rest.firstIndex(of: "--").map { $0 + 1 < rest.count } ?? false
+            if st.has("-f", "--force") || plain.contains(".") || afterDashes {
+                out.append((.danger, "This git checkout throws away uncommitted changes. They cannot be brought back.", .destructive))
+            }
+        }
+        if c == "git", sub == "restore", !st.positional.isEmpty, !st.has("-S", "--staged") || st.has("-W", "--worktree") {
+            out.append((.danger, "git restore throws away uncommitted changes to those files. They cannot be brought back.", .destructive))
+        }
+        if c == "git", sub == "branch", st.has("-D") || (st.has("-d", "--delete") && rest.contains(where: { $0 == "-f" || $0 == "--force" })) {
+            out.append((.warn, "This deletes a branch even if it was never merged. Its commits become hard to find.", .careful))
+        }
+        return out
     }
 
     // MARK: Issues and risk

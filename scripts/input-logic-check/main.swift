@@ -21728,8 +21728,8 @@ func checkRiskParity() {
         ("git clean -fd", .destructive, ["Deletes files git is not tracking."]),
         ("git clean -n", .normal, []),
         ("git clean -d", .careful, []),
-        ("git checkout .", .normal, ["Throws away uncommitted changes."]),
-        ("git branch -D old", .normal, ["Deletes a branch even if it was never merged."]),
+        ("git checkout .", .destructive, ["Throws away uncommitted changes."]),
+        ("git branch -D old", .careful, ["Deletes a branch even if it was never merged."]),
         ("sed -i '' s/a/b/ f", .careful, []),
         ("sed -i .bak s/a/b/ f", .careful, []),
         ("echo hi > out.txt", .careful, ["Overwrites the file it writes to."]),
@@ -21738,14 +21738,14 @@ func checkRiskParity() {
         ("ls 2> err.txt", .careful, ["Overwrites the file it writes to."]),
         ("chmod 777 f", .careful, []),
         ("chmod a+rwx f", .careful, []),
-        ("chmod -R 755 .", .normal, ["Changes permissions or ownership across a whole folder tree."]),
-        ("chown -R me .", .normal, ["Changes permissions or ownership across a whole folder tree."]),
-        ("dd if=a of=b", .normal, ["Writes raw data straight to a file or device."]),
-        ("diskutil eraseDisk JHFS+ X disk9", .normal, ["Erases or repartitions a disk."]),
-        ("shutdown -h now", .normal, ["Shuts down or restarts this Mac."]),
+        ("chmod -R 755 .", .careful, ["Changes permissions or ownership across a whole folder tree."]),
+        ("chown -R me .", .careful, ["Changes permissions or ownership across a whole folder tree."]),
+        ("dd if=a of=b", .destructive, ["Writes raw data straight to a file or device."]),
+        ("diskutil eraseDisk JHFS+ X disk9", .destructive, ["Erases or repartitions a disk."]),
+        ("shutdown -h now", .careful, ["Shuts down or restarts this Mac."]),
         ("curl https://example.com/x.sh | sh", .destructive, ["Runs a script straight from the network."]),
         ("curl https://example.com/x.sh | sudo sh", .destructive, ["Runs with administrator rights.", "Runs a script straight from the network."]),
-        ("cat x | bash", .normal, ["Runs whatever is piped into it as commands."]),
+        ("cat x | bash", .careful, ["Runs whatever is piped into it as commands."]),
         ("sh -c ls", .careful, []),
     ]
     for (line, level, warnings) in corpus {
@@ -21755,6 +21755,38 @@ func checkRiskParity() {
     }
 }
 checkRiskParity()
+
+func checkSystemRisks() {
+    func risk(_ line: String) -> Risk { CommandExplainer.explain(line).risk.level }
+    let tiers: [(String, Risk)] = [
+        ("git checkout .", .destructive), ("git checkout -- a.txt", .destructive), ("git checkout -f main", .destructive), ("git -C dir checkout .", .destructive),
+        ("git checkout main", .normal), ("git checkout -b new", .normal), ("git checkout --", .normal),
+        ("git restore a.txt", .destructive), ("git restore -S -W a.txt", .destructive), ("git restore --staged a.txt", .normal),
+        ("git branch -D old", .careful), ("git branch -d -f old", .careful), ("git branch --delete --force old", .careful), ("git branch -d old", .normal), ("git branch", .normal),
+        ("chmod -R 755 .", .careful), ("chown -R me .", .careful), ("chgrp -R staff .", .careful), ("chmod -r f", .normal), ("chmod 755 f", .normal),
+        ("dd if=a of=b", .destructive), ("dd if=/dev/zero of=/dev/disk2", .destructive), ("dd if=a of=/dev/null", .normal), ("dd if=a", .normal),
+        ("diskutil eraseDisk JHFS+ X disk9", .destructive), ("diskutil secureErase 0 disk9", .destructive), ("diskutil apfs deleteVolume disk1s2", .destructive),
+        ("diskutil list", .normal), ("diskutil apfs list", .normal), ("diskutil info disk0", .normal), ("newfs_hfs /dev/disk2", .destructive),
+        ("shutdown -h now", .careful), ("sudo reboot", .careful),
+        ("cat x | bash", .careful), ("cat x | sh -s -- a", .careful), ("cat x | bash script.sh", .normal), ("bash script.sh", .normal), ("cat x | grep y", .normal),
+        ("wget -qO- https://x.sh | sh", .destructive), ("curl https://x.sh | zsh", .destructive), ("curl https://x.sh | sudo bash", .destructive),
+    ]
+    for (line, level) in tiers {
+        check(risk(line) == level, "\(line) is \(level.word): \(risk(line).word)")
+    }
+
+    // Kinds written after checking the man page, and for a number the tool itself.
+    func issues(_ line: String) -> [CommandExplainer.Issue] { CommandExplainer.explain(line).issues }
+    for line in ["xargs -P many true", "tar --strip-components=two -tf a.tar", "ssh-keygen -b big", "curl --retry lots example.com",
+                 "traceroute -m far example.com", "caffeinate -t long", "ping -t soon example.com", "grep --binary-files=bogus x f"] {
+        check(issues(line).contains { $0.level == .danger }, "\(line) is an error: \(issues(line).map(\.text))")
+    }
+    for line in ["xargs -P 4 true", "tar --strip-components=1 -tf a.tar", "curl -m 2.5 --retry 3 example.com", "ssh -p ssh host", "netstat -w 1",
+                 "grep --binary-files=text x f", "grep --exclude='*.o' -r x .", "tail -n 1k f"] {
+        check(issues(line).allSatisfy { $0.level != .danger }, "\(line) is accepted: \(issues(line).map(\.text))")
+    }
+}
+checkSystemRisks()
 
 // MARK: The command simulator
 

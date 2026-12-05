@@ -48,10 +48,8 @@ Neither claims a command is safe. Where they differ today:
 | `sed -i …`, `chmod 777`, `chmod a+rwx`, `sh -c …` | careful | silent |
 | `rm -rf '$HOME'` | destructive, not called the home folder | calls it a very broad location |
 | `rm -rf .` | destructive | also calls it a very broad location |
-| `git checkout .`, `git branch -D` | normal (gap) | warns |
-| `chmod -R`, `chown -R` | normal (gap) | warns |
-| `dd of=`, `diskutil eraseDisk`, `shutdown` | normal (gap) | warns |
-| `… \| bash` from anything but `curl` | normal (gap) | warns |
+| `git branch -D` | careful | warns |
+| `git restore <file>`, `git checkout -- <file>` | destructive | silent unless the file is `.` |
 
 `checkRiskParity` in the harness pins both outputs for these lines. A change that moves either one
 updates the corpus and this table together.

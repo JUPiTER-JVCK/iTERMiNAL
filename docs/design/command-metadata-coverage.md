@@ -5,75 +5,73 @@ A value flag with no `kind:` is read from its placeholder's name (a path or patt
 number). A tool gains a `kind:` only after its macOS man page, and the tool itself, are checked
 (sources: the apple-oss-distributions `file_cmds`, `text_cmds`, `shell_cmds`, `adv_cmds` repositories).
 
-Of 70 tools: 229 value flags have no `kind:`, 35 tools have no `arg` lines and 66 have no `does` line.
+Of 70 tools: 135 value flags have no `kind:`, 35 tools have no `arg` lines and 66 have no `does` line.
 
 | Tool | Value flags with no `kind:` | `arg` lines | `does` |
 | --- | --- | --- | --- |
 | `arp` | `-d`, `-s`, `-S`, `-i`, `-f` | none | no |
 | `awk` | `-F`, `-f`, `-v` | 2 | no |
 | `brew` | — | none | no |
-| `caffeinate` | `-t`, `-w` | none | no |
+| `caffeinate` | — | none | no |
 | `cargo` | `build -p`, `build -F`, `check -p`, `check -F`, `run -p`, `run -F`, `run --bin`, `run --example`, `test -p`, `test -F`, `clippy -p`, `clippy -F`, `doc -p`, `doc -F` | none | no |
 | `cat` | — | 1 | no |
 | `chmod` | — | 2 | no |
 | `chown` | — | 2 | no |
 | `cp` | — | 2 | no |
-| `curl` | `-o`, `-X`, `-H`, `-d`, `-F`, `-T`, `-u`, `-A`, `-m`, `--connect-timeout`, `--retry` | 1 | no |
-| `cut` | `-d`, `-f`, `-c` | 1 | no |
+| `curl` | — | 1 | no |
+| `cut` | — | 1 | no |
 | `defaults` | — | none | no |
 | `diff` | — | 2 | no |
 | `diskutil` | — | none | no |
 | `docker` | `build -t`, `build -f`, `build --platform`, `build --build-arg`, `run -p`, `run -v`, `run -e`, `run --name`, `run -w`, `run --network`, `run --platform`, `run --entrypoint`, `exec -e`, `exec -w`, `exec -u`, `logs --tail`, `logs --since`, `logs --until` | none | no |
 | `echo` | — | 1 | no |
-| `find` | `-mtime`, `-size`, `-newer`, `-perm` | 2 | no |
+| `find` | — | 2 | no |
 | `git` | `-C`, `-c`, `blame -L`, `branch -u`, `checkout -b`, `checkout -B`, `clone --depth=`, `clone -b`, `commit -m`, `fetch --depth=`, `log --author=`, `log --since=`, `log --until=`, `log --grep=`, `merge -m`, `rebase --onto`, `restore -s`, `switch -c`, `tag -m` | none | no |
-| `grep` | `-f`, `--include=`, `--exclude=`, `--exclude-dir=`, `--binary-files=` | 2 | no |
+| `grep` | — | 2 | no |
 | `hdiutil` | `attach -mountpoint`, `create -size`, `create -srcfolder`, `create -volname`, `create -fs`, `create -format`, `convert -format`, `convert -o` | none | no |
 | `head` | — | 1 | no |
 | `ifconfig` | — | none | no |
 | `ipconfig` | — | none | no |
 | `jq` | — | 2 | no |
-| `kill` | `-s` | 1 | no |
+| `kill` | — | 1 | no |
 | `launchctl` | — | none | no |
 | `ln` | — | 2 | no |
 | `ls` | — | none | no |
-| `lsof` | `-i`, `-p`, `-u`, `-c` | 1 | no |
-| `make` | `-C`, `-f` | none | no |
-| `mdfind` | `-name`, `-onlyin` | 1 | no |
+| `lsof` | — | 1 | no |
+| `make` | `-f` | none | no |
+| `mdfind` | — | 1 | no |
 | `mdutil` | `-i` | none | no |
-| `mkdir` | `-m` | 1 | no |
+| `mkdir` | — | 1 | no |
 | `mv` | — | 2 | no |
-| `netstat` | `-I`, `-p`, `-f`, `-w` | none | no |
+| `netstat` | — | none | no |
 | `networksetup` | `-getinfo`, `-getdnsservers`, `-setdnsservers`, `-getsearchdomains`, `-setdhcp`, `-setmanual`, `-getwebproxy`, `-setwebproxy`, `-setwebproxystate`, `-setsecurewebproxystate`, `-getairportpower`, `-setairportpower`, `-getairportnetwork`, `-setairportnetwork`, `-listpreferredwirelessnetworks`, `-setnetworkserviceenabled` | none | no |
 | `npm` | `list --depth=`, `publish --access`, `publish --tag` | none | no |
-| `open` | `-a`, `-b` | 1 | yes |
 | `pbcopy` | `-pboard` | 1 | no |
-| `ping` | `-i`, `-t` | 1 | yes |
 | `plutil` | `-convert`, `-extract`, `-insert`, `-replace`, `-remove`, `-type`, `-create`, `-o` | none | no |
 | `pmset` | — | none | no |
-| `ps` | `-p`, `-o` | none | no |
+| `ps` | — | none | no |
 | `rm` | — | 1 | no |
 | `route` | `add -netmask`, `delete -netmask`, `change -netmask` | none | no |
 | `rsync` | `--exclude=`, `-e` | none | no |
-| `say` | `-v`, `-r`, `-f`, `-o`, `-a`, `--file-format=` | none | no |
-| `scp` | `-P`, `-i`, `-J`, `-o`, `-F` | none | no |
-| `screencapture` | `-T`, `-t`, `-R`, `-l` | none | no |
+| `say` | — | none | no |
+| `scp` | — | none | no |
+| `screencapture` | — | none | no |
 | `scutil` | `--get`, `--set`, `--renew`, `-r`, `-w`, `-t` | none | no |
 | `sed` | `-i`, `-e`, `-f` | 2 | no |
 | `sips` | `-g`, `-s`, `-z`, `-Z`, `-r`, `-f`, `-c`, `-o` | none | no |
 | `softwareupdate` | — | none | no |
-| `sort` | `-k`, `-t`, `-o` | 1 | no |
-| `ssh` | `-p`, `-i`, `-l`, `-L`, `-R`, `-D`, `-J`, `-o`, `-F` | 2 | no |
-| `ssh-keygen` | `-t`, `-b`, `-C`, `-f`, `-R`, `-E` | none | no |
+| `sort` | — | 1 | no |
+| `ssh` | — | 2 | no |
+| `ssh-keygen` | — | none | no |
 | `swift` | `build -c`, `build --build-path`, `build --target`, `build --product`, `run -c`, `run --build-path`, `test -c`, `test --build-path`, `test --filter` | none | no |
-| `tail` | `-n`, `-c` | 1 | no |
-| `tar` | `-f`, `-C`, `--exclude=`, `--strip-components=` | 1 | no |
+| `tail` | — | 1 | no |
+| `tar` | — | 1 | no |
 | `tmutil` | — | none | no |
 | `tmux` | `new -s`, `attach -t`, `kill-session -t` | none | no |
-| `traceroute` | `-m`, `-q`, `-w`, `-P`, `-p`, `-f`, `-s`, `-i` | none | no |
+| `traceroute` | — | none | no |
 | `uniq` | — | 2 | no |
 | `unzip` | `-d` | 2 | no |
 | `wc` | — | 1 | no |
-| `xargs` | `-I`, `-P` | 2 | no |
+| `xargs` | — | 2 | no |
 | `xattr` | `-p`, `-w`, `-d` | none | no |
-| `zip` | `-x` | 2 | no |
+| `zip` | — | 2 | no |
