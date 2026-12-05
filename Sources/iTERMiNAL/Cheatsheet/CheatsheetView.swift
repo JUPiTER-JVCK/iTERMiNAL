@@ -31,11 +31,18 @@ struct CheatsheetView: View {
             FadedDivider()
             askPanel(theme: theme)
             HStack(spacing: 0) {
-                programList(theme: theme)
+                programColumn(theme: theme)
                     .frame(width: 250)
                 FadedDivider(axis: .vertical)
                 detail(theme: theme)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                FadedDivider(axis: .vertical)
+                ScrollView {
+                    BlueprintPanel(model: workbench, theme: theme, accent: settings.accentColor)
+                        .padding(16)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .frame(width: 320)
             }
             FadedDivider()
             WorkbenchDock(model: workbench, theme: theme, accent: settings.accentColor) { text in
@@ -80,44 +87,40 @@ struct CheatsheetView: View {
                     .foregroundStyle(theme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            searchField(theme: theme)
-            modeRow(theme: theme)
-            if let status = statusLine {
-                Text(status)
-                    .font(.system(size: 11))
-                    .foregroundStyle(theme.textSecondary)
-            }
         }
         .padding(.horizontal, 28)
         .padding(.top, 26)
         .padding(.bottom, 16)
     }
 
+    /// Mode and Ask AI, in one narrow row under the search field.
     private func modeRow(theme: Theme) -> some View {
-        HStack(spacing: 10) {
-            Picker("Search by", selection: $cheats.mode) {
-                ForEach(CheatSearchMode.allCases) { mode in
-                    Text(mode.title).tag(mode)
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 6) {
+                Picker("Search by", selection: $cheats.mode) {
+                    ForEach(CheatSearchMode.allCases) { mode in
+                        Text(mode.title).tag(mode)
+                    }
                 }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .controlSize(.small)
+                .help("Letters finds what contains them in order, as fzf does: gitcm finds git commit -m. Words finds what a sentence means: undo my last commit. Auto decides from what you typed.")
+                Button {
+                    cheats.beginAsk(baseURL: settings.assistantBaseURL)
+                } label: {
+                    Image(systemName: "sparkles")
+                }
+                .controlSize(.small)
+                .disabled(!cheats.isSearching)
+                .accessibilityLabel("Ask AI")
+                .help("Ask the AI assistant to pick from the commands closest to what you typed. You see exactly what would be sent, and where, before anything is.")
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .frame(width: 210)
-            .help("Letters finds what contains them in order, as fzf does: gitcm finds git commit -m. Words finds what a sentence means: undo my last commit. Auto decides from what you typed.")
             if let caption = modeCaption {
                 Text(caption)
-                    .font(.system(size: 11))
+                    .font(.system(size: 10))
                     .foregroundStyle(theme.textSecondary)
             }
-            Spacer(minLength: 0)
-            Button {
-                cheats.beginAsk(baseURL: settings.assistantBaseURL)
-            } label: {
-                Label("Ask AI", systemImage: "sparkles")
-            }
-            .controlSize(.small)
-            .disabled(!cheats.isSearching)
-            .help("Ask the AI assistant to pick from the commands closest to what you typed. You see exactly what would be sent, and where, before anything is.")
         }
     }
 
@@ -146,7 +149,7 @@ struct CheatsheetView: View {
             Image(systemName: "magnifyingglass")
                 .font(.system(size: 12))
                 .foregroundStyle(theme.textSecondary)
-            TextField("Search, or say what you want to do", text: $cheats.query)
+            TextField("Search or describe a task", text: $cheats.query)
                 .textFieldStyle(.plain)
                 .font(.system(size: 13))
                 .focused($searchFocused)
@@ -305,6 +308,26 @@ struct CheatsheetView: View {
     }
 
     // MARK: Programs
+
+    /// The search sits at the top of the list it narrows, just above "Essentials".
+    private func programColumn(theme: Theme) -> some View {
+        VStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 6) {
+                searchField(theme: theme)
+                modeRow(theme: theme)
+                if let status = statusLine {
+                    Text(status)
+                        .font(.system(size: 10))
+                        .foregroundStyle(theme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .padding(.horizontal, 10)
+            .padding(.top, 10)
+            .padding(.bottom, 2)
+            programList(theme: theme)
+        }
+    }
 
     private func programList(theme: Theme) -> some View {
         Group {
