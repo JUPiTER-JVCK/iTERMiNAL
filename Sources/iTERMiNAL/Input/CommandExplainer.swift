@@ -1084,6 +1084,14 @@ enum CommandExplainer {
             for u in st.uses where !u.synthetic && !u.missingValue {
                 if let problem = valueProblem(u, in: st, text: parsed.text) { add(problem.level, problem.text) }
             }
+            // A plain argument is held to the kind its slot names, as a flag's value is.
+            // Slot kinds are only ever written in the table, so a mismatch is an error.
+            for (i, w) in st.positional.enumerated() {
+                guard let slot = argSlot(st, i), !isPlaceholder(w.value),
+                      !w.value.contains("$"), !w.value.contains("`"),
+                      let wrong = mismatch(w.value, slot.kind, named: "“\(slot.role)”") else { continue }
+                add(.danger, wrong)
+            }
             // A plain argument the table says is a pattern is read by the program, not the shell.
             for (i, w) in st.positional.enumerated() {
                 guard let slot = argSlot(st, i), slot.kind == .regex || slot.kind == .glob,
@@ -1107,18 +1115,29 @@ enum CommandExplainer {
         guard let value = u.value, let kind = u.entry.valueKind, !isPlaceholder(value),
               !value.contains("$"), !value.contains("`") else { return nil }
         let level: NoteLevel = u.entry.kind == nil ? .warn : .danger
+        if let wrong = mismatch(value, kind, named: u.typed) { return (level, wrong) }
         switch kind {
-        case .number where !matches("^[0-9]+$", value):
-            return (level, "\(u.typed) takes a whole number, not “\(value)”.")
-        case .signedNumber where !matches("^[+-]?[0-9]+$", value):
-            return (level, "\(u.typed) takes a whole number (it may start with + or -), not “\(value)”.")
-        case .choice(let choices) where !choices.contains(where: { $0.value == value }):
-            return (level, "\(u.typed) takes one of \(choices.map(\.value).joined(separator: ", ")), not “\(value)”.")
         case .glob, .regex:
             // Written bare, the shell reads * ? and [ itself and may replace them with
             // file names before the program sees the pattern.
             guard value.contains(where: { "*?[".contains($0) }), isBare(u, text: text) else { return nil }
             return (.warn, unexpandedPattern(value, command: st.command))
+        default:
+            return nil
+        }
+    }
+
+    /// What is wrong with `value` for a number or choice `kind`, said of `name`
+    /// (a flag as typed, or an argument's role). Nil when it fits, and for any
+    /// other kind: text, paths and patterns take anything.
+    private static func mismatch(_ value: String, _ kind: ValueKind, named name: String) -> String? {
+        switch kind {
+        case .number where !matches("^[0-9]+$", value):
+            return "\(name) takes a whole number, not “\(value)”."
+        case .signedNumber where !matches("^[+-]?[0-9]+$", value):
+            return "\(name) takes a whole number (it may start with + or -), not “\(value)”."
+        case .choice(let choices) where !choices.contains(where: { $0.value == value }):
+            return "\(name) takes one of \(choices.map(\.value).joined(separator: ", ")), not “\(value)”."
         default:
             return nil
         }
