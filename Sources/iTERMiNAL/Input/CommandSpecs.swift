@@ -1278,16 +1278,17 @@ enum CommandSpecs {
     opt | -w <tun[:tun]> | Forward a tunnel device | kind: text
 
     cmd scp
-    opt | -r | Copy folders recursively
-    opt | -P <port> | Port to connect to | kind: text
-    opt | -i <file> | Private key to use | kind: file
-    opt | -J <host> | Connect through a jump host | kind: text
-    opt | -o <option> | Set an option, as in ssh_config (Name=value) | kind: text
-    opt | -F <file> | Use this ssh config file | kind: file
-    opt | -C | Compress the transfer
-    opt | -p | Keep times and modes
-    opt | -q | Quiet: hide the progress meter
-    opt | -v | Verbose
+    does | copy files over ssh
+    opt | -r | Copy folders recursively | says: including folders
+    opt | -P <port> | Port to connect to | kind: text | says: on port {v}
+    opt | -i <file> | Private key to use | kind: file | says: with the key {v}
+    opt | -J <host> | Connect through a jump host | kind: text | says: through {v}
+    opt | -o <option> | Set an option, as in ssh_config (Name=value) | kind: text | says: with the option {v}
+    opt | -F <file> | Use this ssh config file | kind: file | says: using the config {v}
+    opt | -C | Compress the transfer | says: compressed
+    opt | -p | Keep times and modes | says: keeping times and modes
+    opt | -q | Quiet: hide the progress meter | says: quietly
+    opt | -v | Verbose | says: verbosely
 
     cmd ssh-keygen
     opt | -t <type> | Key type: ed25519, rsa or ecdsa | kind: text
@@ -1557,39 +1558,42 @@ enum CommandSpecs {
     sopt convert | -o <file> | Where to write the result
 
     cmd plutil
-    opt | -p | Print a property list in a readable form
-    opt | -lint | Check a property list for errors
-    opt | -convert <format> | Convert to xml1, binary1, json, swift, objc or raw
+    does | work with a property list
+    opt | -p | Print a property list in a readable form | says: printing it readably
+    opt | -lint | Check a property list for errors | says: checking it for errors
+    opt | -convert <format> | Convert to xml1, binary1, json, swift, objc or raw | says: converting to {v}
     opt | -extract <keypath> <format> | Print the value at a key path
     opt | -insert <keypath> | Add a value at a key path
     opt | -replace <keypath> | Replace the value at a key path
-    opt | -remove <keypath> | Remove the value at a key path
-    opt | -type <keypath> | Print the type of the value at a key path
+    opt | -remove <keypath> | Remove the value at a key path | says: removing {v}
+    opt | -type <keypath> | Print the type of the value at a key path | says: printing the type at {v}
     opt | -create <format> | Create an empty property list
-    opt | -o <file> | Write the result to this file
-    opt | -s | Print nothing when it succeeds
-    opt | -r | Add whitespace to JSON output to make it readable
+    opt | -o <file> | Write the result to this file | says: writing to {v}
+    opt | -s | Print nothing when it succeeds | says: silently
+    opt | -r | Add whitespace to JSON output to make it readable | says: with readable JSON
 
     cmd xattr
-    opt | -l | Print the names and the values
-    opt | -p <name> | Print one attribute
-    opt | -w <name> | Set an attribute to the value that follows
-    opt | -d <name> | Delete one attribute
-    opt | -c | Clear every attribute
-    opt | -r | Go into folders
-    opt | -s | Act on a symbolic link itself, not what it points to
-    opt | -v | Always print the file name
-    opt | -x | Read and print values as hexadecimal
+    does | work with extended attributes
+    opt | -l | Print the names and the values | says: listing names and values
+    opt | -p <name> | Print one attribute | says: printing {v}
+    opt | -w <name> | Set an attribute to the value that follows | says: setting {v}
+    opt | -d <name> | Delete one attribute | says: deleting {v}
+    opt | -c | Clear every attribute | says: clearing every attribute
+    opt | -r | Go into folders | says: going into folders
+    opt | -s | Act on a symbolic link itself, not what it points to | says: on the link itself
+    opt | -v | Always print the file name | says: always printing file names
+    opt | -x | Read and print values as hexadecimal | says: in hexadecimal
 
     cmd say
-    opt | -v <voice>, --voice=<voice> | The voice to use (-v '?' lists them) | kind: text
-    opt | -r <rate>, --rate=<rate> | The speed, in words per minute | kind: text
-    opt | -f <file>, --input-file=<file> | Speak the contents of a file | kind: file
-    opt | -o <file>, --output-file=<file> | Write the speech to an audio file | kind: file
-    opt | -a <device>, --audio-device=<device> | Play through this audio device | kind: text
+    does | speak text aloud
+    opt | -v <voice>, --voice=<voice> | The voice to use (-v '?' lists them) | kind: text | says: in the voice {v}
+    opt | -r <rate>, --rate=<rate> | The speed, in words per minute | kind: text | says: at {v} words a minute
+    opt | -f <file>, --input-file=<file> | Speak the contents of a file | kind: file | says: reading from {v}
+    opt | -o <file>, --output-file=<file> | Write the speech to an audio file | kind: file | says: saving to {v}
+    opt | -a <device>, --audio-device=<device> | Play through this audio device | kind: text | says: through {v}
     opt | --file-format=<format> | The format of the file to write | kind: text
     opt | --progress | Show a progress meter
-    opt | -i, --interactive | Print the text and highlight words as they are spoken
+    opt | -i, --interactive | Print the text and highlight words as they are spoken | says: highlighting words as they are spoken
 
     cmd screencapture
     opt | -c | Send the picture to the clipboard
@@ -1637,13 +1641,14 @@ enum CommandSpecs {
     sopt list, info | -plist | Print as a property list
 
     cmd caffeinate
-    opt | -d | Keep the display from sleeping
-    opt | -i | Keep the Mac from idle sleeping
-    opt | -m | Keep the disk from idle sleeping
-    opt | -s | Keep the Mac from sleeping while on the charger
-    opt | -u | Say the user is active, which wakes the display
-    opt | -t <seconds> | Stop after this long | kind: number
-    opt | -w <pid> | Stop when this process ends | kind: number
+    does | keep the Mac awake
+    opt | -d | Keep the display from sleeping | says: keeping the display on
+    opt | -i | Keep the Mac from idle sleeping | says: preventing idle sleep
+    opt | -m | Keep the disk from idle sleeping | says: keeping the disk awake
+    opt | -s | Keep the Mac from sleeping while on the charger | says: while on the charger
+    opt | -u | Say the user is active, which wakes the display | says: as if the user were active
+    opt | -t <seconds> | Stop after this long | kind: number | says: for {v} seconds
+    opt | -w <pid> | Stop when this process ends | kind: number | says: until process {v} ends
 
     # --- build tools ---------------------------------------------------------
     cmd make
@@ -1975,14 +1980,15 @@ enum CommandSpecs {
     sopt split-window | -h | Split side by side
     sopt split-window | -v | Split top and bottom
     cmd xargs
-    arg | The command to run on each input
-    arg | An argument for that command
-    opt | -n <count> | Use at most this many arguments per command | kind: number
-    opt | -I <name> | Replace this name in the command with each input line | kind: text
-    opt | -0 | Input items are separated by NUL, not whitespace
-    opt | -P <jobs> | Run this many commands at once | kind: number
-    opt | -p | Ask before running each command
-    opt | -t | Print each command before running it
+    does | run a command on each input
+    arg | The command to run on each input | says: using {v}
+    arg | An argument for that command | says: with {v}
+    opt | -n <count> | Use at most this many arguments per command | kind: number | says: with at most {v} arguments at a time
+    opt | -I <name> | Replace this name in the command with each input line | kind: text | says: putting each input line where {v} is
+    opt | -0 | Input items are separated by NUL, not whitespace | says: with inputs separated by NUL
+    opt | -P <jobs> | Run this many commands at once | kind: number | says: {v} at a time
+    opt | -p | Ask before running each command | says: asking before each one
+    opt | -t | Print each command before running it | says: printing each command first
     cmd zip
     does | make a zip archive
     arg | The archive to make | says: called {v}
@@ -2000,13 +2006,14 @@ enum CommandSpecs {
     opt | -f <file> | Read the program from a file
     opt | -v <name=value> | Set a variable before the program runs
     cmd tr
-    arg | The characters to change or delete
-    arg | What to change them into
-    opt | -C | Use every character except the ones listed
-    opt | -c | Use every value except the ones listed
-    opt | -d | Delete the listed characters
-    opt | -s | Squeeze repeats of the last list into one
-    opt | -u | Do not buffer the output
+    does | change characters
+    arg | The characters to change or delete | says: from {v}
+    arg | What to change them into | says: to {v}
+    opt | -C | Use every character except the ones listed | says: using every other character
+    opt | -c | Use every value except the ones listed | says: using every other character
+    opt | -d | Delete the listed characters | says: deleting them
+    opt | -s | Squeeze repeats of the last list into one | says: squeezing repeats into one
+    opt | -u | Do not buffer the output | says: without buffering
 
     cmd which
     does | find where a command lives
@@ -2027,13 +2034,15 @@ enum CommandSpecs {
     opt | -t <time> | Use this time: [[CC]YY]MMDDhhmm[.SS] | kind: text | says: using the time {v}
 
     cmd basename
-    arg | A path to take the name from
-    arg | A suffix to remove, or with -a more paths
-    opt | -a | Treat every argument as a path
-    opt | -s <suffix> | Remove this suffix from each name | kind: text
+    does | get the file name from a path
+    arg | A path to take the name from | says: of {v}
+    arg | A suffix to remove, or with -a more paths | says: without the suffix {v}
+    opt | -a | Treat every argument as a path | says: for every path
+    opt | -s <suffix> | Remove this suffix from each name | kind: text | says: without the suffix {v}
 
     cmd dirname
-    arg | A path to take the folder from
+    does | get the folder from a path
+    arg | A path to take the folder from | says: of {v}
 
     cmd dscacheutil
     arg | The value after -a, or the category after -entries
@@ -2133,19 +2142,21 @@ enum CommandSpecs {
     opt | -v | Print each step (twice for more)
 
     cmd date
-    arg | A +format to print, or a new date to set
-    opt | -f <format> | Read the date to show with this strptime format | kind: text
-    opt | -I, -Idate, -Ihours, -Iminutes, -Iseconds, -Ins | Print in ISO 8601, down to the unit named | conflicts: -R
-    opt | -j | Do not set the date
+    does | show the date and time
+    arg | A +format to print, or a new date to set | says: as {v}
+    opt | -f <format> | Read the date to show with this strptime format | kind: text | says: read with the format {v}
+    opt | -I, -Idate, -Ihours, -Iminutes, -Iseconds, -Ins | Print in ISO 8601, down to the unit named | conflicts: -R | says: in ISO 8601 format
+    opt | -j | Do not set the date | says: without setting it
     opt | -n | Accepted and ignored
-    opt | -R | Print in RFC 2822 format | conflicts: -I
-    opt | -r <time> | Show a time in seconds since 1970, or a file's | kind: text
-    opt | -u | Use UTC
-    opt | -v <change> | Adjust the date: +1d, -2H, 1m, -fri | kind: text
-    opt | -z <zone> | Show the time in this time zone | kind: text
+    opt | -R | Print in RFC 2822 format | conflicts: -I | says: in RFC 2822 format
+    opt | -r <time> | Show a time in seconds since 1970, or a file's | kind: text | says: for {v}
+    opt | -u | Use UTC | says: in UTC
+    opt | -v <change> | Adjust the date: +1d, -2H, 1m, -fri | kind: text | says: adjusted by {v}
+    opt | -z <zone> | Show the time in this time zone | kind: text | says: in the time zone {v}
 
     cmd less
-    arg | A file to page through
+    does | page through a file
+    arg | A file to page through | says: {v}
     opt | -?, --help | Show the help
     opt | -V, --version | Show the version
     opt | -a, --search-skip-screen | Searches start after the screen, not at its top
@@ -2159,11 +2170,11 @@ enum CommandSpecs {
     opt | -e, --quit-at-eof | Quit the second time the end is reached
     opt | -E, --QUIT-AT-EOF | Quit the first time the end is reached
     opt | -f, --force | Open folders and special files too
-    opt | -F, --quit-if-one-screen | Quit at once if the file fits on one screen
+    opt | -F, --quit-if-one-screen | Quit at once if the file fits on one screen | says: quitting if it fits on one screen
     opt | -g, --hilite-search | Highlight only the last match found
     opt | -G, --HILITE-SEARCH | Highlight no matches
     opt | -h <n>, --max-back-scroll=<n> | Scroll back at most this many lines | kind: number
-    opt | -i, --ignore-case | Ignore case in searches with no capital letters
+    opt | -i, --ignore-case | Ignore case in searches with no capital letters | says: ignoring case in searches
     opt | -I, --IGNORE-CASE | Ignore case in every search
     opt | -j <n>, --jump-target=<n> | Put a found line on this screen line | kind: text
     opt | -J, --status-column | Show a column that marks matched lines
@@ -2175,17 +2186,17 @@ enum CommandSpecs {
     opt | -m, --long-prompt | Use the medium prompt
     opt | -M, --LONG-PROMPT | Use the long prompt
     opt | -n, --line-numbers | Do not calculate line numbers
-    opt | -N, --LINE-NUMBERS | Show a line number on every line
+    opt | -N, --LINE-NUMBERS | Show a line number on every line | says: with line numbers
     opt | -o <file>, --log-file=<file> | Copy piped input to this file, asking before replacing it | kind: file
     opt | -O <file>, --LOG-FILE=<file> | Copy piped input to this file, replacing it | kind: file | risk: careful
-    opt | -p <pattern>, --pattern=<pattern> | Start at the first match of this pattern | kind: regex
+    opt | -p <pattern>, --pattern=<pattern> | Start at the first match of this pattern | kind: regex | says: starting at {v}
     opt | -P <prompt>, --prompt=<prompt> | Change the prompt | kind: text
     opt | -q, --quiet, --silent | Do not ring the bell
     opt | -Q, --QUIET, --SILENT | Never ring the bell
     opt | -r, --raw-control-chars | Show control characters as they are
-    opt | -R, --RAW-CONTROL-CHARS | Show colour codes, and keep the screen tidy
-    opt | -s, --squeeze-blank-lines | Squeeze runs of blank lines into one
-    opt | -S, --chop-long-lines | Cut long lines instead of wrapping them
+    opt | -R, --RAW-CONTROL-CHARS | Show colour codes, and keep the screen tidy | says: showing colour codes
+    opt | -s, --squeeze-blank-lines | Squeeze runs of blank lines into one | says: squeezing blank lines
+    opt | -S, --chop-long-lines | Cut long lines instead of wrapping them | says: cutting long lines
     opt | -t <tag>, --tag=<tag> | Start at this tag | kind: text
     opt | -T <file>, --tag-file=<file> | Read tags from this file | kind: file
     opt | -u, --underline-special | Show backspace and carriage return as underline
@@ -2193,7 +2204,7 @@ enum CommandSpecs {
     opt | -w, --hilite-unread | Highlight the first new line after a forward move
     opt | -W, --HILITE-UNREAD | Highlight the first new line after any move
     opt | -x <n>, --tabs=<n> | Set the tab stops, for example 4 or 4,8 | kind: text
-    opt | -X, --no-init | Leave the screen as it was when less quits
+    opt | -X, --no-init | Leave the screen as it was when less quits | says: leaving the screen as it was
     opt | -y <n>, --max-forw-scroll=<n> | Scroll forward at most this many lines | kind: number
     opt | -z <n>, --window=<n> | Scroll this many lines per page | kind: signed-number
     opt | --quotes=<cc> | Set the open and close quote characters | kind: text
@@ -2236,22 +2247,24 @@ enum CommandSpecs {
     opt | --wordwrap | Wrap long lines at spaces
 
     cmd stat
-    arg | A file to describe
-    opt | -F | Mark each name by type: / * @ = |, in -l style | conflicts: -f, -r, -s, -x
-    opt | -L | Follow a symbolic link to its target
-    opt | -f <format> | Print only these fields, for example %z %N | kind: text | conflicts: -l, -r, -s, -x
-    opt | -l | Print like ls -lT | conflicts: -r, -s, -x
-    opt | -n | Do not add a newline after each output
-    opt | -q | Hide failure messages
-    opt | -r | Print raw numbers, times as seconds | conflicts: -s, -x
-    opt | -s | Print as shell variable assignments | conflicts: -x
-    opt | -t <format> | Print times with this strftime format | kind: text
-    opt | -x | Print in the longer Linux style
+    does | show details of a file
+    arg | A file to describe | says: for {v}
+    opt | -F | Mark each name by type: / * @ = |, in -l style | conflicts: -f, -r, -s, -x | says: marking each name by type
+    opt | -L | Follow a symbolic link to its target | says: following links
+    opt | -f <format> | Print only these fields, for example %z %N | kind: text | conflicts: -l, -r, -s, -x | says: showing only {v}
+    opt | -l | Print like ls -lT | conflicts: -r, -s, -x | says: in the style of ls -l
+    opt | -n | Do not add a newline after each output | says: without a newline
+    opt | -q | Hide failure messages | says: hiding failure messages
+    opt | -r | Print raw numbers, times as seconds | conflicts: -s, -x | says: with raw numbers
+    opt | -s | Print as shell variable assignments | conflicts: -x | says: as shell variables
+    opt | -t <format> | Print times with this strftime format | kind: text | says: with times in the format {v}
+    opt | -x | Print in the longer Linux style | says: in the long style
 
     cmd tee
-    arg | A file to write a copy to
-    opt | -a | Add to the files instead of replacing them
-    opt | -i | Ignore Ctrl-C
+    does | copy input to the screen and also to
+    arg | A file to write a copy to | says: {v}
+    opt | -a | Add to the files instead of replacing them | says: adding to the files instead of replacing them
+    opt | -i | Ignore Ctrl-C | says: ignoring Ctrl-C
 
     # Pipeline staples with no Cheatsheet page of their own.
     cmd uniq
