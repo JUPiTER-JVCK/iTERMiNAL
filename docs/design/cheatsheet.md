@@ -21,9 +21,9 @@ the command whose text shares none of them.
 ## Content: three layers, one page per program
 
 1. **Flags** are not written here. The composer already keeps flags and subcommands for
-   70 tools in `CommandSpecs` for Tab completion; the page reads that table, so a flag is
+   82 tools in `CommandSpecs` for Tab completion; the page reads that table, so a flag is
    written down once.
-2. **Recipes written for the app** (`CheatsheetCuratedData.swift`): 48 programs and 467
+2. **Recipes written for the app** (`CheatsheetCuratedData.swift`): 82 programs and 831
    recipes, for the BSD versions of the tools macOS ships (`sed -i ''`, `du -d 1`,
    `tail -r`). One line per field — `?` what it does, `$` the command, `~` other words to
    find it by — because a command can contain ` | ` and so cannot sit in a pipe-separated
@@ -149,7 +149,7 @@ they stop a regression, they do not prove quality.
 Release build, Linux x86_64, Swift 6.0.3, the full 22,951-example library — not measured
 on a Mac. Reading and decoding `tldr.json` takes about 70 ms, merging 30–50 ms, and
 building both indices about 450 ms; all of it runs off the main thread on first use, and
-the page works with the 48 programs written for the app until it is done. A search by
+the page works with the 82 programs written for the app until it is done. A search by
 meaning takes 0–3 ms. A search by letters takes about 4 ms for one letter (names only),
 25–90 ms for longer queries and 180–220 ms for two to four letters, which most examples
 pass the plain scan for; a newer keystroke cancels it.

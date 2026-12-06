@@ -1640,5 +1640,1284 @@ extension CheatsheetCurated {
     ? Show the APFS containers and volumes
     $ diskutil apfs list
     ~ space snapshot
+
+    # --- tr ------------------------------------------------------------------
+    prog tr | Swap or delete characters in a stream of text
+    use tr [options] set1 [set2]
+    tags text characters case translate pipe
+    sec Change characters
+    ? Make text upper case
+    $ tr '[:lower:]' '[:upper:]' < {{file}}
+    ~ capitals uppercase
+    ? Make text lower case
+    $ tr '[:upper:]' '[:lower:]' < {{file}}
+    ~ lowercase
+    ? Swap one character for another
+    $ tr '{{a}}' '{{b}}' < {{file}}
+    ~ replace substitute
+    ? Turn tabs into commas
+    $ tr '\t' ',' < {{file}}
+    ~ csv separator
+    ? Put each word on its own line
+    $ tr -cs '[:alpha:]' '\n' < {{file}}
+    ~ split words
+    ? Change the text that is piped in
+    $ echo "{{text}}" | tr '[:lower:]' '[:upper:]'
+    ~ shout
+    sec Delete and squeeze
+    ? Delete some characters
+    $ tr -d '{{chars}}' < {{file}}
+    ~ remove strip
+    ? Delete the carriage returns from a Windows file
+    $ tr -d '\r' < {{file}}
+    ~ crlf dos line endings
+    ? Delete all the digits
+    $ tr -d '[:digit:]' < {{file}}
+    ~ numbers remove
+    ? Keep only the printable characters
+    $ tr -cd '[:print:]' < {{file}}
+    ~ clean non-printing
+    ? Squeeze runs of spaces into one
+    $ tr -s ' ' < {{file}}
+    ~ collapse repeated
+    ? Make a random password
+    $ LC_ALL=C tr -dc 'A-Za-z0-9' < /dev/urandom | head -c {{20}}
+    ~ generate random string
+
+    # --- which ---------------------------------------------------------------
+    prog which | Find which program a command would run
+    use which [-as] program ...
+    tags path command locate executable
+    ? Find the program a command runs
+    $ which {{command}}
+    ~ where location
+    ? List every copy found on the PATH
+    $ which -a {{command}}
+    ~ all duplicates shadowed
+    ? Look up several commands at once
+    $ which {{command}} {{other}}
+    ? Check quietly that a command is installed
+    $ which -s {{command}} && echo found
+    ~ exists available silent
+    ? Warn in a script when a command is missing
+    $ which -s {{command}} || echo "{{command}} is missing"
+    ~ dependency test
+    ? Look in a different list of folders
+    $ PATH={{/usr/bin:/bin}} which {{command}}
+    ~ search path
+    ? See the details of the program a command runs
+    $ ls -l "$(which {{command}})"
+    ~ link version
+    ? Read a script that is on the PATH
+    $ cat "$(which {{script}})"
+    ~ view source
+    ? Find out whether a name is an alias or a function
+    $ type -a {{command}}
+    ~ builtin shell
+
+    # --- touch ---------------------------------------------------------------
+    prog touch | Create files and set their dates
+    use touch [options] file ...
+    tags file timestamp create modified date empty
+    sec Create
+    ? Create an empty file
+    $ touch {{file}}
+    ~ new make blank
+    ? Create several files at once
+    $ touch {{file1}} {{file2}} {{file3}}
+    ~ many
+    ? Create a numbered set of files
+    $ touch file{1..5}.txt
+    ~ sequence range
+    ? Set the time to now, but never create the file
+    $ touch -c {{file}}
+    ~ update existing
+    sec Set the times
+    ? Set the modified time from a date
+    $ touch -d "{{2024-01-31T15:30:00}}" {{file}}
+    ~ change specific
+    ? Set the time as digits, year first
+    $ touch -t {{202401311530}} {{file}}
+    ~ yyyymmddhhmm
+    ? Give a file the time of another file
+    $ touch -r {{reference}} {{file}}
+    ~ copy same match
+    ? Change only the modified time
+    $ touch -m {{file}}
+    ? Change only the access time
+    $ touch -a {{file}}
+    ~ atime
+    ? Move a file's time back by one hour
+    $ touch -A -010000 {{file}}
+    ~ adjust shift earlier
+    ? Set the time of a shortcut itself, not of what it points to
+    $ touch -h {{file}}
+    ~ alias
+
+    # --- basename ------------------------------------------------------------
+    prog basename | Print the last part of a path
+    use basename string [suffix]
+    use basename [-a] [-s suffix] string ...
+    tags path file name filename strip extension
+    ? Print the file name from a path
+    $ basename {{path}}
+    ~ strip folders
+    ? Drop the extension too
+    $ basename {{path}} {{.txt}}
+    ~ suffix remove
+    ? Drop the extension with -s
+    $ basename -s {{.txt}} {{path}}
+    ~ suffix
+    ? Do several paths at once
+    $ basename -a {{path1}} {{path2}}
+    ~ many list
+    ? Do several paths and drop the extension from each
+    $ basename -a -s {{.txt}} {{path1}} {{path2}}
+    ? Print the name of the current folder
+    $ basename "$PWD"
+    ~ where am i
+    ? Keep the name of a file in a variable
+    $ name=$(basename {{path}})
+    ~ script
+    ? Print the names of all the files found
+    $ find {{folder}} -type f -print0 | xargs -0 basename -a
+    ~ strip folders list
+
+    # --- dirname -------------------------------------------------------------
+    prog dirname | Print a path without its last part
+    use dirname string ...
+    tags path folder directory parent
+    ? Print the folder a file is in
+    $ dirname {{path}}
+    ~ parent
+    ? Do several paths at once
+    $ dirname {{path1}} {{path2}}
+    ~ many list
+    ? Go up two folders
+    $ dirname "$(dirname {{path}})"
+    ~ grandparent
+    ? Print the parent of the current folder
+    $ dirname "$PWD"
+    ~ up
+    ? Change to the folder a script lives in
+    $ cd "$(dirname "$0")"
+    ~ script location
+    ? Find the folder a program is installed in
+    $ dirname "$(which {{command}})"
+    ~ where
+    ? Make the folder a new file will go in
+    $ mkdir -p "$(dirname {{path}})"
+    ~ parents create
+    ? List the folders that hold matching files
+    $ find {{folder}} -name '{{*.log}}' | xargs -n 1 dirname | sort -u
+    ~ unique
+
+    # --- dscacheutil ---------------------------------------------------------
+    prog dscacheutil | Look things up in, and clear, the macOS directory cache
+    use dscacheutil -q category [-a key value]
+    use dscacheutil -cachedump [-buckets] [-entries [category]]
+    use dscacheutil -configuration | -statistics | -flushcache
+    tags dns cache flush network host lookup user group macos
+    sec Clear the cache
+    ? Flush the DNS cache
+    $ sudo dscacheutil -flushcache
+    ~ reset clear refresh
+    ? Flush the DNS cache and restart the resolver
+    $ sudo dscacheutil -flushcache; sudo killall -HUP mDNSResponder
+    ~ dns not updating
+    sec Look things up
+    ? Look up a host the way apps do
+    $ dscacheutil -q host -a name {{hostname}}
+    ~ resolve address
+    ? Look up the names of an address
+    $ dscacheutil -q host -a ip_address {{address}}
+    ~ reverse
+    ? List every user
+    $ dscacheutil -q user
+    ~ accounts
+    ? Look up one user
+    $ dscacheutil -q user -a name {{username}}
+    ~ account home shell
+    ? Look up a user by number
+    $ dscacheutil -q user -a uid {{501}}
+    ~ id
+    ? Look up the service that uses a port
+    $ dscacheutil -q service -a port {{443}}
+    ~ protocol
+    sec Inspect the cache
+    ? Show how the cache is set up
+    $ dscacheutil -configuration
+    ~ search policy settings
+    ? Show how well the cache is working
+    $ dscacheutil -statistics
+    ~ hits misses
+    ? Show an overview of what is cached
+    $ dscacheutil -cachedump
+    ? Show every cached host
+    $ dscacheutil -cachedump -entries host
+    ~ admin entries
+
+    # --- log -----------------------------------------------------------------
+    # zsh has its own `log` builtin, so these go through `command` to reach /usr/bin/log.
+    prog log | Read the macOS system log
+    use log <command> [options]
+    tags logs console unified debug oslog errors macos
+    sec Look back
+    ? Show the last hour of messages
+    $ command log show --last 1h
+    ~ recent history
+    ? Show everything since the last boot
+    $ command log show --last boot
+    ~ restart startup
+    ? Show messages between two times
+    $ command log show --start "{{2024-01-31 09:00:00}}" --end "{{2024-01-31 10:00:00}}"
+    ~ window range
+    sec Filter
+    ? Show the messages of one process
+    $ command log show --last 1h --predicate 'process == "{{Finder}}"'
+    ~ app
+    ? Show a process's errors and faults, in shorthand
+    $ command log show --last 1h --predicate 'p={{Finder}} and type=error|fault'
+    ~ problems crash
+    ? Show the messages of one subsystem
+    $ command log show --last 1h --predicate 'subsystem == "{{com.apple.example}}"'
+    ~ framework
+    ? Show messages that contain some text
+    $ command log show --last 1h --predicate 'eventMessage contains "{{text}}"'
+    ~ search grep
+    sec Watch and save
+    ? Watch messages as they arrive
+    $ command log stream
+    ~ live follow tail
+    ? Watch one process, including debug messages
+    $ command log stream --level debug --process {{Finder}}
+    ~ live
+    ? Save the logs to an archive
+    $ sudo log collect --last 1h --output {{folder}}
+    ~ share support diagnose
+    ? Read a saved archive
+    $ command log show --archive {{file.logarchive}}
+    ~ open
+
+    # --- env -----------------------------------------------------------------
+    prog env | Show or change the environment a command runs in
+    use env [options] [name=value ...] [command [argument ...]]
+    tags environment variables path run shell
+    ? Print every environment variable
+    $ env
+    ~ show list
+    ? Print the variables in order
+    $ env | sort
+    ? Find a variable
+    $ env | grep -i {{name}}
+    ~ search
+    ? Run a command with a variable set
+    $ env {{NAME}}={{value}} {{command}}
+    ~ temporary
+    ? Run a command with an empty environment
+    $ env -i {{command}}
+    ~ clean reproducible
+    ? Run a command with only HOME and PATH set
+    $ env -i HOME="$HOME" PATH="$PATH" {{command}}
+    ~ minimal
+    ? Run a command without a variable
+    $ env -u {{NAME}} {{command}}
+    ~ unset remove
+    ? Run a command in another folder
+    $ env -C {{folder}} {{command}}
+    ~ directory cd
+    ? Look for the command in other folders
+    $ env -P {{/usr/bin:/bin}} {{command}}
+    ~ path search
+    ? Show each step env takes
+    $ env -v {{NAME}}={{value}} {{command}}
+    ~ verbose debug
+    ? Print the variables separated by NUL, one per line
+    $ env -0 | tr '\0' '\n'
+    ~ newline
+    ? Split one string into several arguments
+    $ env -S '{{NAME}}=${HOME}/{{folder}} {{command}}'
+    ~ shebang substitute
+
+    # --- date ----------------------------------------------------------------
+    prog date | Show or set the date and time
+    use date [options] [+format]
+    use date -v [+|-]val[y|m|w|d|H|M|S] [+format]
+    tags time clock timestamp format epoch timezone utc
+    sec Show it
+    ? Show the date and time
+    $ date
+    ~ now today
+    ? Show it in UTC
+    $ date -u
+    ~ gmt zulu
+    ? Show it in ISO 8601 format
+    $ date -Iseconds
+    ~ iso timestamp
+    ? Show the date the way you say
+    $ date "+{{%Y-%m-%d}}"
+    ~ format strftime
+    ? Make a timestamp for a file name
+    $ date +%Y%m%d-%H%M%S
+    ~ backup name
+    ? Show seconds since 1970
+    $ date +%s
+    ~ epoch unix
+    ? Show the time in another time zone
+    $ TZ={{America/Los_Angeles}} date
+    ~ zone convert
+    sec Convert and calculate
+    ? Turn seconds since 1970 into a date
+    $ date -r {{1700000000}}
+    ~ epoch unix
+    ? Show tomorrow's date
+    $ date -v+1d
+    ~ next day
+    ? Show the date a week ago
+    $ date -v-7d +%Y-%m-%d
+    ~ last week ago
+    ? Show the last day of this month
+    $ date -v1d -v+1m -v-1d
+    ~ end of month
+    ? Read a date in one format and print it in another
+    $ date -j -f "%Y-%m-%d" "{{2024-01-31}}" "+%s"
+    ~ parse convert
+
+    # --- less ----------------------------------------------------------------
+    prog less | Page through a file or a command's output
+    use less [options] [file ...]
+    tags pager scroll view read search output log
+    sec Open
+    ? Page through a file
+    $ less {{file}}
+    ~ view read
+    ? Page through the output of a command
+    $ {{command}} | less
+    ~ pipe
+    ? Page through coloured output
+    $ {{command}} | less -R
+    ~ colors ansi
+    ? Open several files, then move between them
+    $ less {{file1}} {{file2}}
+    ~ next
+    ? Open a file at the first match of a pattern
+    $ less -p "{{pattern}}" {{file}}
+    ~ search jump
+    ? Open a file at a line number
+    $ less +{{100}}g {{file}}
+    ~ goto
+    ? Follow a file as it grows
+    $ less +F {{file}}
+    ~ tail live log
+    sec Change how it looks
+    ? Show line numbers
+    $ less -N {{file}}
+    ? Cut long lines instead of wrapping them
+    $ less -S {{file}}
+    ~ wide horizontal scroll
+    ? Ignore case when searching
+    $ less -i {{file}}
+    ~ insensitive
+    ? Squeeze blank lines into one
+    $ less -s {{file}}
+    ~ empty
+    ? Print short files, and page only long ones
+    $ less -FRX {{file}}
+    ~ cat quit one screen
+
+    # --- stat ----------------------------------------------------------------
+    prog stat | Show details about a file
+    use stat [options] [file ...]
+    tags file size mode modified inode owner
+    ? Show everything about a file
+    $ stat {{file}}
+    ~ details info
+    ? Show it in a longer, readable layout
+    $ stat -x {{file}}
+    ~ verbose linux
+    ? Show it the way ls -l does
+    $ stat -l {{file}}
+    ~ long listing
+    ? Print only the size in bytes
+    $ stat -f %z {{file}}
+    ~ length
+    ? Print the mode as a number
+    $ stat -f %Lp {{file}}
+    ~ mode chmod octal
+    ? Print the mode as letters
+    $ stat -f %Sp {{file}}
+    ~ rwx
+    ? Print the owner
+    $ stat -f %Su {{file}}
+    ~ user
+    ? Print the modified time
+    $ stat -f %Sm {{file}}
+    ~ mtime date
+    ? Print the modified time in your own format
+    $ stat -f %Sm -t "%Y-%m-%d %H:%M:%S" {{file}}
+    ~ strftime
+    ? Print the modified time as seconds since 1970
+    $ stat -f %m {{file}}
+    ~ epoch
+    ? Print where a symbolic link points
+    $ stat -f %Y {{link}}
+    ~ symlink target
+    ? Print each file's size and name
+    $ stat -f "%z %N" {{folder}}/*
+    ~ list
+
+    # --- tee -----------------------------------------------------------------
+    prog tee | Save output to a file and still see it
+    use tee [-ai] [file ...]
+    tags pipe output save log stdout redirect
+    ? Show the output and save it to a file
+    $ {{command}} | tee {{file}}
+    ~ copy duplicate
+    ? Add to the file instead of replacing it
+    $ {{command}} | tee -a {{file}}
+    ~ append
+    ? Save the output to several files
+    $ {{command}} | tee {{file1}} {{file2}}
+    ? Save the errors too
+    $ {{command}} 2>&1 | tee {{file}}
+    ~ stderr log
+    ? Save a copy in the middle of a pipeline
+    $ {{command}} | tee {{file}} | wc -l
+    ~ branch
+    ? Write a file that needs admin rights
+    $ echo "{{text}}" | sudo tee {{file}} > /dev/null
+    ~ root sudo redirect
+    ? Add a line to a file that needs admin rights
+    $ echo "{{text}}" | sudo tee -a {{file}} > /dev/null
+    ~ root sudo append
+    ? Keep saving when you press Ctrl-C
+    $ {{command}} | tee -i {{file}}
+    ~ interrupt
+    ? Show the output and put it on the clipboard
+    $ {{command}} | tee /dev/tty | pbcopy
+    ~ copy paste
+
+    # --- ipconfig ------------------------------------------------------------
+    prog ipconfig | See and renew a Mac's IP configuration
+    use ipconfig <verb> [interface]
+    tags network ip address dhcp wifi interface macos
+    ? List the network interfaces
+    $ ipconfig getiflist
+    ~ devices en0
+    ? Print the IP address of Wi-Fi
+    $ ipconfig getifaddr en0
+    ~ my ip local address
+    ? Print the IP address of another interface
+    $ ipconfig getifaddr {{interface}}
+    ~ ethernet
+    ? Show the whole IP configuration of an interface
+    $ ipconfig getsummary {{interface}}
+    ~ dhcp router dns lease
+    ? Print the router an interface was given
+    $ ipconfig getoption {{interface}} router
+    ~ gateway
+    ? Print the DNS servers an interface was given
+    $ ipconfig getoption {{interface}} domain_name_server
+    ~ nameserver
+    ? Show the DHCP packet an interface received
+    $ ipconfig getpacket {{interface}}
+    ~ lease
+    ? Show the IPv6 router advertisement
+    $ ipconfig getra {{interface}}
+    ~ ipv6 prefix
+    ? Renew the DHCP lease
+    $ sudo ipconfig set {{interface}} DHCP
+    ~ refresh new address
+    ? Wait until every network service is configured
+    $ ipconfig waitall
+    ~ boot script ready
+
+    # --- ifconfig ------------------------------------------------------------
+    prog ifconfig | Show and change network interfaces
+    use ifconfig [options] [interface]
+    tags network ip address mac interface wifi macos
+    ? Show every active interface
+    $ ifconfig
+    ~ addresses
+    ? Show every interface, including the ones that are down
+    $ ifconfig -a
+    ~ all
+    ? List only the interface names
+    $ ifconfig -l
+    ~ devices
+    ? List only the interfaces that are up
+    $ ifconfig -lu
+    ~ active
+    ? Show one interface
+    $ ifconfig {{interface}}
+    ~ en0
+    ? Show the IPv4 address of an interface
+    $ ifconfig {{interface}} | grep 'inet '
+    ~ my ip
+    ? Show the MAC address of an interface
+    $ ifconfig {{interface}} | grep ether
+    ~ hardware
+    ? Show how long each address is valid
+    $ ifconfig -L {{interface}}
+    ~ lease lifetime
+    ? Show the media an interface supports
+    $ ifconfig -m {{interface}}
+    ~ speed ethernet
+    ? Turn an interface off
+    $ sudo ifconfig {{interface}} down
+    ~ disable
+    ? Turn an interface on
+    $ sudo ifconfig {{interface}} up
+    ~ enable
+
+    # --- networksetup --------------------------------------------------------
+    prog networksetup | Change network settings from the terminal
+    use networksetup -<command> [arguments]
+    tags network wifi dns proxy service hostname macos
+    sec Look
+    ? List the network services
+    $ networksetup -listallnetworkservices
+    ~ interfaces wifi ethernet
+    ? List the hardware ports and their devices
+    $ networksetup -listallhardwareports
+    ~ en0 mac address
+    ? Show the IP details of a service
+    $ networksetup -getinfo "{{service}}"
+    ~ router subnet address
+    ? Show the DNS servers of a service
+    $ networksetup -getdnsservers "{{service}}"
+    ~ nameserver
+    ? Show the Wi-Fi network you are on
+    $ networksetup -getairportnetwork {{device}}
+    ~ ssid
+    ? List the Wi-Fi networks this Mac remembers
+    $ networksetup -listpreferredwirelessnetworks {{device}}
+    ~ saved known
+    sec Change
+    ? Set the DNS servers of a service
+    $ sudo networksetup -setdnsservers "{{service}}" {{1.1.1.1}} {{1.0.0.1}}
+    ~ nameserver cloudflare
+    ? Go back to the DNS servers the network gives
+    $ sudo networksetup -setdnsservers "{{service}}" Empty
+    ~ reset clear
+    ? Use DHCP on a service
+    $ sudo networksetup -setdhcp "{{service}}"
+    ~ automatic
+    ? Turn Wi-Fi off
+    $ networksetup -setairportpower {{device}} off
+    ~ disable radio
+    ? Turn Wi-Fi on
+    $ networksetup -setairportpower {{device}} on
+    ~ enable radio
+    ? Set the computer name
+    $ sudo networksetup -setcomputername "{{name}}"
+    ~ rename
+
+    # --- scutil --------------------------------------------------------------
+    prog scutil | Read and set the Mac's names and network configuration
+    use scutil [options]
+    tags network dns hostname proxy vpn reachability macos
+    ? Show the computer name
+    $ scutil --get ComputerName
+    ~ hostname
+    ? Show the local host name used by Bonjour
+    $ scutil --get LocalHostName
+    ~ bonjour .local
+    ? Set the local host name
+    $ sudo scutil --set LocalHostName {{name}}
+    ~ rename
+    ? Show the DNS configuration
+    $ scutil --dns
+    ~ resolvers nameserver search domain
+    ? Show only the DNS servers in use
+    $ scutil --dns | grep nameserver
+    ~ resolver
+    ? Show the proxy configuration
+    $ scutil --proxy
+    ~ http https
+    ? List the VPN connections
+    $ scutil --nc list
+    ~ network connection
+    ? Check whether a host is reachable
+    $ scutil -r {{host}}
+    ~ online internet
+    ? Keep watching whether a host is reachable
+    $ scutil -W -r {{host}}
+    ~ changes monitor
+    ? Renew the DHCP lease of an interface
+    $ sudo scutil --renew {{interface}}
+    ~ refresh
+    ? Wait for a network key to appear
+    $ scutil -w {{State:/Network/Global/IPv4}} -t {{30}}
+    ~ script boot
+
+    # --- route ---------------------------------------------------------------
+    prog route | Show and change the routing table
+    use route [options] <command> [destination] [gateway]
+    tags network gateway routing vpn ip macos
+    ? Show the route to a destination
+    $ route -n get {{host}}
+    ~ which interface path
+    ? Show the default route
+    $ route -n get default
+    ~ gateway router
+    ? Show the route to an IPv6 destination
+    $ route -n get -inet6 {{host}}
+    ~ ipv6
+    ? Add a route to a network
+    $ sudo route -n add -net {{10.0.0.0/24}} {{gateway}}
+    ~ static vpn
+    ? Add a route to one host
+    $ sudo route -n add -host {{host}} {{gateway}}
+    ~ static
+    ? Add a route out of an interface
+    $ sudo route -n add -net {{10.0.0.0/24}} -interface {{interface}}
+    ~ device
+    ? Change the gateway of a route
+    $ sudo route -n change -net {{10.0.0.0/24}} {{gateway}}
+    ~ edit update
+    ? Delete a route
+    $ sudo route -n delete -net {{10.0.0.0/24}}
+    ~ remove
+    ? Delete every gateway route
+    $ sudo route -n flush
+    ~ reset clear cuts the network
+    ? Watch routing changes as they happen
+    $ route -n monitor
+    ~ live events
+
+    # --- arp -----------------------------------------------------------------
+    prog arp | See the machines your Mac has talked to on the local network
+    use arp [options] [host]
+    tags network mac address lan neighbors ethernet macos
+    ? Show the ARP table
+    $ arp -a
+    ~ neighbours devices
+    ? Show it with addresses as numbers
+    $ arp -an
+    ~ fast no dns
+    ? Show one host
+    $ arp {{host}}
+    ~ mac address of
+    ? Show only one interface
+    $ arp -a -i {{interface}}
+    ~ en0
+    ? Find a device by part of its MAC address
+    $ arp -an | grep -i {{aa:bb}}
+    ~ search vendor
+    ? Show how reachable each neighbour is
+    $ arp -a -l
+    ~ link layer
+    ? Delete an entry
+    $ sudo arp -d {{host}}
+    ~ remove stale
+    ? Delete every entry
+    $ sudo arp -d -a
+    ~ flush clear
+    ? Add a fixed entry
+    $ sudo arp -s {{host}} {{aa:bb:cc:dd:ee:ff}}
+    ~ static
+    ? Add a fixed entry, replacing one that is there
+    $ sudo arp -S {{host}} {{aa:bb:cc:dd:ee:ff}}
+    ~ overwrite
+
+    # --- netstat -------------------------------------------------------------
+    prog netstat | Show network connections, routes and traffic
+    use netstat [options]
+    tags network ports sockets connections routing interfaces statistics macos
+    ? Show the ports that are listening for TCP
+    $ netstat -an -p tcp | grep LISTEN
+    ~ open servers
+    ? Show every connection and listener
+    $ netstat -an
+    ~ sockets numbers
+    ? Find what is using a port
+    $ netstat -an | grep {{8080}}
+    ~ busy in use
+    ? Show only IPv4
+    $ netstat -an -f inet
+    ~ family
+    ? Show Unix sockets
+    $ netstat -a -f unix
+    ~ local ipc
+    ? Show the routing table
+    $ netstat -rn
+    ~ gateway
+    ? Show the interfaces and their traffic
+    $ netstat -i
+    ~ packets errors
+    ? Show how many bytes each interface has moved
+    $ netstat -ib
+    ~ data usage
+    ? Watch one interface every second
+    $ netstat -w 1 -I {{interface}}
+    ~ live bandwidth
+    ? Show statistics for one protocol
+    $ netstat -s -p {{tcp}}
+    ~ retransmits errors
+    ? Show how full the listen queues are
+    $ netstat -L
+    ~ backlog
+    ? Show the memory buffer statistics
+    $ netstat -m
+    ~ mbuf
+
+    # --- traceroute ----------------------------------------------------------
+    prog traceroute | Show the path packets take to a machine
+    use traceroute [options] host
+    tags network path hops latency routing dns macos
+    ? Trace the route to a host
+    $ traceroute {{host}}
+    ~ path hops
+    ? Trace it without looking up names
+    $ traceroute -n {{host}}
+    ~ faster numbers
+    ? Use ICMP echo requests, like ping
+    $ traceroute -I {{host}}
+    ~ blocked udp
+    ? Probe a TCP port, to get through a firewall
+    $ traceroute -P tcp -p {{443}} {{host}}
+    ~ https firewall
+    ? Stop after fewer hops
+    $ traceroute -m {{15}} {{host}}
+    ~ limit ttl
+    ? Send only one probe per hop
+    $ traceroute -q 1 {{host}}
+    ~ quick
+    ? Wait less for each reply
+    $ traceroute -w {{2}} {{host}}
+    ~ timeout
+    ? Start at a later hop
+    $ traceroute -f {{3}} {{host}}
+    ~ skip first
+    ? Show the AS number of each hop
+    $ traceroute -a {{host}}
+    ~ provider network owner
+    ? Send the probes from one interface
+    $ traceroute -i {{interface}} {{host}}
+    ~ source vpn
+    ? Count the unanswered probes for each hop
+    $ traceroute -S {{host}}
+    ~ packet loss
+
+    # --- pmset ---------------------------------------------------------------
+    prog pmset | Read and change the Mac's power and sleep settings
+    use pmset [-a | -b | -c | -u] <setting> <value>
+    use pmset -g [<what>]
+    tags power sleep battery wake schedule energy macos
+    sec Look
+    ? Show the current power settings
+    $ pmset -g
+    ~ sleep display
+    ? Show the battery state
+    $ pmset -g batt
+    ~ charge percent
+    ? Show what is keeping the Mac awake
+    $ pmset -g assertions
+    ~ prevent sleep caffeinate
+    ? Show the recent power log
+    $ pmset -g log | tail -n {{30}}
+    ~ wake reason sleep history
+    ? Show the scheduled wake and sleep events
+    $ pmset -g sched
+    ~ timer
+    sec Change
+    ? Sleep right now
+    $ pmset sleepnow
+    ~ suspend
+    ? Turn the display off right now
+    $ pmset displaysleepnow
+    ~ screen
+    ? Sleep after some minutes when plugged in
+    $ sudo pmset -c sleep {{30}}
+    ~ idle charger
+    ? Turn the display off after some minutes on battery
+    $ sudo pmset -b displaysleep {{10}}
+    ~ idle
+    ? Wake the Mac at a set time
+    $ sudo pmset schedule wake "{{12/31/2026 07:00:00}}"
+    ~ alarm
+    ? Wake the Mac every weekday morning
+    $ sudo pmset repeat wake MTWRF {{07:00:00}}
+    ~ repeat daily
+    ? Cancel the repeating schedule
+    $ sudo pmset repeat cancel
+    ~ remove
+    ? Put every power setting back to its default
+    $ sudo pmset restoredefaults
+    ~ reset
+
+    # --- launchctl -----------------------------------------------------------
+    prog launchctl | Start, stop and inspect background services
+    use launchctl <command> [target]
+    tags launchd services daemon agent plist startup macos
+    ? List the jobs that are loaded
+    $ launchctl list
+    ~ running agents
+    ? Find one job in the list
+    $ launchctl list | grep {{name}}
+    ~ search
+    ? Show the state of a service
+    $ launchctl print gui/$(id -u)/{{label}}
+    ~ details status
+    ? Load a user agent from a property list
+    $ launchctl bootstrap gui/$(id -u) {{file.plist}}
+    ~ start install
+    ? Unload a user agent
+    $ launchctl bootout gui/$(id -u) {{file.plist}}
+    ~ stop uninstall
+    ? Start a service now
+    $ launchctl kickstart gui/$(id -u)/{{label}}
+    ~ run
+    ? Restart a service, killing it first
+    $ launchctl kickstart -k gui/$(id -u)/{{label}}
+    ~ relaunch
+    ? Stop a service loading at login
+    $ launchctl disable gui/$(id -u)/{{label}}
+    ~ startup
+    ? Let a service load again
+    $ launchctl enable gui/$(id -u)/{{label}}
+    ~ startup
+    ? List the services that are disabled
+    $ launchctl print-disabled gui/$(id -u)
+    ~ off
+    ? Say why a service was started
+    $ launchctl blame gui/$(id -u)/{{label}}
+    ~ reason
+    ? Explain an error code
+    $ launchctl error {{code}}
+    ~ meaning
+
+    # --- mdutil --------------------------------------------------------------
+    prog mdutil | Manage the Spotlight index
+    use mdutil [options] volume
+    tags spotlight index search volume macos
+    ? Show whether a volume is indexed
+    $ mdutil -s {{/}}
+    ~ status
+    ? Show the status of every volume
+    $ mdutil -a -s
+    ~ all
+    ? Turn indexing on for a volume
+    $ sudo mdutil -i on {{/}}
+    ~ enable
+    ? Turn indexing off for a volume
+    $ sudo mdutil -i off {{/}}
+    ~ disable
+    ? Rebuild the index when search is wrong
+    $ sudo mdutil -E {{/}}
+    ~ erase reindex broken
+    ? Keep Spotlight out of an external drive
+    $ sudo mdutil -i off /Volumes/{{name}}
+    ~ usb
+    ? Turn Spotlight searches off for a volume
+    $ sudo mdutil -d {{volume}}
+    ~ hide
+    ? Show more detail about the index
+    $ mdutil -s -v {{/}}
+    ~ verbose
+
+    # --- softwareupdate ------------------------------------------------------
+    prog softwareupdate | Check for and install macOS updates
+    use softwareupdate [options]
+    tags update upgrade install macos rosetta security
+    ? List the updates that are available
+    $ softwareupdate -l
+    ~ check
+    ? Install every update
+    $ sudo softwareupdate -ia
+    ~ upgrade all
+    ? Install only the recommended updates
+    $ sudo softwareupdate -ir
+    ~ safe
+    ? Install one update by its label
+    $ sudo softwareupdate -i "{{label}}"
+    ~ single
+    ? Install everything, then restart if needed
+    $ sudo softwareupdate -iaR
+    ~ reboot
+    ? Download the updates without installing them
+    $ sudo softwareupdate -d -a
+    ~ fetch later
+    ? Install only the macOS updates
+    $ sudo softwareupdate -i -a --os-only
+    ~ system
+    ? Install only the Safari update
+    $ sudo softwareupdate -i -a --safari-only
+    ~ browser
+    ? List the full macOS installers on offer
+    $ softwareupdate --list-full-installers
+    ~ versions download
+    ? Install Rosetta, for apps built for Intel
+    $ sudo softwareupdate --install-rosetta --agree-to-license
+    ~ x86 translation
+
+    # --- tmutil --------------------------------------------------------------
+    prog tmutil | Control Time Machine from the terminal
+    use tmutil <verb> [options]
+    tags backup time machine snapshot restore exclude macos
+    ? Start a backup
+    $ tmutil startbackup
+    ~ run now
+    ? Start a backup and wait for it to finish
+    $ tmutil startbackup --block
+    ~ script
+    ? Stop the backup that is running
+    $ tmutil stopbackup
+    ~ cancel
+    ? Show where backups go
+    $ tmutil destinationinfo
+    ~ disk destination
+    ? List the backups
+    $ tmutil listbackups
+    ~ history
+    ? Print the path of the newest backup
+    $ tmutil latestbackup
+    ~ last
+    ? Make a local snapshot now
+    $ tmutil localsnapshot
+    ~ restore point
+    ? List the local snapshots of a volume
+    $ tmutil listlocalsnapshots /
+    ~ space
+    ? Delete the local snapshot of a date
+    $ tmutil deletelocalsnapshots {{2026-01-31-120000}}
+    ~ remove free space
+    ? Free space by thinning the local snapshots
+    $ sudo tmutil thinlocalsnapshots / {{10000000000}} 4
+    ~ purge disk full
+    ? Leave a folder out of backups
+    $ sudo tmutil addexclusion -p {{folder}}
+    ~ skip node_modules
+    ? Check whether a folder is left out
+    $ tmutil isexcluded {{folder}}
+    ~ skipped
+
+    # --- hdiutil -------------------------------------------------------------
+    prog hdiutil | Make, mount and convert disk images
+    use hdiutil <verb> [options] [image]
+    tags disk image dmg iso mount encrypt macos
+    ? Mount a disk image
+    $ hdiutil attach {{file.dmg}}
+    ~ open install
+    ? Mount it read-only
+    $ hdiutil attach -readonly {{file.dmg}}
+    ~ safe inspect
+    ? Mount it at a place of your choice, out of Finder
+    $ hdiutil attach -nobrowse -mountpoint {{folder}} {{file.dmg}}
+    ~ hidden
+    ? Unmount a disk image
+    $ hdiutil detach {{/Volumes/name}}
+    ~ eject
+    ? Unmount it even if files are open
+    $ hdiutil detach -force {{/Volumes/name}}
+    ~ busy
+    ? List the images that are mounted
+    $ hdiutil info
+    ~ attached
+    ? Make an image from a folder
+    $ hdiutil create -srcfolder {{folder}} -volname "{{name}}" {{file.dmg}}
+    ~ package distribute
+    ? Make an empty image
+    $ hdiutil create -size {{100m}} -fs APFS -volname "{{name}}" {{file.dmg}}
+    ~ blank new
+    ? Make an encrypted image
+    $ hdiutil create -encryption -size {{100m}} -fs APFS -volname "{{name}}" {{file.dmg}}
+    ~ password secure
+    ? Compress an image
+    $ hdiutil convert {{in.dmg}} -format UDZO -o {{out.dmg}}
+    ~ smaller shrink
+    ? Check an image for errors
+    $ hdiutil verify {{file.dmg}}
+    ~ integrity
+    ? Print the checksum of an image
+    $ hdiutil checksum -type SHA256 {{file.dmg}}
+    ~ hash
+
+    # --- plutil --------------------------------------------------------------
+    prog plutil | Read, check and edit property list files
+    use plutil [options] file ...
+    tags plist property list xml json preferences info macos
+    ? Print a property list in a readable form
+    $ plutil -p {{file.plist}}
+    ~ show view
+    ? Check a property list for errors
+    $ plutil -lint {{file.plist}}
+    ~ validate
+    ? Print a property list as JSON
+    $ plutil -convert json -r -o - {{file.plist}}
+    ~ export
+    ? Convert a file to XML, in place
+    $ plutil -convert xml1 {{file.plist}}
+    ~ readable text
+    ? Convert a file to binary, in place
+    $ plutil -convert binary1 {{file.plist}}
+    ~ compact
+    ? Print one value
+    $ plutil -extract {{key}} raw -o - {{file.plist}}
+    ~ read get
+    ? Print the version of an app
+    $ plutil -extract CFBundleShortVersionString raw -o - {{App.app}}/Contents/Info.plist
+    ~ bundle info
+    ? Print the type of a value
+    $ plutil -type {{key}} {{file.plist}}
+    ~ kind
+    ? Add a value
+    $ plutil -insert {{key}} -string "{{value}}" {{file.plist}}
+    ~ set new
+    ? Change a value
+    $ plutil -replace {{key}} -string "{{value}}" {{file.plist}}
+    ~ edit update
+    ? Remove a value
+    $ plutil -remove {{key}} {{file.plist}}
+    ~ delete
+    ? Make an empty property list
+    $ plutil -create xml1 {{file.plist}}
+    ~ new blank
+
+    # --- xattr ---------------------------------------------------------------
+    prog xattr | Read and change a file's extended attributes
+    use xattr [options] file ...
+    tags metadata quarantine gatekeeper attributes download macos
+    ? List the attributes of a file
+    $ xattr {{file}}
+    ~ show names
+    ? Show the names and the values
+    $ xattr -l {{file}}
+    ~ long
+    ? Print one attribute
+    $ xattr -p {{com.apple.quarantine}} {{file}}
+    ~ read get
+    ? Let a downloaded app open without the warning
+    $ xattr -d com.apple.quarantine {{file}}
+    ~ gatekeeper damaged unidentified developer
+    ? Do that for an app and everything inside it
+    $ xattr -dr com.apple.quarantine {{App.app}}
+    ~ gatekeeper recursive
+    ? Remove every attribute from a file
+    $ xattr -c {{file}}
+    ~ clear strip
+    ? Remove every attribute from a folder and what is in it
+    $ xattr -cr {{folder}}
+    ~ clean recursive
+    ? Set an attribute
+    $ xattr -w {{name}} "{{value}}" {{file}}
+    ~ write add
+    ? List the attributes of everything in a folder
+    $ xattr -r {{folder}}
+    ~ recursive find
+    ? Show the values in hexadecimal
+    $ xattr -lx {{file}}
+    ~ hex binary
+
+    # --- say -----------------------------------------------------------------
+    prog say | Speak text out loud
+    use say [options] [text]
+    tags speech voice audio text accessibility macos
+    ? Speak some text
+    $ say "{{text}}"
+    ~ talk read aloud
+    ? Speak with a chosen voice
+    $ say -v {{Samantha}} "{{text}}"
+    ~ accent
+    ? List the voices
+    $ say -v '?'
+    ~ languages
+    ? Speak faster or slower, in words per minute
+    $ say -r {{200}} "{{text}}"
+    ~ speed rate
+    ? Read a file out loud
+    $ say -f {{file}}
+    ~ document
+    ? Speak what another command prints
+    $ {{command}} | say
+    ~ pipe
+    ? Save the speech to an audio file
+    $ say -o {{file.aiff}} "{{text}}"
+    ~ record export
+    ? Save the speech as an M4A file
+    $ say --file-format=m4af -o {{file.m4a}} "{{text}}"
+    ~ aac mp4
+    ? Say when a long command is finished
+    $ {{command}}; say "{{done}}"
+    ~ notify alert
+    ? List the audio devices
+    $ say -a '?'
+    ~ output speakers
+    ? Print the text and highlight each word as it is spoken
+    $ say -i "{{text}}"
+    ~ interactive
+
+    # --- screencapture -------------------------------------------------------
+    prog screencapture | Take screenshots from the terminal
+    use screencapture [options] [file]
+    tags screenshot screen capture image window clipboard macos
+    ? Take a screenshot of the whole screen
+    $ screencapture {{file.png}}
+    ~ save
+    ? Take it without the shutter sound
+    $ screencapture -x {{file.png}}
+    ~ silent quiet
+    ? Pick an area with the mouse
+    $ screencapture -i {{file.png}}
+    ~ select region
+    ? Pick a window with the mouse
+    $ screencapture -iw {{file.png}}
+    ~ click
+    ? Pick a window, without its shadow
+    $ screencapture -iwo {{file.png}}
+    ~ clean
+    ? Copy a picked area to the clipboard
+    $ screencapture -ic
+    ~ paste
+    ? Take a screenshot after a delay, in seconds
+    $ screencapture -T {{5}} {{file.png}}
+    ~ timer wait
+    ? Capture a fixed rectangle
+    $ screencapture -R {{0,0,800,600}} {{file.png}}
+    ~ region coordinates
+    ? Save as a JPEG
+    $ screencapture -t jpg {{file.jpg}}
+    ~ format
+    ? Include the mouse pointer
+    $ screencapture -C {{file.png}}
+    ~ cursor
+    ? Capture only the main display
+    $ screencapture -m {{file.png}}
+    ~ monitor
+
+    # --- sips ----------------------------------------------------------------
+    prog sips | Resize, convert and inspect images
+    use sips [options] file ...
+    tags image resize convert photo png jpeg heic rotate crop macos
+    ? Show the width and height of an image
+    $ sips -g pixelWidth -g pixelHeight {{image}}
+    ~ size dimensions
+    ? Show every property of an image
+    $ sips -g all {{image}}
+    ~ metadata dpi
+    ? Shrink an image to fit in a size, into a new file
+    $ sips -Z {{1024}} {{image}} --out {{new_image}}
+    ~ resize scale thumbnail
+    ? Shrink an image in place
+    $ sips -Z {{1024}} {{image}}
+    ~ overwrite
+    ? Resize every JPEG in a folder into another folder
+    $ sips -Z {{1024}} *.jpg --out {{folder}}
+    ~ batch many
+    ? Resize to an exact height and width
+    $ sips -z {{600}} {{800}} {{image}} --out {{new_image}}
+    ~ stretch
+    ? Convert an image to another format
+    $ sips -s format {{jpeg}} {{image}} --out {{new_image}}
+    ~ png heic jpg
+    ? Convert to JPEG at a chosen quality
+    $ sips -s format jpeg -s formatOptions {{70}} {{image}} --out {{new_image}}
+    ~ compress smaller
+    ? Rotate an image
+    $ sips -r {{90}} {{image}} --out {{new_image}}
+    ~ turn
+    ? Flip an image
+    $ sips -f {{horizontal}} {{image}} --out {{new_image}}
+    ~ mirror
+    ? Crop an image to a height and width
+    $ sips -c {{400}} {{400}} {{image}} --out {{new_image}}
+    ~ cut square
+    ? Set the resolution
+    $ sips -s dpiHeight {{72}} -s dpiWidth {{72}} {{image}}
+    ~ ppi
+
+    # --- uniq ----------------------------------------------------------------
+    prog uniq | Collapse or count repeated lines
+    use uniq [options] [input [output]]
+    tags text lines duplicates count sort pipe
+    ? Remove repeated lines that sit next to each other
+    $ uniq {{file}}
+    ~ duplicates dedupe
+    ? Remove every repeated line, even far apart
+    $ sort {{file}} | uniq
+    ~ unique distinct
+    ? Count how many times each line appears
+    $ sort {{file}} | uniq -c
+    ~ frequency tally
+    ? Show the most common lines first
+    $ sort {{file}} | uniq -c | sort -rn | head
+    ~ top popular
+    ? Show only the lines that are repeated
+    $ sort {{file}} | uniq -d
+    ~ duplicates
+    ? Show only the lines that appear once
+    $ sort {{file}} | uniq -u
+    ~ singles
+    ? Show the repeated lines with their counts
+    $ sort {{file}} | uniq -cd
+    ~ duplicates tally
+    ? Write the result to a new file
+    $ uniq {{file}} {{new_file}}
+    ~ save output
+
+    # --- cut -----------------------------------------------------------------
+    prog cut | Keep chosen columns or characters of each line
+    use cut [options] [file ...]
+    tags text columns fields csv pipe
+    ? Keep one column of a CSV file
+    $ cut -d , -f 1 {{file}}
+    ~ field comma
+    ? Keep several columns
+    $ cut -d , -f 1,3 {{file}}
+    ~ fields
+    ? Keep a range of columns
+    $ cut -d , -f 2-4 {{file}}
+    ~ span
+    ? Keep one tab-separated column
+    $ cut -f {{2}} {{file}}
+    ~ tsv
+    ? List the user names on this Mac
+    $ cut -d : -f 1 /etc/passwd
+    ~ accounts colon
+    ? Keep the first characters of each line
+    $ cut -c 1-{{10}} {{file}}
+    ~ width prefix
+    ? Keep everything from a character on
+    $ cut -c {{5}}- {{file}}
+    ~ skip start
+    ? Keep one word of each line a command prints
+    $ {{command}} | cut -d ' ' -f 1
+    ~ pipe space
+
+    # --- echo ----------------------------------------------------------------
+    prog echo | Print text
+    use echo [-n] [text ...]
+    tags text print output variable shell file
+    ? Print some text
+    $ echo "{{text}}"
+    ~ say show
+    ? Print it without the newline at the end
+    $ echo -n "{{text}}"
+    ~ no trailing
+    ? Print a blank line
+    $ echo
+    ~ empty space
+    ? Print the value of a variable
+    $ echo "$HOME"
+    ~ environment
+    ? Print each folder of the PATH on its own line
+    $ echo "$PATH" | tr ':' '\n'
+    ~ list
+    ? Print the exit status of the last command
+    $ echo $?
+    ~ result success fail
+    ? Write text to a file, replacing what is there
+    $ echo "{{text}}" > {{file}}
+    ~ save overwrite
+    ? Add a line to the end of a file
+    $ echo "{{text}}" >> {{file}}
+    ~ append
+    ? Send text into another command
+    $ echo "{{text}}" | {{command}}
+    ~ pipe input
+    ? List the files a pattern matches
+    $ echo {{*.txt}}
+    ~ glob wildcard
     """#
 }

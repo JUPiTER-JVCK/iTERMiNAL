@@ -8174,12 +8174,8 @@ func checkTheCheatsheet() {
           "the programs are in order, ignoring case")
     // A tool the composer completes should be listed in the Cheatsheet too. These have a `cmd` block in
     // CommandSpecs but no page of their own yet; they are named here so that leaving a page out is a
-    // decision and not an accident. Add a page, then take the tool off this list.
-    let noPageYet: Set<String> = [
-        "ipconfig", "ifconfig", "networksetup", "scutil", "route", "arp", "netstat", "traceroute", "pmset", "launchctl",
-        "mdutil", "softwareupdate", "tmutil", "hdiutil", "plutil", "xattr", "say", "screencapture", "sips",
-        "uniq", "cut", "echo",
-    ]
+    // decision and not an accident. Add a page, then take the tool off this list. (It is empty now.)
+    let noPageYet: Set<String> = []
     let ownPages = Set(library.programs.map(\.name))
     let pageless = Set(CommandSpecs.toolNames).subtracting(ownPages).subtracting(noPageYet)
     check(pageless.isEmpty, "every tool the composer completes has a Cheatsheet page, or is named in noPageYet: \(pageless.sorted())")
@@ -20495,7 +20491,8 @@ func checkCommandDraft() {
 
     // Every flag the table lists, used on its own, is read back as that flag.
     var swept = 0
-    for tool in CommandSpecs.toolNames {
+    // `env` is a wrapper word: the draft reads the word after it as the command, so its own flags are not read back.
+    for tool in CommandSpecs.toolNames where tool != "env" {
         guard let spec = CommandSpecs.spec(named: tool) else { continue }
         for flag in spec.options where !flag.takesValue && flag.names[0].count > 1 && flag.names[0].hasPrefix("-") {
             swept += 1
@@ -20825,7 +20822,7 @@ func checkCommandArguments() {
     // --- The table
     check(CommandSpecs.problems.isEmpty, "the table is sound with its arg lines: \(CommandSpecs.problems)")
     let withSlots = CommandSpecs.toolNames.filter { !(CommandSpecs.spec(named: $0)?.args.isEmpty ?? true) }
-    check(withSlots.count == 35, "35 tools name their arguments in the table: \(withSlots.count)")
+    check(withSlots.count == 47, "47 tools name their arguments in the table: \(withSlots.count)")
     for tool in ["ls", "scp", "git"] {
         check(CommandSpecs.spec(named: tool)?.args.isEmpty == true, "\(tool) still names its arguments in code, for what slots cannot say")
     }
@@ -21462,7 +21459,10 @@ func checkCommandTable() {
     // --- A value with awkward characters, quoted for the shell, comes back as that flag's value.
     let awkward = ["a b", "it's", "*.log", "$HOME", "a;b", "a|b", "日本"]
     var round = 0
-    for tool in CommandSpecs.toolNames {
+    // `env` is a wrapper word, like `sudo`: the explainer reads the word after it as the command, so its
+    // own flags are never a use of the table's `env` entry. The table lists them for the Cheatsheet page.
+    let wrapperWords: Set<String> = ["env"]
+    for tool in CommandSpecs.toolNames where !wrapperWords.contains(tool) {
         guard let spec = CommandSpecs.spec(named: tool) else { continue }
         for e in spec.options(after: nil) where e.takesSeparateValue && !e.names[0].hasSuffix("=") {
             for v in awkward {
