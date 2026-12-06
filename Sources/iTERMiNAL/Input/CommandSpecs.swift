@@ -191,6 +191,10 @@ struct CommandSpec: Equatable {
     /// one gets its sentence from this, its arguments' and its flags' `says`; one that has not
     /// keeps the plain description the explainer falls back to.
     var verb: String? = nil
+    /// The tool runs a command given as its arguments, starting at this plain argument (`runs`):
+    /// 1 for `xargs grep -s x`, 2 for `ssh host ls -l`. That word and every one after it belong to
+    /// the command it runs, so none of them is one of the tool's own flags. Nil for most tools.
+    var runsAt: Int? = nil
 
     var hasSubcommands: Bool { !subcommands.isEmpty }
 
@@ -223,6 +227,10 @@ struct CommandSpec: Equatable {
 ///
 /// `NAMES` are comma-separated. `-m <message>` takes the next word as its value;
 /// `--author=<pattern>` takes it after the `=`.
+///
+/// `runs | N` says the tool runs a command given as its arguments, from the Nth plain argument on
+/// (`xargs`, `caffeinate`: 1; `ssh`, after the host: 2). From there every word is that command's,
+/// flags included. Only for a tool with no subcommands.
 ///
 /// `does | VERB` says what a tool does, as the start of a sentence; `says: named {v}` on a flag or an
 /// `arg` line says how it reads in one. A tool with a `does` line is explained from these.
@@ -275,6 +283,10 @@ enum CommandSpecs {
             if spec.options.isEmpty && spec.subcommands.isEmpty && spec.args.isEmpty {
                 problems.append("\(spec.name) has nothing in it")
             }
+            // Which argument starts the command would depend on the subcommand, which a `runs` line cannot say.
+            if spec.runsAt != nil && !spec.subcommands.isEmpty {
+                problems.append("\(spec.name): `runs` is for a tool with no subcommands")
+            }
             // A flag named here that the tool does not have would never be seen, and the
             // slot would always be there.
             let flags = Set(spec.options.flatMap(\.names) + spec.subcommandOptions.values.flatMap { $0.flatMap(\.names) })
@@ -315,7 +327,7 @@ enum CommandSpecs {
             let fixedParts: Int
             switch directive {
             case "opt", "sopt": fixedParts = 3
-            case "sub", "arg", "does": fixedParts = 2
+            case "sub", "arg", "does", "runs": fixedParts = 2
             default: fixedParts = allParts.count
             }
             let parts = Array(allParts.prefix(fixedParts))
@@ -363,6 +375,18 @@ enum CommandSpecs {
                 }
                 if current!.verb != nil { problem("\(current!.name) says what it does twice") }
                 current!.verb = verb
+
+            case "runs":
+                guard current != nil, parts.count == 2, argument.isEmpty, attributes.isEmpty else {
+                    problem("a runs line is `runs | n`, inside a cmd")
+                    continue
+                }
+                guard let n = Int(parts[1].trimmingCharacters(in: .whitespaces)), n >= 1 else {
+                    problem("`runs` names the plain argument the command starts at: 1, 2 and so on")
+                    continue
+                }
+                if current!.runsAt != nil { problem("\(current!.name) says where its command starts twice") }
+                current!.runsAt = n
 
             case "arg":
                 guard current != nil, parts.count == 2, argument.isEmpty else {
@@ -1239,6 +1263,7 @@ enum CommandSpecs {
     opt | --trace-ascii <file> | Save a readable trace to a file | kind: file
 
     cmd ssh
+    runs | 2
     arg | Where to connect (user@host)
     arg | A command to run there
     opt | -p <port> | Port to connect to | kind: text
@@ -1653,6 +1678,7 @@ enum CommandSpecs {
 
     cmd caffeinate
     does | keep the Mac awake
+    runs | 1
     opt | -d | Keep the display from sleeping | says: keeping the display on
     opt | -i | Keep the Mac from idle sleeping | says: preventing idle sleep
     opt | -m | Keep the disk from idle sleeping | says: keeping the disk awake
@@ -1994,14 +2020,24 @@ enum CommandSpecs {
     sopt split-window | -v | Split top and bottom
     cmd xargs
     does | run a command on each input
+    runs | 1
     arg | The command to run on each input | says: using {v}
     arg | An argument for that command | says: with {v}
-    opt | -n <count> | Use at most this many arguments per command | kind: number | says: with at most {v} arguments at a time
+    opt | -n <count>, --max-args=<count> | Use at most this many arguments per command | kind: number | says: with at most {v} arguments at a time
     opt | -I <name> | Replace this name in the command with each input line | kind: text | says: putting each input line where {v} is
-    opt | -0 | Input items are separated by NUL, not whitespace | says: with inputs separated by NUL
-    opt | -P <jobs> | Run this many commands at once | kind: number | says: {v} at a time
-    opt | -p | Ask before running each command | says: asking before each one
-    opt | -t | Print each command before running it | says: printing each command first
+    opt | -0, --null | Input items are separated by NUL, not whitespace | says: with inputs separated by NUL
+    opt | -P <jobs>, --max-procs=<jobs> | Run this many commands at once | kind: number | says: {v} at a time
+    opt | -p, --interactive | Ask before running each command | says: asking before each one
+    opt | -t, --verbose | Print each command before running it | says: printing each command first
+    opt | -L <lines> | Run the command once for this many input lines | kind: number | says: once for every {v} lines
+    opt | -J <name> | Put the inputs where this name is, not at the end | kind: text | says: putting the inputs where {v} is
+    opt | -E <word> | Stop reading input at this word | kind: text | says: stopping at the word {v}
+    opt | -R <count> | With -I, replace in at most this many arguments | kind: signed-number | requires: -I
+    opt | -S <bytes> | With -I, let a replaced argument grow to this size | kind: number | requires: -I
+    opt | -s <bytes>, --max-chars=<bytes> | Keep each command line within this many bytes | kind: number
+    opt | -x, --exit | With -n, stop if a command line would be too long | requires: -n
+    opt | -o | Give the command the terminal as its input | says: with the terminal as its input
+    opt | -r, --no-run-if-empty | Accepted and ignored: empty input runs nothing anyway
     cmd zip
     does | make a zip archive
     arg | The archive to make | says: called {v}

@@ -21933,5 +21933,48 @@ func checkCommandSimulator() {
 }
 checkCommandSimulator()
 
+// A tool that runs a command given as its arguments (`runs` in the table): from that command on, every
+// word is the command's, so `rm -rf` after `xargs` is never read as xargs's own -r and -f.
+func checkCommandRunners() {
+    typealias X = CommandExplainer
+    func problems(_ text: String) -> [String] { CommandSpecs.parse(text).problems }
+    func positional(_ line: String) -> [String] { X.explain(line).stages.last?.positional.map(\.value) ?? [] }
+
+    // --- The table.
+    check(CommandSpecs.spec(named: "xargs")?.runsAt == 1 && CommandSpecs.spec(named: "caffeinate")?.runsAt == 1
+          && CommandSpecs.spec(named: "ssh")?.runsAt == 2 && CommandSpecs.spec(named: "ls")?.runsAt == nil,
+          "xargs and caffeinate run their first argument, ssh its second (after the host)")
+    check(problems("cmd t\nruns | 1\nopt | -a | A").isEmpty && CommandSpecs.parse("cmd t\nruns | 2\nopt | -a | A").specs["t"]?.runsAt == 2, "a runs line is read")
+    for bad in ["cmd t\nruns | 0\nopt | -a | A", "cmd t\nruns | x\nopt | -a | A", "cmd t\nruns | 1\nruns | 1\nopt | -a | A",
+                "cmd t\nruns | 1 | kind: text\nopt | -a | A", "cmd t\nruns | 1\nsub go | Go", "runs | 1"] {
+        check(!problems(bad).isEmpty, "\(bad.debugDescription) is a problem")
+    }
+
+    // --- The explainer.
+    let nested = X.explain("find . | xargs -n1 rm -rf x")
+    check(nested.stages.count == 2 && nested.stages[1].value("-n") == "1" && nested.stages[1].unknown.isEmpty
+          && nested.stages[1].positional.map(\.value) == ["rm", "-rf", "x"], "rm -rf after xargs is rm's: \(nested.stages.map { $0.positional.map(\.value) })")
+    check(!nested.issues.contains { $0.text.contains("is not a flag") }, "…so nothing calls -rf a flag xargs does not list: \(nested.issues.map(\.text))")
+    let grep = X.explain("xargs -L 1 grep -s foo").stages[0]
+    check(grep.value("-L") == "1" && !grep.has("-s") && grep.positional.map(\.value) == ["grep", "-s", "foo"], "grep -s is grep's, not xargs -s <bytes>")
+    check(positional("xargs -I % cp % dest") == ["cp", "%", "dest"] && X.explain("xargs -I % cp % dest").stages[0].value("-I") == "%", "-I takes its name, then the command")
+    check(positional("xargs git commit --") == ["git", "commit", "--"], "a -- after the command is the command's too")
+    check(positional("xargs -- echo -n") == ["echo", "-n"], "and one before it ends xargs's flags as usual")
+    check(X.explain("xargs -r echo").notes.contains { $0.text.hasPrefix("macOS xargs already skips") }, "xargs -r is still noted")
+    check(!X.explain("xargs rm -r x").notes.contains { $0.text.hasPrefix("macOS xargs already skips") }, "…but not rm's -r")
+    let ssh = X.explain("ssh -p 22 host -l bob ls -la").stages[0]
+    check(ssh.value("-p") == "22" && ssh.value("-l") == "bob" && ssh.positional.map(\.value) == ["host", "ls", "-la"],
+          "ssh reads its flags before and after the host, and none in the command: \(ssh.positional.map(\.value))")
+    let awake = X.explain("caffeinate -i make -j8").stages[0]
+    check(awake.has("-i") && awake.unknown.isEmpty && awake.positional.map(\.value) == ["make", "-j8"], "caffeinate's command keeps its flags")
+
+    // --- Tab completion offers the tool's flags only before that command.
+    func words(_ t: String) -> [String]? { OptionCompleter.complete(text: t, caret: t.utf16.count)?.candidates.map(\.word) }
+    check(words("xargs -")?.contains("-n") == true && words("xargs -n1 grep -") == nil && words("xargs grep -") == nil, "xargs's flags, then none")
+    check(words("ssh host -")?.contains("-p") == true && words("ssh host ls -") == nil, "ssh's after the host, none in its command")
+    check(words("caffeinate -i make -") == nil, "none in caffeinate's command")
+}
+checkCommandRunners()
+
 print("\(checks - failures)/\(checks) checks passed")
 exit(failures == 0 ? 0 : 1)

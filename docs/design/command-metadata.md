@@ -15,6 +15,7 @@ none of them should decide a command's meaning on its own.
 | Which section a form lists a flag under (`group:`) | `opt` | the form |
 | Flags that need or rule out each other (`requires:`, `conflicts:`, `overrides:`) | `opt`, `sopt` | validator, the form |
 | How a tool reads in a sentence (`does`, `says:`) | `does`, `opt`, `arg` | explainer |
+| Where the command a tool runs starts (`runs`): `xargs grep -s`, `ssh host ls -l` | `runs` | explainer, Tab completion |
 
 `CommandSpecs.problems` must be empty; the harness enforces it.
 

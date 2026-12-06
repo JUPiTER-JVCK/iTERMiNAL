@@ -439,6 +439,8 @@ enum CommandExplainer {
 
         while k < args.count {
             let w = args[k], v = w.value
+            // `xargs grep -s x`: from the command it runs on, every word is that command's, `--` and flags included.
+            if let at = spec?.runsAt, stage.positional.count >= at { stage.positional.append(w); k += 1; continue }
             if afterDashDash || (w.quoted && !v.hasPrefix("-")) || isPlaceholder(v) { stage.positional.append(w); k += 1; continue }
             if v == "--" { afterDashDash = true; k += 1; continue }
             // BSD ps takes its flags with no dash: `ps aux`.
@@ -1064,7 +1066,7 @@ enum CommandExplainer {
             if c == "ls" && st.words.contains(where: { $0.value == "--color" || $0.value.hasPrefix("--color=") }) { push(.warn, "macOS ls has no --color. Use -G, or set CLICOLOR=1.", i) }
             if c == "grep" && st.words.contains(where: { matches("^-[A-Za-z]*P[A-Za-z]*$", $0.value) }) { push(.warn, "macOS grep has no -P (Perl patterns). Use -E, or install GNU grep.", i) }
             if c == "du" && st.words.contains(where: { $0.value.hasPrefix("--max-depth") }) { push(.warn, "macOS du spells this -d <depth>.", i) }
-            if c == "xargs" && st.words.contains(where: { $0.value == "-r" }) { push(.info, "macOS xargs already skips running on empty input, so -r is not needed.", i) }
+            if c == "xargs" && st.has("-r") { push(.info, "macOS xargs already skips running on empty input, so -r is not needed.", i) }
             if c == "head", let n = st.value("-n"), matches("^-[0-9]+$", n) { push(.warn, "macOS head cannot take a negative count.", i) }
             if c == "head", st.uses.contains(where: { $0.shorthand }), let n = st.value("-n") { push(.info, "-\(n) is the older way to write -n \(n). It still works.", i) }
             if c == "uniq" && (i == 0 || stages[i - 1].command != "sort") { push(.info, "uniq only joins repeats that are next to each other. Sort first to catch them all.", i) }
