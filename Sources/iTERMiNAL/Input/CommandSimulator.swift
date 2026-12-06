@@ -969,7 +969,7 @@ enum CommandSimulator {
 
     private static let mutating: Set<String> = ["cp", "mv", "rm", "mkdir", "ln", "chmod", "chown", "tar", "zip", "unzip", "rsync", "scp", "git", "defaults",
                                                 "make", "swift", "cargo", "npm", "brew", "docker", "kill", "diskutil", "caffeinate", "ssh", "ssh-keygen",
-                                                "curl", "open", "tmux", "xargs", "sudo"]
+                                                "curl", "open", "tmux", "xargs", "sudo", "nmap", "tshark", "wireshark"]
 
     // MARK: A pipeline
 
