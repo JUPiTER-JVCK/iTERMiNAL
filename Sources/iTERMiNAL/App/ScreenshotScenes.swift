@@ -1554,8 +1554,8 @@ final class ScreenshotRun {
     /// The Cheatsheet page, used the way the README says it is used, with what the
     /// app did put in the log.
     ///
-    /// More a check than a picture. Nothing else runs the page against the real
-    /// tldr-pages data, and what the README claims for it is behaviour — the best
+    /// More a check than a picture. Nothing else runs the page in the real app,
+    /// and what the README claims for it is behaviour — the best
     /// match opens, a sentence is searched by meaning, a manual page is read from
     /// the Mac, Insert leaves the command unrun in the composer — which a picture of
     /// the page cannot show. Each claim is a line that starts `cheatsheet:` and says
@@ -1581,23 +1581,9 @@ final class ScreenshotRun {
         }
 
         store.openPanelExpanded(.cheatsheet)
-        // The page reads tldr-pages' examples in the background when it opens.
-        var waited = 0.0
-        while waited < 20, cheats.tldr == .notLoaded || cheats.tldr == .loading {
-            await pause(0.5)
-            waited += 0.5
-        }
-        if case .loaded(let version) = cheats.tldr {
-            expect(cheats.library.programs.count > 3000,
-                   "tldr-pages \(version) is loaded: \(cheats.library.programs.count) programs")
-        } else {
-            expect(false, "tldr-pages did not load: \(cheats.tldr)")
-        }
+        expect(!cheats.library.programs.isEmpty, "the pages written for the app are there: \(cheats.library.programs.count) programs")
 
-        // "gitcm finds git commit -m, with the best match already open." Not `gcm`:
-        // against all of tldr-pages a program whose name holds those letters in order
-        // (gchmod, gcomm, gcksum) ranks above one whose examples do, and git is the
-        // second kind. Letters of git's own name put it first.
+        // "gitcm finds git commit -m, with the best match already open."
         await search("gitcm")
         let best = cheats.bestExampleInSelection?.command ?? ""
         say("cheatsheet: gitcm: rows \(cheats.rows.prefix(4).map(\.name)), open \(cheats.selectedProgram ?? "nothing"), best \(best)")
@@ -1617,10 +1603,10 @@ final class ScreenshotRun {
         await search("find big files")
         say("cheatsheet: find big files: rows \(cheats.rows.prefix(5).map(\.name)), best \(cheats.bestExampleInSelection?.command ?? "none")")
 
-        // A program tldr-pages has a page for and the app has none of its own.
+        // A program whose page is there and whose manual page is on this Mac.
         await search("")
-        cheats.selectedProgram = "ipconfig"
-        expect(cheats.selection?.name == "ipconfig", "ipconfig has a page")
+        cheats.selectedProgram = "diskutil"
+        expect(cheats.selection?.name == "diskutil", "diskutil has a page")
 
         // "The manual page as installed on this Mac, read when the section is opened."
         func manual(_ name: String) async -> CheatsheetStore.ManualState? {
@@ -1634,13 +1620,13 @@ final class ScreenshotRun {
             } while (state == nil || state == .loading) && tries < 20
             return state
         }
-        let ipconfig = await manual("ipconfig")
-        if case .found(let excerpt)? = ipconfig {
+        let diskutil = await manual("diskutil")
+        if case .found(let excerpt)? = diskutil {
             let text = excerpt.sections.map { $0.text }.joined(separator: "\n")
-            say("cheatsheet: ipconfig's manual: sections \(excerpt.sections.map { $0.title }), \(text.count) characters, truncated \(excerpt.isTruncated)")
-            expect(text.contains("getifaddr"), "ipconfig's manual page is read from this Mac and lists its subcommands")
+            say("cheatsheet: diskutil's manual: sections \(excerpt.sections.map { $0.title }), \(text.count) characters, truncated \(excerpt.isTruncated)")
+            expect(text.contains("list"), "diskutil's manual page is read from this Mac and lists its verbs")
         } else {
-            expect(false, "ipconfig's manual page is read from this Mac: \(String(describing: ipconfig))")
+            expect(false, "diskutil's manual page is read from this Mac: \(String(describing: diskutil))")
         }
         let nothing = await manual("nosuchprogramxyz")
         expect(nothing == .missing, "a program with no manual page says so: \(String(describing: nothing))")

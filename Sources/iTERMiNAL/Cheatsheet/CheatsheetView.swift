@@ -84,7 +84,6 @@ struct CheatsheetView: View {
         .buttonStyle(StudioButtonStyle(theme: theme))
         .onAppear {
             searchFocused = true
-            cheats.loadMoreIfNeeded()
         }
         .onChange(of: cheats.selectedProgram) { _, _ in
             showAllExamples = false
@@ -166,20 +165,6 @@ struct CheatsheetView: View {
     private var modeCaption: String? {
         guard cheats.mode == .auto, cheats.isSearching else { return nil }
         return cheats.resolvedMode == .natural ? "Matching by meaning" : "Matching letters"
-    }
-
-    /// What to say about tldr-pages' examples while they are not all there.
-    private var statusLine: String? {
-        switch cheats.tldr {
-        case .notLoaded, .loaded:
-            return nil
-        case .loading:
-            return "Loading more programs…"
-        case .missing:
-            return "This build does not include the tldr-pages examples, so only the programs written for the app are here."
-        case .failed(let message):
-            return "The tldr-pages examples could not be loaded: \(message)."
-        }
     }
 
     private func searchField(theme: Theme) -> some View {
@@ -347,18 +332,12 @@ struct CheatsheetView: View {
 
     // MARK: Programs
 
-    /// The search sits at the top of the list it narrows, just above "Essentials".
+    /// The search sits at the top of the list it narrows.
     private func programColumn(theme: Theme) -> some View {
         VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 6) {
                 searchField(theme: theme)
                 modeRow(theme: theme)
-                if let status = statusLine {
-                    Text(status)
-                        .font(.system(size: 10))
-                        .foregroundStyle(theme.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
             }
             .padding(.horizontal, 10)
             .padding(.top, 10)
@@ -382,10 +361,7 @@ struct CheatsheetView: View {
                 ScrollViewReader { proxy in
                     ScrollView {
                         LazyVStack(spacing: 2) {
-                            ForEach(Array(cheats.rows.enumerated()), id: \.element.id) { position, row in
-                                if let heading = listHeading(before: position) {
-                                    listHeadingView(heading, theme: theme)
-                                }
+                            ForEach(cheats.rows) { row in
                                 programRow(row, theme: theme)
                                     .id(row.name)
                             }
@@ -399,31 +375,6 @@ struct CheatsheetView: View {
                 }
             }
         }
-    }
-
-    /// A heading above the row at `position` when the list is the whole library,
-    /// split into the programs written for the app and the rest. While searching
-    /// the order is the ranking, and nothing interrupts it.
-    private func listHeading(before position: Int) -> String? {
-        guard !cheats.isSearching else { return nil }
-        let rows = cheats.rows
-        let row = rows[position]
-        let hasOthers = rows.last.map { !$0.isCurated } ?? false
-        guard hasOthers else { return nil }
-        if position == 0 { return row.isCurated ? "Essentials" : "All programs" }
-        if rows[position - 1].isCurated && !row.isCurated { return "All programs" }
-        return nil
-    }
-
-    private func listHeadingView(_ title: String, theme: Theme) -> some View {
-        Text(title)
-            .font(.system(size: 11, weight: .semibold))
-            .foregroundStyle(theme.textSecondary)
-            .textCase(.uppercase)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 10)
-            .padding(.top, 10)
-            .padding(.bottom, 4)
     }
 
     private func programRow(_ row: CheatsheetStore.Row, theme: Theme) -> some View {
@@ -814,18 +765,6 @@ struct CheatsheetView: View {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 styled(example.description, matched: hit?.descriptionIndices ?? [], placeholders: false, base: theme.textPrimary)
                     .font(.system(size: 13))
-                if example.source == .tldr {
-                    Text("tldr")
-                        .font(.system(size: 10, weight: .medium))
-                        .foregroundStyle(theme.textSecondary)
-                        .padding(.horizontal, 5)
-                        .padding(.vertical, 1)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 4, style: .continuous)
-                                .strokeBorder(theme.surfaceBorder)
-                        )
-                        .help("From tldr-pages, licensed CC BY 4.0")
-                }
             }
             // Narrow, the buttons go under the command so that it keeps the width.
             (narrowDetail ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
@@ -860,10 +799,6 @@ struct CheatsheetView: View {
     private func footer(for program: CheatProgram, theme: Theme) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text("Written by hand for the versions of these tools that macOS ships. Other systems' versions can differ. The lists of flags and subcommands were written from Apple's manual pages; the Manual section shows the page installed on this Mac.")
-            if program.examples.contains(where: { $0.source == .tldr }) {
-                // CC BY 4.0 asks for credit, a link to the licence, and a note that it was changed.
-                Text("Examples marked tldr are from [tldr-pages](https://github.com/tldr-pages/tldr), licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Only a selection of its programs is included, and they are reformatted here: where tldr offers a short or a long option, the long one is used; descriptions are tidied; and a subcommand's examples are filed under its program.")
-            }
         }
         .font(.system(size: 11))
         .foregroundStyle(theme.textSecondary)

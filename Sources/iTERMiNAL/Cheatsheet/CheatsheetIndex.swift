@@ -181,12 +181,9 @@ struct CheatIndex {
             ))
         }
 
-        // Best first; among equals, ours before tldr's, then the order written.
+        // Best first; among equals, the order written.
         hits = hits.enumerated().sorted { a, b in
             if a.element.score != b.element.score { return a.element.score > b.element.score }
-            let aCurated = library.programs[a.element.program].examples[a.element.example].source == .curated
-            let bCurated = library.programs[b.element.program].examples[b.element.example].source == .curated
-            if aCurated != bCurated { return aCurated }
             return a.offset < b.offset
         }.map(\.element)
 
@@ -218,14 +215,11 @@ struct CheatIndex {
         )
     }
 
-    /// Best first. Among equal scores, a page written for this app, then the one
-    /// with more matches, then the order they are listed in.
+    /// Best first. Among equal scores, the one with more matches, then the order
+    /// they are listed in.
     private func ordered(_ programs: [CheatProgramHit]) -> [CheatProgramHit] {
         programs.sorted { a, b in
             if a.score != b.score { return a.score > b.score }
-            let aCurated = library.programs[a.program].isCurated
-            let bCurated = library.programs[b.program].isCurated
-            if aCurated != bCurated { return aCurated }
             if a.matchCount != b.matchCount { return a.matchCount > b.matchCount }
             return a.program < b.program
         }

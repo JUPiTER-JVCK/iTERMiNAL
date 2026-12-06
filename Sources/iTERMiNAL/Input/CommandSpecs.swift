@@ -1129,7 +1129,7 @@ enum CommandSpecs {
     # Written from Apple's published manual pages for these tools, and checked
     # against them: every flag and subcommand below is one the page documents,
     # with one exception, `ipconfig getiflist`, which the tool's own usage text
-    # prints and tldr-pages uses though its page does not list it. Apple's pages
+    # prints though its page does not list it. Apple's pages
     # are for one release, so a Mac may have more than is here; the Cheatsheet
     # also shows the manual page installed on the Mac itself.
     cmd ipconfig
@@ -1779,7 +1779,7 @@ enum CommandSpecs {
     opt | -F <separator> | Split each line on this separator
     opt | -f <file> | Read the program from a file
     opt | -v <name=value> | Set a variable before the program runs
-    # Pipeline staples with no page of ours; tldr-pages has one for each.
+    # Pipeline staples with no Cheatsheet page of their own.
     cmd uniq
     arg | A file to read
     arg | Where to write the result

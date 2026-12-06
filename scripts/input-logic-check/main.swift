@@ -86,74 +86,6 @@ func commandMetadataReport() -> String {
     """
 }
 
-// `input-logic-check --check-cheatsheets <folder>` reads the tldr-pages data that
-// scripts/fetch-tldr.sh wrote into <folder> and checks it, then stops; none of the
-// checks below run. CI runs it after the fetch, because the data is not in the repo and
-// a conversion that quietly lost half of it would otherwise ship.
-if CommandLine.arguments.count == 3, CommandLine.arguments[1] == "--check-cheatsheets" {
-    let folder = CommandLine.arguments[2]
-    var problems: [String] = []
-    func expect(_ condition: Bool, _ message: @autoclosure () -> String) {
-        if !condition { problems.append(message()) }
-    }
-    do {
-        let loaded = try TldrData.decode(try Data(contentsOf: URL(fileURLWithPath: folder + "/tldr.json")))
-        let examples = loaded.programs.reduce(0) { $0 + $1.examples.count }
-        print("tldr-pages \(loaded.version): \(loaded.programs.count) programs, \(examples) examples")
-        expect(loaded.programs.count >= 950, "only \(loaded.programs.count) programs")
-        expect(examples >= 9500, "only \(examples) examples")
-
-        let names = Set(loaded.programs.map(\.name))
-        expect(names.count == loaded.programs.count, "a program is on two pages")
-        for name in ["git", "docker", "kubectl", "tar", "ssh-keygen", "open", "brew", "aws", "curl"] {
-            expect(names.contains(name), "\(name) is missing")
-        }
-        expect(!names.contains("git-reset") && !names.contains("docker-compose"), "a subcommand page was not filed under its program")
-        expect(loaded.programs.allSatisfy { !$0.isCurated && !$0.summary.isEmpty && !$0.examples.isEmpty }, "a page is empty or claims to be ours")
-        expect(loaded.programs.allSatisfy { $0.examples.allSatisfy { $0.source == .tldr && !$0.description.isEmpty && !$0.command.isEmpty && !$0.command.contains("\n") } },
-               "an example is empty, over two lines, or not marked as tldr's")
-        expect(loaded.programs.allSatisfy { $0.examples.allSatisfy { !$0.command.contains("{{[-") && !$0.command.contains("`") } },
-               "an example still holds markup the conversion should have removed")
-        expect(loaded.programs.first { $0.name == "git" }.map { $0.examples.contains { $0.section == "reset" } } == true, "git has no reset section")
-        expect(loaded.programs.first { $0.name == "open" }?.examples.contains { $0.command == "open ." } == true, "open is not the macOS page")
-
-        let merged = CheatLibrary.merging(curated: CheatsheetCurated.library.programs, tldr: loaded.programs)
-        expect(merged.programs.count >= loaded.programs.count, "merging lost programs")
-        let unlisted = CommandSpecs.toolNames.filter { merged.program(named: $0) == nil }
-        expect(unlisted.isEmpty, "tools the composer completes that the Cheatsheet does not list, so their flags are never shown: \(unlisted)")
-        expect(merged.program(named: "git").map { $0.isCurated && $0.examples.first?.source == .curated && $0.examples.count > 300 } == true,
-               "git's page should start with ours and go on with tldr's")
-        let index = CheatIndex(library: merged)
-        for (query, wanted) in [("docker ps", "docker"), ("kubectl", "kubectl"), ("tar", "tar")] {
-            let top = index.search(query).programs.first.map { merged.programs[$0.program].name }
-            expect(top == wanted, "searching \(query) puts \(top ?? "nothing") first, not \(wanted)")
-        }
-
-        // The ranking against the whole of tldr-pages: sixteen plain questions, each with the program
-        // that answers it first. Nothing was bent to make these pass; they are the ones a person asks.
-        for (question, answers) in [
-            ("undo last commit", ["git"]), ("find big files", ["find", "du", "mdfind"]), ("kill process on port 3000", ["kill", "lsof"]),
-            ("compress a folder", ["tar", "zip"]), ("delete a directory", ["rm"]), ("copy files to a remote server", ["scp", "rsync"]),
-            ("show disk usage", ["du", "df"]), ("search text in files", ["grep"]), ("rename a file", ["mv"]),
-            ("extract a zip file", ["unzip"]), ("create a new branch", ["git"]), ("download a file from a url", ["curl"]),
-            ("stop a docker container", ["docker"]), ("install a package with homebrew", ["brew"]),
-            ("change file permissions", ["chmod"]), ("generate an ssh key", ["ssh-keygen"]),
-        ] {
-            let top = index.searchNatural(question).examples.first.map { merged.programs[$0.program].name }
-            expect(top.map { answers.contains($0) } == true, "\"\(question)\" answers with \(top ?? "nothing"), not one of \(answers)")
-        }
-
-        let licence = try String(contentsOfFile: folder + "/licenses/tldr-pages-LICENSE.md", encoding: .utf8)
-        expect(licence.contains("Creative Commons Attribution 4.0"), "the licence that travels with the data is not CC BY 4.0")
-        expect(FileManager.default.fileExists(atPath: folder + "/manifest.json"), "no manifest")
-    } catch {
-        problems.append("could not read the data: \(error)")
-    }
-    for problem in problems { print("FAIL  \(problem)") }
-    print(problems.isEmpty ? "cheatsheet data ok" : "\(problems.count) problems with the cheatsheet data")
-    exit(problems.isEmpty ? 0 : 1)
-}
-
 // MARK: Tokenizer
 
 /// Tokens as (kind, text) so a case reads like the command line it describes.
@@ -8240,19 +8172,6 @@ func checkTheCheatsheet() {
     check(Set(library.programs.map(\.name)).count == library.programs.count, "no program is on two pages")
     check(library.programs.map { $0.name.lowercased() } == library.programs.map { $0.name.lowercased() }.sorted(),
           "the programs are in order, ignoring case")
-    // Twenty-two of the tools the composer completes have no page written for the app: tldr-pages has one
-    // for each, and the real data is checked for that by --check-cheatsheets. They are named here, so
-    // adding a tool to the table without a page is a decision and not an accident.
-    let tldrOnly: Set<String> = [
-        "ipconfig", "ifconfig", "networksetup", "scutil", "route", "arp", "netstat", "traceroute", "pmset", "launchctl",
-        "mdutil", "softwareupdate", "tmutil", "hdiutil", "plutil", "xattr", "say", "screencapture", "sips",
-        "uniq", "cut", "echo",
-    ]
-    let ownPages = Set(library.programs.map(\.name))
-    let pageless = Set(CommandSpecs.toolNames).subtracting(ownPages).subtracting(tldrOnly)
-    check(pageless.isEmpty, "every tool the composer completes has a page, ours or tldr's: \(pageless.sorted())")
-    check(tldrOnly.isSubset(of: Set(CommandSpecs.toolNames)) && tldrOnly.isDisjoint(with: ownPages),
-          "the list of tools left to tldr-pages is all in the table and none has a page of ours: \(tldrOnly.subtracting(CommandSpecs.toolNames).sorted()) \(tldrOnly.intersection(ownPages).sorted())")
     let thin = library.programs.filter { $0.examples.count < 4 }.map(\.name)
     check(thin.isEmpty, "every page has recipes to show: \(thin)")
     for program in library.programs {
@@ -8397,84 +8316,8 @@ func checkTheCheatsheet() {
 }
 checkTheCheatsheet()
 
-// The tldr-pages data, as the converter writes it, and how it joins the pages written for the app.
+// Searching the pages written for the app: a search can be given up.
 func checkTheCheatsheet2() {
-    let fixture = """
-    {"format":1,"version":"9.9","pages":[
-      {"n":"tool","p":"common","s":"A tool","u":"https://example.com/tool",
-       "x":[["Do it","tool --go"],["Do it again","tool --again","again"],["bad"],["","x"],["No section","cmd",""]]},
-      {"n":"empty","p":"common","s":"nothing","x":[]},
-      {"n":"","p":"common","s":"no name","x":[["a","b"]]},
-      {"n":"odd","p":"osx","s":"s","u":"javascript:alert(1)","x":[["a","b"]]}
-    ]}
-    """
-    func decoded(_ text: String) -> TldrData.Loaded? { try? TldrData.decode(Data(text.utf8)) }
-    func failure(_ text: String) -> TldrData.Failure? {
-        do { _ = try TldrData.decode(Data(text.utf8)); return nil } catch { return error as? TldrData.Failure }
-    }
-    if let loaded = decoded(fixture) {
-        check(loaded.version == "9.9" && loaded.programs.map(\.name) == ["tool", "odd"], "pages with no name or no examples are left out: \(loaded.programs.map(\.name))")
-        let tool = loaded.programs[0]
-        check(tool.examples.map(\.command) == ["tool --go", "tool --again", "cmd"], "an example that is not [description, command] is left out: \(tool.examples.map(\.command))")
-        check(tool.examples.map(\.section) == [nil, "again", nil], "the third item is the section, and an empty one is none")
-        check(tool.examples.allSatisfy { $0.source == .tldr } && !tool.isCurated, "everything read is marked as tldr's")
-        check(tool.url == "https://example.com/tool" && loaded.programs[1].url == nil, "only a web address is kept as a link")
-    } else {
-        check(false, "the sample data reads")
-    }
-    check(failure(#"{"format":2,"version":"1","pages":[]}"#) == .unsupportedFormat(2), "a newer format is refused, by name")
-    check(failure("not json") == .unreadable && failure(#"{"format":1}"#) == .unreadable, "so is something that is not the data")
-    // Where the data lives in the bundle, and what it says about itself.
-    let bundleFolder = FileManager.default.temporaryDirectory.appendingPathComponent("tldr-bundle-check-\(ProcessInfo.processInfo.processIdentifier)")
-    try? FileManager.default.createDirectory(at: bundleFolder.appendingPathComponent("licenses"), withIntermediateDirectories: true)
-    defer { try? FileManager.default.removeItem(at: bundleFolder) }
-    check(TldrBundle.dataURL(in: bundleFolder) == nil && TldrBundle.licenseURL(in: bundleFolder) == nil && TldrBundle.version(in: bundleFolder) == nil,
-          "a folder with nothing in it has no data, licence or version")
-    try? Data("{}".utf8).write(to: bundleFolder.appendingPathComponent("tldr.json"))
-    try? Data("licence".utf8).write(to: bundleFolder.appendingPathComponent("licenses/tldr-pages-LICENSE.md"))
-    try? Data(#"{"tldr-pages": "9.9"}"#.utf8).write(to: bundleFolder.appendingPathComponent("manifest.json"))
-    check(TldrBundle.dataURL(in: bundleFolder) != nil && TldrBundle.licenseURL(in: bundleFolder) != nil && TldrBundle.version(in: bundleFolder) == "9.9",
-          "and one with them reports each")
-    try? Data(#"{"other": "1"}"#.utf8).write(to: bundleFolder.appendingPathComponent("manifest.json"))
-    check(TldrBundle.version(in: bundleFolder) == nil && TldrBundle.version(in: nil) == nil, "a manifest for something else gives no version")
-    check(TldrBundle.dataURL(in: nil) == nil, "no folder, no data")
-    check(TldrData.webAddress("http://a.example") != nil && TldrData.webAddress("file:///etc/passwd") == nil && TldrData.webAddress(nil) == nil,
-          "links are http or https")
-
-    // Joining the two.
-    let ours = [CheatProgram(name: "git", summary: "ours", syntax: ["git x"],
-                             examples: [CheatExample(description: "Ours", command: "git  status")])]
-    let theirs = [
-        CheatProgram(name: "git", summary: "theirs", examples: [
-            CheatExample(description: "Dup", command: "git status", source: .tldr),
-            CheatExample(description: "New", command: "git log", source: .tldr),
-            CheatExample(description: "Sub", command: "git add .", source: .tldr, section: "add"),
-        ], isCurated: false, url: "https://git-scm.com"),
-        CheatProgram(name: "zed", summary: "z", examples: [CheatExample(description: "Z", command: "zed", source: .tldr)], isCurated: false),
-    ]
-    let merged = CheatLibrary.merging(curated: ours, tldr: theirs)
-    check(merged.programs.map(\.name) == ["git", "zed"], "both libraries' programs, in order: \(merged.programs.map(\.name))")
-    if let git = merged.program(named: "git") {
-        check(git.summary == "ours" && git.syntax == ["git x"] && git.isCurated, "where both have a page, ours is kept")
-        check(git.examples.map(\.command) == ["git  status", "git log", "git add ."], "tldr's examples follow ours, without a repeat of one we have: \(git.examples.map(\.command))")
-        check(git.examples.map(\.source) == [.curated, .tldr, .tldr], "and are marked as theirs")
-        check(git.examples.map(\.section) == [nil, CheatLibrary.moreExamplesHeading, "add"], "kept apart from ours by a heading, keeping their own: \(git.examples.map { $0.section ?? "-" })")
-        check(git.url == "https://git-scm.com", "a link is taken from tldr if we have none")
-    }
-    check(merged.program(named: "zed").map { !$0.isCurated } == true, "a program only tldr has keeps its page")
-    check(CheatLibrary.merging(curated: ours, tldr: []).programs == ours && CheatLibrary.merging(curated: [], tldr: theirs).programs.count == 2,
-          "either side can be empty")
-
-    // Searching: a tie goes to the page we wrote, and a search can be given up.
-    func example(_ text: String) -> CheatExample { CheatExample(description: text, command: "x") }
-    let tied = CheatLibrary(programs: [
-        CheatProgram(name: "aaa", summary: "s", examples: [example("Zip it")], isCurated: false),
-        CheatProgram(name: "bbb", summary: "s", examples: [example("Zip it")], isCurated: true),
-    ])
-    let tiedHits = CheatIndex(library: tied).search("zip")
-    check(tiedHits.programs.count == 2 && tiedHits.programs[0].score == tiedHits.programs[1].score
-            && tied.programs[tiedHits.programs[0].program].name == "bbb",
-          "equal scores go to the page written for the app: \(tiedHits.programs)")
     let real = CheatIndex(library: CheatsheetCurated.library)
     let given = CheatSearchToken()
     given.cancel()
@@ -8485,8 +8328,7 @@ checkTheCheatsheet2()
 
 // Finding a command by what its words mean: the words, the router that chooses between letters and
 // meaning, the ranking, and the assistant's part. The ranking is checked on the pages written for
-// the app, where every answer is known, and again against the real tldr-pages data by
-// --check-cheatsheets (above), where it has to tell the right command from thousands of others.
+// the app, where every answer is known.
 func checkTheCheatsheet3() {
     // Words.
     check(CheatText.words("Undo the last commit!") == ["undo", "the", "last", "commit"], "words are lower-cased and stripped of marks")
@@ -8579,14 +8421,6 @@ func checkTheCheatsheet3() {
     let givenUp = CheatSearchToken()
     givenUp.cancel()
     check(curated.searchNatural("undo my last commit", token: givenUp).isEmpty, "a question that was given up returns nothing")
-
-    // The page written for the app counts for more than one from tldr-pages that says the same.
-    let rival = CheatLibrary(programs: [
-        CheatProgram(name: "aaa", summary: "s", examples: [CheatExample(description: "Remove a folder", command: "aaa", source: .tldr)], isCurated: false),
-        CheatProgram(name: "bbb", summary: "s", examples: [CheatExample(description: "Remove a folder", command: "bbb")], isCurated: true),
-    ])
-    check(rival.programs.map(\.name) == ["aaa", "bbb"] && CheatIndex(library: rival).searchNatural("remove a folder").examples.first?.program == 1,
-          "the page written for the app wins a tie that tldr's would otherwise take")
 
     // Asking the assistant: what would be sent, and what comes back.
     let entries: [(program: String, description: String, command: String)] = (1...50).map { ("prog\($0)", "Does thing \($0)", "prog\($0) --go") }

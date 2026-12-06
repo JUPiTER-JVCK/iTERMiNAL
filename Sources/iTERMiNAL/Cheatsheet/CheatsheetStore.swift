@@ -4,10 +4,9 @@ import SwiftUI
 /// search field, what that found, and which program is open.
 ///
 /// Held for the life of the app, so the page opens where it was left. The pages
-/// written for this app are there at once; tldr-pages' examples are read from the
-/// bundle in the background the first time the page opens and join them when they
-/// are ready. A search runs off the main thread, and a newer one makes an older
-/// one's answer stale, so typing is never held up by the one before it.
+/// written for this app are all there is, and are there at once. A search runs off
+/// the main thread, and a newer one makes an older one's answer stale, so typing is
+/// never held up by the one before it.
 final class CheatsheetStore: ObservableObject {
     static let shared = CheatsheetStore()
 
@@ -18,20 +17,8 @@ final class CheatsheetStore: ObservableObject {
         /// How many of its examples matched; 0 when nothing is being searched.
         var matchCount: Int
         var nameIndices: [Int]
-        /// Written for this app, as against only in tldr-pages.
-        var isCurated: Bool
 
         var id: String { name }
-    }
-
-    /// Where reading tldr-pages' examples has got to.
-    enum TldrStatus: Equatable {
-        case notLoaded
-        case loading
-        case loaded(version: String)
-        /// This build has no copy of them, as a local build without `Vendor/` does not.
-        case missing
-        case failed(String)
     }
 
     /// Where asking the assistant has got to. Optional, explicit, and never started
@@ -74,11 +61,9 @@ final class CheatsheetStore: ObservableObject {
         }
     }
     @Published var selectedProgram: String?
-    /// The programs in the list: best match first while searching; otherwise
-    /// the ones written for this app, then the rest, each A to Z.
+    /// The programs in the list: best match first while searching; otherwise A to Z.
     @Published private(set) var rows: [Row] = []
     @Published private(set) var result = CheatSearchResult()
-    @Published private(set) var tldr: TldrStatus = .notLoaded
     @Published private(set) var ask: AskState = .idle
     /// Each program's manual page on this Mac, for the ones that have been asked for.
     @Published private(set) var manuals: [String: ManualState] = [:]
@@ -130,69 +115,6 @@ final class CheatsheetStore: ObservableObject {
         selectedProgram = rows[next].name
     }
 
-    // MARK: tldr-pages
-
-    /// Reads tldr-pages' examples, once, if this build has them. Called when the
-    /// page appears; the work is off the main thread and the page keeps working
-    /// with what it has until it is done.
-    func loadMoreIfNeeded() {
-        guard tldr == .notLoaded else { return }
-        tldr = .loading
-        let curated = CheatsheetCurated.library.programs
-        let url = TldrBundle.dataURL
-        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let outcome = Self.load(curated: curated, from: url)
-            DispatchQueue.main.async { self?.finishLoading(outcome) }
-        }
-    }
-
-    private struct Loaded {
-        var library: CheatLibrary
-        var index: CheatIndex
-        var version: String
-    }
-
-    private enum Outcome {
-        case loaded(Loaded)
-        case missing
-        case failed(String)
-    }
-
-    private static func load(curated: [CheatProgram], from url: URL?) -> Outcome {
-        guard let url, FileManager.default.fileExists(atPath: url.path) else { return .missing }
-        do {
-            let data = try Data(contentsOf: url)
-            let loaded = try TldrData.decode(data)
-            let library = CheatLibrary.merging(curated: curated, tldr: loaded.programs)
-            return .loaded(Loaded(library: library, index: CheatIndex(library: library), version: loaded.version))
-        } catch let failure as TldrData.Failure {
-            return .failed(failure.description)
-        } catch {
-            return .failed("it could not be read")
-        }
-    }
-
-    private func finishLoading(_ outcome: Outcome) {
-        switch outcome {
-        case .missing:
-            tldr = .missing
-        case .failed(let message):
-            tldr = .failed(message)
-        case .loaded(let loaded):
-            library = loaded.library
-            index = loaded.index
-            positions = Self.positions(of: loaded.library)
-            tldr = .loaded(version: loaded.version)
-            // What was typed while it loaded is searched again in the bigger library; the
-            // open program stays open if it is still there.
-            if isSearching {
-                startSearch()
-            } else {
-                rows = Self.allRows(library)
-            }
-        }
-    }
-
     // MARK: Searching
 
     private func startSearch() {
@@ -230,8 +152,7 @@ final class CheatsheetStore: ObservableObject {
                 name: program.name,
                 summary: program.summary,
                 matchCount: hit.matchCount,
-                nameIndices: hit.nameIndices,
-                isCurated: program.isCurated
+                nameIndices: hit.nameIndices
             )
         }
         // As in fzf, the best match is the one under the cursor.
@@ -381,9 +302,8 @@ final class CheatsheetStore: ObservableObject {
     }
 
     private static func allRows(_ library: CheatLibrary) -> [Row] {
-        let rows = library.programs.map {
-            Row(name: $0.name, summary: $0.summary, matchCount: 0, nameIndices: [], isCurated: $0.isCurated)
+        library.programs.map {
+            Row(name: $0.name, summary: $0.summary, matchCount: 0, nameIndices: [])
         }
-        return rows.filter(\.isCurated) + rows.filter { !$0.isCurated }
     }
 }

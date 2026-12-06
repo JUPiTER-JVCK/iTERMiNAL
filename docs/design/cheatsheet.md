@@ -4,6 +4,13 @@ Status: **implemented**. This is the design record, and the record of how the se
 was measured, including what did not work, so a later change to the ranking starts
 from what was learned and not from the same mistake.
 
+**tldr-pages was removed after this was written.** The page now has only the pages
+written for the app (layer 2 below). The measurements, the cost figures and the ranking
+checks in this record were made while about 1,000 tldr-pages programs were bundled with it
+(22,951 examples in all), and are kept as history; they do not describe the page as it is.
+The data, its fetch and conversion scripts and the checks that read it can be recovered
+from git history.
+
 ## Goal
 
 An interactive command reference under the rail's `···` menu, in the spirit of navi
@@ -15,7 +22,7 @@ the command whose text shares none of them.
 
 1. **Flags** are not written here. The composer already keeps flags and subcommands for
    70 tools in `CommandSpecs` for Tab completion; the page reads that table, so a flag is
-   written down once. A test requires every tool in it to have a page.
+   written down once.
 2. **Recipes written for the app** (`CheatsheetCuratedData.swift`): 48 programs and 467
    recipes, for the BSD versions of the tools macOS ships (`sed -i ''`, `du -d 1`,
    `tail -r`). One line per field — `?` what it does, `$` the command, `~` other words to
@@ -23,18 +30,10 @@ the command whose text shares none of them.
    line as `CommandSpecs`' do. Parsed at first use and checked in CI like `CommandSpecs`:
    no program or command twice, no description over 90 characters or ending in a full
    stop, no `{{` without its `}}`.
-3. **tldr-pages** (CC BY 4.0), English `common` and `osx`, cut to the 1,000 programs
-   in `scripts/cheatsheet-programs.txt` (about 10,400 examples). Unfiltered it is 3,556 programs and 22,567
-   examples after the conversion in `scripts/tldr-convert.py`. Pinned in
-   `scripts/tools.env` as a commit and by a SHA-256 of the pages the conversion reads
-   (not of the release's `tldr.zip`, which tldr-pages re-uploads whenever it merges, so a
-   hash of it stops matching within hours), fetched by `scripts/fetch-tldr.sh`, never in
-   git. The licence
-   asks for credit and for changes to be marked, so the notice is bundled, each page
-   names the source, each example carries a badge, and the changes are listed at the top
-   of the converter. Where both sources have a program, the page written for the app
-   wins and tldr's examples follow it, under a heading, without any command already
-   there.
+3. **tldr-pages** (CC BY 4.0) — removed. It supplied English `common` and `osx` examples
+   for 1,000 programs (about 10,400 examples), pinned in `scripts/tools.env` and fetched
+   by `scripts/fetch-tldr.sh` at build time. Where both sources had a program, the page
+   written for the app won and tldr's examples followed it under a heading.
 
 A subcommand's own page (`git-reset`) is filed under its program as a section. The
 page's *title* decides, not its file name: `git-reset` is titled "git reset", while
@@ -247,14 +246,12 @@ subcommands and examples on the page. Nothing is run; the design mock and its no
 cheats of your own; Linux, Windows and
 non-English tldr pages; a menu command or a keyboard shortcut (the page is on the rail
 and in the command palette); on-device embeddings; a bump for programs that are
-installed on this Mac. The last is the likeliest next step — the page-written-for-the-app
-prior is a blunt stand-in for "the tools this person has" — and `CommandResolver` already
+installed on this Mac. The last is the likeliest next step, and `CommandResolver` already
 knows which names resolve.
 
 ## Re-tuning
 
 The harness is nothing more than the Foundation-only files in `Sources/iTERMiNAL/Cheatsheet`
-compiled with a `main.swift` that loads `tldr.json` (from `scripts/fetch-tldr.sh`), builds
-`CheatIndex` over `CheatLibrary.merging`, and runs a list of questions through
-`searchNatural`. Keep three sets. Never adopt a change that lifts the set it was tuned
+compiled with a `main.swift` that builds `CheatIndex` over `CheatsheetCurated.library` and
+runs a list of questions through `searchNatural`. Keep three sets. Never adopt a change that lifts the set it was tuned
 on without lifting one it was not.

@@ -1,13 +1,5 @@
 import Foundation
 
-/// Where a cheat came from, so the page can credit the ones that are not ours.
-enum CheatSource: String, Equatable {
-    /// Written for this app.
-    case curated
-    /// From tldr-pages (CC BY 4.0), reformatted.
-    case tldr
-}
-
 /// One thing to type, and what it does.
 struct CheatExample: Equatable {
     /// What it does, in a line, without a full stop: "Undo the last commit".
@@ -15,7 +7,6 @@ struct CheatExample: Equatable {
     /// The command as it would be typed, with `{{placeholders}}` where the
     /// reader's own values go. One line.
     var command: String
-    var source: CheatSource = .curated
     /// Other words someone might search for that the description does not
     /// say — "uncommit rollback" for a reset. Searched, never shown.
     var intent: String = ""
@@ -33,8 +24,6 @@ struct CheatProgram: Equatable {
     /// Words the program goes by that its name does not say.
     var tags: [String] = []
     var examples: [CheatExample] = []
-    /// Written for this app, as against taken from tldr-pages.
-    var isCurated = true
     /// Where to read more: an http or https address, or nil.
     var url: String?
 
@@ -83,41 +72,6 @@ struct CheatLibrary {
 
     func program(named name: String) -> CheatProgram? {
         programs.first { $0.name == name }
-    }
-
-    /// The heading that tldr-pages' own examples sit under on a page that also
-    /// has ones written for this app, so the two are not run together.
-    static let moreExamplesHeading = "More examples"
-
-    /// The pages written for this app, with tldr-pages' examples added.
-    ///
-    /// Where both have a page for a program, ours is kept — its summary, its
-    /// syntax and its recipes, in the order they were written — and tldr's
-    /// examples follow, without any that give a command we already have. A
-    /// program only tldr knows keeps its page as it is.
-    static func merging(curated: [CheatProgram], tldr: [CheatProgram]) -> CheatLibrary {
-        var others = Dictionary(tldr.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
-        var programs: [CheatProgram] = []
-        programs.reserveCapacity(curated.count + others.count)
-        for var program in curated {
-            if let other = others.removeValue(forKey: program.name) {
-                var seen = Set(program.examples.map { normalized($0.command) })
-                for var example in other.examples where seen.insert(normalized(example.command)).inserted {
-                    if example.section == nil { example.section = moreExamplesHeading }
-                    program.examples.append(example)
-                }
-                if program.url == nil { program.url = other.url }
-            }
-            programs.append(program)
-        }
-        programs.append(contentsOf: others.values)
-        return CheatLibrary(programs: programs)
-    }
-
-    /// A command with its runs of spaces made single, so two spellings of the
-    /// same command are the same one.
-    private static func normalized(_ command: String) -> String {
-        command.split(separator: " ").joined(separator: " ")
     }
 }
 
