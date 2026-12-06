@@ -20901,7 +20901,7 @@ let goldenSentences: [(String, String)] = [
     ("brew a", "Summary of brew."),
     ("brew install", "Install a formula or cask."),
     ("brew install a", "Install a formula or cask."),
-    ("brew install --cask", "Install a formula or cask (treat the name as a cask)."),
+    ("brew install --cask", "Install a formula or cask, for casks."),
     ("caffeinate", "Keep the Mac awake."),
     ("caffeinate a", "Keep the Mac awake."),
     ("caffeinate -d", "Keep the Mac awake, keeping the display on."),
@@ -20911,7 +20911,7 @@ let goldenSentences: [(String, String)] = [
     ("cargo a", "Summary of cargo."),
     ("cargo build", "Compile the current package."),
     ("cargo build a", "Compile the current package."),
-    ("cargo build -r", "Compile the current package (build with optimizations)."),
+    ("cargo build -r", "Compile the current package, optimized."),
     ("cat", "Print what it is given."),
     ("cat a", "Print a."),
     ("cat -n", "Print what it is given with line numbers."),
@@ -20960,14 +20960,14 @@ let goldenSentences: [(String, String)] = [
     ("diskutil a", "Summary of diskutil."),
     ("diskutil list", "List the disks and their partitions."),
     ("diskutil list a", "List the disks and their partitions."),
-    ("diskutil list -plist", "List the disks and their partitions (print as a property list)."),
+    ("diskutil list -plist", "List the disks and their partitions, as a property list."),
     ("docker", "Summary of docker."),
     ("docker a", "Summary of docker."),
     ("docker -v", "Summary of docker (show the Docker version)."),
     ("docker -v --help a", "Summary of docker (show the Docker version; show help)."),
     ("docker build", "Build an image from a Dockerfile."),
     ("docker build a", "Build an image from a Dockerfile."),
-    ("docker build -t x", "Build an image from a Dockerfile (name and tag the image)."),
+    ("docker build -t x", "Build an image from a Dockerfile, tagged “x”."),
     ("du", "Show how much space is used."),
     ("du a", "Show how much space is used by a."),
     ("du -h", "Show how much space is used, with sizes people can read."),
@@ -21082,7 +21082,7 @@ let goldenSentences: [(String, String)] = [
     ("npm -v -h a", "Summary of npm (show the npm version; show help)."),
     ("npm install", "Install packages."),
     ("npm install a", "Install packages."),
-    ("npm install -g", "Install packages (install globally)."),
+    ("npm install -g", "Install packages, globally."),
     ("open", "Open."),
     ("open a", "Open a."),
     ("open -a x", "Open, with “x”."),
@@ -21125,7 +21125,7 @@ let goldenSentences: [(String, String)] = [
     ("route -n -v -q a b", "Summary of route (show addresses as numbers, without looking up names; print more detail; …)."),
     ("route get", "Show the route used to reach a destination."),
     ("route get a", "Show the route used to reach a destination."),
-    ("route get -net", "Show the route used to reach a destination (the destination is a network)."),
+    ("route get -net", "Show the route used to reach a destination, to a network."),
     ("rsync", "Copy files with rsync."),
     ("rsync a", "Copy files with rsync."),
     ("rsync -a", "Copy files with rsync, keeping permissions, dates and links."),
@@ -21186,7 +21186,7 @@ let goldenSentences: [(String, String)] = [
     ("swift --version", "Summary of swift (show the Swift version)."),
     ("swift build", "Build the package."),
     ("swift build a", "Build the package."),
-    ("swift build -c x", "Build the package (debug or release)."),
+    ("swift build -c x", "Build the package, in “x” mode."),
     ("tail", "Keep only the last 10 lines."),
     ("tail a", "Show the last 10 lines of a."),
     ("tail -n x", "Keep only the last x lines."),
@@ -21201,12 +21201,12 @@ let goldenSentences: [(String, String)] = [
     ("tmutil a", "Summary of tmutil."),
     ("tmutil startbackup", "Start a backup."),
     ("tmutil startbackup a", "Start a backup."),
-    ("tmutil startbackup -a", "Start a backup (behave like an automatic backup)."),
+    ("tmutil startbackup -a", "Start a backup, as an automatic backup."),
     ("tmux", "Summary of tmux."),
     ("tmux a", "Reattach to a session."),
     ("tmux new", "Start a new session."),
     ("tmux new a", "Start a new session."),
-    ("tmux new -s x", "Start a new session (name the session)."),
+    ("tmux new -s x", "Start a new session, named “x”."),
     ("traceroute", "Trace the route to a host."),
     ("traceroute a", "Trace the route to a host."),
     ("traceroute -n", "Trace the route to a host, with numeric addresses."),
@@ -21873,6 +21873,31 @@ func checkCommandSimulator() {
     check(out("sort names.txt | uniq -c | sort -rn") == ["   3 apple", "   2 pear", "   2 mango", "   2 fig", "   1 kiwi"], "count and rank: \(out("sort names.txt | uniq -c | sort -rn"))")
     check(out("grep -i error server.log | wc -l") == ["       3"], "grep into wc: \(out("grep -i error server.log | wc -l"))")
     check(out("grep -c ERROR server.log") == ["3"], "grep -c")
+    // du, stat and xargs: sizes are worked out from the made-up folder; stat reads a format; xargs shows what it would run.
+    func tabs(_ line: String) -> [String] { out(line).map { $0.components(separatedBy: "\t").last ?? $0 } }
+    func firstNumbers(_ line: String) -> [Int] { out(line).compactMap { Int($0.components(separatedBy: "\t")[0]) } }
+    check(tabs("du -d 1 .") == ["./photos", "./src", "."], "du lists a folder's subfolders, then the folder: \(out("du -d 1 ."))")
+    check(out("du -s src").count == 1 && out("du -s src")[0].hasSuffix("\tsrc"), "du -s prints one line: \(out("du -s src"))")
+    let duParts = firstNumbers("du -c -s src notes.txt")
+    check(out("du -c -s src notes.txt").count == 3 && duParts.count == 3 && duParts[2] == duParts[0] + duParts[1],
+          "du -c adds a total: \(out("du -c -s src notes.txt"))")
+    check((firstNumbers("du notes.txt").first ?? 1) % 8 == 0 && (firstNumbers("du notes.txt").first ?? 0) >= 8, "a file takes whole 4 KB pieces: \(out("du notes.txt"))")
+    check(firstNumbers("du -sk src")[0] * 2 == firstNumbers("du -s src")[0], "du -k is half the 512-byte blocks")
+    check(out("du -sh src")[0].contains("K") || out("du -sh src")[0].contains("M"), "du -h uses readable sizes: \(out("du -sh src"))")
+    check(last("du -x -L .").status == .unsupported, "a du flag it does not model stops the preview")
+    check(last("du -s src").note != nil, "and du says its sizes are worked out")
+    let notesSize = S.node(at: "notes.txt")!.size
+    check(out("stat -f '%z %N' notes.txt") == ["\(notesSize) notes.txt"], "stat -f reads size and name: \(out("stat -f '%z %N' notes.txt"))")
+    check(out("stat -f '%Sp %Su %Sg' notes.txt") == ["-rw-r--r-- you staff"], "stat -f reads mode, owner and group: \(out("stat -f '%Sp %Su %Sg' notes.txt"))")
+    check(out("stat -f %HT src") == ["Directory"], "stat -f %HT says what kind: \(out("stat -f %HT src"))")
+    check(last("stat notes.txt").status == .unsupported, "plain stat is not simulated")
+    check(last("stat -f %Q notes.txt").status == .unsupported, "a stat field it does not know stops the preview")
+    check(out("echo a b c | xargs echo") == ["a b c"], "xargs echo prints the items: \(out("echo a b c | xargs echo"))")
+    check(out("echo a b c | xargs -n 2 echo") == ["a b", "c"], "xargs -n groups the items: \(out("echo a b c | xargs -n 2 echo"))")
+    let xr = last("echo a b | xargs rm")
+    check(xr.status == .skipped && (xr.message ?? "").contains("rm a b") && (xr.message ?? "").contains("Nothing is run"), "xargs rm shows the command it would run: \(xr.message ?? "")")
+    check(last("echo a b | xargs -n 1 rm").message?.contains("these 2 commands") == true, "and how many commands: \(last("echo a b | xargs -n 1 rm").message ?? "")")
+    check(last("xargs echo").status == .waiting, "xargs with nothing piped in waits")
     check(out("wc -l server.log") == ["      12 server.log"], "wc on a file: \(out("wc -l server.log"))")
     check(out("cut -d, -f2 data.csv | head -3") == ["name", "ana", "ben"], "cut: \(out("cut -d, -f2 data.csv | head -3"))")
     check(out("awk -F, '{print $2}' data.csv | head -2") == ["name", "ana"], "awk")

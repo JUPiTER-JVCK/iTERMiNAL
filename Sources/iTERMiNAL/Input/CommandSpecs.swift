@@ -1399,22 +1399,22 @@ enum CommandSpecs {
     opt | -t <seconds> | How long -w waits | says: for up to {v} seconds
 
     cmd route
-    opt | -n | Show addresses as numbers, without looking up names
-    opt | -v | Print more detail
-    opt | -q | Print nothing
-    opt | -d | Debug: do not change the routing tables
-    opt | -t | Test: do not send the change to the kernel
+    opt | -n | Show addresses as numbers, without looking up names | says: with numeric addresses
+    opt | -v | Print more detail | says: in more detail
+    opt | -q | Print nothing | says: quietly
+    opt | -d | Debug: do not change the routing tables | says: in debug mode, changing nothing
+    opt | -t | Test: do not send the change to the kernel | says: as a test
     sub get | Show the route used to reach a destination
     sub add | Add a route
     sub delete | Delete a route
     sub change | Change a route
     sub flush | Delete all gateway routes
     sub monitor | Watch routing changes as they happen
-    sopt add, delete, change, get | -net | The destination is a network
-    sopt add, delete, change, get | -host | The destination is a host
-    sopt add, delete, change, get | -inet6 | Use IPv6 addresses
-    sopt add, delete, change | -netmask <mask> | The netmask of the destination
-    sopt add, delete, change | -interface | The gateway is an interface of this Mac
+    sopt add, delete, change, get | -net | The destination is a network | says: to a network
+    sopt add, delete, change, get | -host | The destination is a host | says: to a host
+    sopt add, delete, change, get | -inet6 | Use IPv6 addresses | says: using IPv6
+    sopt add, delete, change | -netmask <mask> | The netmask of the destination | says: with the netmask {v}
+    sopt add, delete, change | -interface | The gateway is an interface of this Mac | says: through an interface of this Mac
 
     cmd arp
     does | work with the ARP table
@@ -1461,11 +1461,11 @@ enum CommandSpecs {
     opt | -v | Show every ICMP packet received | says: showing every ICMP packet
 
     cmd pmset
-    opt | -g | Show settings and state: try batt, log, assertions or sched
-    opt | -a | Apply settings to every power source
-    opt | -b | Apply settings to battery power
-    opt | -c | Apply settings to the charger
-    opt | -u | Apply settings to the UPS
+    opt | -g | Show settings and state: try batt, log, assertions or sched | says: showing settings and state
+    opt | -a | Apply settings to every power source | says: for every power source
+    opt | -b | Apply settings to battery power | says: on battery power
+    opt | -c | Apply settings to the charger | says: on the charger
+    opt | -u | Apply settings to the UPS | says: on the UPS
     sub sleepnow | Sleep right now
     sub displaysleepnow | Turn the display off right now
     sub schedule | Schedule a one-time sleep, wake or power on
@@ -1490,9 +1490,9 @@ enum CommandSpecs {
     sub remove | Remove a job by its label
     sub blame | Say why a service was started
     sub error | Explain an error code
-    sopt kickstart | -k | Kill the service first if it is running
-    sopt kickstart | -p | Print the process id afterwards
-    sopt load, unload | -w | Also record that the job is enabled or disabled
+    sopt kickstart | -k | Kill the service first if it is running | says: killing it first if it is running
+    sopt kickstart | -p | Print the process id afterwards | says: printing the process id
+    sopt load, unload | -w | Also record that the job is enabled or disabled | says: recording that it is enabled or disabled
 
     cmd mdutil
     does | manage Spotlight indexing
@@ -1535,9 +1535,9 @@ enum CommandSpecs {
     sub isexcluded | Say whether a file or folder is excluded
     sub restore | Restore a file or folder from a backup
     sub compare | Compare a backup with the current files
-    sopt startbackup | -a, --auto | Behave like an automatic backup
-    sopt startbackup | -b, --block | Wait until the backup finishes
-    sopt addexclusion | -p | Exclude by path, so it applies wherever the item moves
+    sopt startbackup | -a, --auto | Behave like an automatic backup | says: as an automatic backup
+    sopt startbackup | -b, --block | Wait until the backup finishes | says: waiting until it finishes
+    sopt addexclusion | -p | Exclude by path, so it applies wherever the item moves | says: by path
 
     cmd hdiutil
     sub attach | Mount a disk image
@@ -1650,7 +1650,7 @@ enum CommandSpecs {
     sub repairDisk | Repair a disk's partition map
     sub apfs | Work with APFS containers and volumes
     sub listFilesystems | List the formats a disk can be given
-    sopt list, info | -plist | Print as a property list
+    sopt list, info | -plist | Print as a property list | says: as a property list
 
     cmd caffeinate
     does | keep the Mac awake
@@ -1679,15 +1679,15 @@ enum CommandSpecs {
     sub run | Build and run an executable
     sub test | Build and run the tests
     sub package | Manage the package: resolve, update, init
-    sopt build, run, test | -c <configuration>, --configuration <configuration> | debug or release
-    sopt build, run, test | -v, --verbose | Show more detail
-    sopt build, run, test | --build-path <path> | Where to put the build output
-    sopt build | --show-bin-path | Print where the built products go
-    sopt build | --target <name> | Build only this target
-    sopt build | --product <name> | Build only this product
-    sopt build | --build-tests | Build the test targets too
-    sopt test | --filter <regex> | Run only the tests that match
-    sopt test | --parallel | Run tests in parallel
+    sopt build, run, test | -c <configuration>, --configuration <configuration> | debug or release | says: in {v} mode
+    sopt build, run, test | -v, --verbose | Show more detail | says: in more detail
+    sopt build, run, test | --build-path <path> | Where to put the build output | says: putting the output in {v}
+    sopt build | --show-bin-path | Print where the built products go | says: printing where the products go
+    sopt build | --target <name> | Build only this target | says: only for {v}
+    sopt build | --product <name> | Build only this product | says: only for {v}
+    sopt build | --build-tests | Build the test targets too | says: including the tests
+    sopt test | --filter <regex> | Run only the tests that match | says: only the tests matching {v}
+    sopt test | --parallel | Run tests in parallel | says: in parallel
 
     cmd cargo
     sub build, b | Compile the current package
@@ -1708,25 +1708,25 @@ enum CommandSpecs {
     sub install | Install a program from crates.io
     sub search | Search crates.io
     sub tree | Show the dependency tree
-    sopt build, check, run, test, clippy, doc | -r, --release | Build with optimizations
-    sopt build, check, run, test, clippy, doc | -p <spec>, --package <spec> | Only this package
-    sopt build, check, test, clippy, doc | --workspace | Every package in the workspace
-    sopt build, check, run, test, clippy, doc | -F <features>, --features <features> | Features to enable
-    sopt build, check, run, test, clippy, doc | --all-features | Enable every feature
-    sopt build, check, run, test, clippy, doc | --no-default-features | Leave out the default features
-    sopt build, check, run, test, clippy, doc | -q, --quiet | Print less
-    sopt build, check, run, test, clippy, doc | -v, --verbose | Print more
-    sopt build, check, run, test, clippy, doc | --offline | Do not use the network
-    sopt build, check, run, test, clippy, doc | --locked | Require Cargo.lock to be up to date
-    sopt run | --bin <name> | Run this binary
-    sopt run | --example <name> | Run this example
-    sopt test | --no-run | Compile the tests but do not run them
-    sopt test | --doc | Run only the documentation tests
-    sopt doc | --open | Open the documentation in a browser
-    sopt fmt | --check | Report differences instead of changing files
-    sopt add | --dev | Add as a dev dependency
-    sopt add | --build | Add as a build dependency
-    sopt new, init | --lib | Make a library
+    sopt build, check, run, test, clippy, doc | -r, --release | Build with optimizations | says: optimized
+    sopt build, check, run, test, clippy, doc | -p <spec>, --package <spec> | Only this package | says: for the package {v}
+    sopt build, check, test, clippy, doc | --workspace | Every package in the workspace | says: for the whole workspace
+    sopt build, check, run, test, clippy, doc | -F <features>, --features <features> | Features to enable | says: with the features {v}
+    sopt build, check, run, test, clippy, doc | --all-features | Enable every feature | says: with every feature
+    sopt build, check, run, test, clippy, doc | --no-default-features | Leave out the default features | says: without the default features
+    sopt build, check, run, test, clippy, doc | -q, --quiet | Print less | says: quietly
+    sopt build, check, run, test, clippy, doc | -v, --verbose | Print more | says: in more detail
+    sopt build, check, run, test, clippy, doc | --offline | Do not use the network | says: without the network
+    sopt build, check, run, test, clippy, doc | --locked | Require Cargo.lock to be up to date | says: requiring Cargo.lock to be current
+    sopt run | --bin <name> | Run this binary | says: of {v}
+    sopt run | --example <name> | Run this example | says: of {v}
+    sopt test | --no-run | Compile the tests but do not run them | says: compiling only
+    sopt test | --doc | Run only the documentation tests | says: for the documentation tests only
+    sopt doc | --open | Open the documentation in a browser | says: then opening it in a browser
+    sopt fmt | --check | Report differences instead of changing files | says: only reporting differences
+    sopt add | --dev | Add as a dev dependency | says: as a dev dependency
+    sopt add | --build | Add as a build dependency | says: as a build dependency
+    sopt new, init | --lib | Make a library | says: as a library
 
     cmd npm
     opt | -v, --version | Show the npm version
@@ -1751,19 +1751,19 @@ enum CommandSpecs {
     sub search | Search the registry
     sub cache | Manage the cache
     sub config | Manage npm configuration
-    sopt install | -g, --global | Install globally
-    sopt install | -D, --save-dev | Save as a dev dependency
-    sopt install | -E, --save-exact | Save the exact version
-    sopt install | --no-save | Do not change package.json
-    sopt install | --legacy-peer-deps | Ignore peer dependency conflicts
-    sopt uninstall | -g, --global | Remove a global package
-    sopt update | -g, --global | Update global packages
-    sopt list | -g, --global | List global packages
-    sopt list | --depth=<n> | Limit how deep to list
-    sopt outdated | -g, --global | Check global packages
-    sopt publish | --access <level> | public or restricted
-    sopt publish | --tag <tag> | Publish under this tag
-    sopt publish | --dry-run | Show what would be published
+    sopt install | -g, --global | Install globally | says: globally
+    sopt install | -D, --save-dev | Save as a dev dependency | says: as a dev dependency
+    sopt install | -E, --save-exact | Save the exact version | says: with the exact version
+    sopt install | --no-save | Do not change package.json | says: without changing package.json
+    sopt install | --legacy-peer-deps | Ignore peer dependency conflicts | says: ignoring peer dependency conflicts
+    sopt uninstall | -g, --global | Remove a global package | says: globally
+    sopt update | -g, --global | Update global packages | says: globally
+    sopt list | -g, --global | List global packages | says: globally
+    sopt list | --depth=<n> | Limit how deep to list | says: to depth {v}
+    sopt outdated | -g, --global | Check global packages | says: globally
+    sopt publish | --access <level> | public or restricted | says: as {v}
+    sopt publish | --tag <tag> | Publish under this tag | says: under the tag {v}
+    sopt publish | --dry-run | Show what would be published | says: as a dry run
 
     cmd brew
     sub install | Install a formula or cask
@@ -1791,30 +1791,30 @@ enum CommandSpecs {
     sub home | Open a formula's homepage
     sub fetch | Download a formula's files
     sub config | Show Homebrew's configuration
-    sopt install | --cask | Treat the name as a cask
-    sopt install | --formula | Treat the name as a formula
-    sopt install | -v, --verbose | Show more detail
-    sopt install | --HEAD | Install the development version
-    sopt install | -s, --build-from-source | Compile instead of using a bottle
-    sopt uninstall | --cask | Treat the name as a cask
-    sopt uninstall | --zap | Also remove all the files a cask left behind
-    sopt uninstall | -f, --force | Remove every installed version
-    sopt upgrade | --cask | Upgrade casks only
-    sopt upgrade | --formula | Upgrade formulae only
-    sopt upgrade | --greedy | Also upgrade casks that update themselves
-    sopt list | --cask | Show only casks
-    sopt list | --formula | Show only formulae
-    sopt list | --versions | Show the installed versions
-    sopt search | --cask | Search casks only
-    sopt search | --formula | Search formulae only
-    sopt search | --desc | Search descriptions too
-    sopt info | --cask | Treat the name as a cask
-    sopt info | --formula | Treat the name as a formula
-    sopt outdated | --cask | Check casks only
-    sopt outdated | --formula | Check formulae only
-    sopt outdated | --greedy | Include casks that update themselves
-    sopt cleanup | -n, --dry-run | Show what would be removed
-    sopt cleanup | -s | Scrub the cache, including downloads of the latest versions
+    sopt install | --cask | Treat the name as a cask | says: for casks
+    sopt install | --formula | Treat the name as a formula | says: for formulae
+    sopt install | -v, --verbose | Show more detail | says: in more detail
+    sopt install | --HEAD | Install the development version | says: from the development version
+    sopt install | -s, --build-from-source | Compile instead of using a bottle | says: compiled from source
+    sopt uninstall | --cask | Treat the name as a cask | says: for casks
+    sopt uninstall | --zap | Also remove all the files a cask left behind | says: removing every file it left behind
+    sopt uninstall | -f, --force | Remove every installed version | says: removing every installed version
+    sopt upgrade | --cask | Upgrade casks only | says: for casks
+    sopt upgrade | --formula | Upgrade formulae only | says: for formulae
+    sopt upgrade | --greedy | Also upgrade casks that update themselves | says: including casks that update themselves
+    sopt list | --cask | Show only casks | says: for casks
+    sopt list | --formula | Show only formulae | says: for formulae
+    sopt list | --versions | Show the installed versions | says: with the installed versions
+    sopt search | --cask | Search casks only | says: for casks
+    sopt search | --formula | Search formulae only | says: for formulae
+    sopt search | --desc | Search descriptions too | says: in descriptions too
+    sopt info | --cask | Treat the name as a cask | says: for casks
+    sopt info | --formula | Treat the name as a formula | says: for formulae
+    sopt outdated | --cask | Check casks only | says: for casks
+    sopt outdated | --formula | Check formulae only | says: for formulae
+    sopt outdated | --greedy | Include casks that update themselves | says: including casks that update themselves
+    sopt cleanup | -n, --dry-run | Show what would be removed | says: only showing what would be removed
+    sopt cleanup | -s | Scrub the cache, including downloads of the latest versions | says: scrubbing the cache
 
     cmd docker
     opt | -v, --version | Show the Docker version
@@ -1843,41 +1843,41 @@ enum CommandSpecs {
     sub system | Manage Docker itself (info, prune)
     sub container | Manage containers
     sub image | Manage images
-    sopt run | -d, --detach | Run in the background
-    sopt run | -i, --interactive | Keep standard input open
-    sopt run | -t, --tty | Allocate a terminal
-    sopt run | --rm | Remove the container when it exits
-    sopt run | -p <ports>, --publish <ports> | Publish a port (host:container)
-    sopt run | -v <mount>, --volume <mount> | Mount a volume or folder
-    sopt run | -e <name=value>, --env <name=value> | Set an environment variable
-    sopt run | --name <name> | Name the container
-    sopt run | -w <dir>, --workdir <dir> | Working folder inside the container
-    sopt run | --network <network> | Connect to a network
-    sopt run | --platform <platform> | Platform, for example linux/amd64
-    sopt run | --entrypoint <command> | Replace the image's entrypoint
-    sopt exec | -i, --interactive | Keep standard input open
-    sopt exec | -t, --tty | Allocate a terminal
-    sopt exec | -e <name=value>, --env <name=value> | Set an environment variable
-    sopt exec | -w <dir>, --workdir <dir> | Working folder inside the container
-    sopt exec | -u <user>, --user <user> | Run as this user
-    sopt ps | -a, --all | Include stopped containers
-    sopt ps | -q, --quiet | Show only container IDs
-    sopt images | -a, --all | Include intermediate images
-    sopt images | -q, --quiet | Show only image IDs
-    sopt build | -t <name:tag>, --tag <name:tag> | Name and tag the image
-    sopt build | -f <file>, --file <file> | The Dockerfile to use
-    sopt build | --no-cache | Do not use cached layers
-    sopt build | --platform <platform> | Platform, for example linux/amd64
-    sopt build | --build-arg <name=value> | Set a build argument
-    sopt logs | -f, --follow | Keep showing new output
-    sopt logs | --tail <n> | Show only the last n lines
-    sopt logs | -t, --timestamps | Show timestamps
-    sopt logs | --since <time> | Only output after a time or age, such as 10m
-    sopt logs | --until <time> | Only output before a time or age, such as 1h
-    sopt logs | --details | Show extra details given to the container
-    sopt rm | -f, --force | Remove even if running
-    sopt rm | -v, --volumes | Also remove anonymous volumes
-    sopt rmi | -f, --force | Force removal
+    sopt run | -d, --detach | Run in the background | says: in the background
+    sopt run | -i, --interactive | Keep standard input open | says: keeping input open
+    sopt run | -t, --tty | Allocate a terminal | says: with a terminal
+    sopt run | --rm | Remove the container when it exits | says: removing it on exit
+    sopt run | -p <ports>, --publish <ports> | Publish a port (host:container) | says: publishing {v}
+    sopt run | -v <mount>, --volume <mount> | Mount a volume or folder | says: mounting {v}
+    sopt run | -e <name=value>, --env <name=value> | Set an environment variable | says: setting {v}
+    sopt run | --name <name> | Name the container | says: named {v}
+    sopt run | -w <dir>, --workdir <dir> | Working folder inside the container | says: in {v}
+    sopt run | --network <network> | Connect to a network | says: on the network {v}
+    sopt run | --platform <platform> | Platform, for example linux/amd64 | says: for the platform {v}
+    sopt run | --entrypoint <command> | Replace the image's entrypoint | says: with the entrypoint {v}
+    sopt exec | -i, --interactive | Keep standard input open | says: keeping input open
+    sopt exec | -t, --tty | Allocate a terminal | says: with a terminal
+    sopt exec | -e <name=value>, --env <name=value> | Set an environment variable | says: setting {v}
+    sopt exec | -w <dir>, --workdir <dir> | Working folder inside the container | says: in {v}
+    sopt exec | -u <user>, --user <user> | Run as this user | says: as the user {v}
+    sopt ps | -a, --all | Include stopped containers | says: including hidden ones
+    sopt ps | -q, --quiet | Show only container IDs | says: showing only IDs
+    sopt images | -a, --all | Include intermediate images | says: including hidden ones
+    sopt images | -q, --quiet | Show only image IDs | says: showing only IDs
+    sopt build | -t <name:tag>, --tag <name:tag> | Name and tag the image | says: tagged {v}
+    sopt build | -f <file>, --file <file> | The Dockerfile to use | says: using {v}
+    sopt build | --no-cache | Do not use cached layers | says: without cached layers
+    sopt build | --platform <platform> | Platform, for example linux/amd64 | says: for the platform {v}
+    sopt build | --build-arg <name=value> | Set a build argument | says: with the build argument {v}
+    sopt logs | -f, --follow | Keep showing new output | says: following new output
+    sopt logs | --tail <n> | Show only the last n lines | says: showing the last {v} lines
+    sopt logs | -t, --timestamps | Show timestamps | says: with timestamps
+    sopt logs | --since <time> | Only output after a time or age, such as 10m | says: since {v}
+    sopt logs | --until <time> | Only output before a time or age, such as 1h | says: until {v}
+    sopt logs | --details | Show extra details given to the container | says: with extra details
+    sopt rm | -f, --force | Remove even if running | says: even if running
+    sopt rm | -v, --volumes | Also remove anonymous volumes | says: with its volumes
+    sopt rmi | -f, --force | Force removal | says: forcibly
     # Tools whose Cheatsheet page had no flag table. Written from the option lists in
     # the BSD manual pages and kept to flags that are certain; check them against Apple's
     # pages the way the rest of the table was before relying on them.
@@ -1987,13 +1987,13 @@ enum CommandSpecs {
     sub kill-session | End a session
     sub kill-server | End every session and the server
     sub split-window | Split the pane
-    sopt new | -s <name> | Name the session
-    sopt new | -d | Start it detached, without attaching
-    sopt attach | -t <name> | Session to attach to
-    sopt attach | -d | Detach other clients first
-    sopt kill-session | -t <name> | Session to end
-    sopt split-window | -h | Split side by side
-    sopt split-window | -v | Split top and bottom
+    sopt new | -s <name> | Name the session | says: named {v}
+    sopt new | -d | Start it detached, without attaching | says: detached
+    sopt attach | -t <name> | Session to attach to | says: to {v}
+    sopt attach | -d | Detach other clients first | says: detaching other clients
+    sopt kill-session | -t <name> | Session to end | says: named {v}
+    sopt split-window | -h | Split side by side | says: side by side
+    sopt split-window | -v | Split top and bottom | says: top and bottom
     cmd xargs
     does | run a command on each input
     arg | The command to run on each input | says: using {v}
