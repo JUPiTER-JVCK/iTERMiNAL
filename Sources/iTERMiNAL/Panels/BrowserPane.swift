@@ -58,6 +58,10 @@ final class BrowserModel: NSObject, ObservableObject, Identifiable {
 
     let webView: WKWebView
 
+    /// What this tab's pages have asked for and been served: shown in the Network
+    /// view, and kept in memory only.
+    let network: BrowserNetworkLog
+
     /// The status of the last page this tab was served, kept until the next one's.
     fileprivate var lastMainFrameStatus: Int?
 
@@ -76,6 +80,18 @@ final class BrowserModel: NSObject, ObservableObject, Identifiable {
         let configuration = WKWebViewConfiguration()
         // Puts "Inspect Element" in the page's right-click menu.
         configuration.preferences.setValue(true, forKey: "developerExtrasEnabled")
+        // Wraps the page's fetch and XMLHttpRequest, so the Network view can list them.
+        let log = BrowserNetworkLog()
+        network = log
+        configuration.userContentController.addUserScript(WKUserScript(
+            source: NetworkCapture.hookScript,
+            injectionTime: .atDocumentStart,
+            forMainFrameOnly: false
+        ))
+        configuration.userContentController.add(
+            NetworkMessageHandler(log: log),
+            name: NetworkCapture.handlerName
+        )
         webView = WKWebView(frame: .zero, configuration: configuration)
         webView.isInspectable = true
         urlText = initialURL ?? (autoLoad ? AppSettings.shared.browserHomepage : "")
@@ -194,6 +210,7 @@ final class BrowserModel: NSObject, ObservableObject, Identifiable {
     func clearBrowsingData(completion: @escaping () -> Void) {
         // The Cache list in the HTTP client goes with the data it points at.
         BrowserVisitLog.shared.clear()
+        network.clear()
         let types = WKWebsiteDataStore.allWebsiteDataTypes()
         WKWebsiteDataStore.default().removeData(
             ofTypes: types,
@@ -415,6 +432,7 @@ extension BrowserModel: WKNavigationDelegate {
         if navigationResponse.isForMainFrame, let http = navigationResponse.response as? HTTPURLResponse {
             lastMainFrameStatus = http.statusCode
         }
+        recordNavigation(navigationResponse.response, isMainFrame: navigationResponse.isForMainFrame)
         decisionHandler(.allow)
     }
 
@@ -802,6 +820,7 @@ private struct BrowserNavigationRow: View {
     @State private var confirmClearData = false
     @State private var showSource = false
     @State private var showConsole = false
+    @State private var showNetwork = false
 
     var body: some View {
         let theme = Theme.current(for: colorScheme, themeID: appThemeID)
@@ -891,6 +910,7 @@ private struct BrowserNavigationRow: View {
                     Button("Show Web Inspector") { model.showWebInspector() }
                     Button("JavaScript Console…") { showConsole = true }
                     Button("View Page Source…") { showSource = true }
+                    Button("Network…") { showNetwork = true }
 
                     Divider()
 
@@ -922,6 +942,7 @@ private struct BrowserNavigationRow: View {
         .padding(.vertical, 7)
         .sheet(isPresented: $showSource) { BrowserSourceSheet(model: model).dismissOnOutsideClick() }
         .sheet(isPresented: $showConsole) { BrowserConsoleSheet(model: model).dismissOnOutsideClick() }
+        .sheet(isPresented: $showNetwork) { BrowserNetworkSheet(model: model).dismissOnOutsideClick() }
         // Clearing is irreversible and hits every site, so it asks first.
         .confirmationDialog(
             "Clear browsing data?",
