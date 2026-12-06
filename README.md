@@ -594,9 +594,8 @@ A tour of the app in thirty-four pictures, in five groups.
   the rail, or open it from the panels menu or the command palette): programs on the left and, for the one you
   pick, its flags and the commands people reach for, each with a line on what it
   does. 48 programs have pages written for this app, for the BSD versions of the
-  tools macOS ships; most of the rest of 1,000 popular programs come from [tldr-pages](#bundled-tools),
-  which is a set of common examples and not a reference, so most of those have a
-  handful and no list of flags. The **Flags** list is the table the composer
+  tools macOS ships; for any other program the **Manual** section shows the manual
+  page installed on this Mac. The **Flags** list is the table the composer
   completes from when you press Tab, so a flag is written down once: it covers
   54 tools, among them the macOS network and system ones (`ipconfig`,
   `networksetup`, `scutil`, `pmset`, `launchctl`, `diskutil`, `tmutil` and
@@ -1057,7 +1056,7 @@ runner (`.github/workflows/build.yml`), using the XcodeGen release pinned in
 that pinned version is the one CI has proven.
 
 That build leaves out the bundled tools (superfile, btop, ripgrep, bat), the
-icon font and the Cheatsheet's tldr-pages examples, and says so where each one
+icon font, and says so where each one
 would appear. [Bundled tools](#bundled-tools) has the commands that fetch them
 into `Vendor/`, which the build copies in when it is there.
 
@@ -2117,7 +2116,7 @@ Sources/
 │   │                forwarding (what a saved host adds to an ssh command line)
 │   ├── Remote/      Proxmox VE client, Bonjour discovery, remote services
 │   ├── Cheatsheet/  the Cheatsheet page: the hand-written pages and their parser,
-│   │                tldr-pages' data, search by letters and by meaning, the
+│   │                search by letters and by meaning, the
 │   │                optional assistant question, the reader of the manual
 │   │                pages on this Mac — Foundation-only apart from the page
 │   │                and its store
@@ -2625,29 +2624,6 @@ loads Homebrew's `libstdc++` would run in CI and on no one else's Mac. CI then c
 both tools *in the finished bundle*: present, executable, both architectures,
 system-only linkage, and that they actually run.
 
-**Cheatsheet examples.** The Cheatsheet page has its own pages for 48 programs and
-takes the rest from [tldr-pages](https://github.com/tldr-pages/tldr) v2.3: the
-English `common` and macOS pages of the 1,000 programs named in
-`scripts/cheatsheet-programs.txt`, about 10,400 examples, licensed
-CC BY 4.0. That licence asks for credit and for changes to be marked, so the
-notice is bundled beside the data (Settings → Advanced opens it), a page that
-uses the examples names the source and marks each one, and the changes are the
-ones listed at the top of `scripts/tldr-convert.py`: only the listed programs, the long form of an option
-where tldr offers a choice of short or long, `[c]reate`-style mnemonics and
-backticks dropped, a subcommand's page
-filed under its program, and a macOS page replacing the common one. The archive
-is fetched at a pinned commit by `scripts/fetch-tldr.sh`, which refuses it unless
-the pages the conversion reads hash to the SHA-256 in `scripts/tools.env` (a hash of
-the pages, not of the zip: tldr-pages re-uploads its release's `tldr.zip` whenever it
-merges something, so a hash of that file stops matching within hours, and GitHub does
-not promise to pack a commit into the same bytes twice), and converted to one file of
-about 1.2 MB. The
-converter fails the build rather than ship a result with leftovers or far fewer
-pages. CI reads the converted file back before the build, with sixteen plain
-questions put to the search, and `verify-bundle.py` reads it back from the
-finished app. A build made without running the script has none of these
-examples, and the page says so.
-
 **Versions** live in `scripts/tools.env` and move only by a PR that edits it;
 nothing updates itself or is downloaded at runtime. Settings → Advanced lists
 the bundled versions and opens each licence. The tools take the download from
@@ -2667,7 +2643,6 @@ scripts/fetch-superfile.sh                 # needs curl, lipo, codesign
 brew install gcc@15 make && scripts/build-btop.sh Vendor/Tools   # this Mac's arch only
 scripts/fetch-symbols-font.sh              # needs curl; runs anywhere
 scripts/fetch-cli-tools.sh                 # rg, bat, imgcat; needs curl, lipo, codesign
-scripts/fetch-tldr.sh                      # the Cheatsheet's examples; needs curl, python3
 # The versions Settings → Advanced shows, written the way CI writes them; without
 # this file the tools work and Settings says "version unknown".
 ( . scripts/tools.env && printf '{"btop":"%s","superfile":"%s","ripgrep":"%s","bat":"%s"}\n' \

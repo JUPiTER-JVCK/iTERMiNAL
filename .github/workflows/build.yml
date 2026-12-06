@@ -150,7 +150,6 @@ jobs:
             Sources/iTERMiNAL/Cheatsheet/CheatsheetCurated.swift \
             Sources/iTERMiNAL/Cheatsheet/CheatsheetCuratedData.swift \
             Sources/iTERMiNAL/Cheatsheet/CheatsheetIndex.swift \
-            Sources/iTERMiNAL/Cheatsheet/TldrData.swift \
             Sources/iTERMiNAL/Cheatsheet/CheatsheetQuery.swift \
             Sources/iTERMiNAL/Cheatsheet/CheatsheetSynonyms.swift \
             Sources/iTERMiNAL/Cheatsheet/CheatsheetNatural.swift \
@@ -352,12 +351,6 @@ jobs:
       - name: Check imgcat
         run: python3 scripts/imgcat-check.py
 
-      # What decides whether the tldr-pages data may be used: the hash of its
-      # pages, which has to survive GitHub packing a commit differently and has
-      # to change when a page does. Nothing is downloaded.
-      - name: Check tldr pin
-        run: python3 scripts/tldr-pin-check.py
-
       # What `help` and `subscribe` tell a client is two lists written by hand:
       # the commands the router answers and the events the app publishes. This
       # reads the Swift and fails when either list, or the README's command or
@@ -371,18 +364,6 @@ jobs:
       # place a command is described.
       - name: Check explainer clauses
         run: python3 scripts/explainer-clauses-check.py
-
-      # The Cheatsheet data is not in the repo, so it is fetched here, the same
-      # way the build job fetches it, to be checked with the harness above.
-      - name: Fetch cheatsheet data
-        run: scripts/fetch-tldr.sh Vendor/Cheatsheets
-
-
-      # The data is not in the repo, so what it holds is checked here, with the
-      # harness built above: a conversion that quietly lost half of it would
-      # otherwise ship with the page looking fine.
-      - name: Check cheatsheet data
-        run: '"$RUNNER_TEMP/input-logic-check" --check-cheatsheets Vendor/Cheatsheets'
 
   build:
     name: Build (macOS)
@@ -499,13 +480,6 @@ jobs:
           # The terminal's fallback for the icons superfile draws.
           scripts/fetch-symbols-font.sh Vendor/Fonts
           ls -la Vendor/Fonts Vendor/Fonts/licenses
-
-          # The Cheatsheet page's examples for the listed programs: tldr-pages,
-          # fetched at the pinned commit, its pages checked against their hash and
-          # converted to the one file the page reads. Vendor/Cheatsheets goes to
-          # Contents/Resources/Cheatsheets by project.yml's copy phase.
-          scripts/fetch-tldr.sh Vendor/Cheatsheets
-          ls -la Vendor/Cheatsheets Vendor/Cheatsheets/licenses
 
       - name: Generate Xcode project
         run: xcodegen generate

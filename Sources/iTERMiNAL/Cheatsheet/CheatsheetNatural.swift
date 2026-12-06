@@ -15,9 +15,6 @@ import Foundation
 ///   * A word nothing contains is looked for with one letter wrong or missing.
 ///   * A document that has more of the question's words is worth more than one
 ///     that has one of them very well.
-///   * A page written for this app counts for more than one from tldr-pages.
-///     Without that, the first answer to "delete a directory" was a cloud
-///     storage tool's command, because its page says it more often.
 ///
 /// Held entirely in memory and built once with the library, off the main thread.
 struct CheatNaturalIndex {
@@ -36,7 +33,6 @@ struct CheatNaturalIndex {
     private let postings: [String: [Posting]]
     private let vocabulary: [String]
     private let lengths: [Float]
-    private let priors: [Float]
     private let programOf: [Int32]
     private let exampleOf: [Int32]
     private let averageLength: Float
@@ -56,8 +52,6 @@ struct CheatNaturalIndex {
 
     static let synonymWeight: Float = 0.5
     static let typoWeight: Float = 0.8
-    /// What a page written for this app counts for against one that is not.
-    static let curatedPrior: Float = 1.6
     /// What a document that has only some of the question's words keeps: the
     /// share it has, raised to this.
     static let coverageExponent: Float = 1.5
@@ -69,7 +63,6 @@ struct CheatNaturalIndex {
     init(library: CheatLibrary) {
         var postings: [String: [Posting]] = [:]
         var lengths: [Float] = []
-        var priors: [Float] = []
         var programOf: [Int32] = []
         var exampleOf: [Int32] = []
 
@@ -87,7 +80,6 @@ struct CheatNaturalIndex {
             addShared(CheatText.words(program.name), Self.nameWeight)
             addShared(program.tags.flatMap { CheatText.words($0) }, Self.tagWeight)
             addShared(CheatText.words(program.summary), Self.summaryWeight)
-            let prior: Float = program.isCurated ? Self.curatedPrior : 1
 
             for (e, example) in program.examples.enumerated() {
                 var weights = shared
@@ -104,7 +96,6 @@ struct CheatNaturalIndex {
 
                 let document = Int32(lengths.count)
                 lengths.append(max(length, 1))
-                priors.append(prior)
                 programOf.append(Int32(p))
                 exampleOf.append(Int32(e))
                 for (stem, weight) in weights {
@@ -115,7 +106,6 @@ struct CheatNaturalIndex {
         self.postings = postings
         self.vocabulary = Array(postings.keys)
         self.lengths = lengths
-        self.priors = priors
         self.programOf = programOf
         self.exampleOf = exampleOf
         self.averageLength = lengths.isEmpty ? 1 : max(lengths.reduce(0, +) / Float(lengths.count), 1)
@@ -169,7 +159,7 @@ struct CheatNaturalIndex {
         let total = Float(terms.count)
         for d in 0..<count where covered[d] > 0 {
             let share = Float(covered[d]) / total
-            let score = sums[d] * pow(share, Self.coverageExponent) * priors[d]
+            let score = sums[d] * pow(share, Self.coverageExponent)
             ranked.append(Ranked(program: Int(programOf[d]), example: Int(exampleOf[d]), score: score))
         }
         guard let top = ranked.map(\.score).max() else { return [] }

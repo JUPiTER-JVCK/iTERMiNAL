@@ -158,7 +158,6 @@ enum CheatsheetCurated {
                 current!.examples.append(CheatExample(
                     description: description,
                     command: rest,
-                    source: .curated,
                     intent: "",
                     section: section
                 ))
