@@ -594,7 +594,7 @@ A tour of the app in thirty-four pictures, in five groups.
   the rail, or open it from the panels menu or the command palette): programs on the left and, for the one you
   pick, its flags and the commands people reach for, each with a line on what it
   does. 48 programs have pages written for this app, for the BSD versions of the
-  tools macOS ships; about 3,500 more come from [tldr-pages](#bundled-tools),
+  tools macOS ships; most of the rest of 1,000 popular programs come from [tldr-pages](#bundled-tools),
   which is a set of common examples and not a reference, so most of those have a
   handful and no list of flags. The **Flags** list is the table the composer
   completes from when you press Tab, so a flag is written down once: it covers
@@ -2627,11 +2627,12 @@ system-only linkage, and that they actually run.
 
 **Cheatsheet examples.** The Cheatsheet page has its own pages for 48 programs and
 takes the rest from [tldr-pages](https://github.com/tldr-pages/tldr) v2.3: the
-English `common` and macOS pages, 3,556 programs and 22,567 examples, licensed
+English `common` and macOS pages of the 1,000 programs named in
+`scripts/cheatsheet-programs.txt`, about 10,400 examples, licensed
 CC BY 4.0. That licence asks for credit and for changes to be marked, so the
 notice is bundled beside the data (Settings → Advanced opens it), a page that
 uses the examples names the source and marks each one, and the changes are the
-ones listed at the top of `scripts/tldr-convert.py`: the long form of an option
+ones listed at the top of `scripts/tldr-convert.py`: only the listed programs, the long form of an option
 where tldr offers a choice of short or long, `[c]reate`-style mnemonics and
 backticks dropped, a subcommand's page
 filed under its program, and a macOS page replacing the common one. The archive
@@ -2640,8 +2641,7 @@ the pages the conversion reads hash to the SHA-256 in `scripts/tools.env` (a has
 the pages, not of the zip: tldr-pages re-uploads its release's `tldr.zip` whenever it
 merges something, so a hash of that file stops matching within hours, and GitHub does
 not promise to pack a commit into the same bytes twice), and converted to one file of
-about 2.8 MB. The numbers reconcile — the 22,716 examples in those pages, less
-the 149 on the 30 common pages macOS replaces, are the 22,567 — and the
+about 1.2 MB. The
 converter fails the build rather than ship a result with leftovers or far fewer
 pages. CI reads the converted file back before the build, with sixteen plain
 questions put to the search, and `verify-bundle.py` reads it back from the

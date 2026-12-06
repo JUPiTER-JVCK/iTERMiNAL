@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Downloads the pinned tldr-pages commit, checks the pages in it against the hash
-# in tools.env, and converts the English common and macOS pages into the one file
-# the Cheatsheet page reads.
+# in tools.env, and converts the English common and macOS pages of the programs in
+# cheatsheet-programs.txt into the one file the Cheatsheet page reads.
 #
 #   scripts/fetch-tldr.sh [OUTPUT_DIR]
 #
@@ -38,7 +38,7 @@ url="https://github.com/tldr-pages/tldr/archive/${TLDR_COMMIT}.zip"
 curl -fsSL --retry 4 --retry-all-errors -o "$work/tldr.zip" "$url"
 
 mkdir -p "$out"
-python3 "$root/scripts/tldr-convert.py" "$work/tldr.zip" "$out" "$TLDR_VERSION" "$TLDR_CONTENT_SHA256"
+python3 "$root/scripts/tldr-convert.py" --keep "$root/scripts/cheatsheet-programs.txt" "$work/tldr.zip" "$out" "$TLDR_VERSION" "$TLDR_CONTENT_SHA256"
 chmod 644 "$out/tldr.json" "$out/manifest.json" "$out/licenses/"*
 
 echo "tldr-pages $TLDR_VERSION (${TLDR_COMMIT:0:12}) -> $out/tldr.json"

@@ -100,8 +100,8 @@ if CommandLine.arguments.count == 3, CommandLine.arguments[1] == "--check-cheats
         let loaded = try TldrData.decode(try Data(contentsOf: URL(fileURLWithPath: folder + "/tldr.json")))
         let examples = loaded.programs.reduce(0) { $0 + $1.examples.count }
         print("tldr-pages \(loaded.version): \(loaded.programs.count) programs, \(examples) examples")
-        expect(loaded.programs.count >= 3000, "only \(loaded.programs.count) programs")
-        expect(examples >= 20000, "only \(examples) examples")
+        expect(loaded.programs.count >= 950, "only \(loaded.programs.count) programs")
+        expect(examples >= 9500, "only \(examples) examples")
 
         let names = Set(loaded.programs.map(\.name))
         expect(names.count == loaded.programs.count, "a program is on two pages")
