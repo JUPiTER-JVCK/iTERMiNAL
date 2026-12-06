@@ -170,21 +170,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         SecureKeyboardEntry.shared.refresh(enabled: AppSettings.shared.secureKeyboardEntry)
     }
 
-    /// A quit with changes in the Bytes panel that are not saved asks first; with none, it does nothing at all.
+    /// A quit with changes in the #HEX panel that are not saved asks first; with none, it does nothing at all.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         let bytes = WorkspaceStore.shared.panelBytes
         // A save cut off by a quit leaves the file as it was, but also leaves its half-written copy beside it.
         if bytes.isSaving {
             let waiting = NSAlert()
             waiting.messageText = "\(bytes.fileName) is still being saved"
-            waiting.informativeText = "Quit again once the Bytes panel has finished saving it."
+            waiting.informativeText = "Quit again once the #HEX panel has finished saving it."
             waiting.runModal()
             return .terminateCancel
         }
         guard bytes.isDirty else { return .terminateNow }
         let alert = NSAlert()
         alert.messageText = "Save the changes to \(bytes.fileName)?"
-        alert.informativeText = "The Bytes panel has changes that are not in the file yet. If you quit without saving them, they are lost."
+        alert.informativeText = "The #HEX panel has changes that are not in the file yet. If you quit without saving them, they are lost."
         alert.addButton(withTitle: "Save")
         alert.addButton(withTitle: "Don't Save")
         alert.addButton(withTitle: "Cancel")
@@ -370,12 +370,12 @@ struct AppCommands: Commands {
             }
             .keyboardShortcut("r", modifiers: [.command, .option])
 
-            Button("Toggle Bytes Panel") {
+            Button("Toggle #HEX Panel") {
                 WorkspaceStore.shared.togglePanel(.bytes)
             }
             .keyboardShortcut("y", modifiers: [.command, .option])
 
-            Button("Toggle Byte Tools Panel") {
+            Button("Toggle #HEX Panel") {
                 WorkspaceStore.shared.togglePanel(.byteTools)
             }
             .keyboardShortcut("k", modifiers: [.command, .option])

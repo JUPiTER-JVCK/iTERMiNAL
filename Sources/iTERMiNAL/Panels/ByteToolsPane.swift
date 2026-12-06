@@ -1,7 +1,7 @@
 import SwiftUI
 import AppKit
 
-/// The Byte Tools panel: a screen of tools to pick from, and, once one is
+/// The Bytes panel: a screen of tools to pick from, and, once one is
 /// picked, that tool. Every tool is live — type, and every result updates — and
 /// every tool can hand its bytes to every other (the "Send to…" menu), so any
 /// format can be taken to any other by way of the tools in between.

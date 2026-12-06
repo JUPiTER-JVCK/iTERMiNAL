@@ -48,7 +48,7 @@ final class DataPanelModel: ObservableObject {
     func open(file url: URL) {
         guard let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize, size <= DataParsing.maxBytes else {
             open(text: "", title: url.lastPathComponent)
-            if let index = tabs.indices.last { tabs[index].problem = "Over 50 MB: too large for this panel. jq in a terminal, or the Bytes panel, can read it." }
+            if let index = tabs.indices.last { tabs[index].problem = "Over 50 MB: too large for this panel. jq in a terminal, or the #HEX panel, can read it." }
             return
         }
         guard let data = try? Data(contentsOf: url), let text = String(data: data, encoding: .utf8) else { return }

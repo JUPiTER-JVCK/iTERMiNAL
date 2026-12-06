@@ -16,7 +16,7 @@ struct ByteStyle: Equatable {
     static let standard = ByteStyle()
 }
 
-/// Every way the Byte Tools can write a run of bytes down, each able to go both
+/// Every way the Bytes can write a run of bytes down, each able to go both
 /// ways. Everything converts through `[UInt8]`, so any format reaches any other:
 /// decode with one, encode with another.
 ///

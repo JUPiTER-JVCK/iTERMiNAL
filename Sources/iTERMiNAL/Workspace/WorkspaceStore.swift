@@ -103,11 +103,11 @@ enum SidePanel: String, CaseIterable, Identifiable {
     ///
     /// The HTTP client has its own history list and builder side by side
     /// inside it, which is why it is asked for a little more width than the
-    /// rest. The Bytes panel is asked for room for a row of eight bytes beside
+    /// rest. The #HEX panel is asked for room for a row of eight bytes beside
     /// its scroller, and for enough height that the grid still has a few rows
     /// with the inspector open. The Cheatsheet keeps a list of programs, 250
     /// wide, beside what it shows for the one chosen, so it is asked for room
-    /// for both. Byte Tools is asked for the width of a row of eight bit
+    /// for both. Bytes is asked for the width of a row of eight bit
     /// switches and the two tiles of its home screen.
     var dockMinimum: DockSize {
         switch self {
@@ -357,7 +357,7 @@ final class WorkspaceStore: ObservableObject {
     /// Kept for as long as the app runs, so closing the panel puts the file away
     /// without letting go of it or what was selected in it.
     lazy var panelBytes = BytesViewerModel()
-    /// What is typed in each Byte Tools tool, kept while the app runs (and not
+    /// What is typed in each Bytes tool, kept while the app runs (and not
     /// written to disk: people paste keys and tokens into tools like these).
     lazy var panelByteTools = ByteToolsModel()
 

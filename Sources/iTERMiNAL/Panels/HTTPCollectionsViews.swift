@@ -13,6 +13,7 @@ struct HTTPSidebarView: View {
             Picker("", selection: $content) {
                 Text("History").tag("history")
                 Text("Collections").tag("collections")
+                Text("Cache").tag("cache")
             }
             .pickerStyle(.segmented)
             .labelsHidden()
@@ -20,6 +21,8 @@ struct HTTPSidebarView: View {
             FadedDivider()
             if content == "collections" {
                 HTTPCollectionsListView(model: model)
+            } else if content == "cache" {
+                HTTPCacheListView(model: model)
             } else {
                 HTTPHistoryListView(model: model)
             }

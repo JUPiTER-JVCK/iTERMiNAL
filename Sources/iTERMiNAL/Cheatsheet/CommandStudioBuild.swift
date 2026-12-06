@@ -43,7 +43,6 @@ struct CommandBuilder: View {
     private var x: CommandExplainer.Explanation { model.explanation }
     private var stages: [CommandExplainer.Stage] { x.stages.filter { $0.commandWord != nil } }
 
-    private static let starters = ["ls", "grep", "find", "git", "tar", "curl", "sed", "awk", "chmod", "ssh"]
     static let connectors: [(op: String, words: String)] = [
         ("|", "feeds the next step"),
         ("&&", "next step only if this worked"),
@@ -55,9 +54,8 @@ struct CommandBuilder: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             validation
-            if stages.isEmpty {
-                starter
-            } else {
+            // With no program yet there is nothing to build on: the Build pane stays empty.
+            if !stages.isEmpty {
                 let list = stages
                 let forms = model.forms
                 ForEach(list, id: \.index) { st in
@@ -91,25 +89,6 @@ struct CommandBuilder: View {
             .padding(.horizontal, 10).padding(.vertical, 6)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(theme.surface))
-        }
-    }
-
-    // MARK: Starting
-
-    private var starter: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Start with a program")
-                .font(.system(size: 12)).foregroundStyle(theme.textSecondary)
-            // As many to a row as fit.
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 52), spacing: 6, alignment: .leading)], alignment: .leading, spacing: 6) {
-                ForEach(Self.starters, id: \.self) { name in
-                    Button(name) { model.start(name) }
-                        .controlSize(.small)
-                        .fixedSize()
-                }
-            }
-            Text("Or pick any program from the list on the left and press a flag to add it.")
-                .font(.system(size: 11)).foregroundStyle(theme.textSecondary)
         }
     }
 

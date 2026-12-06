@@ -35,6 +35,22 @@ struct StudioCommandBar: View {
             .help(collapsed ? "Open the workbench" : "Close the workbench")
             .accessibilityLabel("Workbench")
             .accessibilityValue(collapsed ? "closed" : "open")
+            // Between the label and the field, so it clears what is typed. Its room is kept when
+            // there is nothing to clear, so the field does not move as you type.
+            Button {
+                model.text = ""
+            } label: {
+                Image(systemName: "xmark.circle.fill")
+                    .font(.system(size: 13))
+                    .foregroundStyle(theme.textSecondary)
+                    .frame(width: 18, height: 24)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .opacity(isEmpty ? 0 : 1)
+            .disabled(isEmpty)
+            .help("Clear the command")
+            .accessibilityLabel("Clear command")
             TextField("Type a command, or press Build on any example", text: $model.text)
                 .textFieldStyle(.plain)
                 .font(.system(size: 13, weight: .medium, design: .monospaced))

@@ -121,7 +121,7 @@ final class HTTPClientModel: ObservableObject, Identifiable {
     /// writes nothing. Touched only on `draftQueue`.
     private var lastSavedDraft: HTTPDraft?
     private let draftQueue = DispatchQueue(label: "iTERMiNAL.HTTPDraft", qos: .utility)
-    /// The file the last "Open in Bytes" wrote, removed when the next one is.
+    /// The file the last "Open in #HEX" wrote, removed when the next one is.
     private var bytesFile: URL?
 
     init(id: UUID = UUID()) {
@@ -528,6 +528,31 @@ final class HTTPClientModel: ObservableObject, Identifiable {
         builderNote = note
     }
 
+    /// A page the Browser loaded, fetched again and shown: a GET of its address with the user
+    /// agent the Browser used and the cookies it holds for that address. Both go into the
+    /// builder as headers, so what was sent is there to read and to change. The cookies are
+    /// masked in history like any other credential.
+    func loadBrowserVisit(_ visit: BrowserVisit, settings: AppSettings, sendCookies: Bool) {
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            // Left out unless asked for: a cookie ties the request to whoever is signed in.
+            let cookie = sendCookies ? await BrowserVisitLog.cookieHeader(for: visit.url) : nil
+            var fields: [HTTPHeaderField] = []
+            if let agent = visit.userAgent { fields.append(HTTPHeaderField(name: "User-Agent", value: agent)) }
+            if let cookie { fields.append(HTTPHeaderField(name: "Cookie", value: cookie)) }
+            self.opened = nil
+            self.method = .get
+            self.urlText = visit.url
+            self.headerFields = fields.isEmpty ? [HTTPHeaderField(name: "", value: "")] : fields
+            self.bodyText = ""
+            self.mode = .request
+            self.responseTab = .body
+            let identity = sendCookies ? "the Browser's cookies and user agent" : "the Browser's user agent and no cookies"
+            self.builderNote = "Fetched again, with \(identity). This is the page as the site returns it now, which may differ from what the Browser showed."
+            self.send(settings: settings)
+        }
+    }
+
     /// A plain GET of an address, ready to send. Nothing is sent.
     func loadURL(_ url: String) {
         opened = nil
@@ -550,7 +575,7 @@ final class HTTPClientModel: ObservableObject, Identifiable {
 
     // MARK: Bytes
 
-    /// Shows the last response's bytes in the Bytes panel. The panel opens files,
+    /// Shows the last response's bytes in the #HEX panel. The panel opens files,
     /// so the body is written to one first: private to this user, and replaced by
     /// the next one this pane writes.
     func openResponseInBytes() {
@@ -561,7 +586,7 @@ final class HTTPClientModel: ObservableObject, Identifiable {
             try body.write(to: file, options: .atomic)
             try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
         } catch {
-            builderNote = "The response couldn't be written out to open in Bytes: \(error.localizedDescription)"
+            builderNote = "The response couldn't be written out to open in #HEX: \(error.localizedDescription)"
             return
         }
         bytesFile = file
@@ -684,7 +709,7 @@ struct HTTPClientPaneView: View {
                 HTTPEnvironmentEditorSheet(collectionID: id)
             }
         }
-        // ⌘S saves while this pane has focus, and only then: the Bytes panel
+        // ⌘S saves while this pane has focus, and only then: the #HEX panel
         // saves with ⌘S too, so a window-wide key here would take it from Bytes.
         // Save is also in the toolbar and the … menu, for wherever focus is.
         .onKeyPress(keys: ["s"]) { press in

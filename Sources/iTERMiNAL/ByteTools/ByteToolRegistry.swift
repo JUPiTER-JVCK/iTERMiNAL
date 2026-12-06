@@ -1,6 +1,6 @@
 import Foundation
 
-/// How the tools are grouped on the Byte Tools home screen.
+/// How the tools are grouped on the Bytes home screen.
 enum ByteToolGroup: String, CaseIterable, Identifiable {
     case convert, numbers, text, data, more
 
@@ -23,7 +23,7 @@ enum ByteToolGlyph: Equatable {
     case symbol(String)
 }
 
-/// Every tool in the Byte Tools panel.
+/// Every tool in the Bytes panel.
 ///
 /// The first twenty are the tools of the two reference apps this panel was
 /// modelled on (Binary, Decimal, Hex, Octal, Text, Bitwise, Base, ASCII table,

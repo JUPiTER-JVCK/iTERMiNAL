@@ -1,7 +1,7 @@
 import SwiftUI
 import AppKit
 
-/// What the Byte Tools panel remembers while the app runs: which tool is open,
+/// What the Bytes panel remembers while the app runs: which tool is open,
 /// and what is typed in every tool.
 ///
 /// Every field of every tool lives in one dictionary, under the keys

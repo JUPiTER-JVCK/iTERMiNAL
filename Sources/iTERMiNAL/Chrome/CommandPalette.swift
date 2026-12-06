@@ -382,10 +382,10 @@ struct CommandPaletteView: View {
             PaletteAction(id: "panel.http", title: "Toggle HTTP Client Panel", systemImage: "sidebar.right", shortcut: "⌥⌘R") {
                 store.togglePanel(.http)
             },
-            PaletteAction(id: "panel.bytes", title: "Toggle Bytes Panel", subtitle: "Every byte of any file, in hex or bits", systemImage: "sidebar.right", shortcut: "⌥⌘Y") {
+            PaletteAction(id: "panel.bytes", title: "Toggle #HEX Panel", subtitle: "Every byte of any file, in hex or bits", systemImage: "sidebar.right", shortcut: "⌥⌘Y") {
                 store.togglePanel(.bytes)
             },
-            PaletteAction(id: "panel.byteTools", title: "Toggle Byte Tools Panel", subtitle: "Convert between bases, encodings and formats; hashes, floats, URLs, ASN.1", systemImage: "sidebar.right", shortcut: "⌥⌘K") {
+            PaletteAction(id: "panel.byteTools", title: "Toggle Bytes Panel", subtitle: "Convert between bases, encodings and formats; hashes, floats, URLs, ASN.1", systemImage: "sidebar.right", shortcut: "⌥⌘K") {
                 store.togglePanel(.byteTools)
             },
             PaletteAction(id: "panel.environment", title: "Toggle Environment Panel", subtitle: "The focused terminal's PATH, which program a name runs, and its environment", systemImage: "sidebar.right") {

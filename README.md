@@ -432,7 +432,7 @@ A tour of the app in thirty-four pictures, in five groups.
   holds Home and Workspaces, and by default a button for each of Tasks, the
   Browser, Files, Notes, the HTTP client and Bytes. A `···` menu lists every
   panel that can be pinned — those six, Automations, Skills, the Cheatsheet,
-  superfile, btop, Byte Tools, Environment, Data and Containers — each with a
+  superfile, btop, Bytes, Environment, Data and Containers — each with a
   pin that puts its icon on the rail or takes it off. Every panel is also in
   the panels menu at the top right. The Workspaces panel opens beside the
   content and can be pinned there, or left unpinned to float over it until you
@@ -705,7 +705,7 @@ A tour of the app in thirty-four pictures, in five groups.
   first, read field by field (names covered, validity, key, usages, where to
   check revocation, Certificate Transparency timestamps counted), whether they
   cover the host asked for, the system's verdict in its own words, fingerprints,
-  and PEM to copy or save or open in the Bytes panel. The verdict is recorded and
+  and PEM to copy or save or open in the #HEX panel. The verdict is recorded and
   never changed: the request is trusted or refused exactly as before. Last, notes
   on the response's security headers — HSTS, CSP, framing, `nosniff`, cookies by
   name and flags, never their values — which are notes, not a grade. A padlock
@@ -763,8 +763,8 @@ A tour of the app in thirty-four pictures, in five groups.
   response came from. The body is searchable (**Find**, or ⌘F while it has the
   keyboard) and wraps or scrolls sideways. A response that is not text says
   what it is; a picture is drawn only when you press **Show Image**, within
-  the Extract tab's size and pixel limits, and **Open in Bytes** shows the
-  bytes in the Bytes panel. An error that has a fix offers it: **Use
+  the Extract tab's size and pixel limits, and **Open in #HEX** shows the
+  bytes in the #HEX panel. An error that has a fix offers it: **Use
   https://** for a blocked plain-HTTP address (it changes the field; you
   press Send), or a way to the setting for a timeout or a response over the
   limit.
@@ -787,7 +787,7 @@ A tour of the app in thirty-four pictures, in five groups.
   them on), a same-site crawl that obeys `robots.txt`, and **Ask…**, which has your
   AI assistant read the page into rows, are each one click, after a sheet that says
   what they will do. See [Extract](#extract).
-- **Bytes panel** — drop any file on it (⌥⌘Y), or choose one, and see every byte:
+- **#HEX panel** — drop any file on it (⌥⌘Y), or choose one, and see every byte:
   as hex, decimal or octal with the text beside it, or as the bits. It reads only
   the part you are looking at, so a multi-gigabyte video opens as quickly as a
   note. Click or drag to select; the inspector reads the selection as numbers of
@@ -892,7 +892,7 @@ A tour of the app in thirty-four pictures, in five groups.
   drag to put the cursor there, and the dump follows. A file up to 1 GiB is read
   whole; a bigger one is sampled, 64 KiB from each of 16,384 places, and the
   panel says so.
-- **Byte Tools panel** — thirty-one small converters in one panel (⌥⌘K), each live as you type:
+- **Bytes panel** — thirty-one small converters in one panel (⌥⌘K), each live as you type:
   the **Universal Converter** takes anything (text, hex, binary, octal, decimal bytes or a
   big decimal number, Base64, Base64 URL-safe, Base32, Base58, Ascii85, URL-encoded text,
   HTML entities, `\u` escapes, Punycode, a hexdump) — it guesses which, and you can say —
@@ -2032,8 +2032,8 @@ bind:
 | Show / hide sidebar | ⌃⌘S |
 | Browser / Files / Notes panel | ⌥⌘B / ⌥⌘F / ⌥⌘N |
 | HTTP Client panel | ⌥⌘R |
-| Bytes panel | ⌥⌘Y |
-| Byte Tools panel | ⌥⌘K |
+| #HEX panel | ⌥⌘Y |
+| Bytes panel | ⌥⌘K |
 | superfile / btop | ⌥⌘S / ⌥⌘P |
 | superfile / btop in full view | ⌥⇧⌘S / ⌥⇧⌘P |
 | Bigger / smaller text, actual size | ⌘+ / ⌘- / ⌘0 |
@@ -2088,7 +2088,7 @@ Sources/
 │   │                only — and the views that draw it and take a drag)
 │   ├── Panels/      scriptable browser pane, file pane, notes, HTTP client pane
 │   │                with the site explorer and the Extract tab (previews, crawler,
-│   │                assistant), the Bytes panel and its hex grid, and the
+│   │                assistant), the #HEX panel and its hex grid, and the
 │   │                Environment, Data and Containers panels' views
 │   ├── Automations/ the Automations panel's rules (trigger → action), the
 │   │                matching that decides whether one fires, and the engine that
@@ -2097,11 +2097,11 @@ Sources/
 │   │                read into one tree that remembers where each part came from,
 │   │                and written back out as JSON, YAML or TOML —
 │   │                Foundation-only
-│   ├── ByteTools/   the Byte Tools panel's engines: every format as bytes, big numbers, bit
+│   ├── ByteTools/   the Bytes panel's engines: every format as bytes, big numbers, bit
 │   │                patterns, IEEE 754, varints, URLs, Punycode, ASN.1, the hashes, dates, UUIDs
 │   │                and tokens, and the registry that lets one tool hand bytes to another —
 │   │                Foundation-only, checked against published test vectors
-│   ├── Bytes/       the Bytes panel's reading and layout: byte sources over a
+│   ├── Bytes/       the #HEX panel's reading and layout: byte sources over a
 │   │                file, rows and columns, what a selection reads as, go-to,
 │   │                search, the copy formats, editing and its safe save; Structure/ holds the parsers (PNG, JPEG, GIF, BMP,
 │   │                ICO, WebP, TIFF, MP4 and the images in its boxes, JPEG XL,

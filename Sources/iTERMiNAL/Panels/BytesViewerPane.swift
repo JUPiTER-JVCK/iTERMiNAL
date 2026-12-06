@@ -2,7 +2,7 @@ import SwiftUI
 import AppKit
 import UniformTypeIdentifiers
 
-/// The Bytes panel: drop any file on it and see every byte, in hex or as bits,
+/// The #HEX panel: drop any file on it and see every byte, in hex or as bits,
 /// with what the selected bytes might be beside them.
 ///
 /// It is a dock panel only, like Notes and the HTTP client's side panel. Nothing

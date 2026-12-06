@@ -1,6 +1,6 @@
 import Foundation
 
-/// What the Bytes panel will open, and what it says when it will not. Foundation
+/// What the #HEX panel will open, and what it says when it will not. Foundation
 /// only, so the rules are checked in CI.
 ///
 /// There is no size limit: the panel reads a window at a time, so the size of a

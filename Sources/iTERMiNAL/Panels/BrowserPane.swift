@@ -58,6 +58,9 @@ final class BrowserModel: NSObject, ObservableObject, Identifiable {
 
     let webView: WKWebView
 
+    /// The status of the last page this tab was served, kept until the next one's.
+    fileprivate var lastMainFrameStatus: Int?
+
     /// Follows the page's own title. A page names itself when its `<title>` is
     /// read, which is not always before the load is reported finished, and a
     /// script can rename it at any time after — so the tab's title is kept in
@@ -189,6 +192,8 @@ final class BrowserModel: NSObject, ObservableObject, Identifiable {
     /// Clears cookies, caches and local storage for every site. Scoped to
     /// this app's data store, so it touches nothing Safari owns.
     func clearBrowsingData(completion: @escaping () -> Void) {
+        // The Cache list in the HTTP client goes with the data it points at.
+        BrowserVisitLog.shared.clear()
         let types = WKWebsiteDataStore.allWebsiteDataTypes()
         WKWebsiteDataStore.default().removeData(
             ofTypes: types,
@@ -401,9 +406,27 @@ extension BrowserModel: WKNavigationDelegate {
         syncNavigationState()
     }
 
+    /// The status the page was served with, for the Cache list in the HTTP client.
+    func webView(
+        _ webView: WKWebView,
+        decidePolicyFor navigationResponse: WKNavigationResponse,
+        decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void
+    ) {
+        if navigationResponse.isForMainFrame, let http = navigationResponse.response as? HTTPURLResponse {
+            lastMainFrameStatus = http.statusCode
+        }
+        decisionHandler(.allow)
+    }
+
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         if let url = webView.url {
             urlText = url.absoluteString
+            BrowserVisitLog.shared.record(
+                url: url,
+                title: webView.title ?? pageTitle,
+                statusCode: lastMainFrameStatus,
+                userAgent: userAgent.string
+            )
         }
         finishNavigation(.success(webView.url?.absoluteString ?? urlText))
         EventBus.shared.publish(APIEvent("browser.navigated", [
