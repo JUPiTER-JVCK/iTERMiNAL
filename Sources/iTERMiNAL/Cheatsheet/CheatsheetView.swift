@@ -26,7 +26,10 @@ struct CheatsheetView: View {
     /// The width the page has: a side panel can be much narrower than a window.
     @State private var width: CGFloat = 1200
 
-    private static let blueprintWidth: CGFloat = 320
+    /// The flag's own column, and the arrow's: the descriptions and the subcommands line up on them.
+    private static let flagColumn: CGFloat = 190
+    private static let chevronColumn: CGFloat = 16
+    private static let blueprintWidth: CGFloat = 380
 
     /// Wide enough for the Blueprint to have a column. When not, the workbench offers it as a mode.
     private var showsBlueprint: Bool { width >= 880 }
@@ -48,8 +51,6 @@ struct CheatsheetView: View {
         return VStack(alignment: .leading, spacing: 0) {
             // Expanded, the workbench has the page to itself.
             if !workbench.expanded {
-                header(theme: theme)
-                FadedDivider()
                 askPanel(theme: theme)
                 HStack(spacing: 0) {
                     programColumn(theme: theme)
@@ -116,23 +117,6 @@ struct CheatsheetView: View {
     }
 
     // MARK: Header and search
-
-    private func header(theme: Theme) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Cheatsheet")
-                    .font(.system(size: 26, weight: .semibold))
-                    .foregroundStyle(theme.textPrimary)
-                Text("Pick a program for its flags and the commands people reach for, or type to narrow the list. Insert takes a command back to the terminal, in the composer's input; you press Return to run it.")
-                    .font(.system(size: 13))
-                    .foregroundStyle(theme.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-        .padding(.horizontal, 28)
-        .padding(.top, 26)
-        .padding(.bottom, 16)
-    }
 
     /// Mode and Ask AI, in one narrow row under the search field.
     private func modeRow(theme: Theme) -> some View {
@@ -499,14 +483,14 @@ struct CheatsheetView: View {
                 .font(.system(size: 11))
                 .foregroundStyle(theme.textSecondary)
             if !spec.options.isEmpty {
-                VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: 2) {
                     ForEach(spec.options, id: \.display) { entry in
-                        flagRow(entry, theme: theme, program: spec.name)
+                        flagRow(entry, theme: theme, program: spec.name, inset: spec.hasSubcommands ? Self.chevronColumn : 0)
                     }
                 }
             }
             if spec.hasSubcommands {
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: 2) {
                     ForEach(spec.subcommands, id: \.display) { subcommand in
                         subcommandRow(subcommand, of: spec, theme: theme)
                     }
@@ -518,14 +502,16 @@ struct CheatsheetView: View {
     /// A flag's row. With a `program` it is a button: pressing it adds the flag to the Workbench's
     /// command, or takes it out again, and a flag already in the command is lit.
     @ViewBuilder
-    private func flagRow(_ entry: SpecEntry, theme: Theme, program: String? = nil, subcommand: String? = nil) -> some View {
+    private func flagRow(_ entry: SpecEntry, theme: Theme, program: String? = nil, subcommand: String? = nil, inset: CGFloat = 0) -> some View {
         if let program {
             let active = workbench.isActive(program: program, flag: entry, subcommand: subcommand)
             Button {
                 workbench.toggle(program: program, flag: entry, subcommand: subcommand)
             } label: {
                 flagRowBody(entry, theme: theme)
-                    .padding(.horizontal, 6).padding(.vertical, 2)
+                    .padding(.leading, inset)
+                    .padding(.horizontal, 6).padding(.vertical, 3)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     .background(RoundedRectangle(cornerRadius: 6, style: .continuous)
                         .fill(active ? settings.accentColor.opacity(0.18) : Color.clear))
                     .contentShape(Rectangle())
@@ -540,13 +526,13 @@ struct CheatsheetView: View {
     private func flagRowBody(_ entry: SpecEntry, theme: Theme) -> some View {
         let layout = narrowDetail
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 1))
-            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 16))
+            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
         return layout {
             Text(entry.display)
                 .font(.system(size: 12, design: .monospaced))
                 .foregroundStyle(theme.textPrimary)
                 .textSelection(.enabled)
-                .frame(width: narrowDetail ? nil : 240, alignment: .leading)
+                .frame(width: narrowDetail ? nil : Self.flagColumn, alignment: .leading)
             Text(entry.detail)
                 .font(.system(size: 12))
                 .foregroundStyle(theme.textSecondary)
@@ -554,36 +540,49 @@ struct CheatsheetView: View {
         }
     }
 
+    /// A subcommand is one row, all of it a button, like a flag's. One with flags of its own opens
+    /// and closes on a click, and is put in the Workbench command as it opens; one without
+    /// is put in, or taken out again, by the click.
     @ViewBuilder
     private func subcommandRow(_ subcommand: SpecEntry, of spec: CommandSpec, theme: Theme) -> some View {
         let key = subcommand.names[0]
         let options = spec.subcommandOptions[key] ?? []
-        if options.isEmpty {
-            subcommandLabel(subcommand, of: spec, theme: theme)
-        } else {
-            DisclosureGroup(isExpanded: Binding(
-                get: { expandedSubcommands.contains(key) },
-                set: { setExpanded(key, $0) }
-            )) {
-                VStack(alignment: .leading, spacing: 6) {
+        let open = expandedSubcommands.contains(key)
+        VStack(alignment: .leading, spacing: 2) {
+            Button {
+                if options.isEmpty {
+                    workbench.useSubcommand(program: spec.name, subcommand: key)
+                } else {
+                    setExpanded(key, !open)
+                    if !open { workbench.useSubcommand(program: spec.name, subcommand: key) }
+                }
+            } label: {
+                HStack(alignment: .firstTextBaseline, spacing: 0) {
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 9, weight: .semibold))
+                        .foregroundStyle(theme.textSecondary)
+                        .rotationEffect(.degrees(open ? 90 : 0))
+                        .frame(width: Self.chevronColumn, alignment: .leading)
+                        .opacity(options.isEmpty ? 0 : 1)
+                    flagRowBody(subcommand, theme: theme)
+                }
+                .padding(.horizontal, 6).padding(.vertical, 3)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help(options.isEmpty ? "Put this subcommand in the Workbench command"
+                                  : (open ? "Hide this subcommand's flags" : "Show this subcommand's flags, and put it in the Workbench command"))
+            .accessibilityAddTraits(options.isEmpty ? [] : .isButton)
+            .accessibilityValue(options.isEmpty ? "" : (open ? "expanded" : "collapsed"))
+            if open, !options.isEmpty {
+                VStack(alignment: .leading, spacing: 2) {
                     ForEach(options, id: \.display) { entry in
-                        flagRow(entry, theme: theme, program: spec.name, subcommand: key)
+                        flagRow(entry, theme: theme, program: spec.name, subcommand: key, inset: Self.chevronColumn + 8)
                     }
                 }
-                .padding(.leading, 4)
-                .padding(.vertical, 6)
-            } label: {
-                subcommandLabel(subcommand, of: spec, theme: theme)
+                .padding(.bottom, 4)
             }
-        }
-    }
-
-    private func subcommandLabel(_ subcommand: SpecEntry, of spec: CommandSpec, theme: Theme) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            flagRowBody(subcommand, theme: theme)
-            Button("Use") { workbench.useSubcommand(program: spec.name, subcommand: subcommand.names[0]) }
-                .controlSize(.small)
-                .help("Put this subcommand in the Workbench command")
         }
     }
 

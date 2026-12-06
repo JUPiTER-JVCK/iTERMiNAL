@@ -659,7 +659,7 @@ private struct SidebarNoteRow: View {
         let theme = Theme.current(for: colorScheme, themeID: appThemeID)
         Button(action: onOpen) {
             HStack(spacing: 8) {
-                Image(systemName: "note.text")
+                Image(systemName: "pencil")
                     .font(.system(size: 11))
                     .foregroundStyle(theme.textSecondary)
                     .frame(width: 16)

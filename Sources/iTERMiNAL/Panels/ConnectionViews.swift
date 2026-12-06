@@ -244,7 +244,7 @@ struct CertificateChainView: View {
                         Button("Copy SHA-256") { copy(certificate.fingerprint(.sha256)) }
                         Button("Copy PEM") { copy(certificate.pem) }
                         Button("Export PEM…") { export(certificate) }
-                        Button("Open in Bytes") { openInBytes(certificate) }
+                        Button("Open in #HEX") { openInBytes(certificate) }
                     }
                     .controlSize(.small)
                     .padding(.top, 2)
@@ -266,7 +266,7 @@ struct CertificateChainView: View {
         try? Data(certificate.pem.utf8).write(to: url, options: .atomic)
     }
 
-    /// The certificate's DER in the Bytes panel, whose structure view reads ASN.1.
+    /// The certificate's DER in the #HEX panel, whose structure view reads ASN.1.
     private func openInBytes(_ certificate: X509Certificate) {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("iTERMiNAL-certificate-\(UUID().uuidString).der")
         do {

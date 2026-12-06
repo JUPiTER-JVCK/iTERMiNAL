@@ -3,7 +3,7 @@ import Foundation
 /// Shows what a command line would print, on a made-up folder, without running anything.
 ///
 /// Only read-only text and file commands are modelled (`ls cat head tail wc sort uniq cut grep find echo sed
-/// awk pbcopy`), and only the flags listed for each. A command or flag it does not model stops that stage with
+/// awk pbcopy tr tee diff basename dirname`), and only the flags listed for each. A command or flag it does not model stops that stage with
 /// a message, so the preview never guesses. Foundation only. A port of the mock's engine.js.
 enum CommandSimulator {
 
@@ -674,6 +674,299 @@ enum CommandSimulator {
         return r
     }
 
+    // MARK: tr, basename, dirname, tee
+
+    private static let trClasses: [String: [Character]] = {
+        func range(_ a: Character, _ b: Character) -> [Character] {
+            guard let x = a.asciiValue, let y = b.asciiValue else { return [] }
+            return (x...y).map { Character(UnicodeScalar($0)) }
+        }
+        let lower = range("a", "z"), upper = range("A", "Z"), digit = range("0", "9")
+        return [
+            "lower": lower, "upper": upper, "digit": digit, "alpha": upper + lower, "alnum": digit + upper + lower,
+            "space": [" ", "\t", "\n", "\r", "\u{0B}", "\u{0C}"], "blank": [" ", "\t"],
+            "punct": Array("!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~"),
+        ]
+    }()
+
+    /// `tr`'s list of characters: a run like `a-z`, a class like `[:upper:]`, and `\n`, `\t`, `\\`.
+    /// Nil for one this preview cannot read (a backwards range, a class it does not know).
+    private static func trSet(_ s: String) -> [Character]? {
+        let chars = Array(s)
+        var out: [Character] = []
+        func one(_ i: inout Int) -> Character {
+            if chars[i] == "\\", i + 1 < chars.count {
+                i += 1
+                switch chars[i] {
+                case "n": return "\n"
+                case "t": return "\t"
+                case "r": return "\r"
+                default: return chars[i]
+                }
+            }
+            return chars[i]
+        }
+        var k = 0
+        while k < chars.count {
+            if chars[k] == "[", k + 1 < chars.count, chars[k + 1] == ":" {
+                let rest = String(chars[k...])
+                if let close = rest.range(of: ":]") {
+                    let name = String(rest[rest.index(rest.startIndex, offsetBy: 2)..<close.lowerBound])
+                    guard let set = trClasses[name] else { return nil }
+                    out += set
+                    k += rest.distance(from: rest.startIndex, to: close.upperBound)
+                    continue
+                }
+            }
+            let first = one(&k)
+            k += 1
+            if k + 1 < chars.count, chars[k] == "-" {
+                k += 1
+                let last = one(&k)
+                k += 1
+                guard let a = first.asciiValue, let b = last.asciiValue, a <= b else { return nil }
+                out += (a...b).map { Character(UnicodeScalar($0)) }
+            } else {
+                out.append(first)
+            }
+        }
+        return out
+    }
+
+    private static func trCmd(_ st: CommandExplainer.Stage, _ stdin: [String]?) -> StageResult {
+        if let bad = usedOutside(st, ["-d", "-s"]) { return notYet(bad, st) }
+        guard let stdin else {
+            return StageResult(status: .waiting, stage: st, message: "tr changes what is piped into it. Pipe something in, as in cat names.txt | tr a-z A-Z.")
+        }
+        let args = argVals(st)
+        let del = st.has("-d"), squeeze = st.has("-s")
+        guard let first = args.first else { return StageResult(status: .waiting, stage: st, message: "tr needs the characters to change, such as 'a-z' 'A-Z'.") }
+        if args.count > 2 { return unsupported("tr takes at most two lists of characters.", st) }
+        guard let set1 = trSet(first) else { return unsupported("“\(first)” is not a list of characters this preview can read.", st) }
+        var set2: [Character] = []
+        if args.count == 2 {
+            guard let s = trSet(args[1]) else { return unsupported("“\(args[1])” is not a list of characters this preview can read.", st) }
+            set2 = s
+        }
+        if del && !squeeze && !set2.isEmpty { return unsupported("With -d, give one list: the characters to delete.", st) }
+        if del && squeeze && set2.isEmpty { return unsupported("With -d and -s, give two lists: what to delete, then what to squeeze.", st) }
+        if !del && !squeeze && set2.isEmpty { return StageResult(status: .waiting, stage: st, message: "tr needs a second list to change the first into, such as 'a-z' 'A-Z'.") }
+
+        // The first list becomes the second; a shorter second list repeats its last character.
+        var map: [Character: Character] = [:]
+        if !del, let tail = set2.last {
+            for (i, c) in set1.enumerated() { map[c] = i < set2.count ? set2[i] : tail }
+        }
+        let deleted = del ? Set(set1) : []
+        let squeezed: Set<Character> = squeeze ? Set(del || !set2.isEmpty ? set2 : set1) : []
+
+        let text = stdin.isEmpty ? "" : stdin.joined(separator: "\n") + "\n"
+        var result = ""
+        var previous: Character?
+        for ch in text {
+            if deleted.contains(ch) { continue }
+            let c = map[ch] ?? ch
+            if squeezed.contains(c), previous == c { continue }
+            result.append(c)
+            previous = c
+        }
+        var parts = result.components(separatedBy: "\n")
+        if result.isEmpty { parts = [] } else if result.hasSuffix("\n") { parts.removeLast() }
+        var r = ok(st, parts, from: parts.count == stdin.count ? Array(parts.indices) : nil)
+        if !result.isEmpty && !result.hasSuffix("\n") {
+            r.note = "The output has no final newline, so in a terminal the next prompt would follow it on the same line."
+        }
+        return r
+    }
+
+    /// The last part of a path, as `basename` prints it.
+    private static func baseOf(_ path: String) -> String {
+        if path.isEmpty { return "" }
+        var p = path
+        while p.count > 1, p.hasSuffix("/") { p.removeLast() }
+        if p == "/" { return "/" }
+        return p.components(separatedBy: "/").last ?? p
+    }
+
+    /// Everything before the last part of a path, as `dirname` prints it.
+    private static func dirOf(_ path: String) -> String {
+        if path.isEmpty { return "." }
+        var p = path
+        while p.count > 1, p.hasSuffix("/") { p.removeLast() }
+        if p == "/" { return "/" }
+        guard let slash = p.lastIndex(of: "/") else { return "." }
+        var d = String(p[..<slash])
+        while d.hasSuffix("/") { d.removeLast() }
+        return d.isEmpty ? "/" : d
+    }
+
+    private static func basenameCmd(_ st: CommandExplainer.Stage) -> StageResult {
+        if let bad = usedOutside(st, ["-a", "-s"]) { return notYet(bad, st) }
+        var args = argVals(st)
+        guard !args.isEmpty else { return StageResult(status: .waiting, stage: st, message: "basename needs a path, such as /a/b/c.txt.") }
+        var suffix = st.value("-s")
+        let many = st.has("-a") || suffix != nil
+        if !many {
+            if args.count > 2 { return unsupported("Without -a, basename takes one path and an optional suffix.", st) }
+            if args.count == 2 { suffix = args.removeLast() }
+        }
+        let out = args.map { a -> String in
+            let name = baseOf(a)
+            if let s = suffix, !s.isEmpty, name != s, name.hasSuffix(s) { return String(name.dropLast(s.count)) }
+            return name
+        }
+        return ok(st, out)
+    }
+
+    private static func dirnameCmd(_ st: CommandExplainer.Stage) -> StageResult {
+        if let bad = usedOutside(st, []) { return notYet(bad, st) }
+        let args = argVals(st)
+        guard !args.isEmpty else { return StageResult(status: .waiting, stage: st, message: "dirname needs a path, such as /a/b/c.txt.") }
+        return ok(st, args.map(dirOf))
+    }
+
+    private static func teeCmd(_ st: CommandExplainer.Stage, _ stdin: [String]?) -> StageResult {
+        if let bad = usedOutside(st, ["-a", "-i"]) { return notYet(bad, st) }
+        guard let stdin else {
+            return StageResult(status: .waiting, stage: st, message: "tee copies what is piped into it, to the screen and to each file named. Pipe something in.")
+        }
+        let files = argVals(st)
+        var r = ok(st, stdin, from: Array(stdin.indices))
+        if !files.isEmpty {
+            let what = files.map { f -> String in
+                node(at: f) == nil ? "creates \(f)" : (st.has("-a") ? "adds to \(f)" : "replaces \(f)")
+            }
+            r.note = "It prints the same lines, and also " + what.joined(separator: " and ") + ". Nothing is written in this preview."
+        }
+        return r
+    }
+
+    // MARK: diff
+
+    private enum DiffOp { case same(Int, Int), del(Int), add(Int) }
+
+    /// The shortest edit from `a` to `b`, by longest common subsequence. When the choice is open, lines
+    /// are deleted before the ones that replace them, as `diff` prints a change.
+    private static func diffOps(_ a: [String], _ b: [String]) -> [DiffOp] {
+        let n = a.count, m = b.count
+        var lcs = Array(repeating: Array(repeating: 0, count: m + 1), count: n + 1)
+        if n > 0 && m > 0 {
+            for i in stride(from: n - 1, through: 0, by: -1) {
+                for j in stride(from: m - 1, through: 0, by: -1) {
+                    lcs[i][j] = a[i] == b[j] ? lcs[i + 1][j + 1] + 1 : max(lcs[i + 1][j], lcs[i][j + 1])
+                }
+            }
+        }
+        var ops: [DiffOp] = []
+        var i = 0, j = 0
+        while i < n && j < m {
+            if a[i] == b[j] { ops.append(.same(i, j)); i += 1; j += 1 }
+            else if lcs[i + 1][j] >= lcs[i][j + 1] { ops.append(.del(i)); i += 1 }
+            else { ops.append(.add(j)); j += 1 }
+        }
+        while i < n { ops.append(.del(i)); i += 1 }
+        while j < m { ops.append(.add(j)); j += 1 }
+        return ops
+    }
+
+    private static func stampText(_ s: Stamp) -> String {
+        String(format: "%04d-%02d-%02d %02d:%02d:00", s.year, s.month, s.day, s.hour, s.minute)
+    }
+
+    private static func diffCmd(_ st: CommandExplainer.Stage) -> StageResult {
+        if let bad = usedOutside(st, ["-u", "-q", "-i", "-w", "-b"]) { return notYet(bad, st) }
+        let args = argVals(st)
+        guard args.count >= 2 else { return StageResult(status: .waiting, stage: st, message: "diff compares two files, such as diff names.txt notes.txt.") }
+        if args.count > 2 { return unsupported("diff takes two files.", st) }
+        if args.contains("-") { return unsupported("Reading from the pipe is not simulated yet, so name two files.", st) }
+        var missing = ok(st, [], from: [])
+        for name in args where node(at: name) == nil { missing.err.append("diff: \(name): No such file or directory") }
+        if !missing.err.isEmpty { return missing }
+        guard let na = node(at: args[0]), let nb = node(at: args[1]) else { return missing }
+        if na.isDirectory || nb.isDirectory { return unsupported("Comparing folders is not simulated yet. Name two files.", st) }
+        if args[0] == args[1] { return ok(st, []) }
+        guard let ca = na.content, let cb = nb.content else {
+            return ok(st, ["Binary files \(args[0]) and \(args[1]) differ"])
+        }
+        let a = ca.isEmpty ? [] : ca.components(separatedBy: "\n")
+        let b = cb.isEmpty ? [] : cb.components(separatedBy: "\n")
+
+        func key(_ s: String) -> String {
+            var k = s
+            if st.has("-i") { k = k.lowercased() }
+            if st.has("-w") { k = k.filter { !$0.isWhitespace } }
+            else if st.has("-b") {
+                k = k.split(whereSeparator: { $0 == " " || $0 == "\t" }).joined(separator: " ")
+            }
+            return k
+        }
+        let ops = diffOps(a.map(key), b.map(key))
+        if !ops.contains(where: { if case .same = $0 { return false } else { return true } }) { return ok(st, []) }
+        if st.has("-q") { return ok(st, ["Files \(args[0]) and \(args[1]) differ"]) }
+
+        var out: [String] = []
+        if st.has("-u") {
+            out = ["--- \(args[0])\t\(stampText(na.mtime))", "+++ \(args[1])\t\(stampText(nb.mtime))"]
+            // How many lines of each file come before each step.
+            var aBefore: [Int] = [], bBefore: [Int] = []
+            var ai = 0, bi = 0
+            for op in ops {
+                aBefore.append(ai); bBefore.append(bi)
+                switch op {
+                case .same: ai += 1; bi += 1
+                case .del: ai += 1
+                case .add: bi += 1
+                }
+            }
+            let changes = ops.indices.filter { if case .same = ops[$0] { return false } else { return true } }
+            var chunks: [(first: Int, last: Int)] = []
+            for c in changes {
+                // Changes less than seven unchanged lines apart share one hunk.
+                if let tail = chunks.last, c - tail.last - 1 <= 6 { chunks[chunks.count - 1].last = c } else { chunks.append((c, c)) }
+            }
+            func span(_ start: Int, _ count: Int) -> String { count == 1 ? "\(start)" : "\(start),\(count)" }
+            for chunk in chunks {
+                let lo = max(0, chunk.first - 3), hi = min(ops.count - 1, chunk.last + 3)
+                var aCount = 0, bCount = 0
+                var body: [String] = []
+                for op in ops[lo...hi] {
+                    switch op {
+                    case .same(let i, _): aCount += 1; bCount += 1; body.append(" " + a[i])
+                    case .del(let i): aCount += 1; body.append("-" + a[i])
+                    case .add(let j): bCount += 1; body.append("+" + b[j])
+                    }
+                }
+                let aStart = aCount == 0 ? aBefore[lo] : aBefore[lo] + 1
+                let bStart = bCount == 0 ? bBefore[lo] : bBefore[lo] + 1
+                out.append("@@ -\(span(aStart, aCount)) +\(span(bStart, bCount)) @@")
+                out += body
+            }
+        } else {
+            func span(_ s: Int, _ e: Int) -> String { s == e ? "\(s)" : "\(s),\(e)" }
+            var ai = 0, bi = 0, k = 0
+            while k < ops.count {
+                if case .same = ops[k] { ai += 1; bi += 1; k += 1; continue }
+                var dels: [Int] = [], adds: [Int] = []
+                let a0 = ai, b0 = bi
+                while k < ops.count {
+                    if case .del(let i) = ops[k] { dels.append(i); ai += 1 }
+                    else if case .add(let j) = ops[k] { adds.append(j); bi += 1 }
+                    else { break }
+                    k += 1
+                }
+                if adds.isEmpty { out.append("\(span(a0 + 1, a0 + dels.count))d\(b0)") }
+                else if dels.isEmpty { out.append("\(a0)a\(span(b0 + 1, b0 + adds.count))") }
+                else { out.append("\(span(a0 + 1, a0 + dels.count))c\(span(b0 + 1, b0 + adds.count))") }
+                out += dels.map { "< " + a[$0] }
+                if !dels.isEmpty && !adds.isEmpty { out.append("---") }
+                out += adds.map { "> " + b[$0] }
+            }
+        }
+        var r = ok(st, out)
+        if st.has("-u") { r.note = "The file times in a unified diff are made up, like the folder." }
+        return r
+    }
+
     private static let mutating: Set<String> = ["cp", "mv", "rm", "mkdir", "ln", "chmod", "chown", "tar", "zip", "unzip", "rsync", "scp", "git", "defaults",
                                                 "make", "swift", "cargo", "npm", "brew", "docker", "kill", "diskutil", "caffeinate", "ssh", "ssh-keygen",
                                                 "curl", "open", "tmux", "xargs", "sudo"]
@@ -711,6 +1004,11 @@ enum CommandSimulator {
                 case "sed": r = sed(st, stdin)
                 case "awk": r = awk(st, stdin)
                 case "pbcopy": r = pbcopy(st, stdin)
+                case "tr": r = trCmd(st, stdin)
+                case "tee": r = teeCmd(st, stdin)
+                case "basename": r = basenameCmd(st)
+                case "dirname": r = dirnameCmd(st)
+                case "diff": r = diffCmd(st)
                 default:
                     if c == "git" { r = StageResult(status: .skipped, stage: st, message: "git works on a repository, so it is not simulated here. The diagram above shows the effect.") }
                     else if mutating.contains(c) { r = StageResult(status: .skipped, stage: st, message: "\(c) changes things or reaches outside this Mac, so a made-up preview would only be a guess. Nothing is run.") }

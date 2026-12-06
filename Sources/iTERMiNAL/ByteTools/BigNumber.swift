@@ -1,6 +1,6 @@
 import Foundation
 
-/// A non-negative whole number of any size, for the Byte Tools that have to
+/// A non-negative whole number of any size, for the Bytes that have to
 /// convert between bases without a 64-bit ceiling: a 256-bit key shown in
 /// decimal, a 40-digit decimal turned into bytes.
 ///

@@ -418,18 +418,18 @@ enum ShortcutCatalog {
         ShortcutEntry("panel.files", "Files panel", [ShortcutChord("f", [option, cmd])], in: .panels),
         ShortcutEntry("panel.notes", "Notes panel", [ShortcutChord("n", [option, cmd])], in: .panels),
         ShortcutEntry("panel.http", "HTTP client panel", [ShortcutChord("r", [option, cmd])], in: .panels),
-        ShortcutEntry("panel.bytes", "Bytes panel", [ShortcutChord("y", [option, cmd])], in: .panels),
-        ShortcutEntry("panel.byteTools", "Byte Tools panel", [ShortcutChord("k", [option, cmd])], in: .panels,
+        ShortcutEntry("panel.bytes", "#HEX panel", [ShortcutChord("y", [option, cmd])], in: .panels),
+        ShortcutEntry("panel.byteTools", "Bytes panel", [ShortcutChord("k", [option, cmd])], in: .panels,
                       detail: "Converters for bases, encodings, floats, URLs, hashes and more"),
-        // The Bytes panel's own keys, which its dump takes while it has the keys. They are not in a menu:
+        // The #HEX panel's own keys, which its dump takes while it has the keys. They are not in a menu:
         // the dump is asked first, so they reach it and nothing else, and only there.
-        ShortcutEntry("bytes.find", "Find bytes or text in the Bytes panel", [ShortcutChord("f", cmd)], in: .panels, .view,
+        ShortcutEntry("bytes.find", "Find bytes or text in the #HEX panel", [ShortcutChord("f", cmd)], in: .panels, .view,
                       detail: "While the dump has the keys"),
-        ShortcutEntry("bytes.findNext", "The next match in the Bytes panel", [ShortcutChord("g", cmd)], in: .panels, .view),
-        ShortcutEntry("bytes.findPrevious", "The match before, in the Bytes panel", [ShortcutChord("g", [shift, cmd])], in: .panels, .view),
-        ShortcutEntry("bytes.save", "Save the Bytes panel's changes", [ShortcutChord("s", cmd)], in: .panels, .view,
+        ShortcutEntry("bytes.findNext", "The next match in the #HEX panel", [ShortcutChord("g", cmd)], in: .panels, .view),
+        ShortcutEntry("bytes.findPrevious", "The match before, in the #HEX panel", [ShortcutChord("g", [shift, cmd])], in: .panels, .view),
+        ShortcutEntry("bytes.save", "Save the #HEX panel's changes", [ShortcutChord("s", cmd)], in: .panels, .view,
                       detail: "Into a new file that replaces the original"),
-        ShortcutEntry("bytes.undo", "Undo and redo in the Bytes panel", [ShortcutChord("z", cmd), ShortcutChord("z", [shift, cmd])],
+        ShortcutEntry("bytes.undo", "Undo and redo in the #HEX panel", [ShortcutChord("z", cmd), ShortcutChord("z", [shift, cmd])],
                       in: .panels, .view),
 
         // MARK: Terminal

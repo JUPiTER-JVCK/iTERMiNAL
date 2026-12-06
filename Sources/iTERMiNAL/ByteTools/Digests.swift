@@ -1,6 +1,6 @@
 import Foundation
 
-/// Hashes and checksums the Byte Tools can compute, all written in plain Swift
+/// Hashes and checksums the Bytes can compute, all written in plain Swift
 /// so they work on any bytes without a framework and can be checked against
 /// published test vectors.
 enum DigestAlgorithm: String, CaseIterable, Identifiable {

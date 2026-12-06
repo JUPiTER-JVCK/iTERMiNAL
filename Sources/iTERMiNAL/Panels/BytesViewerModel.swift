@@ -61,7 +61,7 @@ struct BytesRevealRequest: Equatable {
     let centered: Bool
 }
 
-/// The Bytes panel's state: the file being looked at, what is selected in it, and
+/// The #HEX panel's state: the file being looked at, what is selected in it, and
 /// how it is shown.
 ///
 /// Held by `WorkspaceStore` for as long as the app runs, like the Notes and the

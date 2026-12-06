@@ -1,7 +1,7 @@
 import SwiftUI
 import AppKit
 
-/// The colours and fonts every Byte Tools view draws with, made once by the
+/// The colours and fonts every Bytes view draws with, made once by the
 /// pane and handed down, so a tool's view does not repeat the environment
 /// plumbing.
 struct BTStyle {

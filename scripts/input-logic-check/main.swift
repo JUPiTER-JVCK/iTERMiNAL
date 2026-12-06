@@ -874,9 +874,9 @@ func checkCompletingFlagsAndSubcommands() {
     check(words("ls -")?.first == "-a" && words("ls -")?.contains("-l") == true, "a tool with no subcommands")
     check(words("ls -l") == ["-l"], "typed in full")
     check(words("ls -la") == nil, "bundled short flags are not guessed at")
-    check(words("curl --c") == ["--connect-timeout", "--compressed"] && complete("curl --c")?.sharedInsertion == "--co", "curl's")
+    check(words("curl --c") == ["--connect-timeout", "--compressed", "--cookie", "--cookie-jar", "--cacert", "--cert", "--continue-at", "--config", "--create-dirs"] && complete("curl --c")?.sharedInsertion == nil, "curl's --c flags")
     check(words("curl -o ") == nil && head("curl -o x -", 2) == ["-s", "-S"], "its value, then more flags")
-    check(words("find . -n") == ["-name", "-newer", "-not"], "find's tests")
+    check(words("find . -n") == ["-name", "-newer", "-not", "-nouser", "-nogroup"], "find's tests")
     check(words("find . -name '*.txt' -")?.first == "-name", "past a quoted pattern")
     check(words("ssh -p") == ["-p"] && head("ssh -p 22 -", 2) == ["-p", "-i"] && head("ssh host -", 2) == ["-p", "-i"], "ssh's, before and after the host")
     check(words("npm ls -") == ["-g", "--depth="] && words("npm i -")?.first == "-g", "an alias finds its subcommand's flags")
@@ -8740,7 +8740,7 @@ func checkPanelOrder() {
     let menu = RailItem.pinnableByTitle
     check(menu.count == RailItem.pinnable.count && Set(menu) == Set(RailItem.pinnable),
           "the menu lists every item that can be pinned, once each")
-    check(menu.map(\.title) == ["Automations", "Browser", "btop", "Byte Tools", "Bytes", "Cheatsheet", "Containers", "Data", "Environment", "Files", "HTTP Client", "Notes", "Skills", "superfile", "Tasks"],
+    check(menu.map(\.title) == ["#HEX", "Automations", "Browser", "btop", "Bytes", "Cheatsheet", "Containers", "Data", "Environment", "Files", "HTTP Client", "Notes", "Skills", "superfile", "Tasks"],
           "the \"···\" menu lists the panels by name")
     check(RailPins.decode(["tasks", "browser", "automations"]) == [.tasks, .browser, .automations],
           "pinned buttons keep the order they were pinned in, not the menu's")
@@ -21671,7 +21671,7 @@ func checkStudioLogic() {
     func fields(_ line: String) -> [CommandDraft.Field] { CommandDraft(line).forms().flatMap { $0.arguments + $0.options } }
     let find = CommandDraft("find").forms().first
     check(find?.arguments.map(\.label) == ["Where to start looking", "A path to search"], "find's arguments come from its arg lines")
-    check(find?.groups == ["Match", "Depth", "Act"], "find's flags are grouped: \(find?.groups ?? [])")
+    check(find?.groups == ["Match", "Depth", "Act", "Options"], "find's flags are grouped: \(find?.groups ?? [])")
     check(fields("grep -E x f").first { $0.id == "s0.flag.-F" }?.disabledReason == "conflicts with -E", "-E rules out -F")
     check(fields("grep x f").first { $0.id == "s0.flag.-F" }?.disabledReason == nil, "-F is free without -E")
     check(fields("grep -e x f").filter { $0.id.hasPrefix("s0.arg") }.map(\.label) == ["A file to search"], "-e takes the pattern's place")
@@ -21872,6 +21872,37 @@ func checkCommandSimulator() {
     check(out("find . -maxdepth 1 -type d") == [".", "./photos", "./src"], "find with a depth")
     check(out("ls -1t | head -2") == ["readme.md", "notes.txt"], "ls -1t")
     check(Array(out("ls -A1").prefix(3)) == [".env", ".gitignore", "backup.tar.gz"], "ls -A1")
+
+    // tr, tee, basename, dirname: compared with what macOS's own tools print.
+    check(out("cat names.txt | tr a-z A-Z | head -2") == ["MANGO", "APPLE"], "tr translates a range: \(out("cat names.txt | tr a-z A-Z | head -2"))")
+    check(out("cat names.txt | tr '[:lower:]' '[:upper:]' | head -1") == ["MANGO"], "tr takes a class")
+    check(out("cat notes.txt | tr '\\n' ' '") == ["buy milk call the bank review the parser change book flights for March "], "tr joins lines: \(out("cat notes.txt | tr '\\n' ' '"))")
+    check(last("cat notes.txt | tr '\\n' ' '").note != nil, "and says the output has no final newline")
+    check(out("echo aabbcc | tr -s 'a-c'") == ["abc"], "tr -s squeezes repeats")
+    check(out("echo hello | tr -d l") == ["heo"], "tr -d deletes")
+    check(out("echo hello | tr el x") == ["hxxxo"], "a shorter second list repeats its last character")
+    check(last("echo hi | tr a-z").status == .waiting && last("tr a-z A-Z").status == .waiting, "tr needs a second list, and input")
+    check(last("echo hi | tr z-a A-Z").status == .unsupported, "a backwards range is not read")
+    check(out("basename /a/b/c.txt .txt") == ["c"] && out("basename -a /a/b /c/d/") == ["b", "d"] && out("basename -s .txt /a/b.txt") == ["b"], "basename: \(out("basename /a/b/c.txt .txt"))")
+    check(out("basename /") == ["/"] && out("basename /a/b/") == ["b"], "basename of the root and of a trailing slash")
+    check(out("dirname /a/b/c.txt") == ["/a/b"] && out("dirname file") == ["."] && out("dirname /a/") == ["/"] && out("dirname /") == ["/"], "dirname: \(out("dirname /a/b/c.txt"))")
+    check(out("dirname a/b/") == ["a"], "dirname of a trailing slash")
+    check(out("cat names.txt | tee out.txt | head -1") == ["mango"], "tee passes its input on")
+    check(last("cat names.txt | tee out.txt").note?.contains("creates out.txt") == true, "tee says it would create the file")
+    check(last("cat names.txt | tee -a notes.txt").note?.contains("adds to notes.txt") == true, "and add to one that exists")
+    check(last("tee out.txt").status == .waiting, "tee with nothing piped in waits")
+
+    // diff: the same text macOS's diff prints for these two files.
+    check(out("diff names.txt notes.txt").first == "1,10c1,4" && out("diff names.txt notes.txt").contains("---"), "diff of two different files: \(out("diff names.txt notes.txt").prefix(3))")
+    check(out("diff notes.txt notes.txt").isEmpty && out("diff -u notes.txt notes.txt").isEmpty, "a file against itself prints nothing")
+    check(out("diff -q names.txt notes.txt") == ["Files names.txt and notes.txt differ"], "diff -q")
+    let unified = out("diff -u names.txt notes.txt")
+    check(unified.first == "--- names.txt\t2026-11-09 14:45:00" && unified[1] == "+++ notes.txt\t2026-12-03 08:55:00" && unified[2] == "@@ -1,10 +1,4 @@",
+          "diff -u header and hunk: \(unified.prefix(3))")
+    check(out("diff backup.tar.gz notes.txt") == ["Binary files backup.tar.gz and notes.txt differ"], "a binary file is only said to differ")
+    check(last("diff nosuch notes.txt").err == ["diff: nosuch: No such file or directory"], "a missing file is an error line")
+    check(last("diff src ui").status == .unsupported || last("diff src photos").status == .unsupported, "folders are not compared")
+    check(out("diff -i names.txt names.txt").isEmpty, "diff -i of equal files")
 
     // What it will not do.
     check(last("ls -Z").status == .unsupported, "a flag it does not model stops the stage")

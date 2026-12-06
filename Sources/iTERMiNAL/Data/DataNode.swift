@@ -127,7 +127,7 @@ enum DataParsing {
     /// As deep as `JSONValue` goes, for every format: a deep document cannot run
     /// a parser out of stack.
     static let maxDepth = JSONValue.maxDepth
-    /// Larger than this is refused, with a pointer to `jq` and the Bytes panel.
+    /// Larger than this is refused, with a pointer to `jq` and the #HEX panel.
     static let maxBytes = 50_000_000
     /// The most nodes an expansion makes (aliases followed, to convert, query or
     /// copy): a "billion laughs" document stops here.
@@ -160,7 +160,7 @@ enum DataParsing {
 
     static func parse(_ text: String, as format: DataFormat) -> Result<DataDocument, DataError> {
         guard text.utf8.count <= maxBytes else {
-            return .failure(DataError(message: "Over 50 MB: too large for this panel. jq in a terminal, or the Bytes panel, can read it."))
+            return .failure(DataError(message: "Over 50 MB: too large for this panel. jq in a terminal, or the #HEX panel, can read it."))
         }
         switch format {
         case .json:

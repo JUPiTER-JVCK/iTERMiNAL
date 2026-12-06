@@ -2,7 +2,7 @@ import Foundation
 
 /// Read-only random access to a run of bytes, wherever they come from.
 ///
-/// Everything in the Bytes panel reads through this and never asks for "the
+/// Everything in the #HEX panel reads through this and never asks for "the
 /// file": a 4 GB video is as cheap to open as a 4 KB note, because only the few
 /// kilobytes on screen are ever fetched. Foundation only, so the rules are
 /// checked in CI; showing the bytes is `BytesViewerPane`'s.

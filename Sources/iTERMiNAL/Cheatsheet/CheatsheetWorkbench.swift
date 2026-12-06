@@ -426,8 +426,7 @@ struct WorkbenchDock: View {
             if let lens = x.lens {
                 lensView(lens)
             } else if !model.pipelines.contains(where: { $0.stages.contains { $0.stage.command != nil } }) {
-                Text("Type a command to see what it would print on a made-up folder. Nothing is run.")
-                    .font(.system(size: 12)).foregroundStyle(theme.textSecondary)
+                EmptyView()
             } else {
                 ForEach(Array(model.pipelines.enumerated()), id: \.offset) { _, pl in pipelineView(pl) }
             }

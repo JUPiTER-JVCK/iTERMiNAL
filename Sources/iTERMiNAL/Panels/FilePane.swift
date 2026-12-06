@@ -721,13 +721,13 @@ struct FilePaneView: View {
                         }
                         // Local files only, for the same reason as the log:
                         // a remote file would have to come down first. The
-                        // Bytes panel reads a window at a time, so any size
-                        // opens; Byte Tools holds every byte, so only a small
+                        // #HEX panel reads a window at a time, so any size
+                        // opens; Bytes holds every byte, so only a small
                         // file is offered.
                         if !item.isDirectory && !model.isRemote {
-                            Button("Open in Bytes") { store.openInBytes(path: item.path) }
+                            Button("Open in #HEX") { store.openInBytes(path: item.path) }
                             if let size = item.size, WorkspaceStore.fitsByteTools(byteCount: Int(clamping: size)) {
-                                Button("Send to Byte Tools") {
+                                Button("Send to Bytes") {
                                     if let problem = store.sendFileToByteTools(path: item.path) {
                                         model.say(problem)
                                     }

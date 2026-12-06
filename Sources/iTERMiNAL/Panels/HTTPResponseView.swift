@@ -447,8 +447,8 @@ private struct BinaryResponseView: View {
                 if image != nil {
                     button("Hide Image") { image = nil }
                 }
-                button("Open in Bytes") { model.openResponseInBytes() }
-                    .help("See the bytes in the Bytes panel")
+                button("Open in #HEX") { model.openResponseInBytes() }
+                    .help("See the bytes in the #HEX panel")
                 button("Save…") { model.extraction.saveBody(response) }
             }
             .padding(.bottom, 4)

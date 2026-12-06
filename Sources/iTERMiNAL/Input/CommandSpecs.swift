@@ -809,6 +809,34 @@ enum CommandSpecs {
     opt | -s | Show the size in blocks
     opt | -n | Show user and group as numbers (with -l)
     opt | -@ | Show extended attributes (with -l)
+    opt | -C | List in columns
+    opt | -H | Follow a link named on the command line
+    opt | -L | Show what links point to, not the links
+    opt | -P | Show links themselves (the default)
+    opt | -O | Show file flags (with -l)
+    opt | -T | Show the full date and time (with -l)
+    opt | -b | Escape unprintable characters like C does
+    opt | -c | Use the time the file status changed
+    opt | -e | Show access control lists (with -l)
+    opt | -f | Do not sort (also shows hidden entries)
+    opt | -g | Accepted for compatibility; has no effect
+    opt | -k | Sizes in blocks of 1024 bytes
+    opt | -m | List across the page, separated by commas
+    opt | -o | Long format without the group (with -l)
+    opt | -p | Add a slash after folders
+    opt | -q | Show unprintable characters as ?
+    opt | -u | Use the time the file was last opened
+    opt | -U | Use the time the file was created
+    opt | -w | Show unprintable characters as they are
+    opt | -x | List in columns, sorted across
+    opt | -X | Do not cross onto other volumes when recursing
+    opt | -v | Show unprintable characters unedited
+    opt | -B | Show unprintable characters as octal codes
+    opt | -W | Show whiteout entries
+    opt | -I | Do not add -A automatically for root
+    opt | -y | With -t, sort names alphabetically
+    opt | -D <format> | Date format for -l (strftime style) | kind: text
+    opt | --color=<when> | Colorize: always, auto or never | kind: choice always=colorize-always auto=colorize-on-terminal never=no-colour
 
     cmd cp
     arg | What to copy
@@ -892,17 +920,28 @@ enum CommandSpecs {
 
     cmd sort
     arg | A file to read
-    opt | -n | Compare as numbers
-    opt | -r | Reverse the order
-    opt | -u | Keep only the first of equal lines
-    opt | -k <key> | Sort on this field (for example 2,2) | kind: text
-    opt | -t <char> | Field separator | kind: text
-    opt | -f | Ignore upper and lower case
-    opt | -h | Compare sizes like 2K and 1G
-    opt | -V | Sort by version number
-    opt | -b | Ignore leading blanks
-    opt | -s | Keep equal lines in their original order
-    opt | -o <file> | Write the result to a file | kind: file
+    opt | -n, --numeric-sort | Compare as numbers
+    opt | -r, --reverse | Reverse the order
+    opt | -u, --unique | Keep only the first of equal lines
+    opt | -k <key>, --key=<key> | Sort on this field (for example 2,2) | kind: text
+    opt | -t <char>, --field-separator=<char> | Field separator | kind: text
+    opt | -f, --ignore-case | Ignore upper and lower case
+    opt | -h, --human-numeric-sort | Compare sizes like 2K and 1G
+    opt | -V, --version-sort | Sort by version number
+    opt | -b, --ignore-leading-blanks | Ignore leading blanks
+    opt | -s, --stable | Keep equal lines in their original order
+    opt | -o <file>, --output=<file> | Write the result to a file | kind: file
+    opt | -c, --check | Only check whether the input is sorted
+    opt | -C, --check=silent | Check quietly; only the exit status
+    opt | -d, --dictionary-order | Look only at letters, digits and blanks
+    opt | -g, --general-numeric-sort | Compare as general numbers (handles 1e3)
+    opt | -i, --ignore-nonprinting | Ignore unprintable characters
+    opt | -m, --merge | Merge files that are already sorted
+    opt | -M, --month-sort | Compare as month names (JAN to DEC)
+    opt | -R, --random-sort | Shuffle, keeping equal keys together
+    opt | -S <size>, --buffer-size=<size> | Use this much memory (for example 1G) | kind: text
+    opt | -T <dir>, --temporary-directory=<dir> | Folder for temporary files | kind: folder
+    opt | -z, --zero-terminated | Lines end in a zero byte, not a newline
 
     cmd diff
     arg | The first file or folder
@@ -949,6 +988,19 @@ enum CommandSpecs {
     opt | --null | Print a zero byte after each file name
     opt | --line-buffered | Flush output after every line
     opt | --binary-files=<type> | What to do with binary files: binary, text or without-match | kind: choice binary=search-as-binary without-match=skip-binary-files text=treat-as-text | group: Files
+    opt | -d <action>, --directories=<action> | What to do with folders: read, skip or recurse | kind: choice read=read-as-files skip=skip-folders recurse=search-recursively | group: Files
+    opt | -D <action>, --devices=<action> | What to do with devices: read or skip | kind: choice read=read-devices skip=skip-devices | group: Files
+    opt | -G, --basic-regexp | Use basic regular expressions (the default) | overrides: -E, -F | group: Match
+    opt | -U, --binary | Search binary files without translating line endings | group: Files
+    opt | -z, --null-data | Treat input lines as ending in a zero byte | group: Files
+    opt | -y | Same as -i (obsolete) | group: Match
+    opt | --label=<name> | Name to show for standard input | kind: text | group: Output
+    opt | -V, --version | Show the version and exit
+    opt | -Z, --decompress | Read compressed files (gzip, bzip2, xz) | group: Files
+    opt | -S | With -R, follow every link | group: Files
+    opt | -O | With -R, follow links named on the command line | group: Files
+    opt | -p | With -R, never follow links | group: Files
+    opt | --include-dir=<glob> | Search only folders whose name matches | kind: glob | group: Files
 
     cmd sed
     arg | The edit to apply | unless: -e, -f
@@ -975,23 +1027,78 @@ enum CommandSpecs {
     opt | -print0 | Separate names with NUL (for xargs -0) | place: after-args | group: Act
     opt | -delete | Delete what matches | risk: destructive | place: last | group: Act
     opt | -not | Reverse the next test | place: after-args | group: Match
+    opt | -L | Follow every link
+    opt | -H | Follow links named on the command line
+    opt | -P | Never follow links (the default)
+    opt | -E | Use extended regular expressions with -regex
+    opt | -x | Do not cross onto other volumes
+    opt | -s | Visit entries in sorted order
+    opt | -X | Skip names that xargs would split
+    opt | -d | List folder contents before the folder
+    opt | -amin <minutes> | Opened this many minutes ago (+n older, -n newer) | place: after-args | kind: text | group: Match
+    opt | -cmin <minutes> | Status changed this many minutes ago | place: after-args | kind: text | group: Match
+    opt | -mmin <minutes> | Modified this many minutes ago | place: after-args | kind: text | group: Match
+    opt | -atime <days> | Opened this many days ago (+n older, -n newer) | place: after-args | kind: text | group: Match
+    opt | -ctime <days> | Status changed this many days ago | place: after-args | kind: text | group: Match
+    opt | -anewer <file> | Opened more recently than the file was modified | place: after-args | kind: file | group: Match
+    opt | -cnewer <file> | Status changed more recently than the file was | place: after-args | kind: file | group: Match
+    opt | -path <pattern> | Whole path matches the pattern | place: after-args | kind: glob | group: Match
+    opt | -ipath <pattern> | Whole path matches (ignoring case) | place: after-args | kind: glob | group: Match
+    opt | -regex <pattern> | Whole path matches the regular expression | place: after-args | kind: regex | group: Match
+    opt | -iregex <pattern> | Whole path matches the regex (ignoring case) | place: after-args | kind: regex | group: Match
+    opt | -user <name> | Owned by this user | place: after-args | kind: text | group: Match
+    opt | -group <name> | Belongs to this group | place: after-args | kind: text | group: Match
+    opt | -links <n> | Has this many hard links | place: after-args | kind: text | group: Match
+    opt | -inum <n> | Has this inode number | place: after-args | kind: text | group: Match
+    opt | -fstype <type> | On a volume of this type | place: after-args | kind: text | group: Match
+    opt | -nouser | Owner no longer exists | place: after-args | group: Match
+    opt | -nogroup | Group no longer exists | place: after-args | group: Match
+    opt | -depth | List folder contents before the folder | place: after-args | group: Depth
+    opt | -prune | Do not go into a matching folder | place: after-args | group: Act
+    opt | -print | Print each match (the default) | place: after-args | group: Act
+    opt | -ls | List matches in long format | place: after-args | group: Act
 
     cmd tar
     arg | A file or folder
-    opt | -c | Create an archive
-    opt | -x | Extract an archive
-    opt | -t | List what is in an archive
-    opt | -f <file> | The archive to use | kind: file
-    opt | -v | List files as they are processed
-    opt | -z | Compress with gzip
-    opt | -j | Compress with bzip2
-    opt | -J | Compress with xz
+    opt | -c, --create | Create an archive
+    opt | -x, --extract, --get | Extract an archive
+    opt | -t, --list | List what is in an archive
+    opt | -f <file>, --file=<file> | The archive to use | kind: file
+    opt | -v, --verbose | List files as they are processed
+    opt | -z, --gzip, --gunzip | Compress with gzip
+    opt | -j, --bzip2, --bzip, --bunzip2 | Compress with bzip2
+    opt | -J, --xz | Compress with xz
     opt | -a | Pick the compression from the file name
-    opt | -C <dir> | Change to this folder first | kind: folder
-    opt | -p | Keep permissions when extracting
-    opt | -k | Do not overwrite existing files
+    opt | -C <dir>, --directory=<dir> | Change to this folder first | kind: folder
+    opt | -p, --preserve-permissions | Keep permissions when extracting
+    opt | -k, --keep-old-files | Do not overwrite existing files
     opt | --exclude=<pattern> | Leave out files that match | kind: glob
     opt | --strip-components=<n> | Drop this many leading folders when extracting | kind: number
+    opt | --lz4 | Compress with lz4
+    opt | --zstd | Compress with zstd
+    opt | -X <file>, --exclude-from=<file> | Leave out files matching the patterns in this file | kind: file
+    opt | -T <file>, --files-from=<file> | Read the names to archive from this file | kind: file
+    opt | -O, --to-stdout | Write extracted files to the screen
+    opt | -P, --absolute-paths | Keep leading slashes in names
+    opt | -r | Append files to an archive
+    opt | -u | Add files that are newer than the archived copy
+    opt | -U, --unlink-first | Remove each file before extracting over it
+    opt | -w, --interactive | Ask before each action
+    opt | -m, --modification-time | Do not restore modification times
+    opt | -n, --no-recursion | Do not go into folders
+    opt | -h, -L, --dereference | Archive what links point to, not the links
+    opt | -H | Follow links named on the command line
+    opt | --include=<pattern> | Use only files that match | kind: glob
+    opt | --newer=<date> | Only files newer than this date | kind: text
+    opt | --keep-newer-files | Do not overwrite files that are newer
+    opt | --one-file-system | Stay on one volume
+    opt | --no-same-owner | Extract files as yourself
+    opt | --use-compress-program=<program> | Filter through this program | kind: text
+    opt | --totals | Show the total bytes written
+    opt | --null | Names read with -T end in a zero byte
+    opt | -b <blocks>, --block-size=<blocks> | Block size in 512-byte records | kind: number
+    opt | --numeric-owner | Use user and group numbers, not names
+    opt | --version | Show the version and exit
 
     cmd unzip
     arg | The archive to open
@@ -1012,6 +1119,18 @@ enum CommandSpecs {
     opt | -c | Add a grand total | says: with a grand total
     opt | -x | Stay on one file system | says: staying on one file system
     opt | -k | Sizes in kilobytes | says: in kilobytes
+    opt | -A | Apparent sizes, not disk use | says: using apparent sizes
+    opt | -B <size> | Block size to report in | kind: number | says: in blocks of {v} bytes
+    opt | -H | Follow links named on the command line | says: following links named on the command line
+    opt | -L | Follow every link | says: following every link
+    opt | -P | Do not follow links (the default) | says: without following links
+    opt | -I <mask> | Skip names that match | kind: glob | says: skipping {v}
+    opt | -g | Sizes in gigabytes | says: in gigabytes
+    opt | -m | Sizes in megabytes | says: in megabytes
+    opt | -l | Count hard-linked files each time | says: counting hard links each time
+    opt | -n | Skip files marked nodump | says: skipping nodump files
+    opt | -r | Report unreadable folders (the default) | says: reporting unreadable folders
+    opt | -t <threshold> | Hide entries below this size (negative: above) | kind: text | says: hiding entries below {v}
 
     cmd df
     does | show free space on disks
@@ -1020,6 +1139,14 @@ enum CommandSpecs {
     opt | -H | Sizes people can read (powers of 1000) | says: in sizes people can read (powers of 1000)
     opt | -k | Sizes in kilobytes | says: in kilobytes
     opt | -i | Show inode counts | says: with inode counts
+    opt | -P | POSIX output (512-byte blocks) | says: in POSIX format
+    opt | -b | Sizes in 512-byte blocks | says: in 512-byte blocks
+    opt | -T <type> | Only this kind of volume | kind: text | says: only for {v} volumes
+    opt | -a | Show every mount, including hidden ones | says: including every mount
+    opt | -g | Sizes in gigabytes | says: in gigabytes
+    opt | -m | Sizes in megabytes | says: in megabytes
+    opt | -l | Only local volumes | says: for local volumes only
+    opt | -n | Use figures from the last read (do not ask again) | says: using the figures from the last read
 
     cmd jq
     arg | The jq filter
@@ -1054,6 +1181,47 @@ enum CommandSpecs {
     opt | --connect-timeout <seconds> | Give up connecting after this many seconds | kind: text
     opt | --compressed | Ask for a compressed response
     opt | --retry <n> | Retry this many times on a temporary error | kind: number
+    opt | --data-raw <data> | Send data exactly as given (no @file) | kind: text
+    opt | --data-binary <data> | Send data without changing it | kind: text
+    opt | --data-urlencode <data> | Send data after URL-encoding it | kind: text
+    opt | --json <data> | Send JSON and set the JSON headers | kind: text
+    opt | -b <data>, --cookie <data> | Send cookies (name=value or a file) | kind: text
+    opt | -c <file>, --cookie-jar <file> | Save received cookies here | kind: file
+    opt | --cacert <file> | Trust this certificate authority file | kind: file
+    opt | -E <cert>, --cert <cert> | Client certificate to present | kind: file
+    opt | --key <file> | Private key for the client certificate | kind: file
+    opt | -x <proxy>, --proxy <proxy> | Use this proxy | kind: text
+    opt | -e <url>, --referer <url> | Send this Referer | kind: text
+    opt | -w <format>, --write-out <format> | Print this after the transfer (for example %{http_code}) | kind: text
+    opt | -C <offset>, --continue-at <offset> | Resume at this byte offset (- to detect) | kind: text
+    opt | -r <range>, --range <range> | Fetch only this byte range | kind: text
+    opt | -D <file>, --dump-header <file> | Save the response headers to a file | kind: file
+    opt | -g, --globoff | Do not treat [] and {} in the address as ranges
+    opt | -n, --netrc | Read login details from ~/.netrc
+    opt | -4, --ipv4 | Use IPv4 only
+    opt | -6, --ipv6 | Use IPv6 only
+    opt | --http1.1 | Use HTTP/1.1
+    opt | --http2 | Use HTTP/2
+    opt | --resolve <host:port:addr> | Pretend a host name has this address | kind: text
+    opt | --max-redirs <n> | Follow at most this many redirects | kind: number
+    opt | -Z, --parallel | Run several transfers at once
+    opt | -K <file>, --config <file> | Read options from a file | kind: file
+    opt | --progress-bar | Show a simple progress bar
+    opt | -N, --no-buffer | Show output as it arrives
+    opt | -y <seconds>, --speed-time <seconds> | Time below the speed limit before giving up | kind: number
+    opt | -Y <bytes>, --speed-limit <bytes> | Give up below this speed (bytes a second) | kind: number
+    opt | --limit-rate <speed> | Cap the transfer speed (for example 200K) | kind: text
+    opt | --retry-delay <seconds> | Wait this long between retries | kind: number
+    opt | --oauth2-bearer <token> | Send this bearer token (shows up in ps) | kind: text
+    opt | --basic | Use basic authentication
+    opt | --digest | Use digest authentication
+    opt | --no-keepalive | Do not keep the connection alive
+    opt | -G, --get | Send -d data in the address, as a GET
+    opt | -J, --remote-header-name | With -O, use the file name the server suggests
+    opt | --create-dirs | Create missing folders for -o
+    opt | -z <date>, --time-cond <date> | Only fetch if newer than this date or file | kind: text
+    opt | --trace <file> | Save a full trace to a file | kind: file
+    opt | --trace-ascii <file> | Save a readable trace to a file | kind: file
 
     cmd ssh
     arg | Where to connect (user@host)
@@ -1078,6 +1246,31 @@ enum CommandSpecs {
     opt | -v | Verbose: show what is happening (repeat for more)
     opt | -4 | Use IPv4 only
     opt | -6 | Use IPv6 only
+    opt | -B <interface> | Bind to this interface address | kind: text
+    opt | -E <file> | Write debug logs to a file | kind: file
+    opt | -G | Print the settings that would be used and exit
+    opt | -g | Let remote hosts use forwarded local ports
+    opt | -I <library> | PKCS#11 library for a hardware key | kind: file
+    opt | -K | Pass on GSSAPI credentials
+    opt | -k | Do not pass on GSSAPI credentials
+    opt | -M | Be the master of a shared connection
+    opt | -O <command> | Control the master: check, forward, cancel, exit or stop | kind: text
+    opt | -P <tag> | Tag to select config sections | kind: text
+    opt | -Q <query> | List supported algorithms (cipher, mac, kex, key) | kind: text
+    opt | -S <path> | Control socket for connection sharing | kind: file
+    opt | -V | Show the version and exit
+    opt | -W <host:port> | Forward standard input and output to this address | kind: text
+    opt | -X | Forward X11 windows
+    opt | -Y | Forward X11 windows (trusted)
+    opt | -x | Do not forward X11 windows
+    opt | -y | Log to syslog instead of the screen
+    opt | -b <address> | Use this local source address | kind: text
+    opt | -c <ciphers> | Ciphers to use, in order of preference | kind: text
+    opt | -e <char> | Escape character for terminal sessions (none to turn off) | kind: text
+    opt | -m <macs> | Message authentication algorithms, in order | kind: text
+    opt | -n | Read nothing from standard input (for background use)
+    opt | -s | Run a subsystem on the remote end (such as sftp)
+    opt | -w <tun[:tun]> | Forward a tunnel device | kind: text
 
     cmd scp
     opt | -r | Copy folders recursively
@@ -1703,6 +1896,22 @@ enum CommandSpecs {
     opt | -p <pid> | Only this process | kind: text
     opt | -o <columns> | Choose the columns to show | kind: text
     opt | -w | Use a wider line
+    opt | -C | Use raw CPU time, not decayed
+    opt | -c | Show only the program name
+    opt | -f | Full format
+    opt | -h | Repeat the header on each page
+    opt | -j | Job format
+    opt | -l | Long format
+    opt | -v | Virtual memory format
+    opt | -M | Show threads
+    opt | -L | List the columns -o can use
+    opt | -S | Add finished children time to the parent
+    opt | -T | Only processes on this terminal
+    opt | -X | Skip processes with no terminal
+    opt | -O <columns> | Add these columns to the default | kind: text
+    opt | -G <group> | Only processes of this real group | kind: text
+    opt | -U <user> | Only processes of this user | kind: text
+    opt | -t <tty> | Only processes on this terminal | kind: text
     cmd lsof
     arg | A file to check
     opt | -i <address> | Network connections, for example :8080 | kind: text
