@@ -2256,6 +2256,256 @@ enum CommandSpecs {
     cmd echo
     arg | Text to print
     opt | -n | Do not print the final newline
+
+    # --- nmap, tshark, wireshark -----------------------------------------------
+    # Written from the tools' own manual pages (nmap.org/book/man.html and the
+    # wireshark.org man pages for tshark and wireshark), not from a Mac: neither
+    # ships one, so check a flag against `man nmap` once they are installed.
+    # nmap writes a flag such as -sS or -Pn as one word, so each is listed whole.
+    cmd nmap
+    does | scan for open ports and services
+    arg | The hosts or networks to scan | says: on {v}
+    opt | -iL <file> | Read the targets from a file | kind: file | says: reading targets from {v}
+    opt | -iR <count> | Pick this many random targets (0 never stops) | kind: number | risk: careful
+    opt | --exclude=<hosts> | Leave out these hosts or networks | kind: text
+    opt | --excludefile=<file> | Leave out the hosts listed in a file | kind: file
+    opt | -sL | List the targets without scanning them
+    opt | -sn | Find live hosts only; skip the port scan | says: skipping the port scan
+    opt | -Pn | Treat every host as up; skip host discovery | says: skipping host discovery
+    opt | -PS | TCP SYN ping (ports may follow: -PS22,80)
+    opt | -PA | TCP ACK ping (ports may follow)
+    opt | -PU | UDP ping (ports may follow)
+    opt | -PY | SCTP INIT ping (ports may follow)
+    opt | -PE | ICMP echo ping
+    opt | -PP | ICMP timestamp ping
+    opt | -PM | ICMP netmask ping
+    opt | -PO | IP protocol ping (protocols may follow)
+    opt | -PR | ARP ping (the default on a local network)
+    opt | --disable-arp-ping | Skip ARP and neighbour discovery on a local network
+    opt | -n | Never resolve names with DNS | says: without DNS lookups
+    opt | -R | Always resolve names with DNS
+    opt | --dns-servers=<servers> | Use these DNS servers | kind: text
+    opt | --system-dns | Use this Mac's own DNS resolver
+    opt | --traceroute | Trace the path to each host
+    opt | -sS | TCP SYN scan (fast; the default as root) | says: using a SYN scan
+    opt | -sT | TCP connect scan (the default without root)
+    opt | -sA | TCP ACK scan, to map firewall rules
+    opt | -sW | TCP window scan
+    opt | -sM | TCP Maimon scan
+    opt | -sU | UDP scan (slow; needs root) | says: including UDP
+    opt | -sN | TCP null scan
+    opt | -sF | TCP FIN scan
+    opt | -sX | TCP Xmas scan
+    opt | --scanflags=<flags> | Set your own TCP flags for the scan | kind: text
+    opt | -sI <zombie> | Idle scan, bounced off a zombie host (host:port) | kind: text | risk: careful
+    opt | -sY | SCTP INIT scan
+    opt | -sZ | SCTP COOKIE-ECHO scan
+    opt | -sO | IP protocol scan: which protocols a host speaks
+    opt | -b <relay> | FTP bounce scan, through an FTP server | kind: text | risk: careful
+    opt | -p <ports> | Scan only these ports (22, 1-1024, U:53,T:80) | kind: text | says: limited to ports {v}
+    opt | --exclude-ports=<ports> | Leave these ports out | kind: text
+    opt | -F | Fast: scan fewer ports than usual | says: on the common ports only
+    opt | -r | Scan ports in order, not randomly
+    opt | --top-ports=<number> | Scan this many of the most common ports | kind: number | says: on the {v} most common ports
+    opt | --port-ratio=<ratio> | Scan ports more common than this ratio (0 to 1) | kind: text
+    opt | -sV | Probe open ports for the service and version | says: detecting service versions
+    opt | --version-intensity=<level> | How hard to probe, 0 (light) to 9 (every probe) | kind: number | requires: -sV, -A
+    opt | --version-light | Try only the most likely probes | requires: -sV, -A
+    opt | --version-all | Try every probe | requires: -sV, -A
+    opt | --version-trace | Show what version detection is doing | requires: -sV, -A
+    opt | -sC | Run the default scripts | overrides: --script=
+    opt | --script=<scripts> | Run these scripts, categories or folders | kind: text | risk: careful | says: running scripts {v}
+    opt | --script-args=<args> | Give the scripts arguments (name=value,...) | kind: text | requires: --script=, -sC, -A
+    opt | --script-args-file=<file> | Read the script arguments from a file | kind: file | requires: --script=, -sC, -A
+    opt | --script-trace | Show all the data the scripts send and receive | requires: --script=, -sC, -A
+    opt | --script-updatedb | Rebuild the script database
+    opt | --script-help=<scripts> | Explain these scripts, then exit | kind: text
+    opt | -O | Guess the operating system (needs root) | says: guessing the operating system
+    opt | --osscan-limit | Try OS detection only on promising hosts | requires: -O, -A
+    opt | --osscan-guess, --fuzzy | Guess OS matches more aggressively | requires: -O, -A
+    opt | -T0, -T1, -T2, -T3, -T4, -T5 | Timing: 0 slowest and quietest, 5 fastest
+    opt | --min-hostgroup=<size> | Fewest hosts to scan at once | kind: number
+    opt | --max-hostgroup=<size> | Most hosts to scan at once | kind: number
+    opt | --min-parallelism=<number> | Fewest probes in flight at once | kind: number
+    opt | --max-parallelism=<number> | Most probes in flight at once | kind: number
+    opt | --min-rtt-timeout=<time> | Shortest wait for a probe reply (100ms, 2s, 1m) | kind: text
+    opt | --max-rtt-timeout=<time> | Longest wait for a probe reply | kind: text
+    opt | --initial-rtt-timeout=<time> | First guess at the wait for a reply | kind: text
+    opt | --max-retries=<tries> | Most times to resend a probe | kind: number
+    opt | --host-timeout=<time> | Give up on a host after this long (30s, 5m) | kind: text
+    opt | --scan-delay=<time> | Wait this long between probes | kind: text
+    opt | --max-scan-delay=<time> | Longest wait between probes | kind: text
+    opt | --min-rate=<number> | Send at least this many packets a second | kind: number
+    opt | --max-rate=<number> | Send at most this many packets a second | kind: number
+    opt | -f | Split the packets into small fragments | risk: careful
+    opt | --mtu=<value> | Fragment with this MTU (a multiple of 8) | kind: number | risk: careful
+    opt | -D <decoys> | Hide the scan among decoys (decoy1,ME,decoy2) | kind: text | risk: careful
+    opt | -S <address> | Spoof the source address | kind: text | risk: careful
+    opt | -e <interface> | Send and receive on this interface | kind: text
+    opt | -g <port>, --source-port=<port> | Send from this source port | kind: number
+    opt | --proxies=<urls> | Relay connections through HTTP or SOCKS4 proxies | kind: text
+    opt | --data=<hex> | Add this hex payload to the packets | kind: text
+    opt | --data-string=<text> | Add this text payload to the packets | kind: text
+    opt | --data-length=<number> | Add this many random bytes to the packets | kind: number
+    opt | --ip-options=<options> | Send packets with these IP options | kind: text
+    opt | --ttl=<value> | Set the IP time-to-live | kind: number
+    opt | --spoof-mac=<mac> | Spoof the MAC address (an address, prefix or vendor) | kind: text | risk: careful
+    opt | --badsum | Send packets with a bad checksum | risk: careful
+    opt | -oN <file> | Write normal output to a file (overwrites it) | kind: file | risk: careful | says: saving to {v}
+    opt | -oX <file> | Write XML output to a file (overwrites it) | kind: file | risk: careful | says: saving XML to {v}
+    opt | -oS <file> | Write script-kiddie output to a file (overwrites it) | kind: file | risk: careful
+    opt | -oG <file> | Write grepable output to a file (overwrites it) | kind: file | risk: careful | says: saving grepable output to {v}
+    opt | -oA <basename> | Write all three main formats, as basename.* | kind: text | risk: careful | says: saving all formats as {v}
+    opt | -v | More detail (repeat for more)
+    opt | -d | Debugging output (repeat for more)
+    opt | --reason | Show why each port is in its state
+    opt | --open | Show only open (or possibly open) ports | says: showing only open ports
+    opt | --packet-trace | Show every packet sent and received
+    opt | --iflist | List interfaces and routes, then exit
+    opt | --append-output | Append to output files, not overwrite them
+    opt | --resume <file> | Resume an interrupted scan from its output file | kind: file
+    opt | --noninteractive | Turn off the runtime keyboard controls
+    opt | --stylesheet=<path> | XSL stylesheet for XML output | kind: file
+    opt | --webxml | Use Nmap.Org's stylesheet for XML output
+    opt | --no-stylesheet | Do not attach a stylesheet to XML output
+    opt | -6 | Scan IPv6 targets
+    opt | -A | Aggressive: OS, version, scripts and traceroute | says: with OS, version and script detection
+    opt | --datadir=<folder> | Use this folder for Nmap's data files | kind: folder
+    opt | --send-eth | Send raw ethernet frames
+    opt | --send-ip | Send raw IP packets
+    opt | --privileged | Assume full privileges for raw sockets
+    opt | --unprivileged | Assume no privileges for raw sockets
+    opt | -V, --version | Print the version, then exit
+    opt | -h, --help | Show the help, then exit
+
+    cmd tshark
+    does | capture and read network packets
+    opt | -h, --help | Show the help, then exit
+    opt | -v, --version | Print the version, then exit
+    opt | -2 | Read the file twice, to fill in fields that look ahead | conflicts: -i
+    opt | -a <condition>, --autostop=<condition> | Stop capturing on a condition (duration:60) | kind: text
+    opt | -A <user:password> | Login for an rpcap:// interface (shows up in ps) | kind: text
+    opt | -b <option>, --ring-buffer=<option> | Keep a ring of files (filesize:1000, files:5) | kind: text | requires: -w
+    opt | -B <size>, --buffer-size=<size> | Capture buffer size, in MiB | kind: number
+    opt | -c <count> | Stop after this many packets | kind: number | says: stopping after {v} packets
+    opt | -C <profile> | Use this configuration profile | kind: text
+    opt | -d <layer==selector,protocol> | Decode traffic as another protocol | kind: text
+    opt | -D, --list-interfaces | List the interfaces, then exit
+    opt | -e <field> | Print this field (repeat for more) | kind: text | requires: -T
+    opt | -E <option=value> | Field print options (header=y, separator=,) | kind: text | requires: -T
+    opt | -f <filter> | Capture filter, for example port 53 | kind: text
+    opt | -F <format> | File format for the output file | kind: text
+    opt | -g | Let the group read the output files
+    opt | -G <report> | Print a list of what TShark knows (fields, protocols) | kind: text
+    opt | -H <file> | Read host names from this hosts file | kind: file
+    opt | -i <interface>, --interface=<interface> | Capture on this interface (- is a pipe on stdin) | kind: text | says: capturing on {v}
+    opt | -I, --monitor-mode | Capture in monitor mode (wireless)
+    opt | -j <protocols> | With -T json or ek, include only these protocols | kind: text | requires: -T
+    opt | -J <protocols> | Like -j, with everything below those protocols | kind: text | requires: -T
+    opt | -K <keytab> | Kerberos keytab file, for decrypting | kind: file
+    opt | -l | Flush the output after each packet
+    opt | -L, --list-data-link-types | List the link types of the interface, then exit
+    opt | -M <count> | Reset the analysis every this many packets | kind: number
+    opt | -n | Do not resolve names | says: without name lookups
+    opt | -N <flags> | Resolve only these kinds of name (m, n, N, t, d, v) | kind: text
+    opt | -o <preference:value> | Override a preference for this run | kind: text
+    opt | -O <protocols> | Show the details of only these protocols | kind: text
+    opt | -p, --no-promiscuous-mode | Do not use promiscuous mode
+    opt | -P, --print | Show packet summaries even when writing with -w
+    opt | -q | Quiet: no packet counts or packet output
+    opt | -Q | Quieter: only errors on stderr
+    opt | -r <file>, --read-file=<file> | Read packets from this capture file | kind: file | says: reading {v}
+    opt | -R <filter>, --read-filter=<filter> | Filter packets as they are read | kind: text
+    opt | -s <bytes>, --snapshot-length=<bytes> | Keep only this many bytes of each packet | kind: number
+    opt | -S <separator> | Put this between packets in the output | kind: text
+    opt | -t <format> | Time format: a, ad, d, dd, e, r, u, ud | kind: text
+    opt | -T <format> | Output format | kind: choice ek=Elasticsearch fields=Fields json=JSON jsonraw=JSON-raw pdml=PDML ps=PostScript psml=PSML tabs=Tabs text=Text | says: as {v}
+    opt | -u <unit> | Show relative times as seconds or hours-minutes-seconds | kind: choice s=seconds hms=hours-minutes-seconds
+    opt | -U <tap> | Run a tap by name, as -z does | kind: text
+    opt | -V | Show the full details of each packet
+    opt | -w <file> | Write packets to a file (- is stdout; overwrites it) | kind: file | risk: careful | says: saving to {v}
+    opt | -W <option> | File format options (n saves resolved names) | kind: text
+    opt | -x | Add a hex and ASCII dump of each packet
+    opt | -X <extension:value> | Pass an option to a module (lua_script:file.lua) | kind: text | risk: careful
+    opt | -y <type>, --linktype=<type> | Capture with this link-layer type | kind: text
+    opt | -Y <filter>, --display-filter=<filter> | Show only packets that match this filter | kind: text | says: showing only {v}
+    opt | -z <statistic> | Print statistics, for example io,stat,1 or conv,tcp | kind: text
+    opt | --hexdump=<option> | Choose what the hex dump holds | kind: choice all=all frames=frames ascii=ascii delimit=delimit noascii=noascii time=time notime=notime
+    opt | --color | Colour packets as the Wireshark window does
+    opt | --no-duplicate-keys | Merge repeated JSON keys into one array | requires: -T
+    opt | --json-compact | Write compact JSON, without indentation | requires: -T
+    opt | --export-objects=<protocol,folder> | Save the files found in a protocol's traffic | kind: text | risk: careful
+    opt | --print-timers | Print how long each pass took, as JSON
+    opt | --compress=<type> | Compress the output file | kind: text
+    opt | --capture-comment=<comment> | Add a comment to the capture file | kind: text
+    opt | --list-time-stamp-types | List the time stamp types, then exit
+    opt | --time-stamp-type=<type> | Use this time stamp type | kind: text
+    opt | --update-interval=<ms> | Milliseconds between packet reports | kind: number
+    opt | --temp-dir=<folder> | Folder for temporary files | kind: folder
+    opt | --no-optimize | Do not optimise the capture filter
+    opt | --only-protocols=<protocols> | Dissect only these protocols | kind: text
+    opt | --enable-protocol=<name> | Turn a protocol dissector on | kind: text
+    opt | --disable-protocol=<name> | Turn a protocol dissector off | kind: text
+    opt | --disable-all-protocols | Turn every protocol dissector off
+    opt | --enable-heuristic=<name> | Turn a heuristic dissector on | kind: text
+    opt | --disable-heuristic=<name> | Turn a heuristic dissector off | kind: text
+    opt | --log-level=<level> | Show log messages at this level or higher | kind: choice noisy=noisy debug=debug info=info message=message warning=warning critical=critical error=error
+
+    cmd wireshark
+    does | open network packets in a window
+    arg | A capture file to open | kind: file | says: from {v}
+    opt | -h, --help | Show the help, then exit
+    opt | -v, --version | Print the version, then exit
+    opt | -a <condition>, --autostop=<condition> | Stop capturing on a condition (duration:60) | kind: text
+    opt | -b <option>, --ring-buffer=<option> | Keep a ring of files (filesize:1000, files:5) | kind: text | requires: -w
+    opt | -B <size>, --buffer-size=<size> | Capture buffer size, in MiB | kind: number
+    opt | -c <count> | Stop after this many packets | kind: number
+    opt | -C <profile> | Start with this configuration profile | kind: text
+    opt | --capture-comment=<comment> | Add a comment to the capture file | kind: text
+    opt | -d <layer==selector,protocol> | Decode traffic as another protocol | kind: text
+    opt | -D, --list-interfaces | List the interfaces, then exit
+    opt | -f <filter> | Capture filter, for example port 53 | kind: text
+    opt | -F <format> | File format for the output file | kind: text
+    opt | --fullscreen | Start full screen
+    opt | -g <packet> | Go to this packet number after reading a file | kind: number
+    opt | -H | Hide the capture info dialog
+    opt | -i <interface>, --interface=<interface> | Capture on this interface (- is a pipe on stdin) | kind: text | says: capturing on {v}
+    opt | -I, --monitor-mode | Capture in monitor mode (wireless)
+    opt | -j | With -J, select the packet before when there is no exact match | requires: -J
+    opt | -J <filter> | After reading a file, jump to the packet matching this | kind: text
+    opt | -k | Start capturing straight away
+    opt | -K <keytab> | Kerberos keytab file, for decrypting | kind: file
+    opt | -l | Scroll automatically while capturing
+    opt | -L, --list-data-link-types | List the link types of the interface, then exit
+    opt | --list-time-stamp-types | List the time stamp types, then exit
+    opt | -n | Do not resolve names | says: without name lookups
+    opt | -N <flags> | Resolve only these kinds of name (m, n, N, t, d, v) | kind: text
+    opt | --no-optimize | Do not optimise the capture filter
+    opt | --only-protocols=<protocols> | Dissect only these protocols | kind: text
+    opt | -o <preference:value> | Override a preference or recent setting | kind: text
+    opt | -p, --no-promiscuous-mode | Do not use promiscuous mode
+    opt | -P <path=folder> | Set a path, for example persconf:folder | kind: text
+    opt | -r <file>, --read-file=<file> | Read packets from this capture file | kind: file | says: reading {v}
+    opt | -R <filter>, --read-filter=<filter> | Filter packets as they are read | kind: text
+    opt | -s <bytes>, --snapshot-length=<bytes> | Keep only this many bytes of each packet | kind: number
+    opt | -S | Update the display as packets arrive
+    opt | -t <format> | Time format: a, ad, d, dd, e, r, u, ud | kind: text
+    opt | -u <unit> | Show relative times as seconds or hours-minutes-seconds | kind: choice s=seconds hms=hours-minutes-seconds
+    opt | --temp-dir=<folder> | Folder for temporary files | kind: folder
+    opt | --time-stamp-type=<type> | Use this time stamp type | kind: text
+    opt | --update-interval=<ms> | Milliseconds between packet reports | kind: number
+    opt | -w <file> | Default name for the capture file (- is stdout) | kind: file | risk: careful | says: saving to {v}
+    opt | -X <extension:value> | Pass an option to a module (lua_script:file.lua) | kind: text | risk: careful
+    opt | -y <type>, --linktype=<type> | Capture with this link-layer type | kind: text
+    opt | -Y <filter>, --display-filter=<filter> | Show only packets that match this filter | kind: text | says: showing only {v}
+    opt | -z <statistic> | Open a statistics window, for example io,stat | kind: text
+    opt | --disable-all-protocols | Turn every protocol dissector off
+    opt | --enable-protocol=<name> | Turn a protocol dissector on | kind: text
+    opt | --disable-protocol=<name> | Turn a protocol dissector off | kind: text
+    opt | --enable-heuristic=<name> | Turn a heuristic dissector on | kind: text
+    opt | --disable-heuristic=<name> | Turn a heuristic dissector off | kind: text
+    opt | --log-level=<level> | Show log messages at this level or higher | kind: choice noisy=noisy debug=debug info=info message=message warning=warning critical=critical error=error
+
     """
     // swiftlint:enable line_length
 }

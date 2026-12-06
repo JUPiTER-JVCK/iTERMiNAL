@@ -593,13 +593,15 @@ A tour of the app in thirty-four pictures, in five groups.
 - **Cheatsheet** — a panel on the right, from the rail's `···` menu (pin it to
   the rail, or open it from the panels menu or the command palette): programs on the left and, for the one you
   pick, its flags and the commands people reach for, each with a line on what it
-  does. 82 programs have pages written for this app, for the BSD versions of the
+  does. 85 programs have pages written for this app, for the BSD versions of the
   tools macOS ships; for any other program the **Manual** section shows the manual
   page installed on this Mac. The **Flags** list is the table the composer
   completes from when you press Tab, so a flag is written down once: it covers
-  82 tools, among them the macOS network and system ones (`ipconfig`,
+  85 tools, among them the macOS network and system ones (`ipconfig`,
   `networksetup`, `scutil`, `pmset`, `launchctl`, `diskutil`, `tmutil` and
-  others), written from Apple's own manual pages and checked against them. For
+  others), written from Apple's own manual pages and checked against them, and
+  `nmap`, `tshark` and `wireshark`, written from their projects' own manual
+  pages (they are not installed with macOS). For
   everything else the page has a **Manual (from this Mac)** section: the
   synopsis, commands and options of the program's manual page as installed on
   this Mac, read when you open the section. It runs `/usr/bin/man`, which only

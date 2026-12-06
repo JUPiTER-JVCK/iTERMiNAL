@@ -20822,7 +20822,7 @@ func checkCommandArguments() {
     // --- The table
     check(CommandSpecs.problems.isEmpty, "the table is sound with its arg lines: \(CommandSpecs.problems)")
     let withSlots = CommandSpecs.toolNames.filter { !(CommandSpecs.spec(named: $0)?.args.isEmpty ?? true) }
-    check(withSlots.count == 47, "47 tools name their arguments in the table: \(withSlots.count)")
+    check(withSlots.count == 49, "49 tools name their arguments in the table: \(withSlots.count)")
     for tool in ["ls", "scp", "git"] {
         check(CommandSpecs.spec(named: tool)?.args.isEmpty == true, "\(tool) still names its arguments in code, for what slots cannot say")
     }
@@ -21326,7 +21326,21 @@ func checkCommandSentences() {
     // --- Only the tools whose table says how to phrase them changed, and their lines say what they changed to.
     let phrased = CommandSpecs.toolNames.filter { CommandSpecs.spec(named: $0)?.verb != nil }
     check(CommandSpecs.problems.isEmpty, "the table is sound with its does and says: \(CommandSpecs.problems)")
-    check(phrased == ["df", "du", "open", "ping"], "four tools say what they do: \(phrased)")
+    check(phrased == ["df", "du", "nmap", "open", "ping", "tshark", "wireshark"], "seven tools say what they do: \(phrased)")
+    // nmap writes -sS and -Pn as one word, so such a flag is listed whole and reads back as itself; the
+    // three network tools' own pages were the source, and these pin what the builder depends on.
+    for (tool, flag) in [("nmap", "-sS"), ("nmap", "-sV"), ("nmap", "-Pn"), ("nmap", "-oN"), ("nmap", "-T4"), ("tshark", "-T"), ("tshark", "-Y"), ("wireshark", "-k")] {
+        check(CommandSpecs.spec(named: tool)?.options.contains { $0.names.contains(flag) } == true, "\(tool) lists \(flag)")
+    }
+    if case .choice(let formats)? = CommandSpecs.spec(named: "tshark")?.options.first(where: { $0.names.contains("-T") })?.valueKind {
+        check(formats.map(\.value).contains("json") && formats.map(\.value).contains("fields"), "tshark -T offers its output formats")
+    } else {
+        check(false, "tshark -T is a choice")
+    }
+    let scan = X.explain("nmap -sV -Pn -p 22,80 example.com")
+    check(scan.stages.count == 1 && scan.stages[0].unknown.isEmpty, "an nmap line of its own flags has none it does not know: \(scan.stages.map { $0.unknown.map(\.value) })")
+    check(X.explain("nmap -oN out.txt example.com").risk.level >= .careful, "nmap -oN overwrites a file, so it is at least careful")
+    check(X.explain("tshark -r a.pcap -w b.pcap").risk.level >= .careful, "tshark -w overwrites a file, so it is at least careful")
     check(sentence("du -hs src") == "Show how much space is used by src, with sizes people can read, as one total for each argument.", "du: \(sentence("du -hs src"))")
     check(sentence("du -d 2 .") == "Show how much space is used by ., going 2 levels down.", "a number is shown as it is: \(sentence("du -d 2 ."))")
     check(sentence("du a b") == "Show how much space is used by a and b.", "arguments in a slot are joined: \(sentence("du a b"))")
