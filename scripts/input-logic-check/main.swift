@@ -21976,5 +21976,58 @@ func checkCommandRunners() {
 }
 checkCommandRunners()
 
+// The Browser's Network list: what the injected script reports, and the network-tool commands
+// built from an address in it.
+func checkNetworkCapture() {
+    let message: [String: Any] = [
+        "kind": "fetch", "method": "post", "url": "https://api.example.com/v1/items?id=7", "status": 201,
+        "reqHeaders": [["Content-Type", "application/json"], ["X-Token", "abc"]],
+        "resHeaders": [["content-type", "application/json"]],
+        "reqBody": "{\"a\":1}", "resBody": "{\"ok\":true}", "truncated": false,
+        "duration": 42.0, "mime": "application/json",
+    ]
+    let entry = NetworkCapture.entry(fromMessage: message)
+    check(entry?.source == .fetch && entry?.method == "POST" && entry?.status == 201, "a fetch report is read: \(String(describing: entry))")
+    check(entry?.requestHeaders.map(\.name) == ["Content-Type", "X-Token"] && entry?.responseBody == "{\"ok\":true}", "headers and bodies are kept")
+    let spec = entry?.requestSpec
+    check(spec?.method == HTTPMethod.post && spec?.url == "https://api.example.com/v1/items?id=7" && spec?.body == "{\"a\":1}",
+          "an entry becomes an HTTP client request: \(String(describing: spec))")
+    check(HTTPMessage.curlCommand(for: spec!).hasPrefix("curl -X 'POST' 'https://api.example.com/v1/items?id=7'"), "and a cURL command")
+
+    // A page can post to the same handler, so anything that is not a request is refused.
+    check(NetworkCapture.entry(fromMessage: "text") == nil && NetworkCapture.entry(fromMessage: ["kind": "fetch"]) == nil, "junk is refused")
+    check(NetworkCapture.entry(fromMessage: ["kind": "navigation", "url": "https://x.test/"]) == nil, "a page cannot pose as a navigation")
+    check(NetworkCapture.entry(fromMessage: ["kind": "xhr", "url": "https://x.test/", "status": 0, "error": "failed or blocked"])?.status == nil, "status 0 is no status")
+    check(NetworkCapture.headers(from: [["a", 1], ["b", "c"], "x"]).map(\.name) == ["b"], "badly shaped headers are skipped")
+    let huge = String(repeating: "x", count: NetworkCapture.maxBodyCharacters + 10)
+    let cut = NetworkCapture.entry(fromMessage: ["kind": "xhr", "url": "https://x.test/", "resBody": huge])
+    check(cut?.bodyTruncated == true && cut?.responseBody?.count == NetworkCapture.maxBodyCharacters, "a long body is cut and says so")
+
+    let list = [
+        NetworkEntry(source: .fetch, method: "GET", url: "https://a.test/users", status: 200, mimeType: "application/json"),
+        NetworkEntry(source: .xhr, method: "POST", url: "https://a.test/login", status: 401),
+        NetworkEntry(source: .navigation, method: "GET", url: "https://a.test/", status: 200),
+    ]
+    check(NetworkCapture.filter(list, query: "").count == 3 && NetworkCapture.filter(list, query: "login 401").count == 1
+          && NetworkCapture.filter(list, query: "JSON").count == 1 && NetworkCapture.filter(list, query: "nothing").isEmpty, "filtering by words")
+    check(NetworkCapture.hookScript.contains("window.webkit.messageHandlers.itermNetwork") && !NetworkCapture.hookScript.contains("\\#("), "the script posts to its handler, with nothing left uninterpolated")
+
+    // Network tools.
+    check(NetworkTools.nmapCommand(for: "https://example.com/a") == "nmap -sV -p 443 example.com", "nmap names the port the address uses")
+    check(NetworkTools.nmapCommand(for: "http://192.168.1.10:8080/x") == "nmap -sV -p 8080 192.168.1.10", "an explicit port")
+    check(NetworkTools.nmapHostCommand(for: "http://example.com") == "nmap -sV example.com", "a host scan")
+    check(NetworkTools.tsharkCommand(for: "https://example.com") == "tshark -f 'host example.com and port 443'", "tshark capture filter: \(String(describing: NetworkTools.tsharkCommand(for: "https://example.com")))")
+    check(NetworkTools.wiresharkCommand(for: "http://10.0.0.5:3000") == "wireshark -k -f 'host 10.0.0.5 and port 3000'", "Wireshark capture")
+    check(NetworkTools.displayFilter(for: "http://10.0.0.5") == "ip.addr == 10.0.0.5", "an address gets an ip.addr filter")
+    check(NetworkTools.displayFilter(for: "https://example.com")?.hasPrefix("http.host == \"example.com\"") == true, "a name gets a host filter")
+    check(NetworkTools.target(from: "http://[::1]:9000/")?.host == "::1" && NetworkTools.target(from: "http://[::1]:9000/")?.isAddress == true, "an IPv6 address")
+    // What reaches a shell is checked, not trusted.
+    for hostile in ["https://exa$(id)mple.com/", "https://a;rm -rf x.test/", "https://`id`.test/", "https://-oX.test/", "file:///etc/passwd", "ftp://example.com/", "not a url", "https://a.test:99999/"] {
+        check(NetworkTools.target(from: hostile) == nil, "refused: \(hostile)")
+        check(NetworkTools.nmapCommand(for: hostile) == nil && NetworkTools.tsharkCommand(for: hostile) == nil, "no command from: \(hostile)")
+    }
+}
+checkNetworkCapture()
+
 print("\(checks - failures)/\(checks) checks passed")
 exit(failures == 0 ? 0 : 1)

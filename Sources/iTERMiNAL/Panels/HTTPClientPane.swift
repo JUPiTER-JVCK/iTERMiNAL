@@ -553,6 +553,23 @@ final class HTTPClientModel: ObservableObject, Identifiable {
         }
     }
 
+    /// A request the Browser's page made, loaded into the builder. Nothing is sent.
+    func loadNetworkEntry(_ entry: NetworkEntry) {
+        let spec = entry.requestSpec
+        opened = nil
+        method = spec.method
+        urlText = spec.url
+        headerFields = spec.headers.isEmpty ? [HTTPHeaderField(name: "", value: "")] : spec.headers
+        bodyText = spec.body ?? ""
+        mode = .request
+        responseTab = .body
+        var note = "Loaded from the Browser's Network list. Nothing was sent."
+        if entry.source == .navigation {
+            note += " WebKit does not tell the app what it sent for a page, so no request headers were available."
+        }
+        builderNote = note
+    }
+
     /// A plain GET of an address, ready to send. Nothing is sent.
     func loadURL(_ url: String) {
         opened = nil
