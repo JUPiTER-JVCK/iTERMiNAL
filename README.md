@@ -430,7 +430,7 @@ A tour of the app in thirty-four pictures, in five groups.
 - **Framed window with an icon rail** — one top bar and an icon rail down the
   left edge frame the content, which sits in a rounded card. The rail always
   holds Home and Workspaces, and by default a button for each of Tasks, the
-  Browser, Files, Notes, the HTTP client and Bytes. A `···` menu lists every
+  Browser, Files, Notes, the HTTP client and #HEX. A `···` menu lists every
   panel that can be pinned — those six, Automations, Skills, the Cheatsheet,
   superfile, btop, Bytes, Environment, Data and Containers — each with a
   pin that puts its icon on the rail or takes it off. Every panel is also in

@@ -21,7 +21,7 @@ TOML. Nothing is sent anywhere, and nothing it reads is run.
   recursive descent and filters (`[?(@.price < 10)]`). Extract's query box
   (`ExtractQuery`) uses it alongside CSS, XPath (`XPathLite` over `XMLTree`)
   and regular expressions.
-- **The Bytes panel's Structure tree** (`StructureTreeView`, laid out by
+- **The #HEX panel's Structure tree** (`StructureTreeView`, laid out by
   `StructureOutline`) already solves a big tree in a view. A level lists only a
   page of children until asked for more, the tree is flattened into lines in a
   lazy stack, and the line arithmetic is checked off a Mac. A tree with a
@@ -30,7 +30,7 @@ TOML. Nothing is sent anywhere, and nothing it reads is run.
   selected text (open a web address, reveal a path, **Explain Selection**).
 - **The file browser's right-click menu** has per-type entries (Quick Look,
   Analyze Log…, Markdown preview).
-- **Byte Tools** has a *Data formats* group of small converters. They are live
+- **Bytes** has a *Data formats* group of small converters. They are live
   as you type, but each is one card, not a work area.
 - There is **no YAML or TOML parser** in the app.
 
@@ -68,7 +68,7 @@ indirect enum DataNode {
 
 Each node also keeps the **byte range it came from** in the source. Then
 selecting a node highlights its text in the Source view, and clicking in Source
-selects its node — the same two-way link the Bytes panel has between dump and
+selects its node — the same two-way link the #HEX panel has between dump and
 structure.
 
 - **JSON** (and **JSON Lines**, one value per line, shown as a top-level array
@@ -104,7 +104,7 @@ Anything pasted or piped in could have been written to cause harm:
   parsers so a deep file can't exhaust the stack.
 - **Size:** up to 50 MB of text, parsed off the main thread with a progress line
   and cancellable. Larger files are refused with a pointer to `jq` and the
-  Bytes panel.
+  #HEX panel.
 - **Patterns** in filters use `JSONPath`'s own comparison operators. There is no
   regex in filters in v1.
 

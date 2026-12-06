@@ -18057,9 +18057,9 @@ func checkTypingBits() {
 }
 checkTypingBits()
 
-// MARK: - Byte Tools
+// MARK: - Bytes
 
-// The Byte Tools panel's engines: every format converts to every other through bytes, and each tool's own arithmetic
+// The Bytes panel's engines: every format converts to every other through bytes, and each tool's own arithmetic
 // (numbers of any size, bit patterns, IEEE 754 at three widths, varints, URLs, ASN.1, hashes, dates, UUIDs, tokens)
 // is checked against published test vectors and values worked out by hand.
 func checkByteTools() {
