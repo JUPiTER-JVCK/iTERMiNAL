@@ -874,9 +874,9 @@ func checkCompletingFlagsAndSubcommands() {
     check(words("ls -")?.first == "-a" && words("ls -")?.contains("-l") == true, "a tool with no subcommands")
     check(words("ls -l") == ["-l"], "typed in full")
     check(words("ls -la") == nil, "bundled short flags are not guessed at")
-    check(words("curl --c") == ["--connect-timeout", "--compressed"] && complete("curl --c")?.sharedInsertion == "--co", "curl's")
+    check(words("curl --c") == ["--connect-timeout", "--compressed", "--cookie", "--cookie-jar", "--cacert", "--cert", "--continue-at", "--config", "--create-dirs"] && complete("curl --c")?.sharedInsertion == nil, "curl's --c flags")
     check(words("curl -o ") == nil && head("curl -o x -", 2) == ["-s", "-S"], "its value, then more flags")
-    check(words("find . -n") == ["-name", "-newer", "-not"], "find's tests")
+    check(words("find . -n") == ["-name", "-newer", "-not", "-nouser", "-nogroup"], "find's tests")
     check(words("find . -name '*.txt' -")?.first == "-name", "past a quoted pattern")
     check(words("ssh -p") == ["-p"] && head("ssh -p 22 -", 2) == ["-p", "-i"] && head("ssh host -", 2) == ["-p", "-i"], "ssh's, before and after the host")
     check(words("npm ls -") == ["-g", "--depth="] && words("npm i -")?.first == "-g", "an alias finds its subcommand's flags")
@@ -21671,7 +21671,7 @@ func checkStudioLogic() {
     func fields(_ line: String) -> [CommandDraft.Field] { CommandDraft(line).forms().flatMap { $0.arguments + $0.options } }
     let find = CommandDraft("find").forms().first
     check(find?.arguments.map(\.label) == ["Where to start looking", "A path to search"], "find's arguments come from its arg lines")
-    check(find?.groups == ["Match", "Depth", "Act"], "find's flags are grouped: \(find?.groups ?? [])")
+    check(find?.groups == ["Match", "Depth", "Act", "Options"], "find's flags are grouped: \(find?.groups ?? [])")
     check(fields("grep -E x f").first { $0.id == "s0.flag.-F" }?.disabledReason == "conflicts with -E", "-E rules out -F")
     check(fields("grep x f").first { $0.id == "s0.flag.-F" }?.disabledReason == nil, "-F is free without -E")
     check(fields("grep -e x f").filter { $0.id.hasPrefix("s0.arg") }.map(\.label) == ["A file to search"], "-e takes the pattern's place")
