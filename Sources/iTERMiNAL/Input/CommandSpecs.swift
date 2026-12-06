@@ -880,12 +880,13 @@ enum CommandSpecs {
     opt | -v | Show each folder as it is made
 
     cmd ln
-    arg | What to link to
-    arg | The name of the link
-    opt | -s | Make a symbolic link
-    opt | -f | Replace an existing destination
-    opt | -i | Ask before replacing
-    opt | -v | Show each link as it is made
+    does | make a link
+    arg | What to link to | says: to {v}
+    arg | The name of the link | says: named {v}
+    opt | -s | Make a symbolic link | says: as a symbolic link
+    opt | -f | Replace an existing destination | says: replacing anything already there
+    opt | -i | Ask before replacing | says: asking before replacing
+    opt | -v | Show each link as it is made | says: showing each link
 
     cmd cat
     arg | A file to read
@@ -944,14 +945,15 @@ enum CommandSpecs {
     opt | -z, --zero-terminated | Lines end in a zero byte, not a newline
 
     cmd diff
-    arg | The first file or folder
-    arg | The second file or folder
-    opt | -u | Unified format
-    opt | -r | Compare folders recursively
-    opt | -q | Only say whether the files differ
-    opt | -w | Ignore all white space
-    opt | -b | Ignore changes in the amount of white space
-    opt | -i | Ignore upper and lower case
+    does | compare two files or folders
+    arg | The first file or folder | says: starting with {v}
+    arg | The second file or folder | says: with {v}
+    opt | -u | Unified format | says: in unified format
+    opt | -r | Compare folders recursively | says: going through folders
+    opt | -q | Only say whether the files differ | says: only saying whether they differ
+    opt | -w | Ignore all white space | says: ignoring all white space
+    opt | -b | Ignore changes in the amount of white space | says: ignoring changes in white space
+    opt | -i | Ignore upper and lower case | says: ignoring upper and lower case
 
     cmd grep
     arg | The pattern to look for | kind: regex | unless: -e, -f, --regexp=, --file=
@@ -1059,27 +1061,28 @@ enum CommandSpecs {
     opt | -ls | List matches in long format | place: after-args | group: Act
 
     cmd tar
-    arg | A file or folder
-    opt | -c, --create | Create an archive
-    opt | -x, --extract, --get | Extract an archive
-    opt | -t, --list | List what is in an archive
-    opt | -f <file>, --file=<file> | The archive to use | kind: file
-    opt | -v, --verbose | List files as they are processed
-    opt | -z, --gzip, --gunzip | Compress with gzip
-    opt | -j, --bzip2, --bzip, --bunzip2 | Compress with bzip2
-    opt | -J, --xz | Compress with xz
-    opt | -a | Pick the compression from the file name
-    opt | -C <dir>, --directory=<dir> | Change to this folder first | kind: folder
-    opt | -p, --preserve-permissions | Keep permissions when extracting
-    opt | -k, --keep-old-files | Do not overwrite existing files
+    does | work with an archive
+    arg | A file or folder | says: on {v}
+    opt | -c, --create | Create an archive | says: creating it
+    opt | -x, --extract, --get | Extract an archive | says: extracting it
+    opt | -t, --list | List what is in an archive | says: listing it
+    opt | -f <file>, --file=<file> | The archive to use | kind: file | says: using {v}
+    opt | -v, --verbose | List files as they are processed | says: listing each file
+    opt | -z, --gzip, --gunzip | Compress with gzip | says: compressed with gzip
+    opt | -j, --bzip2, --bzip, --bunzip2 | Compress with bzip2 | says: compressed with bzip2
+    opt | -J, --xz | Compress with xz | says: compressed with xz
+    opt | -a | Pick the compression from the file name | says: choosing compression from the name
+    opt | -C <dir>, --directory=<dir> | Change to this folder first | kind: folder | says: in {v}
+    opt | -p, --preserve-permissions | Keep permissions when extracting | says: keeping permissions
+    opt | -k, --keep-old-files | Do not overwrite existing files | says: without overwriting existing files
     opt | --exclude=<pattern> | Leave out files that match | kind: glob
     opt | --strip-components=<n> | Drop this many leading folders when extracting | kind: number
-    opt | --lz4 | Compress with lz4
-    opt | --zstd | Compress with zstd
+    opt | --lz4 | Compress with lz4 | says: compressed with lz4
+    opt | --zstd | Compress with zstd | says: compressed with zstd
     opt | -X <file>, --exclude-from=<file> | Leave out files matching the patterns in this file | kind: file
     opt | -T <file>, --files-from=<file> | Read the names to archive from this file | kind: file
-    opt | -O, --to-stdout | Write extracted files to the screen
-    opt | -P, --absolute-paths | Keep leading slashes in names
+    opt | -O, --to-stdout | Write extracted files to the screen | says: writing to the screen
+    opt | -P, --absolute-paths | Keep leading slashes in names | says: keeping leading slashes
     opt | -r | Append files to an archive
     opt | -u | Add files that are newer than the archived copy
     opt | -U, --unlink-first | Remove each file before extracting over it
@@ -1101,13 +1104,14 @@ enum CommandSpecs {
     opt | --version | Show the version and exit
 
     cmd unzip
-    arg | The archive to open
-    arg | What to extract
-    opt | -l | List what is in the archive
-    opt | -d <dir> | Extract into this folder
-    opt | -o | Overwrite without asking
-    opt | -n | Never overwrite existing files
-    opt | -q | Quiet
+    does | unpack a zip archive
+    arg | The archive to open | says: from {v}
+    arg | What to extract | says: taking only {v}
+    opt | -l | List what is in the archive | says: only listing what is inside
+    opt | -d <dir> | Extract into this folder | says: into {v}
+    opt | -o | Overwrite without asking | says: overwriting without asking
+    opt | -n | Never overwrite existing files | says: never overwriting existing files
+    opt | -q | Quiet | says: quietly
 
     cmd du
     does | show how much space is used
@@ -1149,13 +1153,14 @@ enum CommandSpecs {
     opt | -n | Use figures from the last read (do not ask again) | says: using the figures from the last read
 
     cmd jq
-    arg | The jq filter
-    arg | A JSON file
-    opt | -r | Print strings without quotes
-    opt | -c | Compact output, one value per line
-    opt | -s | Read all the input into one array
-    opt | -n | Use null as the input
-    opt | -S | Sort the keys of objects
+    does | filter JSON
+    arg | The jq filter | says: with {v}
+    arg | A JSON file | says: from {v}
+    opt | -r | Print strings without quotes | says: printing strings without quotes
+    opt | -c | Compact output, one value per line | says: in compact form
+    opt | -s | Read all the input into one array | says: reading all the input as one array
+    opt | -n | Use null as the input | says: with no input
+    opt | -S | Sort the keys of objects | says: with the keys sorted
 
     # --- network and remote --------------------------------------------------
     cmd curl
@@ -1871,56 +1876,59 @@ enum CommandSpecs {
     opt | -v | Print each file as it is changed
     opt | -h | Change a link itself, not what it points to
     cmd kill
-    arg | A process ID
-    opt | -s <signal> | Send this signal by name | kind: text
-    opt | -l | List the signal names
-    opt | -9 | Stop at once (KILL); the program gets no chance to clean up
-    opt | -15 | Ask politely to stop (TERM), the default
-    opt | -1 | Hang up (HUP); many programs reload their settings
-    opt | -2 | Interrupt (INT), as Control-C does
-    opt | -3 | Quit (QUIT) and dump a core file
-    opt | -KILL | Stop at once; the program gets no chance to clean up
-    opt | -TERM | Ask politely to stop, the default
-    opt | -HUP | Hang up; many programs reload their settings
-    opt | -INT | Interrupt, as Control-C does
-    opt | -STOP | Pause the process
-    opt | -CONT | Resume a paused process
+    does | send a signal
+    arg | A process ID | says: to process {v}
+    opt | -s <signal> | Send this signal by name | kind: text | says: using the signal {v}
+    opt | -l | List the signal names | says: listing the signal names
+    opt | -9 | Stop at once (KILL); the program gets no chance to clean up | says: to stop it at once
+    opt | -15 | Ask politely to stop (TERM), the default | says: asking it to stop
+    opt | -1 | Hang up (HUP); many programs reload their settings | says: to hang up
+    opt | -2 | Interrupt (INT), as Control-C does | says: to interrupt it
+    opt | -3 | Quit (QUIT) and dump a core file | says: to quit with a core dump
+    opt | -KILL | Stop at once; the program gets no chance to clean up | says: to stop it at once
+    opt | -TERM | Ask politely to stop, the default | says: asking it to stop
+    opt | -HUP | Hang up; many programs reload their settings | says: to hang up
+    opt | -INT | Interrupt, as Control-C does | says: to interrupt it
+    opt | -STOP | Pause the process | says: to pause it
+    opt | -CONT | Resume a paused process | says: to resume it
     cmd ps
-    opt | -A | Show every process
-    opt | -a | Show processes from all users
-    opt | -x | Include processes with no terminal
-    opt | -u | Show user, CPU and memory columns
-    opt | -e | Show each process's environment as well
-    opt | -r | Sort by CPU use
-    opt | -m | Sort by memory use
-    opt | -p <pid> | Only this process | kind: text
-    opt | -o <columns> | Choose the columns to show | kind: text
-    opt | -w | Use a wider line
+    does | list processes
+    opt | -A | Show every process | says: across the whole system
+    opt | -a | Show processes from all users | says: including other users' processes
+    opt | -x | Include processes with no terminal | says: including ones with no terminal
+    opt | -u | Show user, CPU and memory columns | says: with user, CPU and memory
+    opt | -e | Show each process's environment as well | says: with their environment
+    opt | -r | Sort by CPU use | says: sorted by CPU use
+    opt | -m | Sort by memory use | says: sorted by memory use
+    opt | -p <pid> | Only this process | kind: text | says: only process {v}
+    opt | -o <columns> | Choose the columns to show | kind: text | says: showing the columns {v}
+    opt | -w | Use a wider line | says: on wide lines
     opt | -C | Use raw CPU time, not decayed
-    opt | -c | Show only the program name
-    opt | -f | Full format
+    opt | -c | Show only the program name | says: showing only program names
+    opt | -f | Full format | says: in full format
     opt | -h | Repeat the header on each page
     opt | -j | Job format
-    opt | -l | Long format
+    opt | -l | Long format | says: in long format
     opt | -v | Virtual memory format
-    opt | -M | Show threads
+    opt | -M | Show threads | says: with threads
     opt | -L | List the columns -o can use
     opt | -S | Add finished children time to the parent
     opt | -T | Only processes on this terminal
     opt | -X | Skip processes with no terminal
     opt | -O <columns> | Add these columns to the default | kind: text
     opt | -G <group> | Only processes of this real group | kind: text
-    opt | -U <user> | Only processes of this user | kind: text
-    opt | -t <tty> | Only processes on this terminal | kind: text
+    opt | -U <user> | Only processes of this user | kind: text | says: for user {v}
+    opt | -t <tty> | Only processes on this terminal | kind: text | says: on terminal {v}
     cmd lsof
-    arg | A file to check
-    opt | -i <address> | Network connections, for example :8080 | kind: text
-    opt | -t | Print only process IDs
-    opt | -p <pid> | Files opened by this process | kind: text
-    opt | -u <user> | Files opened by this user | kind: text
-    opt | -P | Show port numbers, not names
-    opt | -n | Do not look up host names
-    opt | -c <name> | Processes whose command starts with this | kind: text
+    does | list open files
+    arg | A file to check | says: for {v}
+    opt | -i <address> | Network connections, for example :8080 | kind: text | says: for connections matching {v}
+    opt | -t | Print only process IDs | says: printing only process IDs
+    opt | -p <pid> | Files opened by this process | kind: text | says: held by process {v}
+    opt | -u <user> | Files opened by this user | kind: text | says: held by {v}
+    opt | -P | Show port numbers, not names | says: with port numbers
+    opt | -n | Do not look up host names | says: without looking up host names
+    opt | -c <name> | Processes whose command starts with this | kind: text | says: for commands starting with {v}
     cmd mdfind
     arg | What to search for
     opt | -name <name> | Match file names only | kind: text
@@ -1939,18 +1947,19 @@ enum CommandSpecs {
     opt | -q | Print only the summary | says: printing only the summary
     opt | -n | Show addresses, not names | says: showing addresses, not names
     cmd rsync
-    opt | -a, --archive | Keep permissions, dates and links; copy folders
-    opt | -r, --recursive | Copy folders and everything in them
-    opt | -d, --dirs | Copy folders themselves, without going into them
-    opt | -v, --verbose | Show each file as it is copied
-    opt | -z, --compress | Compress data on the way
-    opt | -n, --dry-run | Show what would be copied
-    opt | -h, --human-readable | Show sizes people can read
-    opt | -P | Show progress and keep partly copied files
-    opt | --progress | Show progress for each file
-    opt | --delete | Delete files at the destination that are not in the source | requires: -a, -r, -d
+    does | copy files with rsync
+    opt | -a, --archive | Keep permissions, dates and links; copy folders | says: keeping permissions, dates and links
+    opt | -r, --recursive | Copy folders and everything in them | says: including folders
+    opt | -d, --dirs | Copy folders themselves, without going into them | says: copying folders without their contents
+    opt | -v, --verbose | Show each file as it is copied | says: listing each file
+    opt | -z, --compress | Compress data on the way | says: compressing on the way
+    opt | -n, --dry-run | Show what would be copied | says: only showing what would be copied
+    opt | -h, --human-readable | Show sizes people can read | says: with readable sizes
+    opt | -P | Show progress and keep partly copied files | says: showing progress and keeping partial files
+    opt | --progress | Show progress for each file | says: showing progress
+    opt | --delete | Delete files at the destination that are not in the source | requires: -a, -r, -d | says: deleting files at the destination that are not in the source
     opt | --exclude=<pattern> | Leave out files that match
-    opt | -e <command> | Use this remote shell, for example ssh
+    opt | -e <command> | Use this remote shell, for example ssh | says: over {v}
     cmd tmux
     sub new, new-session | Start a new session
     sub attach, attach-session, a | Reattach to a session
@@ -1975,14 +1984,15 @@ enum CommandSpecs {
     opt | -p | Ask before running each command
     opt | -t | Print each command before running it
     cmd zip
-    arg | The archive to make
-    arg | What to put in it
-    opt | -r | Include folders and everything in them
-    opt | -e | Encrypt with a password
-    opt | -q | Run quietly
-    opt | -j | Store file names without their folders
-    opt | -x <pattern> | Leave out files that match | kind: glob
-    opt | -9 | Compress as much as possible
+    does | make a zip archive
+    arg | The archive to make | says: called {v}
+    arg | What to put in it | says: holding {v}
+    opt | -r | Include folders and everything in them | says: including folders and what is in them
+    opt | -e | Encrypt with a password | says: encrypted with a password
+    opt | -q | Run quietly | says: quietly
+    opt | -j | Store file names without their folders | says: without folder names
+    opt | -x <pattern> | Leave out files that match | kind: glob | says: leaving out {v}
+    opt | -9 | Compress as much as possible | says: compressed as much as possible
     cmd awk
     arg | The awk program, run on every line | unless: -f
     arg | A file to read
@@ -1999,20 +2009,22 @@ enum CommandSpecs {
     opt | -u | Do not buffer the output
 
     cmd which
-    arg | A command to look for
-    opt | -a | List every match, not just the first
-    opt | -s | Print nothing; the exit code says if all were found
+    does | find where a command lives
+    arg | A command to look for | says: for {v}
+    opt | -a | List every match, not just the first | says: listing every match
+    opt | -s | Print nothing; the exit code says if all were found | says: printing nothing, only the exit status
 
     cmd touch
-    arg | A file to create or update
+    does | create or update the times of a file
+    arg | A file to create or update | says: named {v}
     opt | -A <adjust> | Shift the times by this much: [-][[hh]mm]SS | kind: text
-    opt | -a | Change the access time only
-    opt | -c | Do not create a file that is missing
-    opt | -d <date> | Use this date: YYYY-MM-DDThh:mm:SS[.frac][Z] | kind: text
-    opt | -h | Change a symbolic link itself, not its target
-    opt | -m | Change the modification time only
-    opt | -r <file> | Use the times of this file | kind: file
-    opt | -t <time> | Use this time: [[CC]YY]MMDDhhmm[.SS] | kind: text
+    opt | -a | Change the access time only | says: changing only the access time
+    opt | -c | Do not create a file that is missing | says: without creating it if missing
+    opt | -d <date> | Use this date: YYYY-MM-DDThh:mm:SS[.frac][Z] | kind: text | says: using the date {v}
+    opt | -h | Change a symbolic link itself, not its target | says: changing a link itself
+    opt | -m | Change the modification time only | says: changing only the modification time
+    opt | -r <file> | Use the times of this file | kind: file | says: using the times of {v}
+    opt | -t <time> | Use this time: [[CC]YY]MMDDhhmm[.SS] | kind: text | says: using the time {v}
 
     cmd basename
     arg | A path to take the name from
