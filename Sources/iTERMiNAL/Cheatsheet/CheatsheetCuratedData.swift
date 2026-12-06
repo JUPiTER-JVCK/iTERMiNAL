@@ -2919,5 +2919,156 @@ extension CheatsheetCurated {
     ? List the files a pattern matches
     $ echo {{*.txt}}
     ~ glob wildcard
+
+    # --- nmap ----------------------------------------------------------------
+    prog nmap | Scan networks for live hosts, open ports and services
+    use nmap [scan type] [options] <targets>
+    tags network scanner ports security discovery hosts
+    sec Find hosts
+    ? Scan the most common ports of one host
+    $ nmap {{host}}
+    ~ port scan basic
+    ? List the live hosts on a network, without scanning ports
+    $ nmap -sn {{network}}
+    ~ ping sweep discover who is online
+    ? Scan a host that does not answer pings
+    $ nmap -Pn {{host}}
+    ~ blocked firewall skip discovery
+    ? List what the targets resolve to, without scanning them
+    $ nmap -sL {{network}}
+    ~ dns names reverse
+    sec Ports
+    ? Scan every port
+    $ nmap -p- {{host}}
+    ~ all 65535 full
+    ? Scan only certain ports
+    $ nmap -p 22,80,443 {{host}}
+    ~ specific selected
+    ? Scan only the most common ports, quickly
+    $ nmap -F {{host}}
+    ~ fast hundred
+    ? Scan with a SYN scan (needs root)
+    $ sudo nmap -sS {{host}}
+    ~ stealth half open
+    ? Scan UDP ports (slow, needs root)
+    $ sudo nmap -sU {{host}}
+    ~ dns snmp
+    sec Services and systems
+    ? Find out which service and version runs on each open port
+    $ nmap -sV {{host}}
+    ~ banner detect software
+    ? Guess the operating system (needs root)
+    $ sudo nmap -O {{host}}
+    ~ os fingerprint
+    ? Scan with OS, version and script detection and a traceroute
+    $ nmap -A {{host}}
+    ~ aggressive everything thorough
+    sec Scripts
+    ? Run the default scripts
+    $ nmap -sC {{host}}
+    ~ nse safe default
+    ? Check a host for known vulnerabilities
+    $ nmap --script vuln {{host}}
+    ~ cve exploit weakness
+    sec Output and speed
+    ? Save the results in all three formats
+    $ nmap -oA {{basename}} {{host}}
+    ~ xml grepable normal save
+    ? Show only the open ports
+    $ nmap --open {{host}}
+    ~ filter results
+    ? Scan faster on a network you trust
+    $ nmap -T4 {{host}}
+    ~ speed timing quick
+
+    # --- tshark --------------------------------------------------------------
+    prog tshark | Capture and analyse network packets in the terminal
+    use tshark [options]
+    tags wireshark packets pcap capture network sniffer
+    sec Capture
+    ? List the interfaces you can capture on
+    $ tshark -D
+    ~ network cards devices
+    ? Capture packets on an interface
+    $ tshark -i {{interface}}
+    ~ sniff live
+    ? Stop after a set number of packets
+    $ tshark -i {{interface}} -c {{count}}
+    ~ limit count
+    ? Capture only some traffic, with a capture filter
+    $ tshark -i {{interface}} -f "port {{port}}"
+    ~ bpf filter port host
+    ? Save a capture to a file
+    $ tshark -i {{interface}} -w {{file}}.pcapng
+    ~ write record pcap
+    ? Capture for a set time, then stop
+    $ tshark -i {{interface}} -a duration:{{seconds}} -w {{file}}.pcapng
+    ~ timed duration autostop
+    sec Read
+    ? Read a capture file
+    $ tshark -r {{file}}
+    ~ open pcap
+    ? Show only the packets that match a display filter
+    $ tshark -r {{file}} -Y "{{filter}}"
+    ~ http dns
+    ? Show the full details of every packet
+    $ tshark -r {{file}} -V
+    ~ verbose layers
+    ? Add a hex dump of every packet
+    $ tshark -r {{file}} -x
+    ~ bytes raw
+    sec Extract
+    ? Print chosen fields as columns
+    $ tshark -r {{file}} -T fields -e ip.src -e ip.dst
+    ~ csv columns addresses
+    ? Write the packets as JSON
+    $ tshark -r {{file}} -T json
+    ~ export convert
+    ? Save the files found in HTTP traffic
+    $ tshark -r {{file}} --export-objects http,{{folder}}
+    ~ objects export
+    sec Statistics
+    ? Count the conversations between hosts
+    $ tshark -r {{file}} -q -z conv,tcp
+    ~ endpoints talkers
+    ? Show traffic over time in one-second steps
+    $ tshark -r {{file}} -q -z io,stat,1
+    ~ throughput rate graph
+
+    # --- wireshark -----------------------------------------------------------
+    prog wireshark | Capture and analyse network packets in a window
+    use wireshark [options] [file]
+    tags packets pcap capture network gui analyzer
+    sec Open
+    ? Open a capture file
+    $ wireshark {{file}}
+    ~ pcap view
+    ? Open a file with a display filter already applied
+    $ wireshark -r {{file}} -Y "{{filter}}"
+    ~ prefilter
+    ? Open a file and jump to the first packet that matches
+    $ wireshark -r {{file}} -J "{{filter}}"
+    ~ go to first
+    ? Open a file without resolving names
+    $ wireshark -n {{file}}
+    ~ dns faster
+    sec Capture
+    ? List the interfaces you can capture on
+    $ wireshark -D
+    ~ network cards devices
+    ? Start capturing on an interface straight away
+    $ wireshark -k -i {{interface}}
+    ~ sniff live
+    ? Start capturing with a capture filter
+    $ wireshark -k -i {{interface}} -f "port {{port}}"
+    ~ bpf filter port host
+    ? Capture and save to a file
+    $ wireshark -k -i {{interface}} -w {{file}}.pcapng
+    ~ record write
+    sec Setup
+    ? Start with a configuration profile
+    $ wireshark -C {{profile}}
+    ~ settings preferences
+
     """#
 }
