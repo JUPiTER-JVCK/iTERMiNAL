@@ -271,7 +271,8 @@ enum CommandSpecs {
 
         func finish() {
             guard let spec = current else { return }
-            if spec.options.isEmpty && spec.subcommands.isEmpty {
+            // A tool with no flags at all (`dirname`) still has something to say about its arguments.
+            if spec.options.isEmpty && spec.subcommands.isEmpty && spec.args.isEmpty {
                 problems.append("\(spec.name) has nothing in it")
             }
             // A flag named here that the tool does not have would never be seen, and the
@@ -1779,6 +1780,258 @@ enum CommandSpecs {
     opt | -F <separator> | Split each line on this separator
     opt | -f <file> | Read the program from a file
     opt | -v <name=value> | Set a variable before the program runs
+    cmd tr
+    arg | The characters to change or delete
+    arg | What to change them into
+    opt | -C | Use every character except the ones listed
+    opt | -c | Use every value except the ones listed
+    opt | -d | Delete the listed characters
+    opt | -s | Squeeze repeats of the last list into one
+    opt | -u | Do not buffer the output
+
+    cmd which
+    arg | A command to look for
+    opt | -a | List every match, not just the first
+    opt | -s | Print nothing; the exit code says if all were found
+
+    cmd touch
+    arg | A file to create or update
+    opt | -A <adjust> | Shift the times by this much: [-][[hh]mm]SS | kind: text
+    opt | -a | Change the access time only
+    opt | -c | Do not create a file that is missing
+    opt | -d <date> | Use this date: YYYY-MM-DDThh:mm:SS[.frac][Z] | kind: text
+    opt | -h | Change a symbolic link itself, not its target
+    opt | -m | Change the modification time only
+    opt | -r <file> | Use the times of this file | kind: file
+    opt | -t <time> | Use this time: [[CC]YY]MMDDhhmm[.SS] | kind: text
+
+    cmd basename
+    arg | A path to take the name from
+    arg | A suffix to remove, or with -a more paths
+    opt | -a | Treat every argument as a path
+    opt | -s <suffix> | Remove this suffix from each name | kind: text
+
+    cmd dirname
+    arg | A path to take the folder from
+
+    cmd dscacheutil
+    arg | The value after -a, or the category after -entries
+    opt | -h | List the options
+    opt | -q <category> | Look something up | kind: choice host=host user=user group=group mount=mount protocol=protocol rpc=rpc service=service
+    opt | -a <key> | A key to look up with -q; the value follows it | kind: text | requires: -q
+    opt | -cachedump | Show an overview of the cache
+    opt | -buckets | With -cachedump, show hash bucket use | requires: -cachedump
+    opt | -entries | With -cachedump, show every entry | requires: -cachedump
+    opt | -configuration | Show the search policy and cache settings
+    opt | -flushcache | Flush the whole cache | risk: careful
+    opt | -statistics | Show cache statistics
+
+    cmd log
+    arg | A command to ask help for, or a message to emit
+    sub help | Show help for log or for one command
+    sub collect | Collect the logs into a .logarchive
+    sub config | Show or change how the logging system works | risk: careful
+    sub emit | Write a message to the system log
+    sub erase | Delete log data | risk: destructive
+    sub show | Show the stored log messages
+    sub stats | Show a breakdown of the events in the log
+    sub stream | Watch log messages as they arrive
+    sub diagnose | Print diagnostics for a log archive
+    sub repack | Copy the matching events into a new archive
+    sopt collect | --output <path> | Where to save the archive | kind: file
+    sopt collect | --start <date> | Collect from this date and time on | kind: text
+    sopt collect | --last <time> | Collect this far back: 2m, 3h or 1d | kind: text
+    sopt collect | --size <size> | Collect about this much: 100k or 20m | kind: text
+    sopt collect | --device | Collect from the first paired device
+    sopt collect | --device-name <name> | Collect from the paired device with this name | kind: text
+    sopt collect | --device-udid <udid> | Collect from the paired device with this UDID | kind: text
+    sopt collect | --directory <folder> | Read this log store, not the local one | kind: folder
+    sopt config | --reset | Put the settings back to their defaults | risk: careful
+    sopt config | --status | Show the current settings
+    sopt config | --mode <mode> | Set a mode, for example level:debug | kind: text
+    sopt config | --subsystem <name> | Act on one subsystem | kind: text
+    sopt config | --category <name> | Act on one category of the subsystem | kind: text | requires: --subsystem
+    sopt config | --process <pid> | Act on one process | kind: number
+    sopt emit | --type <type> | The kind of message to write | kind: choice debug=debug info=info default=default error=error fault=fault signpost-event=signpost-event signpost-begin=signpost-begin signpost-end=signpost-end
+    sopt emit | --subsystem <name> | The subsystem to log under | kind: text
+    sopt emit | --category <name> | The category within the subsystem | kind: text | requires: --subsystem
+    sopt emit | --signpost-id <id> | Match a signpost begin with its end | kind: number
+    sopt emit | --public | Write the message as public, not private | risk: careful
+    sopt erase | --all | Also delete time-to-live data, faults and errors | risk: destructive
+    sopt erase | --ttl | Delete only the time-to-live data | risk: destructive
+    sopt show | --archive <archive> | Read this .logarchive | kind: file
+    sopt show | --file <file> | Read this .tracev3 file | kind: file
+    sopt show, stats | --pager, --no-pager | Page the output through less, or do not
+    sopt show, stats, stream, repack | --predicate <filter> | Keep only events that match this filter | kind: text
+    sopt show, stream | --process <process> | Keep only this process, by pid or name | kind: text
+    sopt show, stream | --source | Include symbol names and source lines
+    sopt show | --style <style> | How to print each event | kind: choice default=default compact=compact json=json ndjson=ndjson syslog=syslog
+    sopt show, stream | --color <when> | When to colour the output | kind: choice auto=auto always=always none=none
+    sopt show | --directory <folder> | Read this log store, not the local one | kind: folder
+    sopt show, stats | --start <date> | Start from this date and time | kind: text
+    sopt show, stats | --end <date> | Stop at this date and time | kind: text
+    sopt show, stats | --last <time> | Only this far back: 2m, 3h, 1d or boot | kind: text
+    sopt show | --timezone <zone> | Show times in local time or this time zone | kind: text
+    sopt show | --info, --no-info | Show info messages, or hide them
+    sopt show | --debug, --no-debug | Show debug messages, or hide them
+    sopt show | --signpost, --no-signpost | Show signposts, or hide them
+    sopt show | --loss, --no-loss | Show loss events, or hide them
+    sopt stats, diagnose, repack | --archive <archive> | Use this .logarchive | kind: file
+    sopt stats | --sort <by> | Sort the tables by events or bytes | kind: choice events=events bytes=bytes
+    sopt stats | --count <count> | Show this many lines of each table, or all | kind: text
+    sopt stats | --style <style> | How to print the statistics | kind: choice human=human json=json
+    sopt stats | --overview | Show statistics for the whole archive
+    sopt stats | --per-book | Show statistics for each book of the archive
+    sopt stats | --per-file | Show statistics for each file of the archive
+    sopt stats | --sender <sender> | Show statistics for one sender image | kind: text
+    sopt stats, diagnose | --process <process> | Limit to one originating process | kind: text
+    sopt stream | --level <level> | Show messages at this level and below | kind: choice default=default info=info debug=debug
+    sopt stream | --style <style> | How to print each event | kind: choice default=default compact=compact json=json syslog=syslog
+    sopt stream | --timeout <time> | Stop after this long: 30, 5m, 1h or 1d | kind: text
+    sopt stream | --type <type> | Only this kind of event | kind: choice activity=activity log=log trace=trace
+    sopt diagnose, repack | --verbose | Print extra debugging output
+    sopt diagnose | --json | Print the result as JSON
+    sopt diagnose | --all | Print every diagnostic
+    sopt diagnose | --erase | Print when logd purged the archive
+    sopt diagnose | --logd-starts | Print when logd started
+    sopt diagnose | --time | Print when each log book began
+    sopt diagnose | --quarantine | Print quarantine details for each process
+    sopt repack | --no-timeout | Remove the five-minute limit
+    sopt repack | --fatal-warnings | Treat warnings as errors and stop
+    sopt repack | --mutate | Change the archive itself, with no way back | risk: destructive
+    sopt repack | --skip-uuid-purge | Keep unused UUIDs in the new archive
+
+    cmd env
+    arg | A NAME=value to set, or the command to run
+    opt | -0 | End each line with NUL, not a newline
+    opt | -i | Start with an empty environment
+    opt | -C <folder> | Run the command in this folder | kind: folder
+    opt | -P <folders> | Search these folders, colon-separated, for the command | kind: text
+    opt | -S <string> | Split the string into separate arguments | kind: text
+    opt | -u <name> | Remove this variable first | kind: text
+    opt | -v | Print each step (twice for more)
+
+    cmd date
+    arg | A +format to print, or a new date to set
+    opt | -f <format> | Read the date to show with this strptime format | kind: text
+    opt | -I, -Idate, -Ihours, -Iminutes, -Iseconds, -Ins | Print in ISO 8601, down to the unit named | conflicts: -R
+    opt | -j | Do not set the date
+    opt | -n | Accepted and ignored
+    opt | -R | Print in RFC 2822 format | conflicts: -I
+    opt | -r <time> | Show a time in seconds since 1970, or a file's | kind: text
+    opt | -u | Use UTC
+    opt | -v <change> | Adjust the date: +1d, -2H, 1m, -fri | kind: text
+    opt | -z <zone> | Show the time in this time zone | kind: text
+
+    cmd less
+    arg | A file to page through
+    opt | -?, --help | Show the help
+    opt | -V, --version | Show the version
+    opt | -a, --search-skip-screen | Searches start after the screen, not at its top
+    opt | -A, --SEARCH-SKIP-SCREEN | Searches start after the last match
+    opt | -b <n>, --buffers=<n> | Use this many kilobytes of buffer | kind: signed-number
+    opt | -B, --auto-buffers | Do not grow the buffer for piped input
+    opt | -c, --clear-screen | Repaint from the top instead of scrolling
+    opt | -C, --CLEAR-SCREEN | Like -c, but clear the screen first
+    opt | -d, --dumb | Do not complain that the terminal is dumb
+    opt | -D <xcolor>, --color=<xcolor> | Set a colour: a letter, then the colour | kind: text
+    opt | -e, --quit-at-eof | Quit the second time the end is reached
+    opt | -E, --QUIT-AT-EOF | Quit the first time the end is reached
+    opt | -f, --force | Open folders and special files too
+    opt | -F, --quit-if-one-screen | Quit at once if the file fits on one screen
+    opt | -g, --hilite-search | Highlight only the last match found
+    opt | -G, --HILITE-SEARCH | Highlight no matches
+    opt | -h <n>, --max-back-scroll=<n> | Scroll back at most this many lines | kind: number
+    opt | -i, --ignore-case | Ignore case in searches with no capital letters
+    opt | -I, --IGNORE-CASE | Ignore case in every search
+    opt | -j <n>, --jump-target=<n> | Put a found line on this screen line | kind: text
+    opt | -J, --status-column | Show a column that marks matched lines
+    opt | -k <file>, --lesskey-file=<file> | Read key bindings from this lesskey file | kind: file
+    opt | --lesskey-src=<file> | Read key bindings from this lesskey source file | kind: file
+    opt | --lesskey-content=<text> | Take the key bindings from this text | kind: text
+    opt | -K, --quit-on-intr | Quit when Ctrl-C is pressed
+    opt | -L, --no-lessopen | Ignore the LESSOPEN variable
+    opt | -m, --long-prompt | Use the medium prompt
+    opt | -M, --LONG-PROMPT | Use the long prompt
+    opt | -n, --line-numbers | Do not calculate line numbers
+    opt | -N, --LINE-NUMBERS | Show a line number on every line
+    opt | -o <file>, --log-file=<file> | Copy piped input to this file, asking before replacing it | kind: file
+    opt | -O <file>, --LOG-FILE=<file> | Copy piped input to this file, replacing it | kind: file | risk: careful
+    opt | -p <pattern>, --pattern=<pattern> | Start at the first match of this pattern | kind: regex
+    opt | -P <prompt>, --prompt=<prompt> | Change the prompt | kind: text
+    opt | -q, --quiet, --silent | Do not ring the bell
+    opt | -Q, --QUIET, --SILENT | Never ring the bell
+    opt | -r, --raw-control-chars | Show control characters as they are
+    opt | -R, --RAW-CONTROL-CHARS | Show colour codes, and keep the screen tidy
+    opt | -s, --squeeze-blank-lines | Squeeze runs of blank lines into one
+    opt | -S, --chop-long-lines | Cut long lines instead of wrapping them
+    opt | -t <tag>, --tag=<tag> | Start at this tag | kind: text
+    opt | -T <file>, --tag-file=<file> | Read tags from this file | kind: file
+    opt | -u, --underline-special | Show backspace and carriage return as underline
+    opt | -U, --UNDERLINE-SPECIAL | Show tabs, backspaces and returns as ^ codes
+    opt | -w, --hilite-unread | Highlight the first new line after a forward move
+    opt | -W, --HILITE-UNREAD | Highlight the first new line after any move
+    opt | -x <n>, --tabs=<n> | Set the tab stops, for example 4 or 4,8 | kind: text
+    opt | -X, --no-init | Leave the screen as it was when less quits
+    opt | -y <n>, --max-forw-scroll=<n> | Scroll forward at most this many lines | kind: number
+    opt | -z <n>, --window=<n> | Scroll this many lines per page | kind: signed-number
+    opt | --quotes=<cc> | Set the open and close quote characters | kind: text
+    opt | -~, --tilde | Do not show ~ on lines past the end
+    opt | -# <n>, --shift=<n> | Scroll sideways this many columns | kind: text
+    opt | --exit-follow-on-close | Stop following a file when it is closed
+    opt | --file-size | Work out the file size at the start
+    opt | --follow-name | Follow the file by name, not by descriptor
+    opt | --header=<lines,cols,start> | Keep this many top lines and columns fixed | kind: text
+    opt | --incsearch | Search as you type
+    opt | --intr=<c> | Use this character to interrupt, not Ctrl-C | kind: text
+    opt | --line-num-width=<n> | Make the line number column this wide | kind: number
+    opt | --match-shift=<n> | Keep a match this many columns from the edge | kind: number
+    opt | --modelines=<n> | Look at this many lines for a vim modeline | kind: number
+    opt | --mouse | Scroll with the mouse wheel
+    opt | --MOUSE | Scroll with the mouse wheel, reversed
+    opt | --no-keypad | Do not send the keypad on and off codes
+    opt | --no-histdups | Keep no duplicate lines in the history
+    opt | --no-number-headers | Do not number the header lines
+    opt | --no-search-header-lines | Searches skip the header lines
+    opt | --no-search-header-columns | Searches skip the header columns
+    opt | --no-search-headers | Searches skip headers entirely
+    opt | --no-vbell | Do not flash the screen as a bell
+    opt | --proc-backspace | Show backspace as a ^H code
+    opt | --PROC-BACKSPACE | Process backspaces as overstrikes
+    opt | --proc-return | Show carriage return as a ^M code
+    opt | --PROC-RETURN | Process carriage returns as overstrikes
+    opt | --proc-tab | Show tabs as ^I codes
+    opt | --PROC-TAB | Show tabs as spaces
+    opt | --redraw-on-quit | Redraw the last screen when less quits
+    opt | --rscroll=<c> | Mark cut-off lines with this character | kind: text
+    opt | --save-marks | Keep marks between runs
+    opt | --search-options=<flags> | Set search options, for example W or E | kind: text
+    opt | --show-preproc-errors | Show errors from the preprocessor
+    opt | --status-col-width=<n> | Make the status column this wide | kind: number
+    opt | --status-line | Colour the whole line for a status mark
+    opt | --use-backslash | Take a backslash in options as an escape
+    opt | --use-color | Use colour for the prompt, search and so on
+    opt | --wheel-lines=<n> | Scroll this many lines per wheel step | kind: number
+    opt | --wordwrap | Wrap long lines at spaces
+
+    cmd stat
+    arg | A file to describe
+    opt | -F | Mark each name by type: / * @ = |, in -l style | conflicts: -f, -r, -s, -x
+    opt | -L | Follow a symbolic link to its target
+    opt | -f <format> | Print only these fields, for example %z %N | kind: text | conflicts: -l, -r, -s, -x
+    opt | -l | Print like ls -lT | conflicts: -r, -s, -x
+    opt | -n | Do not add a newline after each output
+    opt | -q | Hide failure messages
+    opt | -r | Print raw numbers, times as seconds | conflicts: -s, -x
+    opt | -s | Print as shell variable assignments | conflicts: -x
+    opt | -t <format> | Print times with this strftime format | kind: text
+    opt | -x | Print in the longer Linux style
+
+    cmd tee
+    arg | A file to write a copy to
+    opt | -a | Add to the files instead of replacing them
+    opt | -i | Ignore Ctrl-C
+
     # Pipeline staples with no Cheatsheet page of their own.
     cmd uniq
     arg | A file to read

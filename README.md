@@ -593,11 +593,11 @@ A tour of the app in thirty-four pictures, in five groups.
 - **Cheatsheet** — a panel on the right, from the rail's `···` menu (pin it to
   the rail, or open it from the panels menu or the command palette): programs on the left and, for the one you
   pick, its flags and the commands people reach for, each with a line on what it
-  does. 48 programs have pages written for this app, for the BSD versions of the
+  does. 82 programs have pages written for this app, for the BSD versions of the
   tools macOS ships; for any other program the **Manual** section shows the manual
   page installed on this Mac. The **Flags** list is the table the composer
   completes from when you press Tab, so a flag is written down once: it covers
-  54 tools, among them the macOS network and system ones (`ipconfig`,
+  82 tools, among them the macOS network and system ones (`ipconfig`,
   `networksetup`, `scutil`, `pmset`, `launchctl`, `diskutil`, `tmutil` and
   others), written from Apple's own manual pages and checked against them. For
   everything else the page has a **Manual (from this Mac)** section: the
