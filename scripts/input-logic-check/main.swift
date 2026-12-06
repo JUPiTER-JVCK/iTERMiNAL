@@ -8172,6 +8172,19 @@ func checkTheCheatsheet() {
     check(Set(library.programs.map(\.name)).count == library.programs.count, "no program is on two pages")
     check(library.programs.map { $0.name.lowercased() } == library.programs.map { $0.name.lowercased() }.sorted(),
           "the programs are in order, ignoring case")
+    // A tool the composer completes should be listed in the Cheatsheet too. These have a `cmd` block in
+    // CommandSpecs but no page of their own yet; they are named here so that leaving a page out is a
+    // decision and not an accident. Add a page, then take the tool off this list.
+    let noPageYet: Set<String> = [
+        "ipconfig", "ifconfig", "networksetup", "scutil", "route", "arp", "netstat", "traceroute", "pmset", "launchctl",
+        "mdutil", "softwareupdate", "tmutil", "hdiutil", "plutil", "xattr", "say", "screencapture", "sips",
+        "uniq", "cut", "echo",
+    ]
+    let ownPages = Set(library.programs.map(\.name))
+    let pageless = Set(CommandSpecs.toolNames).subtracting(ownPages).subtracting(noPageYet)
+    check(pageless.isEmpty, "every tool the composer completes has a Cheatsheet page, or is named in noPageYet: \(pageless.sorted())")
+    check(noPageYet.isSubset(of: Set(CommandSpecs.toolNames)) && noPageYet.isDisjoint(with: ownPages),
+          "noPageYet holds only tools in the table that still have no page: \(noPageYet.subtracting(CommandSpecs.toolNames).sorted()) \(noPageYet.intersection(ownPages).sorted())")
     let thin = library.programs.filter { $0.examples.count < 4 }.map(\.name)
     check(thin.isEmpty, "every page has recipes to show: \(thin)")
     for program in library.programs {
