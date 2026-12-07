@@ -298,6 +298,9 @@ jobs:
             Sources/iTERMiNAL/Bytes/Structure/JPEGParser.swift \
             Sources/iTERMiNAL/Bytes/Structure/MP4Parser.swift \
             Sources/iTERMiNAL/Bytes/Structure/PDFParser.swift \
+            Sources/iTERMiNAL/Bytes/Structure/PDFFilters.swift \
+            Sources/iTERMiNAL/Bytes/Structure/PDFFindings.swift \
+            Sources/iTERMiNAL/Bytes/Structure/EmbeddedFiles.swift \
             Sources/iTERMiNAL/Bytes/Structure/GIFParser.swift \
             Sources/iTERMiNAL/Bytes/Structure/BMPParser.swift \
             Sources/iTERMiNAL/Bytes/Structure/ICOParser.swift \

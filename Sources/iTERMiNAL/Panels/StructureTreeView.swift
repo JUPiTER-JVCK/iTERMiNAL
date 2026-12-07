@@ -11,6 +11,9 @@ struct StructureTreeView: View {
     @ObservedObject var model: BytesViewerModel
     let theme: Theme
     let accent: Color
+    /// The finding last clicked, whose words are shown under the list of them.
+    @State private var shownFinding: StructureFinding?
+    @State private var findingsCollapsed = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -64,11 +67,70 @@ struct StructureTreeView: View {
                         .foregroundStyle(Color.red)
                         .lineLimit(3)
                 }
+                if !result.outcome.findings.isEmpty {
+                    findings(result.outcome.findings)
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 10)
             .padding(.vertical, 6)
             .background(theme.surface)
+        }
+    }
+
+    /// What in the file is worth a look before it is opened elsewhere: a line each, and a click on one
+    /// selects the object it is in.
+    private func findings(_ list: [StructureFinding]) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Button {
+                findingsCollapsed.toggle()
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: findingsCollapsed ? "chevron.right" : "chevron.down")
+                        .font(.system(size: 8, weight: .semibold))
+                    Text(list.count == 1 ? "1 thing worth a look" : "\(list.count) things worth a look")
+                        .font(.system(size: 11, weight: .medium))
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(theme.textSecondary)
+            .padding(.top, 3)
+            .help("Found by the names the file uses for them. Nothing in the file is run to find them.")
+            if !findingsCollapsed {
+                ForEach(Array(list.enumerated()), id: \.offset) { _, finding in
+                    Button {
+                        shownFinding = finding
+                        model.showFinding(finding)
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: finding.level == .caution ? "exclamationmark.triangle.fill" : "info.circle")
+                                .font(.system(size: 10))
+                                .foregroundStyle(finding.level == .caution ? Color.orange : theme.textSecondary)
+                                .frame(width: 14)
+                            Text(finding.title)
+                                .font(.system(size: 11))
+                                .foregroundStyle(theme.textPrimary)
+                                .lineLimit(1)
+                            Spacer(minLength: 0)
+                        }
+                        .padding(.vertical, 1)
+                        .background(shownFinding == finding ? accent.opacity(0.18) : Color.clear)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .help(finding.detail)
+                    .accessibilityLabel("\(finding.level == .caution ? "Caution" : "Note"): \(finding.title)")
+                }
+                if let shown = shownFinding, list.contains(shown) {
+                    Text(shown.detail)
+                        .font(.system(size: 11))
+                        .foregroundStyle(theme.textSecondary)
+                        .lineLimit(5)
+                        .textSelection(.enabled)
+                        .padding(.leading, 20)
+                }
+            }
         }
     }
 
@@ -171,6 +233,11 @@ struct StructureTreeView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .contextMenu {
+                if let export = node.export {
+                    exportButtons(export)
+                }
+            }
         }
         .background(isFocused ? accent.opacity(0.22) : Color.clear)
     }
@@ -213,11 +280,35 @@ struct StructureTreeView: View {
                     .foregroundStyle(theme.textSecondary)
                     .lineLimit(4)
             }
+            if let export = node.export {
+                HStack(spacing: 12) {
+                    exportButtons(export)
+                    if model.isExporting {
+                        ProgressView()
+                            .controlSize(.mini)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .buttonStyle(.plain)
+                .font(.system(size: 11))
+                .foregroundStyle(accent)
+                .disabled(model.isExporting)
+                .padding(.top, 2)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
         .background(theme.surface)
+    }
+
+    /// Save the bytes a field stands for, or open them in the panel as a file of their own.
+    @ViewBuilder
+    private func exportButtons(_ export: FieldExport) -> some View {
+        Button("Save \(export.what)…") { model.export(export, to: .saveAs) }
+            .help("Write these bytes to a file, named \(export.suggestedName) unless you change it")
+        Button("Open in #HEX") { model.export(export, to: .openHere) }
+            .help("Open these bytes in this panel as a file of their own, in place of this one")
     }
 
     // MARK: Words and colours

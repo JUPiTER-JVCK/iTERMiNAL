@@ -2,9 +2,18 @@ import SwiftUI
 import AppKit
 
 /// How the bytes are shown: written in a base, as the bits in them, beside the fields
-/// the file's format says they make up, or as a map of what kind of bytes are where.
+/// the file's format says they make up, as a map of what kind of bytes are where, or as
+/// the files found inside the file.
 enum BytesMode: String, CaseIterable, Hashable {
-    case hex, bits, structure, map
+    case hex, bits, structure, map, files
+}
+
+/// Where the Files outlook has got to with the open file.
+enum EmbeddedFilesState {
+    case idle
+    /// Looking through the file, this far along: 0 to 1.
+    case scanning(Double)
+    case ready(EmbeddedScan)
 }
 
 /// Where the Structure outlook has got to with the open file.
@@ -196,11 +205,24 @@ final class BytesViewerModel: ObservableObject {
     /// The file as it was opened, which the map's pass reads a copy of.
     private var openedSource: FileByteSource?
 
+    // MARK: Files inside
+
+    /// The look through the file for files inside it. It reads the whole file, so it is not begun
+    /// until the outlook is looked at.
+    @Published private(set) var embedded: EmbeddedFilesState = .idle
+    private var embeddedCancellation: ParseCancellation?
+    /// What the last Save As or Open in #HEX of a part of the file did, until it is dismissed.
+    @Published private(set) var exportNote: String?
+    @Published private(set) var isExporting = false
+    /// The file the last Open in #HEX of a part wrote, removed when the next one is.
+    private var extractedFile: URL?
+
     @Published var mode: BytesMode = BytesViewerModel.storedMode() {
         didSet {
             UserDefaults.standard.set(mode.rawValue, forKey: "bytes.mode")
             if mode == .structure { followSelection(scroll: true) }
             if mode == .map { startMapIfNeeded() }
+            if mode == .files { startEmbeddedIfNeeded() }
         }
     }
     /// The base of the cells in the Hex outlook; Bits is always binary.
@@ -265,7 +287,9 @@ final class BytesViewerModel: ObservableObject {
             startStructure(source)
             openedSource = source
             resetMap()
+            resetEmbedded()
             if mode == .map { startMapIfNeeded() }
+            if mode == .files { startEmbeddedIfNeeded() }
         case .failure(let why):
             refusal = BytesRefusal(name: url.lastPathComponent, why: why)
         }
@@ -276,7 +300,13 @@ final class BytesViewerModel: ObservableObject {
         parseCancellation = nil
         openedSource = nil
         resetMap()
+        resetEmbedded()
+        exportNote = nil
         buffer = nil
+        if let extracted = extractedFile {
+            try? FileManager.default.removeItem(at: extracted)
+            extractedFile = nil
+        }
         fileURL = nil
         selection = nil
         reveal = nil
@@ -399,6 +429,181 @@ final class BytesViewerModel: ObservableObject {
         selection = ByteSelection(anchor: first, head: end)
         focusedNode = node
         reveal = BytesRevealRequest(offset: first, centered: true)
+    }
+
+    /// Shows a finding: selects the bytes of the object it is in, and brings that object into view in the tree.
+    func showFinding(_ finding: StructureFinding) {
+        guard case .ready(let result) = structure else { return }
+        if let id = finding.nodeID, let node = result.outcome.roots.first(where: { $0.id == id }) {
+            selectNode(node)
+            // Make the top level long enough to list it, without opening it.
+            let found = StructureOutline.reveal(offset: node.offset, in: result.outcome.roots, limits: rowLimits)
+            if let raised = found.limits[""], raised != rowLimits[""] {
+                rowLimits[""] = raised
+                rebuildRows()
+            }
+            structureScroll = StructureScrollRequest(nodeID: node.id)
+        } else {
+            selectRange(offset: finding.offset, length: finding.length)
+            followSelection(scroll: true)
+        }
+    }
+
+    /// Selects `length` bytes from `offset` and brings them into view: a file found inside this one, from a click on it.
+    func selectRange(offset: Int64, length: Int64) {
+        guard let buffer, buffer.length > 0 else { return }
+        let last = buffer.length - 1
+        let first = min(max(offset, 0), last)
+        let end = min(max(offset + max(length, 1) - 1, first), last)
+        selection = ByteSelection(anchor: first, head: end)
+        reveal = BytesRevealRequest(offset: first, centered: true)
+    }
+
+    // MARK: Saving a part of the file
+
+    /// Where the bytes of a part go: a file the person chooses, or a file of its own opened here in place of this one.
+    enum ExportDestination {
+        case saveAs
+        case openHere
+    }
+
+    /// Writes the bytes `export` stands for — a run of this file, or a stream decoded — to a file. Saving asks where;
+    /// opening here writes a private file in the temporary folder and opens it in the panel, which a file with
+    /// changes not yet saved is not given up for.
+    func export(_ export: FieldExport, to destination: ExportDestination) {
+        guard let buffer, !isExporting else { return }
+        exportNote = nil
+        let target: URL
+        switch destination {
+        case .saveAs:
+            let panel = NSSavePanel()
+            panel.nameFieldStringValue = export.suggestedName
+            panel.canCreateDirectories = true
+            panel.message = "Save \(export.what.lowercased()) from \(fileName)"
+            guard panel.runModal() == .OK, let url = panel.url else { return }
+            // The bytes are read from the open file as they are written, so it cannot be written over with them.
+            if let open = fileURL, url.resolvingSymlinksInPath().standardizedFileURL == open.resolvingSymlinksInPath().standardizedFileURL {
+                exportNote = "\(fileName) is the file these bytes are read from: save them under another name."
+                return
+            }
+            target = url
+        case .openHere:
+            if buffer.isDirty {
+                exportNote = "Save or revert the changes to \(fileName) first: opening this would close it."
+                return
+            }
+            target = FileManager.default.temporaryDirectory.appendingPathComponent("iTERMiNAL-\(UUID().uuidString)-\(export.suggestedName)")
+        }
+        // A run of the file is read as the dump shows it, edits and all, since that is what the tree and the list were made from.
+        let source: ByteSource = EditedBytesSource(buffer)
+        isExporting = true
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let outcome = BytesViewerModel.write(export, from: source, to: target, isPrivate: destination == .openHere)
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.isExporting = false
+                switch outcome {
+                case .success(let written):
+                    switch destination {
+                    case .saveAs:
+                        self.exportNote = "Saved \(target.lastPathComponent) (\(FieldText.bytes(written)))."
+                    case .openHere:
+                        // The panel was closed while the bytes were written: nothing to open them in place of.
+                        guard self.fileURL != nil else {
+                            try? FileManager.default.removeItem(at: target)
+                            return
+                        }
+                        self.open(url: target)
+                        if self.fileURL == target {
+                            if let old = self.extractedFile { try? FileManager.default.removeItem(at: old) }
+                            self.extractedFile = target
+                        } else {
+                            // Refused: the file that was open stays open, and says why.
+                            try? FileManager.default.removeItem(at: target)
+                        }
+                    }
+                case .failure(let failure):
+                    if destination == .openHere { try? FileManager.default.removeItem(at: target) }
+                    self.exportNote = "\(export.what) could not be written: \(failure.words)"
+                }
+            }
+        }
+    }
+
+    func dismissExportNote() {
+        exportNote = nil
+    }
+
+    /// Writes the bytes, a few megabytes at a time for a run of the file, and says how many.
+    private static func write(_ export: FieldExport, from source: ByteSource, to url: URL, isPrivate: Bool) -> Result<Int64, FieldExport.Failure> {
+        guard FileManager.default.createFile(atPath: url.path, contents: nil, attributes: isPrivate ? [.posixPermissions: 0o600] : nil),
+              let handle = try? FileHandle(forWritingTo: url) else {
+            return .failure(FieldExport.Failure(words: "the file could not be made"))
+        }
+        defer { try? handle.close() }
+        do {
+            switch export.content {
+            case .range(let range):
+                var at = range.lowerBound
+                while at < range.upperBound {
+                    let piece = source.read(at..<min(range.upperBound, at + 4 << 20))
+                    if piece.isEmpty { return .failure(FieldExport.Failure(words: "the bytes could not be read")) }
+                    try handle.write(contentsOf: piece)
+                    at += Int64(piece.count)
+                }
+                return .success(range.upperBound - range.lowerBound)
+            case .made(let make):
+                switch make() {
+                case .success(let bytes):
+                    try handle.write(contentsOf: bytes)
+                    return .success(Int64(bytes.count))
+                case .failure(let failure):
+                    return .failure(failure)
+                }
+            }
+        } catch {
+            return .failure(FieldExport.Failure(words: error.localizedDescription))
+        }
+    }
+
+    // MARK: Files inside
+
+    private func resetEmbedded() {
+        embeddedCancellation?.cancel()
+        embeddedCancellation = nil
+        embedded = .idle
+    }
+
+    /// Begins the look for files inside this one, unless it is made or being made. Like the map's pass it reads a
+    /// source of its own, or the edits over the file when there are any.
+    private func startEmbeddedIfNeeded() {
+        guard case .idle = embedded, let shared = openedSource else { return }
+        let token = ParseCancellation()
+        embeddedCancellation = token
+        embedded = .scanning(0)
+        let edited: ByteSource? = buffer.flatMap { $0.isDirty ? EditedBytesSource($0) : nil }
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            var source: ByteSource = shared
+            if let edited {
+                source = edited
+            } else if case .success(let own) = FileByteSource.opening(path: shared.path, caching: false), own.identity == shared.identity {
+                source = own
+            }
+            var lastReport = DispatchTime.now().uptimeNanoseconds
+            let scan = EmbeddedFileScanner.scan(source, isCancelled: { token.isCancelled }) { fraction in
+                let now = DispatchTime.now().uptimeNanoseconds
+                guard now - lastReport > 80_000_000 else { return }
+                lastReport = now
+                DispatchQueue.main.async {
+                    guard let self, !token.isCancelled, case .scanning = self.embedded else { return }
+                    self.embedded = .scanning(fraction)
+                }
+            }
+            DispatchQueue.main.async {
+                guard let self, !token.isCancelled else { return }
+                self.embedded = .ready(scan)
+            }
+        }
     }
 
     // MARK: Map
@@ -637,11 +842,13 @@ final class BytesViewerModel: ObservableObject {
         // The map is of the bytes as they were too. It is made again with the tree, when the typing stops,
         // and not once for every key.
         resetMap()
+        resetEmbedded()
         reparseWork?.cancel()
         let work = DispatchWorkItem { [weak self] in
             guard let self, let buffer = self.buffer else { return }
             self.startStructure(EditedBytesSource(buffer), keepingView: true)
             if self.mode == .map { self.startMapIfNeeded() }
+            if self.mode == .files { self.startEmbeddedIfNeeded() }
         }
         reparseWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: work)
@@ -718,7 +925,9 @@ final class BytesViewerModel: ObservableObject {
             case .rewritten: savedNote = "Saved"
             }
             resetMap()
+            resetEmbedded()
             if mode == .map { startMapIfNeeded() }
+            if mode == .files { startEmbeddedIfNeeded() }
             startStructure(fresh, keepingView: true)
         case .failure:
             notice = "\(fileName) was saved, but could not be opened again."

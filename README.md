@@ -876,10 +876,23 @@ A tour of the app in thirty-four pictures, in five groups.
   from a byte order mark or without one, or 8-bit Windows-1252), how its lines end
   (LF, CRLF or CR, and whether they are mixed), and every run of bytes that is not a
   valid character, shown in the line it is in. A PDF is read from the front, as it was
-  written: the header, every object with its dictionary and its stream (skipped by
-  its length, not decoded), the cross-reference tables checked against the objects
-  they point at, the trailers, `startxref` and each `%%EOF`, so a file saved again
-  by appending shows every revision. A packet cut short by the capture, or a file cut off
+  written: the header, every object with its dictionary and its stream, the
+  cross-reference tables checked against the objects they point at, the trailers,
+  `startxref` and each `%%EOF`, so a file saved again by appending shows every
+  revision. Open a stream and it is decoded through its filters (Flate, LZW,
+  ASCIIHex, ASCII85 and RunLength, with PNG and TIFF predictors), up to 16 MB, with
+  a look at what came out; JPEG, JPEG 2000, JBIG2 and fax images are left as they
+  are, and nothing is decoded in an encrypted file. An object stream lists the
+  objects packed in it. Above the tree, what is worth a look before the PDF is
+  opened in a reader is listed, in the way peepdf and pdfid list it: JavaScript,
+  Launch actions, embedded media, actions run when it is opened or on events,
+  attached files, form submission, links to other documents and web addresses,
+  XFA forms, JBIG2 images, and names spelt with `#` escapes so that a search misses
+  them. They are found by name, in every object and every object stream that can
+  be decoded, and nothing is run; click one to go to the object it is in. Any
+  field that is a whole file or a stream (a stream as stored or decoded, an
+  attached file) can be saved, or opened in the panel on its own, from the line
+  under the tree or its context menu. A packet cut short by the capture, or a file cut off
   or lying about its lengths, ends in a field that says so. Any other file is
   named by its first bytes where they say what it is, and the dump still shows it
   all. At most the first 100,000 packets, chunks, segments or boxes are listed; the rest of the
@@ -894,6 +907,18 @@ A tour of the app in thirty-four pictures, in five groups.
   drag to put the cursor there, and the dump follows. A file up to 1 GiB is read
   whole; a bigger one is sampled, 64 KiB from each of 16,384 places, and the
   panel says so.
+  The **Files** outlook lists the files found inside the open one, the way
+  hachoir-subfile and binwalk find them: a picture in a document, an archive
+  appended to an image, a program in a firmware dump. PNG, JPEG, GIF, BMP, ZIP
+  (and so Office files, JARs and APKs), PDF, gzip, RIFF (WAV, AVI, WebP), SQLite,
+  7z, ELF, Mach-O and universal binaries, PE, MP4 and other files with an `ftyp`
+  box, and PEM blocks are found by their signatures and measured by their own
+  headers, so each comes with
+  its length and what it says it is (a size, a number of entries); one found inside
+  another is listed under it, and bytes left over after the file's own format ends
+  are pointed out. Click one to select its bytes in the dump, then **Save As…** or
+  **Open in #HEX** to look at it on its own. A file found is never run or unpacked
+  beyond what measuring its length needs.
 - **Bytes panel** — thirty-one small converters in one panel (⌥⌘K), each live as you type:
   the **Universal Converter** takes anything (text, hex, binary, octal, decimal bytes or a
   big decimal number, Base64, Base64 URL-safe, Base32, Base58, Ascii85, URL-encoded text,
@@ -2108,7 +2133,8 @@ Sources/
 │   │                search, the copy formats, editing and its safe save; Structure/ holds the parsers (PNG, JPEG, GIF, BMP,
 │   │                ICO, WebP, TIFF, MP4 and the images in its boxes, JPEG XL,
 │   │                PDF, ZIP and the deflate decoder its checks use, compound files and Word, CSV, text,
-│   │                ELF, Mach-O, pcap, pcapng, the packet dissector) and what they make; Map/ holds the
+│   │                ELF, Mach-O, pcap, pcapng, the packet dissector), the PDF stream filters and
+│   │                findings, the finder for files inside files, and what they make; Map/ holds the
 │   │                entropy, the byte map and the Hilbert curve — Foundation-only
 │   ├── HTTP/        request/response types, formatting, the site-explorer and
 │   │                Extract parsers (HTML, CSS, XPath, JSONPath, CSV, XML),

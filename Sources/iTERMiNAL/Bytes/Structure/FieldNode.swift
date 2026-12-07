@@ -50,9 +50,12 @@ struct FieldNode: Identifiable {
     /// What to know about it: why it has this value, what is wrong with it.
     var note: String?
     var children: Children
+    /// Bytes this field stands for that can be saved as a file of their own, when there are any: a stream as
+    /// it is stored, or as it is once decoded.
+    var export: FieldExport?
 
     init(id: String, name: String, offset: Int64, length: Int64, kind: Kind = .container,
-         value: String? = nil, note: String? = nil, children: Children = .none) {
+         value: String? = nil, note: String? = nil, children: Children = .none, export: FieldExport? = nil) {
         self.id = id
         self.name = name
         self.offset = offset
@@ -61,6 +64,7 @@ struct FieldNode: Identifiable {
         self.value = value
         self.note = note
         self.children = children
+        self.export = export
     }
 
     /// One past the last byte.
@@ -85,6 +89,46 @@ struct FieldNode: Identifiable {
         case .deferred(let deferred): return deferred.nodes
         }
     }
+}
+
+/// What a field's bytes can be saved as: a run of the file as it is, or bytes made from it (a stream decoded).
+/// Made only when asked for, so a tree of a thousand streams decodes none of them until one is saved.
+final class FieldExport {
+    enum Content {
+        /// These bytes of the file, as they are.
+        case range(Range<Int64>)
+        /// Bytes worked out from the file, or why they could not be.
+        case made(() -> Result<[UInt8], Failure>)
+    }
+
+    /// Why bytes could not be made, in words.
+    struct Failure: Error, Equatable {
+        let words: String
+    }
+
+    /// A file name to offer: "object-12.jpg".
+    let suggestedName: String
+    let content: Content
+    /// What the menu says: "Save Decoded Stream As…".
+    let what: String
+
+    init(suggestedName: String, what: String, content: Content) {
+        self.suggestedName = suggestedName
+        self.what = what
+        self.content = content
+    }
+
+    /// The extension for a file of the kind `FormatDetector` names, so a saved file opens in the right program.
+    static func fileExtension(forFormat id: String?) -> String {
+        guard let id else { return "bin" }
+        return renamed[id] ?? (asNamed.contains(id) ? id : "bin")
+    }
+
+    private static let renamed: [String: String] = ["jpeg": "jpg", "gzip": "gz", "zstd": "zst", "bzip2": "bz2", "midi": "mid", "sqlite": "db", "text": "txt",
+                                                    "script": "txt", "cfb": "ole", "matroska": "mkv", "pe": "exe", "macho": "macho"]
+    private static let asNamed: Set<String> = ["png", "gif", "bmp", "tiff", "webp", "pdf", "zip", "7z", "rar", "tar", "xml", "rtf", "html", "jp2", "jxl", "heic",
+                                               "avif", "mp4", "wav", "avi", "ico", "flac", "ogg", "wasm", "pcap", "pcapng", "woff", "woff2", "otf", "ps",
+                                               "class", "mp3", "xz", "lz4", "elf"]
 }
 
 /// Children that are made the first time they are asked for, and kept.
