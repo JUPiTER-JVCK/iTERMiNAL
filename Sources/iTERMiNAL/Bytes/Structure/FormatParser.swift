@@ -97,7 +97,10 @@ struct StructureResult {
 
 enum FormatRegistry {
     /// In the order they are tried.
-    static let parsers: [FormatParser.Type] = [PNGParser.self, PcapParser.self, PcapNGParser.self, JPEGParser.self, MP4Parser.self, PDFParser.self, GIFParser.self, BMPParser.self, ICOParser.self, WebPParser.self, TIFFParser.self, JXLParser.self, ZIPParser.self, ELFParser.self, MachOParser.self, CFBParser.self,
+    static let parsers: [FormatParser.Type] = [PNGParser.self, PcapParser.self, PcapNGParser.self, JPEGParser.self, MP4Parser.self, PDFParser.self, GIFParser.self, BMPParser.self, ICOParser.self, WebPParser.self, TIFFParser.self, JXLParser.self, ZIPParser.self, ELFParser.self, MachOParser.self, JavaClassParser.self, PEParser.self, CFBParser.self,
+                                                 GzipParser.self, TarParser.self, RIFFParser.self, FLACParser.self, BinaryPlistParser.self, DSStoreParser.self,
+                                                 // Late, as a file with no ID3 tag is known only by its frames.
+                                                 MP3Parser.self,
                                                  // Last, as they have no signature: what is left that reads as text.
                                                  TableParser.self, TextParser.self]
 
@@ -121,8 +124,9 @@ enum FormatRegistry {
         let identity = FormatDetector.identify(head: head, length: source.count)
         let tail = "The Hex and Bits views show every byte of any file."
         if let identity {
+            let lack = identity.hasParser ? "but not enough of it is here, or it is too broken, to take apart." : "There is no structure view for it yet."
             return StructureResult(identity: identity, outcome: ParseOutcome(),
-                                   message: "This looks like \(identity.name). There is no structure view for it yet. \(tail)")
+                                   message: "This looks like \(identity.name)\(identity.hasParser ? ", " : ". ")\(lack) \(tail)")
         }
         return StructureResult(identity: nil, outcome: ParseOutcome(),
                                message: "Nothing at the start of this file says what it is, so there is no structure to show. \(tail)")

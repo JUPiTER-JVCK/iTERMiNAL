@@ -287,6 +287,10 @@ jobs:
             Sources/iTERMiNAL/Bytes/OffsetExpression.swift \
             Sources/iTERMiNAL/Bytes/ByteInterpreter.swift \
             Sources/iTERMiNAL/Bytes/ByteExport.swift \
+            Sources/iTERMiNAL/Bytes/ByteStrings.swift \
+            Sources/iTERMiNAL/Bytes/NumberSearch.swift \
+            Sources/iTERMiNAL/Bytes/ByteCompare.swift \
+            Sources/iTERMiNAL/Bytes/ByteBookmarks.swift \
             Sources/iTERMiNAL/Bytes/Structure/FieldNode.swift \
             Sources/iTERMiNAL/Bytes/Structure/CRC32.swift \
             Sources/iTERMiNAL/Bytes/Structure/FieldList.swift \
@@ -319,6 +323,14 @@ jobs:
             Sources/iTERMiNAL/Bytes/Structure/TextParser.swift \
             Sources/iTERMiNAL/Bytes/Structure/TableParser.swift \
             Sources/iTERMiNAL/Bytes/Structure/CFBParser.swift \
+            Sources/iTERMiNAL/Bytes/Structure/GzipParser.swift \
+            Sources/iTERMiNAL/Bytes/Structure/RIFFParser.swift \
+            Sources/iTERMiNAL/Bytes/Structure/MP3Parser.swift \
+            Sources/iTERMiNAL/Bytes/Structure/FLACParser.swift \
+            Sources/iTERMiNAL/Bytes/Structure/JavaClassParser.swift \
+            Sources/iTERMiNAL/Bytes/Structure/PEParser.swift \
+            Sources/iTERMiNAL/Bytes/Structure/BinaryPlistParser.swift \
+            Sources/iTERMiNAL/Bytes/Structure/DSStoreParser.swift \
             Sources/iTERMiNAL/Bytes/Map/HilbertCurve.swift \
             Sources/iTERMiNAL/Bytes/Map/EntropyAnalysis.swift \
             Sources/iTERMiNAL/Bytes/Map/ByteMapLayout.swift \
@@ -326,6 +338,7 @@ jobs:
             Sources/iTERMiNAL/Bytes/Map/ByteMapAnalyzer.swift \
             Sources/iTERMiNAL/Bytes/Map/ByteMapText.swift \
             Sources/iTERMiNAL/Bytes/Map/ByteMapRaster.swift \
+            Sources/iTERMiNAL/Bytes/Map/DigramAnalysis.swift \
             Sources/iTERMiNAL/ByteTools/BigNumber.swift \
             Sources/iTERMiNAL/ByteTools/ByteFormats.swift \
             Sources/iTERMiNAL/ByteTools/Punycode.swift \
@@ -339,6 +352,8 @@ jobs:
             Sources/iTERMiNAL/ByteTools/Digests.swift \
             Sources/iTERMiNAL/ByteTools/TextTools.swift \
             Sources/iTERMiNAL/ByteTools/DataTools.swift \
+            Sources/iTERMiNAL/ByteTools/Demangle.swift \
+            Sources/iTERMiNAL/ByteTools/FileMode.swift \
             Sources/iTERMiNAL/ByteTools/IPTools.swift \
             Sources/iTERMiNAL/ByteTools/ByteToolRegistry.swift \
             scripts/input-logic-check/main.swift

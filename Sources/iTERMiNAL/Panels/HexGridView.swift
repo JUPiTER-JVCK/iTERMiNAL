@@ -18,6 +18,16 @@ struct HexGridStyle: Equatable {
 
 /// A file's bytes as rows: offset, cells, text. `HexGridNSView` does the work;
 /// this hands it what to show and takes back what was selected.
+/// A run of bytes the dump colours: a bookmark, or bytes that differ from the file compared with.
+struct HexGridMark: Equatable {
+    let range: Range<Int64>
+    let color: NSColor
+
+    static func color(_ rgb: UInt32) -> NSColor {
+        NSColor(srgbRed: CGFloat(rgb >> 16 & 0xFF) / 255, green: CGFloat(rgb >> 8 & 0xFF) / 255, blue: CGFloat(rgb & 0xFF) / 255, alpha: 1)
+    }
+}
+
 struct HexGridView: NSViewRepresentable {
     let buffer: ByteEditBuffer
     let radix: ByteRadix
@@ -40,6 +50,8 @@ struct HexGridView: NSViewRepresentable {
     /// Which of the eight digits of the cursor's cell a typed bit sets.
     let bitColumn: Int
     let onEdit: (HexGridEdit) -> Void
+    /// Runs of bytes to colour under the selection.
+    var marks: [HexGridMark] = []
 
     /// Which reveal request was acted on, so one that is still on the model after
     /// a redraw is not acted on again.
@@ -68,6 +80,7 @@ struct HexGridView: NSViewRepresentable {
         view.takesBits = takesBits
         view.bitColumn = bitColumn
         view.onEdit = onEdit
+        view.marks = marks
         view.update(buffer: buffer, radix: radix, requestedBytesPerRow: bytesPerRow, showsText: showsText,
                     selection: selection, style: style)
         if let reveal, reveal.id != context.coordinator.handledReveal {
@@ -130,6 +143,9 @@ final class HexGridNSView: NSView {
         didSet { if bitColumn != oldValue { needsDisplay = true } }
     }
     var onEdit: ((HexGridEdit) -> Void)?
+    var marks: [HexGridMark] = [] {
+        didSet { if marks != oldValue { needsDisplay = true } }
+    }
     /// Whether the last click was on the text column, so that typing goes there and not to the hex cells.
     private var typesInText = false
 
@@ -316,6 +332,8 @@ final class HexGridNSView: NSView {
         let data = buffer.read(windowStart..<min(buffer.length, (lastRow + 1) * perRow))
         let focused = window?.firstResponder === self
         let cellWidth = CGFloat(g.radix.cellWidth) * charWidth
+        let windowEnd = min(buffer.length, (lastRow + 1) * perRow)
+        let marksInSight = marks.filter { $0.range.lowerBound < windowEnd && $0.range.upperBound > windowStart }
 
         for row in firstRow...lastRow {
             let y = padding.height + CGFloat(Double(row) - scrollRow) * lineHeight
@@ -325,6 +343,22 @@ final class HexGridNSView: NSView {
             let from = Int(rowOffset - windowStart)
             let to = min(from + expected, data.count)
             let bytes: [UInt8] = from < to ? Array(data[from..<to]) : []
+
+            // Marks first, so that the selection shows over them.
+            for mark in marksInSight where mark.range.lowerBound < rowOffset + perRow && mark.range.upperBound > rowOffset {
+                let first = Int(max(mark.range.lowerBound, rowOffset) - rowOffset)
+                let last = Int(min(mark.range.upperBound, rowOffset + Int64(expected)) - rowOffset) - 1
+                guard first <= last else { continue }
+                mark.color.withAlphaComponent(0.28).setFill()
+                let start = x(g.cellColumn(first))
+                let end = x(g.cellColumn(last)) + cellWidth
+                NSBezierPath(rect: NSRect(x: start - 1, y: y, width: end - start + 2, height: lineHeight)).fill()
+                if g.showsText {
+                    let textStart = x(g.textColumn(first))
+                    let textEnd = x(g.textColumn(last + 1))
+                    NSBezierPath(rect: NSRect(x: textStart, y: y, width: textEnd - textStart, height: lineHeight)).fill()
+                }
+            }
 
             if let selection, let span = selection.indices(inRow: row, bytesPerRow: g.bytesPerRow) {
                 (focused ? style.selection : style.inactiveSelection).setFill()

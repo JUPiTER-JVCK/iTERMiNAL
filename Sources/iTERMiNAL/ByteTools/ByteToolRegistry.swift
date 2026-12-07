@@ -32,9 +32,9 @@ enum ByteToolGlyph: Equatable {
 /// with the universal converter in front and the usual extras behind.
 enum ByteTool: String, CaseIterable, Identifiable {
     case universal
-    case binary, decimal, hex, octal, baseN, twosComplement, bitsAndBytes, bitwise, float, varint
+    case binary, decimal, hex, octal, baseN, twosComplement, bitsAndBytes, bitwise, float, varint, fileMode
     case textConverter, utf8, asciiTable, base64, baseEncodings, urlEncoding, urlAnatomy, punycode, htmlEntities
-    case hexdump, asn1
+    case hexdump, asn1, demangle
     case hashes, timestamp, uuid, jwt, xorCiphers, morse, byteOrder, sizes, ipAddress
 
     var id: String { rawValue }
@@ -42,11 +42,11 @@ enum ByteTool: String, CaseIterable, Identifiable {
     var group: ByteToolGroup {
         switch self {
         case .universal: return .convert
-        case .binary, .decimal, .hex, .octal, .baseN, .twosComplement, .bitsAndBytes, .bitwise, .float, .varint:
+        case .binary, .decimal, .hex, .octal, .baseN, .twosComplement, .bitsAndBytes, .bitwise, .float, .varint, .fileMode:
             return .numbers
         case .textConverter, .utf8, .asciiTable, .base64, .baseEncodings, .urlEncoding, .urlAnatomy, .punycode, .htmlEntities:
             return .text
-        case .hexdump, .asn1: return .data
+        case .hexdump, .asn1, .demangle: return .data
         case .hashes, .timestamp, .uuid, .jwt, .xorCiphers, .morse, .byteOrder, .sizes, .ipAddress: return .more
         }
     }
@@ -64,6 +64,7 @@ enum ByteTool: String, CaseIterable, Identifiable {
         case .bitwise: return "Bitwise Calculator"
         case .float: return "IEEE 754 Float"
         case .varint: return "Varint / ZigZag"
+        case .fileMode: return "File Permissions"
         case .textConverter: return "Text Converter"
         case .utf8: return "Text → UTF-8"
         case .asciiTable: return "ASCII Table"
@@ -75,6 +76,7 @@ enum ByteTool: String, CaseIterable, Identifiable {
         case .htmlEntities: return "HTML Entities"
         case .hexdump: return "Hexdump"
         case .asn1: return "ASN.1 / DER"
+        case .demangle: return "Symbol Demangler"
         case .hashes: return "Hashes & Checksums"
         case .timestamp: return "Timestamps"
         case .uuid: return "UUID"
@@ -100,6 +102,7 @@ enum ByteTool: String, CaseIterable, Identifiable {
         case .bitwise: return "AND, OR, XOR, shift"
         case .float: return "Float bit breakdown"
         case .varint: return "LEB128 and zigzag"
+        case .fileMode: return "chmod, octal and rwx"
         case .textConverter: return "Encode and decode text"
         case .utf8: return "Every code point's bytes"
         case .asciiTable: return "Character reference"
@@ -111,6 +114,7 @@ enum ByteTool: String, CaseIterable, Identifiable {
         case .htmlEntities: return "&amp; and friends"
         case .hexdump: return "Offset, hex, ASCII"
         case .asn1: return "Certificates and keys"
+        case .demangle: return "C++ and Rust names"
         case .hashes: return "MD5, SHA-2, CRC, HMAC"
         case .timestamp: return "Unix time and dates"
         case .uuid: return "Read and make UUIDs"
@@ -136,6 +140,7 @@ enum ByteTool: String, CaseIterable, Identifiable {
         case .bitwise: return .text("&|")
         case .float: return .text("ƒ(x)")
         case .varint: return .text("7b")
+        case .fileMode: return .text("rwx")
         case .textConverter: return .text("Aa")
         case .utf8: return .text("U+")
         case .asciiTable: return .symbol("tablecells")
@@ -147,6 +152,7 @@ enum ByteTool: String, CaseIterable, Identifiable {
         case .htmlEntities: return .text("&;")
         case .hexdump: return .text("00")
         case .asn1: return .symbol("list.bullet.indent")
+        case .demangle: return .text("::")
         case .hashes: return .symbol("number")
         case .timestamp: return .symbol("clock")
         case .uuid: return .text("ID")
@@ -173,6 +179,7 @@ enum ByteTool: String, CaseIterable, Identifiable {
         case .bitwise: return 0x32D4C2
         case .float: return 0x2DD4A7
         case .varint: return 0xFFD60A
+        case .fileMode: return 0x9CCC65
         case .textConverter: return 0xFF375F
         case .utf8: return 0xFF6482
         case .asciiTable: return 0xFF453A
@@ -184,6 +191,7 @@ enum ByteTool: String, CaseIterable, Identifiable {
         case .htmlEntities: return 0xFF7A59
         case .hexdump: return 0xAC8E68
         case .asn1: return 0xA2845E
+        case .demangle: return 0x7986CB
         case .hashes: return 0xFF6B6B
         case .timestamp: return 0x8E8EF4
         case .uuid: return 0xDA8FFF
@@ -210,6 +218,7 @@ enum ByteTool: String, CaseIterable, Identifiable {
         case .bitwise: return ["and", "or", "xor", "not", "shift", "rotate", "mask", "nand", "nor"]
         case .float: return ["ieee", "754", "double", "single", "half", "mantissa", "exponent", "float32", "float64", "nan", "infinity"]
         case .varint: return ["leb128", "protobuf", "zigzag", "uleb", "sleb", "wasm"]
+        case .fileMode: return ["chmod", "permissions", "mode", "umask", "rwx", "setuid", "setgid", "sticky", "ls -l", "unix"]
         case .textConverter: return ["string", "encode", "decode", "text to binary", "text to hex"]
         case .utf8: return ["unicode", "code point", "emoji", "utf-16", "utf8"]
         case .asciiTable: return ["ascii", "control", "latin-1", "character", "chr"]
@@ -221,6 +230,7 @@ enum ByteTool: String, CaseIterable, Identifiable {
         case .htmlEntities: return ["html", "entity", "escape", "&amp;", "xml"]
         case .hexdump: return ["xxd", "hexdump -c", "od", "dump", "offset"]
         case .asn1: return ["der", "ber", "oid", "x509", "certificate", "pem", "tlv", "rsa"]
+        case .demangle: return ["demangle", "c++filt", "mangled", "symbol", "itanium", "rust", "_z", "nm", "backtrace", "linker"]
         case .hashes: return ["md5", "sha1", "sha256", "sha512", "crc", "crc32", "adler", "fnv", "hmac", "checksum", "digest"]
         case .timestamp: return ["unix", "epoch", "date", "time", "iso 8601", "filetime", "millis"]
         case .uuid: return ["guid", "uuid4", "uuid7", "random"]
@@ -253,6 +263,7 @@ enum ByteTool: String, CaseIterable, Identifiable {
         case .bitwise: return ["a": "202", "b": "166", "op": "and", "width": "8"]
         case .float: return ["input": "0.1", "format": "32"]
         case .varint: return ["input": "300", "hex": "AC 02"]
+        case .fileMode: return ["input": "-rwxr-xr-x", "change": "g+w,o-rx", "umask": "022"]
         case .textConverter: return ["input": "Hello", "from": "text", "to": "binary", "hexDelimiter": " ", "hexPrefix": "", "hexUpper": "0"]
         case .utf8: return ["input": "Hello wörld 🎉"]
         case .asciiTable: return ["query": "", "extended": "0"]
@@ -265,6 +276,7 @@ enum ByteTool: String, CaseIterable, Identifiable {
         case .hexdump: return ["input": "Apex: the bytes are real.", "kind": "text", "mode": "dump", "layout": "canonical", "perLine": "16", "upper": "0"]
         case .asn1: return ["input": "30 14 02 03 01 00 01 06 09 2A 86 48 86 F7 0D 01 01 01 0C 02 68 69", "mode": "parse",
                             "buildType": "integer", "buildValue": "65537", "wrap": "none"]
+        case .demangle: return ["input": "_ZNSt6vectorIiSaIiEE9push_backERKi", "verbose": "1"]
         case .hashes: return ["input": "hello", "kind": "text", "hmacKey": "", "keyKind": "text", "compare": ""]
         case .timestamp: return ["input": "", "unit": "auto"]
         case .uuid: return ["input": ""]
@@ -329,6 +341,13 @@ enum ByteTool: String, CaseIterable, Identifiable {
             default: return nil
             }
         case .varint: return ["hex": hex]
+        case .fileMode:
+            // A mode as text (`755`, `-rw-r--r--`), or the two or four bytes of a `st_mode`.
+            if isText, case .success = FileMode.parse(text) { return ["input": text, "change": ""] }
+            guard bytes.count == 2 || bytes.count == 4 else { return nil }
+            let value = bytes.reduce(UInt32(0)) { $0 << 8 | UInt32($1) }
+            guard value <= 0o177777, case .success = FileMode.parse(String(value, radix: 8)) else { return nil }
+            return ["input": String(value, radix: 8), "change": ""]
         case .textConverter:
             return ["input": hex, "from": "hex", "to": isText ? "text" : "base64"]
         case .utf8: return ["input": text]
@@ -341,6 +360,7 @@ enum ByteTool: String, CaseIterable, Identifiable {
         case .htmlEntities: return ["input": text, "mode": "encode"]
         case .hexdump: return ["input": hex, "kind": "hex", "mode": "dump"]
         case .asn1: return ["input": hex, "mode": "parse"]
+        case .demangle: return isText ? ["input": text] : nil
         case .hashes: return ["input": hex, "kind": "hex"]
         case .timestamp:
             guard bytes.count <= 8, !bytes.isEmpty else { return nil }

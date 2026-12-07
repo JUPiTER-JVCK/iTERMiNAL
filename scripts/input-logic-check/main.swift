@@ -10432,15 +10432,18 @@ func checkWhatAFileIs() {
     check(identity(structureJoin(structureASCII("MZ"), [UInt8](repeating: 0, count: 58), [0x40, 0, 0, 0], structureASCII("PE"), [0, 0])) == "pe", "a Windows program by its PE header")
     check(identity(Array("just some words\nand a second line\n".utf8)) == "text" && FormatDetector.identify(head: Array("naïve café\n".utf8), length: 12)?.detail == "valid UTF-8", "text is text, and says if it is UTF-8")
     check(identity([0x00, 0x01, 0x02, 0xFE, 0xFF, 0x10, 0x00, 0x80]) == nil && identity([]) == nil, "bytes that are nothing known are nothing")
-    check(FormatDetector.identify(head: structureBytes("89504E470D0A1A0A"), length: 100)?.hasParser == true && FormatDetector.identify(head: [0x1F, 0x8B, 0x08, 0], length: 100)?.hasParser == false && FormatDetector.identify(head: [0xFF, 0xD8, 0xFF], length: 100)?.hasParser == true,
+    check(FormatDetector.identify(head: structureBytes("89504E470D0A1A0A"), length: 100)?.hasParser == true && FormatDetector.identify(head: Array("BZh9".utf8), length: 100)?.hasParser == false && FormatDetector.identify(head: [0x1F, 0x8B, 0x08, 0], length: 100)?.hasParser == true && FormatDetector.identify(head: [0xFF, 0xD8, 0xFF], length: 100)?.hasParser == true,
           "and it says which it can take apart")
     let unknown = FormatRegistry.analyze(DataByteSource([0x01, 0x02, 0x00, 0xFF, 0x10]))
     check(unknown.identity == nil && unknown.outcome.roots.isEmpty && unknown.message.contains("Hex and Bits"), "a file nothing knows is told so, and pointed to the dump")
+    let bzip = FormatRegistry.analyze(DataByteSource(Array("BZh91AY&SY".utf8)))
+    check(bzip.identity?.id == "bzip2" && bzip.message.contains("bzip2") && bzip.message.contains("no structure view"), "a file it knows but cannot take apart is named, and the lack is said")
     let gzip = FormatRegistry.analyze(DataByteSource([0x1F, 0x8B, 0x08, 0, 0, 0]))
-    check(gzip.identity?.id == "gzip" && gzip.message.contains("gzip") && gzip.message.contains("no structure view"), "a file it knows but cannot take apart is named, and the lack is said")
+    check(gzip.identity?.id == "gzip" && gzip.message.contains("gzip") && gzip.message.contains("not enough of it"), "a file of a kind it can take apart, too short to, says so: \(gzip.message)")
     check(FormatRegistry.parserIDs == ["png", "pcap", "pcapng", "jpeg", "mp4", "pdf", "gif", "bmp", "ico", "webp", "tiff", "jxl", "heic", "avif", "jp2", "zip", "elf", "macho",
-                                       "cfb", "doc", "xls", "ppt", "msg", "msi", "csv", "text", "script", "xml", "html", "rtf", "ps"],
-          "thirty-one formats so far: four read by the MP4 parser, six by the compound file parser, six by the text parser: \(FormatRegistry.parserIDs.sorted())")
+                                       "class", "pe", "cfb", "doc", "xls", "ppt", "msg", "msi", "gzip", "tar", "wav", "avi", "riff", "flac", "bplist", "dsstore", "mp3",
+                                       "csv", "text", "script", "xml", "html", "rtf", "ps"],
+          "forty-two formats so far: four read by the MP4 parser, six by the compound file parser, three by the RIFF parser, six by the text parser: \(FormatRegistry.parserIDs.sorted())")
 }
 checkWhatAFileIs()
 
@@ -11753,6 +11756,498 @@ func checkEmbeddedFilesCost() {
     check(result.files.isEmpty && result.stoppedEarly == nil && seconds < 20, "many signatures with no end are not each searched to the end of the file: \(seconds) s")
 }
 checkEmbeddedFilesCost()
+
+func checkByteStrings() {
+    // Made by strings_fx.py: bits of text between bytes that are never text, and a small program gcc made.
+    let bytes = structureBytes("8e1897b80648656c6c6f2c20776f726c640ea91161626393af7461620968657265206f6b07a58004109c9a570069006400650020004c00450020007400650078007400088310ab0042004500200077006900640065009b07ad1481b57f454c4602010100000000000000000002003e000100000040014000000000004000000000000000d801000000000000000000004000380004004000060005000100000005000000200100000000000020014000000000002001400000000000540000000000000054000000000000000800000000000000040000000400000020010000000000002001400000000000200140000000000020000000000000002000000000000000080000000000000053e574640400000020010000000000002001400000000000200140000000000020000000000000002000000000000000080000000000000051e5746406000000000000000000000000000000000000000000000000000000000000000000000000000000000000001000000000000000040000001000000005000000474e5500020000c0040000000300000000000000f30f1efaebfe00001400000000000000017a5200017810011b0c070890010000100000001c000000d8ffffff06000000000000004743433a20285562756e74752031332e332e302d367562756e7475327e32342e30342e31292031332e332e3000002e7368737472746162002e6e6f74652e676e752e70726f7065727479002e74657874002e65685f6672616d65002e636f6d6d656e7400000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000b0000000700000002000000000000002001400000000000200100000000000020000000000000000000000000000000080000000000000000000000000000001e00000001000000060000000000000040014000000000004001000000000000060000000000000000000000000000000100000000000000000000000000000024000000010000000200000000000000480140000000000048010000000000002c000000000000000000000000000000080000000000000000000000000000002e000000010000003000000000000000000000000000000074010000000000002d00000000000000000000000000000001000000000000000100000000000000010000000300000000000000000000000000000000000000a1010000000000003700000000000000000000000000000001000000000000000000000000000000b5af07aeaf787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878970681")
+    let scan = StringScanner.scan(DataByteSource(bytes))
+    let narrow = scan.strings.filter { $0.encoding == .ascii || $0.encoding == .utf8 }
+    let wide = scan.strings.filter { $0.encoding == .utf16LittleEndian || $0.encoding == .utf16BigEndian }
+    // What GNU strings -a -n 4 -t d finds.
+    let expected: [(Int64, String)] = [(5, "Hello, world"), (25, "tab\there ok"), (464, "GCC: (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0"), (510, ".shstrtab"), (520, ".note.gnu.property"), (539, ".text"), (545, ".eh_frame"), (555, ".comment"), (953, "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx")]
+    check(narrow.map { $0.offset } == expected.map { $0.0 } && narrow.map { $0.text } == expected.map { String($0.1.prefix(400)) }, "the ASCII runs are the ones strings finds: \(narrow.map { ($0.offset, $0.text.prefix(20)) })")
+    check(narrow.allSatisfy { $0.encoding == .ascii && $0.length == Int64($0.characters) }, "plain ASCII is called ASCII, a byte a character")
+    check(narrow.last?.characters == 3000 && narrow.last?.length == 3000 && narrow.last?.text.count == 400, "a long run keeps its length, and the start of its text")
+    // GNU strings -e l finds "Wide LE text" at 43; -e b finds "BE wide" at 71, and a shorter "ide LE text" inside the first.
+    check(wide.map { $0.offset } == [43, 71] && wide.map { $0.text } == ["Wide LE text", "BE wide"]
+          && wide.map { $0.encoding } == [.utf16LittleEndian, .utf16BigEndian] && wide.map { $0.length } == [24, 14],
+          "UTF-16 in each byte order, without the shadow each casts in the other: \(wide.map { ($0.offset, $0.text, $0.encoding.title) })")
+    check(scan.stoppedEarly == nil && scan.scanned == Int64(bytes.count), "the whole file is looked through")
+
+    // UTF-8 beyond ASCII, and scripts other than Latin in UTF-16.
+    let cyrillic: [UInt8] = "Привет мир".utf16.flatMap { (unit: UInt16) -> [UInt8] in [UInt8(unit & 0xFF), UInt8(unit >> 8)] }
+    let mixed: [UInt8] = Array("\u{1}\u{1}Grüße aus Köln\u{2}\u{3}".utf8) + cyrillic + [0, 0]
+    let mixedScan = StringScanner.scan(DataByteSource(mixed))
+    check(mixedScan.strings.map { $0.text } == ["Grüße aus Köln", "Привет мир"], "UTF-8 and Cyrillic UTF-16: \(mixedScan.strings.map { $0.text })")
+    check(mixedScan.strings.first?.encoding == .utf8 && mixedScan.strings.first?.characters == 14 && mixedScan.strings.first?.length == 17, "a UTF-8 run counts characters, not bytes")
+    // A sequence that is too long for its value, a surrogate, or cut short ends the run; C1 controls are not text.
+    for (bad, words) in [([0xC0, 0xAF], "an overlong slash"), ([0xED, 0xA0, 0x80], "a surrogate"), ([0xE2, 0x82], "a cut sequence"), ([0xC2, 0x85], "a C1 control")] as [([UInt8], String)] {
+        let bytes = Array("abcd".utf8) + bad + Array("efgh".utf8)
+        let found = StringScanner.scan(DataByteSource(bytes)).strings.map { $0.text }
+        check(found == ["abcd", "efgh"], "\(words) splits the text: \(found)")
+    }
+    check(StringScanner.scan(DataByteSource(Array("abc".utf8))).strings.isEmpty
+          && StringScanner.scan(DataByteSource(Array("abc".utf8)), options: StringScanner.Options(minLength: 3)).strings.count == 1, "the shortest run is the one asked for")
+    check(StringScanner.scan(DataByteSource(bytes), options: StringScanner.Options(findsUTF16: false)).strings.allSatisfy { $0.encoding == .ascii }, "UTF-16 can be left out")
+    // Across the join of two megabyte pieces.
+    var joined = [UInt8](repeating: 0, count: (1 << 20) + 64)
+    for (i, c) in "straddling".utf8.enumerated() { joined[(1 << 20) - 5 + i] = c }
+    // The byte before is no character either way round, so the run cannot be read one byte earlier as big-endian.
+    joined[(1 << 20) + 19] = 0xFF
+    for (i, u) in "wide one".utf16.enumerated() { joined[(1 << 20) + 20 + 2 * i] = UInt8(u) }
+    let joinedScan = StringScanner.scan(DataByteSource(joined))
+    check(joinedScan.strings.map { $0.offset } == [Int64(1 << 20) - 5, Int64(1 << 20) + 20] && joinedScan.strings.map { $0.text } == ["straddling", "wide one"], "runs across the join of two pieces: \(joinedScan.strings.map { ($0.offset, $0.text) })")
+    // Stopping, the cap, and bytes that are nothing but noise.
+    var calls = 0
+    let stopped = StringScanner.scan(DataByteSource(joined), isCancelled: { calls += 1; return calls > 1 })
+    check(stopped.stoppedEarly != nil && stopped.scanned == 1 << 20, "a scan can be stopped between pieces")
+    let many = Array(String(repeating: "word\u{0}", count: 50).utf8)
+    let capped = StringScanner.scan(DataByteSource(many), options: StringScanner.Options(maxStrings: 10))
+    check(capped.strings.count == 10 && capped.stoppedEarly?.contains("first 10") == true, "the list stops at its limit and says so")
+    var random = BytesCheckRandom(seed: 99)
+    for round in 0..<40 {
+        let noise = (0..<(200 + random.below(3000))).map { _ in random.byte() }
+        let found = StringScanner.scan(DataByteSource(noise), options: StringScanner.Options(minLength: 1 + random.below(5)))
+        let bad = found.strings.first { $0.offset < 0 || $0.end > Int64(noise.count) || $0.length < 1 }
+        let sorted = zip(found.strings, found.strings.dropFirst()).allSatisfy { $0.offset <= $1.offset }
+        check(bad == nil && sorted, "random bytes \(round): every run lies in the file, in order")
+    }
+    check(StringScanner.filter(mixedScan.strings, query: "koln").map { $0.text } == ["Grüße aus Köln"] && StringScanner.filter(mixedScan.strings, query: " ").count == 2, "the list is filtered ignoring case and accents")
+}
+checkByteStrings()
+
+func checkNumberSearch() {
+    // Made by numbers_fx.py: values put with Python's struct into random bytes, and every offset at which
+    // struct.unpack_from reads a match.
+    let numberData = structureBytes("6d25cf734c49a1dd273efbffffff5bdb8d1099ec05e8fdc7c1d734777648ab73bde201825045e4dafffffffb796b9d3078e6452f2969cccdc2710c83869ecb7901023fa1ed672c9d538800cb2514a92f93791818c6ed537281b4ab4d9caf4c24252f3617c3f548403fdd44cfc0f9efe3272f85b1627f6ba24004000000000000340771fb72bd6a65b85dfaf6aa78f773967767a7539700e68ee7fdffffff6ba667885128a658859f8416d703d065ead4b6fe43878b932b10d3bd3e0f658a20090b7db1308f2b2be1ffffffffffffffff147eb307c01c32c7ae68c47613f68753b8a5c670231e4997ed4da9d7ea940032800000004633d03b4d28eaa374844d4b2922f17f96000000ef4a96a9dfd2c115379213759014a1a71caf3547b2a62268896566ffdae11f8db2a5e5fe")
+    let numberCases: [(String, NumberQuery.Kind, Bool, Bool, [Int64])] = [
+        ("-5", .int32, false, false, [10]),
+        ("-5", .int32, true, false, [40]),
+        ("513", .uint16, false, false, [64]),
+        ("3.14", .float32, false, false, [100]),
+        ("2.5", .float64, true, false, [120]),
+        ("-9000000000", .int64, false, false, [150]),
+        ("0xFFFFFFFFFFFFFFFF", .uint64, false, false, [200]),
+        ("0", .float32, true, false, [122, 123, 124, 240]),
+        ("100..200", .uint32, false, false, [240, 260]),
+        ("100..200", .uint32, false, true, [240, 260]),
+        ("-1 to 1", .int8, false, false, [11, 12, 13, 34, 40, 41, 42, 64, 74, 122, 123, 124, 125, 126, 127, 150, 155, 156, 157, 200, 201, 202, 203, 204, 205, 206, 207, 238, 241, 242, 243, 261, 262, 263, 291]),
+        ("2.4...2.6", .float64, true, false, [120]),
+    ]
+    let source = DataByteSource(numberData)
+    for (text, kind, big, aligned, expected) in numberCases {
+        guard case .success(let query) = NumberQuery.parse(text, kind: kind, bigEndian: big, aligned: aligned) else {
+            check(false, "\(text) as \(kind.title) is understood")
+            continue
+        }
+        // Every match, going forward without going round.
+        var hits: [Int64] = []
+        var from: Int64 = 0
+        while case .found(let range) = NumberSearcher.find(query, in: source, startingAt: from, direction: .forward, wraps: false, chunk: 7) {
+            hits.append(range.lowerBound)
+            check(range.count == kind.width, "a match is as long as the type")
+            from = range.lowerBound + 1
+            if hits.count > 1000 { break }
+        }
+        check(hits == expected, "\(text) as \(big ? "big" : "little")-endian \(kind.title)\(aligned ? ", aligned" : ""): \(hits), not \(expected)")
+        // And going back from the end finds them the other way round.
+        var back: [Int64] = []
+        var to = Int64(numberData.count) - 1
+        while to >= 0, case .found(let range) = NumberSearcher.find(query, in: source, startingAt: to, direction: .backward, wraps: false, chunk: 5) {
+            back.append(range.lowerBound)
+            to = range.lowerBound - 1
+            if back.count > 1000 { break }
+        }
+        check(back == expected.reversed(), "\(text) backwards: \(back)")
+        if let first = expected.first, let last = expected.last {
+            check(NumberSearcher.find(query, in: source, startingAt: last + 1, direction: .forward) == .found(first..<(first + Int64(kind.width))), "\(text): past the last, round to the first")
+        }
+    }
+    check(NumberQuery.parse("3.14", kind: .float32, bigEndian: false, aligned: false).map { $0.describe([0xC3, 0xF5, 0x48, 0x40]) } == .success("3.14"), "a match is read back as its type")
+    check(NumberQuery.parse("-5", kind: .int32, bigEndian: true, aligned: false).map { $0.describe([0xFF, 0xFF, 0xFF, 0xFB]) } == .success("-5"), "a signed value is read back with its sign")
+    // What is refused, and why.
+    let refusals: [(String, NumberQuery.Kind, NumberQuery.Failure)] = [
+        ("", .int32, .empty), ("abc", .int32, .notANumber("abc")), ("256", .uint8, .outOfRange("256")), ("-129", .int8, .outOfRange("-129")),
+        ("-1", .uint16, .outOfRange("-1")), ("5..1", .int32, .backwards), ("1e40", .float32, .outOfRange("1e40")), ("1..", .int32, .notANumber("1..")),
+        ("18446744073709551616", .uint64, .outOfRange("18446744073709551616")), ("9223372036854775808", .int64, .outOfRange("9223372036854775808")),
+    ]
+    for (text, kind, failure) in refusals {
+        let result = NumberQuery.parse(text, kind: kind, bigEndian: false, aligned: false)
+        check(result == .failure(failure), "\"\(text)\" as \(kind.title) is refused as \(failure): \(result)")
+    }
+    check(NumberQuery.parse("-9223372036854775808", kind: .int64, bigEndian: false, aligned: false).map { $0.bounds } == .success(.signed(Int64.min...Int64.min)), "the smallest Int64")
+    check(NumberQuery.parse("0x7F", kind: .int8, bigEndian: false, aligned: false).map { $0.bounds } == .success(.signed(127...127))
+          && NumberQuery.parse("1_000", kind: .uint16, bigEndian: false, aligned: false).map { $0.bounds } == .success(.unsigned(1000...1000)), "hex and underscores")
+    check(NumberSearcher.find(NumberQuery(kind: .uint32, bigEndian: false, aligned: false, bounds: .unsigned(0...0)), in: DataByteSource([0, 0, 0]), startingAt: 0, direction: .forward) == .notFound, "a file shorter than the type has no match")
+    var stops = 0
+    check(NumberSearcher.find(NumberQuery(kind: .uint8, bigEndian: false, aligned: false, bounds: .unsigned(9...9)), in: DataByteSource([UInt8](repeating: 1, count: 100)),
+                              startingAt: 0, direction: .forward, chunk: 10, isCancelled: { stops += 1; return stops > 2 }) == .cancelled, "a search can be stopped")
+}
+checkNumberSearch()
+
+func checkByteCompare() {
+    var random = BytesCheckRandom(seed: 5)
+    let size = (1 << 20) * 2 + 333
+    var a = (0..<size).map { _ in random.byte() }
+    var b = a
+    // Changes: one byte, a run, a run across the first megabyte's end, the first byte and the last shared byte.
+    for offset in [0, 17, 4096, 4097, 4098, (1 << 20) - 2, (1 << 20) - 1, 1 << 20, (1 << 20) + 1, size - 1] { b[offset] ^= 0xFF }
+    b += [1, 2, 3]
+    // A naive comparison to check against.
+    var expected: [Range<Int64>] = []
+    var start: Int64?
+    for index in 0..<size {
+        if a[index] != b[index] { if start == nil { start = Int64(index) } } else if let s = start { expected.append(s..<Int64(index)); start = nil }
+    }
+    if let s = start { expected.append(s..<Int64(size)) }
+    let result = ByteComparer.compare(DataByteSource(a), DataByteSource(b))
+    check(result.runs == expected && result.runs.count == 5, "the runs that differ, one across the join of two pieces: \(result.runs)")
+    check(result.differing == 10 && result.compared == Int64(size) && result.extra == Int64(size)..<Int64(size + 3) && !result.isIdentical, "counted, compared to the shorter end, and what only the longer has")
+    check(result.next(after: 17) == 4096..<4099 && result.next(after: Int64(size)) == 0..<1 && result.previous(before: 4096) == 17..<18 && result.previous(before: 0) == Int64(size)..<Int64(size + 3),
+          "next and previous, round at each end")
+    check(result.stops(in: 4000..<5000) == [4096..<4099] && result.stops(in: 0..<18) == [0..<1, 17..<18] && result.stops(in: 5000..<6000).isEmpty, "the runs in sight, for drawing")
+    check(ByteComparer.compare(DataByteSource(a), DataByteSource(a)).isIdentical, "a file is the same as itself")
+    let capped = ByteComparer.compare(DataByteSource(a), DataByteSource(b), maxRuns: 2)
+    check(capped.runs.count == 2 && capped.runsCapped && capped.differing == 10, "the runs listed stop at a limit, the count does not")
+    var asked = 0
+    let stopped = ByteComparer.compare(DataByteSource(a), DataByteSource(b), isCancelled: { asked += 1; return asked > 1 })
+    check(stopped.stoppedEarly != nil && stopped.compared == 1 << 20 && !stopped.isIdentical, "a comparison can be stopped")
+    a = []
+    check(ByteComparer.compare(DataByteSource(a), DataByteSource([7])).stops == [0..<1], "an empty file against one byte")
+}
+checkByteCompare()
+
+func checkByteBookmarks() {
+    var marks: [ByteBookmark] = []
+    marks.append(ByteBookmarks.make(offset: 0x40, length: 16, after: marks))
+    marks.append(ByteBookmarks.make(offset: 0x10, length: 1, after: marks))
+    marks.append(ByteBookmarks.make(offset: 0x200, length: 4, after: marks))
+    check(marks.map { $0.color } == [0, 1, 2] && marks[0].name == "0x40 · 16 bytes" && marks[1].name == "0x10", "each new bookmark takes the next colour, and is named by where it is")
+    check(ByteBookmarks.next(after: 0x10, in: marks)?.offset == 0x40 && ByteBookmarks.next(after: 0x200, in: marks)?.offset == 0x10
+          && ByteBookmarks.previous(before: 0x40, in: marks)?.offset == 0x10 && ByteBookmarks.previous(before: 0x10, in: marks)?.offset == 0x200, "next and previous, round at each end")
+    check(ByteBookmarks.within(marks, length: 0x100).count == 2, "bookmarks past the end of a shorter file are left out")
+    let suite = "bytes-bookmarks-check-\(UUID().uuidString)"
+    let defaults = UserDefaults(suiteName: suite)!
+    var store = ByteBookmarks.load(from: defaults)
+    check(store.files.isEmpty, "nothing kept to begin with")
+    store.set(marks, for: "/tmp/a.bin")
+    ByteBookmarks.save(store, to: defaults)
+    check(ByteBookmarks.load(from: defaults).bookmarks(for: "/tmp/a.bin") == marks, "kept, and read back the same")
+    for index in 0..<(ByteBookmarks.maxFiles + 5) { store.set([marks[0]], for: "/f\(index)") }
+    check(store.files.count == ByteBookmarks.maxFiles && store.files["/tmp/a.bin"] == nil && store.files["/f\(ByteBookmarks.maxFiles + 4)"] != nil, "the files changed longest ago are let go")
+    store.set([], for: "/f\(ByteBookmarks.maxFiles + 4)")
+    check(store.files["/f\(ByteBookmarks.maxFiles + 4)"] == nil && !store.order.contains("/f\(ByteBookmarks.maxFiles + 4)"), "a file with none left is forgotten")
+    defaults.set(Data("not json".utf8), forKey: ByteBookmarks.defaultsKey)
+    check(ByteBookmarks.load(from: defaults).files.isEmpty, "what cannot be read is taken for none")
+    defaults.removePersistentDomain(forName: suite)
+}
+checkByteBookmarks()
+
+func checkDigrams() {
+    let bytes = Array("abababab".utf8) + [0, 0, 0]
+    guard let digram = DigramAnalyzer.count(DataByteSource(bytes)) else { check(false, "pairs are counted"); return }
+    check(digram.pairs == 10 && digram.count(first: 0x61, second: 0x62) == 4 && digram.count(first: 0x62, second: 0x61) == 3
+          && digram.count(first: 0x62, second: 0) == 1 && digram.count(first: 0, second: 0) == 2 && !digram.sampled, "each pair counted: \(digram.pairs)")
+    // Across the join of two megabyte reads.
+    var long = [UInt8](repeating: 7, count: (1 << 20) + 2)
+    long[(1 << 20) - 1] = 1
+    long[1 << 20] = 2
+    let longCounts = DigramAnalyzer.count(DataByteSource(long))
+    check(longCounts?.pairs == UInt64(long.count - 1) && longCounts?.count(first: 1, second: 2) == 1, "the pair across the join is counted once")
+    check(DigramAnalyzer.count(DataByteSource([1])) == nil && DigramAnalyzer.count(DataByteSource(bytes), isCancelled: { true }) == nil, "one byte has no pairs; a stopped count has none")
+    let pixels = DigramAnalyzer.pixels(digram)
+    let brightest = pixels[(0x61 << 8 | 0x62) * 4 + 1]
+    check(pixels.count == 65_536 * 4 && pixels[0] == pixels[0] && pixels[(1 << 8 | 1) * 4] == 0 && pixels[(1 << 8 | 1) * 4 + 3] == 255
+          && brightest > pixels[(0x62 << 8 | 0) * 4 + 1], "a pair never seen is black, the commonest brightest")
+    check(DigramAnalyzer.describe(first: 0x61, second: 0x62, in: digram) == "0x61 'a' then 0x62 'b': 4 times (40%)"
+          && DigramAnalyzer.describe(first: 1, second: 1, in: digram) == "0x01 then 0x01: never", "the words for a pair: \(DigramAnalyzer.describe(first: 0x61, second: 0x62, in: digram))")
+}
+checkDigrams()
+
+/// Real files: gzip and tar from Python, WAV, MP3 and FLAC from ffmpeg, a class from javac, a binary plist from
+/// plistlib, and a PE and a .DS_Store built by hand to their specifications (objdump reads the PE).
+struct MoreParserFixtures {
+    static let gzipFile: [UInt8] = structureJoin(
+        structureBytes("1f8b080800f1536502ff6e6f7465732e74787400f348cdc9c9d751c84bcc4d4d51c84dcd4d4a2dd2e3f2205a10007ba098c33f0000001f8b080000f1536502ffcb48cdc9c95748afca2ce0ca186e4c001ce66bb8dc000000"))
+
+    static let tarFile: [UInt8] = structureJoin(
+        structureBytes("646f63732f"),
+        [UInt8](repeating: 0, count: 95),
+        structureBytes("303030303735350030303030303030003030303030303000303030303030303030303000313435323437373034303000303130343331002035"),
+        [UInt8](repeating: 0, count: 100),
+        structureBytes("757374617200303061646100000000000000000000000000000000000000000000000000000000007374616666"),
+        [UInt8](repeating: 0, count: 210),
+        structureBytes("646f63732f726561646d652e747874"),
+        [UInt8](repeating: 0, count: 85),
+        structureBytes("303030303634340030303030303030003030303030303000303030303030303030313000313435323437373034303000303132343136002030"),
+        [UInt8](repeating: 0, count: 100),
+        structureBytes("757374617200303061646100000000000000000000000000000000000000000000000000000000007374616666"),
+        [UInt8](repeating: 0, count: 210),
+        structureBytes("72656164206d650a"),
+        [UInt8](repeating: 0, count: 504),
+        structureBytes("646f63732f6c696e6b"),
+        [UInt8](repeating: 0, count: 91),
+        structureBytes("303030303634340030303030303030003030303030303000303030303030303030303000313435323437373034303000303133323735002032726561646d652e747874"),
+        [UInt8](repeating: 0, count: 90),
+        structureBytes("757374617200303061646100000000000000000000000000000000000000000000000000000000007374616666"),
+        [UInt8](repeating: 0, count: 210),
+        structureBytes("2e2f2e2f40506178486561646572"),
+        [UInt8](repeating: 0, count: 86),
+        structureBytes("303030303030300030303030303030003030303030303000303030303030303032313000303030303030303030303000303130323036002078"),
+        [UInt8](repeating: 0, count: 100),
+        structureBytes("7573746172003030"),
+        [UInt8](repeating: 0, count: 247),
+        structureBytes("31333620706174683d642f7878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878782e7478740a"),
+        [UInt8](repeating: 0, count: 376),
+        structureBytes("642f7878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878303030303634340030303030303030003030303030303000303030303030303030333000313435323437373034303000303336363737002030"),
+        [UInt8](repeating: 0, count: 100),
+        structureBytes("757374617200303061646100000000000000000000000000000000000000000000000000000000007374616666"),
+        [UInt8](repeating: 0, count: 210),
+        structureBytes("6c6f6e67206e616d652066696c6520636f6e74656e74730a"),
+        [UInt8](repeating: 0, count: 1512))
+
+    static let wavFile: [UInt8] = structureJoin(
+        structureBytes("52494646a001000057415645666d74201000000001000100401f0000803e0000020010004c49535434000000494e464f494152540400000041646100494e414d05000000546f6e650000495346540e0000004c61766636302e31362e31303000646174614001000000006b05320ac50db60fcd0f050e940ae40581000ffb33f67ff264f021f0bff10cf5a6f9fffe760466093b0d7e0fed0f7a0e500bd006820106fc03f70ff3a4f009f051f157f4bdf8fefd7d039208a40c370ffd0fe00e000cb507810201fddcf7adf3f3f001f0f3f0acf3dbf700fd8002b407ff0bdf0efd0f370fa40c93087d03fffdbdf857f452f109f0a3f00ff302f705fc8101cf064f0b790eed0f7f0f3b0d67097704fffea6f90df5bff121f063f07ef232f60efb8000e305940a040ecd0fb70fc50d330a6c05010095facef53bf24af033f0fbf16cf51cfa7ffff104cd09810d9c0fdf0f410ef40a5a0601018afb9af6c5f282f013f086f1b0f430f97efefa03fd08f10c5c0ff70faf0ea90b4307020283fc6ef75cf3c9f003f020f100f44bf87ffdff022408530c0d0fff0f0d0f540c2508000380fd4cf801f421f103f0"))
+
+    static let mp3File: [UInt8] = structureJoin(
+        structureBytes("494433030000000000425449543200000006000000546f6e6500545045310000000500000041646100545353450000000f0000004c61766636302e31362e3130300000000000000000000000ffe338c0000000000000000000496e666f0000000f00000005000002400080808080808080808080808080808080808080a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0ffffffffffffffffffffffffffffffffffffffff000000004c61766336302e33310000000000000000000000002402c00000000000000240d589cced0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000ffe318c4000af006d5b9410002ff4770db60060f83e0fbd408020720f83e7f1383e0fa2081c441f07df820ebbfc31c06fd218e5dfce74fbba526873859c437fc6544251ca10b7f83ffe318c40f10994290019450006f07ea07b900197112700f8980e647581dea61ef806802402a2b08a0bafff211e8aa443e1f1a6ffff90a0342509035ff894e834affffd7f81800c0ffe318c4070cf0ca380197100068018c7e50c0181cc03f40c00a03dc0c3022dcc0c07301fe0601c82000612b171c0601280dd37c6f8fffffffaeffffdf79a8cc7a371affffe675f2ffe318c40e1059269c019a3800805f47f5b97c026765c56c3a06c993675e65ce2d730bfd18f3dd80280142022230affccbbf9c3528022677fea2cd0925bffe3135c427cfa3782ad5ffe318c4070e48ca5001cf00016c6cbd7b168f93c873dc312795d3a94828b8a89b50d50c5f053a86c74e9d2a18b09f3e8de13e8db8a0b882b828e8477457452a4c414d45332e3130544147546f6e650000000000000000000000000000000000000000000000000000416461"),
+        [UInt8](repeating: 0, count: 91),
+        structureBytes("ff"))
+
+    static let flacFile: [UInt8] = structureJoin(
+        structureBytes("664c614300000022024002400000cb0000cb01f400f000000190229589928a80ff950243244b1017f56f0400004a0d0000004c61766636302e31362e313030030000000a0000007469746c653d546f6e650a0000006172746973743d41646115000000656e636f6465723d4c61766636302e31362e313030810020"),
+        [UInt8](repeating: 0, count: 8193),
+        structureBytes("fff8740800018f244e0000056b0a320dc50fb60fcd0e050a94e599cabe6c54bfaf1072df30c12cff1e002992890a08c590c2395161308b226ba6b944490b2d77a6118512164b57ebca224491564356a1308c0b85d7346132c1184a4b2311e5e2892144a5f4cb2891142308d732e29111445afbad22c148a4c461064992890a08c590c2395161308b226ba6b944490b2d77a6118512164b57ebca224491564356a1308c0b85d7346132c1184a4b2311e5e2892144a5f4cb2891142308d732e29111445afbad22c14880e6a4"))
+
+    static let classFile: [UInt8] = structureJoin(
+        structureBytes("cafebabe00000041003b0a000200030700040c000500060100106a6176612f6c616e672f4f626a6563740100063c696e69743e01000328295608000801000341646109000a000b07000c0c000d000e01000548656c6c6f0100046e616d650100124c6a6176612f6c616e672f537472696e673b09001000110700120c001300140100106a6176612f6c616e672f53797374656d0100036f75740100154c6a6176612f696f2f5072696e7453747265616d3b12000000160c001700180100176d616b65436f6e63617457697468436f6e7374616e74730100152849294c6a6176612f6c616e672f537472696e673b0a001a001b07001c0c001d001e0100136a6176612f696f2f5072696e7453747265616d0100077072696e746c6e010015284c6a6176612f6c616e672f537472696e673b295607002001001a6a6176612f6c616e672f52756e74696d65457863657074696f6e010006414e535745520100014901000d436f6e7374616e7456616c7565030000002a010004436f646501000f4c696e654e756d6265725461626c650100046d61696e010016285b4c6a6176612f6c616e672f537472696e673b295601000d537461636b4d61705461626c6501000a536f7572636546696c6501000a48656c6c6f2e6a617661010010426f6f7473747261704d6574686f647308002e01000748656c6c6f20010f0600300a003100320700330c001700340100246a6176612f6c616e672f696e766f6b652f537472696e67436f6e636174466163746f7279010098284c6a6176612f6c616e672f696e766f6b652f4d6574686f6448616e646c6573244c6f6f6b75703b4c6a6176612f6c616e672f537472696e673b4c6a6176612f6c616e672f696e766f6b652f4d6574686f64547970653b4c6a6176612f6c616e672f537472696e673b5b4c6a6176612f6c616e672f4f626a6563743b294c6a6176612f6c616e672f696e766f6b652f43616c6c536974653b01000c496e6e6572436c61737365730700370100256a6176612f6c616e672f696e766f6b652f4d6574686f6448616e646c6573244c6f6f6b757007003901001e6a6176612f6c616e672f696e766f6b652f4d6574686f6448616e646c65730100064c6f6f6b75700021000a000200000002001800210022000100230000000200240002000d000e000000020001000500060001002500000027000200010000000b2ab700012a1207b50009b10000000100260000000a0002000000010004000300090027002800010025000000450002000200000014b2000f2abeba00150000b60019a700064c2bbfb100010000000d0010001f000200260000000a0002000000050013000600290000000700025007001f020003002a00000002002b002c000000080001002f0001002d00350000000a000100360038003a0019"))
+
+    static let peFile: [UInt8] = structureJoin(
+        structureBytes("4d5a"),
+        [UInt8](repeating: 0, count: 58),
+        structureBytes("800000000000000000000000000000000000546869732070726f6772616d2063616e6e6f742062652072756e20696e20444f53206d6f64652e0d0d0a2400000000000000504500006486020000f153650000000000000000f00022000b020e0000020000000200000000000000100000001000000000004001000000001000000002000006000000000000000600000000000000003000000002000000000000030060810000100000000000001000000000000000001000000000000010000000000000000000001000000000000000000000000020000028"),
+        [UInt8](repeating: 0, count: 115),
+        structureBytes("2e7465787400000010000000001000000002000000020000000000000000000000000000200000602e6964617461000000010000002000000002000000040000000000000000000000000000400000c0000000000000000000000000000000000000000000000000000000000000000000000000000000004883ec2831c9ff150000000000000000cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc302000000000000000000000602000004020000000000000000000000000000000000000000000000000000000000000502000000000000000000000000000005020000000000000000000000000000000004578697450726f636573730000004b45524e454c33322e646c6c"),
+        [UInt8](repeating: 0, count: 404),
+        structureBytes("4f5645524c415920444154414f5645524c415920444154414f5645524c415920444154414f5645524c41592044415441"))
+
+    static let plistFile: [UInt8] = structureJoin(
+        structureBytes("62706c6973743030d80102030405060708090a0b0c0d0e11125361676554626c6f62546e616d65526f6b5270695474616773547768656e5477696465102443000102534164610923400c000000000000a20f10516151623341c1deca9280000065004b00f6006c006e219208191d22272a2d32373c3e4246475053555760000000000000010100000000000000130000000000000000000000000000006b"))
+
+    static let dsStoreFile: [UInt8] = structureJoin(
+        structureBytes("00000001427564310000080000000800000008000000100c000000870000200b0000000000000002000000000000000400000001000010"),
+        [UInt8](repeating: 0, count: 2000),
+        structureBytes("03000000000000080b000000250000100c"),
+        [UInt8](repeating: 0, count: 1015),
+        structureBytes("01044453444200000001"),
+        [UInt8](repeating: 0, count: 1010),
+        structureBytes("0400000001002e62777370626c6f620000003b62706c6973743030d101025b53686f775369646562617209080b17000000000000010100000000000000030000000000000000000000000000001800000001002e7653726e6c6f6e6700000001000000050061002e007400780074496c6f63626c6f620000001000000064000000c8ffffffffffff0000000000050062002e007400780074636d6d747573747200000009006100200063006f006d006d0065006e0074"),
+        [UInt8](repeating: 0, count: 3907))
+
+}
+
+func checkMoreParsers() {
+    func analyze(_ bytes: [UInt8], name: String? = nil) -> StructureResult {
+        var context = ParseContext()
+        context.fileName = name
+        return FormatRegistry.analyze(DataByteSource(bytes), context: context)
+    }
+    func sound(_ label: String, _ bytes: [UInt8], id: String, summary: String) -> StructureResult {
+        let result = analyze(bytes)
+        check(result.identity?.id == id, "\(label): taken for \(id), not \(result.identity?.id ?? "nothing")")
+        check(result.outcome.summary == summary, "\(label): summary is \"\(result.outcome.summary ?? "none")\"")
+        check(result.outcome.problems.isEmpty, "\(label): no problems, not \(result.outcome.problems)")
+        let tree = structureProblems(result.outcome.roots, fileLength: Int64(bytes.count))
+        check(tree.isEmpty, "\(label): a sound tree, not \(tree.prefix(3))")
+        return result
+    }
+    typealias F = MoreParserFixtures
+
+    // gzip: two members, the first with a name; both trailers checked against the data.
+    let gz = sound("gzip", F.gzipFile, id: "gzip", summary: "gzip, notes.txt, 2 members, 283 bytes decompressed").outcome.roots
+    check(structureValue(gz, "Member/File name") == "notes.txt", "gzip: the first member's name")
+    check(structureValue(gz, "Member/Flags") == "name", "gzip: the name flag")
+    check(structureValue(gz, "Member/Modified") == "2023-11-14 22:13:20 UTC", "gzip: the time")
+    check(structureValue(gz, "Member/Trailer") == "checks out", "gzip: the first trailer checks out")
+    check(structureValue(gz, "Member/Compressed data") == "26 bytes → 63 bytes", "gzip: what the first member decompresses to")
+    check(structureValue(gz, "Member 2/Trailer/Size") == "220 bytes", "gzip: the second member's size")
+    check(structureSpan(gz, "Member 2") == "54+34", "gzip: the second member's bytes")
+    var badCRC = Array(F.gzipFile.prefix(54))
+    badCRC[46] ^= 0xFF
+    let bad = analyze(badCRC)
+    check(bad.outcome.problems == ["Member 1: the CRC-32 in the trailer does not match the data."], "gzip: a wrong CRC is said: \(bad.outcome.problems)")
+    check(structurePath(bad.outcome.roots, "Member/Trailer/CRC-32")?.kind == .problem, "gzip: the wrong CRC is marked")
+    let cut = analyze(Array(F.gzipFile.prefix(30)))
+    check(cut.outcome.problems.count == 1 && cut.outcome.problems[0].hasPrefix("Member 1 cannot be decompressed"), "gzip: cut off in the data: \(cut.outcome.problems)")
+    check(structureProblems(cut.outcome.roots, fileLength: 30).isEmpty, "gzip: cut off, the tree is sound")
+    let trailing = analyze(F.gzipFile + Array("junk".utf8))
+    check(trailing.outcome.roots.last?.name == "Data after the last member" && trailing.outcome.roots.last?.length == 4, "gzip: trailing garbage is shown")
+    let padded = analyze(F.gzipFile + [UInt8](repeating: 0, count: 100))
+    check(padded.outcome.roots.last?.name == "Padding", "gzip: trailing zeros are padding")
+    check(!GzipParser.matches(head: [0x1F, 0x8B, 0x08, 0xE0] + [UInt8](repeating: 0, count: 20), length: 24), "gzip: reserved flags are not gzip")
+
+    // tar: a directory, a file, a link, and a PAX header that names the entry after it.
+    let tar = sound("tar", F.tarFile, id: "tar", summary: "tar archive, 2 files, 5 entries").outcome.roots
+    check(tar.map(\.name) == ["docs/", "docs/readme.txt", "docs/link", "././@PaxHeader", "d/" + String(repeating: "x", count: 120) + ".txt", "End of archive"],
+          "tar: the entries, with the long name from its PAX header: \(tar.map(\.name))")
+    check(structureNode(tar, "docs/readme.txt", "Header", "Mode")?.value == "644 · rw-r--r--", "tar: the mode")
+    check(structureNode(tar, "docs/readme.txt", "Header", "Owner")?.value == "ada", "tar: the owner")
+    check(structureNode(tar, "docs/readme.txt", "Header", "Modified")?.value == "2023-11-14 22:13:20 UTC", "tar: the time")
+    check(structureNode(tar, "docs/readme.txt", "Header", "Checksum")?.kind == .checksum, "tar: the checksum matches")
+    check(structureNode(tar, "docs/link", "Header", "Link name")?.value == "readme.txt", "tar: the link's target")
+    check(structureNode(tar, "docs/readme.txt", "Data")?.export != nil, "tar: a file's data can be saved")
+    check(structureNode(tar, "docs/readme.txt", "Data").map { "\($0.offset)+\($0.length)" } == "1024+8", "tar: a file's data")
+    check(structureSpan(tar, "End of archive") == "4096+1024", "tar: the end")
+    check(TarParser.permissions(0o4755) == "rwsr-xr-x" && TarParser.permissions(0o1777) == "rwxrwxrwt" && TarParser.permissions(0o2640) == "rw-r-S---",
+          "tar: special bits are shown as ls shows them")
+    check(TarParser.octal(ArraySlice(Array("0000644 ".utf8) + [0])) == 0o644 && TarParser.octal(ArraySlice([0x80, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0])) == 1 << 32,
+          "tar: octal and base 256")
+    var badTar = F.tarFile
+    badTar[512] = UInt8(ascii: "D")
+    check(!TarParser.matches(head: Array(badTar[512...]), length: Int64(badTar.count - 512)), "tar: a header whose checksum fails is not taken for tar")
+    let badTarResult = TarParser.parse(DataByteSource(badTar), context: ParseContext())
+    check(badTarResult.problems.contains { $0.contains("checksum does not match") }, "tar: a bad checksum is said")
+
+    // WAV: fmt, the LIST INFO chunk ffmpeg writes, and the samples.
+    let wav = sound("wav", F.wavFile, id: "wav", summary: "WAV audio, PCM, 1 ch, 8000 Hz, 16-bit, 0.02 s").outcome.roots
+    check(structureValue(wav, "RIFF WAVE/fmt /Format") == "1 · PCM", "wav: the format")
+    check(structureValue(wav, "RIFF WAVE/fmt /Sample rate") == "8000 Hz", "wav: the rate")
+    check(structureValue(wav, "RIFF WAVE/LIST") == "INFO", "wav: the INFO list")
+    check(structureChildren(wav, "RIFF WAVE/LIST").contains { $0.name == "ISFT" && $0.value?.hasPrefix("Lavf") == true }, "wav: the software that wrote it")
+    check(structureSpan(wav, "RIFF WAVE/data") == "96+328", "wav: the samples")
+    let shortWav = analyze(Array(F.wavFile.prefix(200)))
+    check(shortWav.outcome.problems.contains { $0.contains("only") } && structureProblems(shortWav.outcome.roots, fileLength: 200).isEmpty, "wav: cut off")
+    check(!RIFFParser.matches(head: Array("RIFF\u{0}\u{0}\u{0}\u{0}WEBPVP8 ".utf8), length: 16), "riff: WebP is left to its own parser")
+    let riff = analyze(Array("RIFF".utf8) + [12, 0, 0, 0] + Array("ABCDtest".utf8) + [0, 0, 0, 0])
+    check(riff.identity?.id == "riff" && riff.outcome.summary == "RIFF ABCD, 1 chunks", "riff: another form: \(riff.outcome.summary ?? "")")
+
+    // MP3: an ID3v2.3 tag, an Info frame and five of sound, and an ID3v1 tag.
+    let mp3 = sound("mp3", F.mp3File, id: "mp3", summary: "MP3, 8000 Hz, mono, 8 kbit/s, 0.36 s, Info header, \"Tone\" by Ada").outcome.roots
+    check(mp3.map(\.name) == ["ID3v2 tag", "Audio", "ID3v1 tag"], "mp3: the parts")
+    check(structureValue(mp3, "ID3v2 tag/TIT2 · Title") == "Tone" && structureValue(mp3, "ID3v2 tag/TPE1 · Artist") == "Ada", "mp3: the tag's text")
+    check(structureValue(mp3, "Audio") == "6 frames", "mp3: the frames")
+    check(structureValue(mp3, "Audio/Frame 2/Header/Bitrate") == "8 kbit/s", "mp3: a frame's bitrate")
+    check(structureChildren(mp3, "Audio/Frame 1").contains { $0.name == "Info header" }, "mp3: the Info header")
+    check(structureValue(mp3, "ID3v1 tag/Genre") == "255 · none", "mp3: the ID3v1 genre")
+    // Without its tags it is known by its frames.
+    let bare = Array(F.mp3File[76..<(F.mp3File.count - 128)])
+    let bareResult = analyze(bare)
+    check(bareResult.identity?.id == "mp3" && structureValue(bareResult.outcome.roots, "Audio") == "6 frames", "mp3: no tags, still MP3")
+    check(MP3Parser.FrameHeader(0xFF, 0xFB, 0x90, 0x64)?.length == 417 && MP3Parser.FrameHeader(0xFF, 0xFB, 0x92, 0x64)?.length == 418,
+          "mp3: 128 kbit/s at 44.1 kHz is 417 bytes, 418 padded")
+    check(MP3Parser.FrameHeader(0xFF, 0xF1, 0x50, 0x80) == nil, "mp3: ADTS AAC (layer 0) is not MPEG audio")
+    check(!MP3Parser.matches(head: [0xFF, 0xD8, 0xFF, 0xE0] + [UInt8](repeating: 0, count: 60), length: 64), "mp3: a JPEG is not MP3")
+    var broken = F.mp3File
+    for i in 436..<440 { broken[i] = 0x55 } // the fourth frame's header
+    let brokenResult = analyze(broken)
+    check(brokenResult.outcome.problems.contains { $0.hasPrefix("The frames are broken") }, "mp3: broken frames are said")
+    check(structureProblems(brokenResult.outcome.roots, fileLength: Int64(broken.count)).isEmpty, "mp3: broken, the tree is sound")
+    check(structureChildren(brokenResult.outcome.roots, "Audio").map(\.name) == ["Frame 1", "Frame 2", "Frame 3", "Not a frame", "Frame 4", "Frame 5"],
+          "mp3: the walk finds the frames after the damage")
+    check(MP3Parser.frameText(ArraySlice([1, 0xFF, 0xFE, 0x41, 0, 0x42, 0, 0, 0])) == "AB" && MP3Parser.frameText(ArraySlice([0, 0xE9])) == "é",
+          "mp3: UTF-16 and Latin-1 frame text")
+
+    // FLAC: stream info, Vorbis comments, padding, and the frames.
+    let flac = sound("flac", F.flacFile, id: "flac", summary: "FLAC, 8000 Hz, 1 ch, 16-bit, 0.05 s, \"Tone\" by Ada").outcome.roots
+    check(structureValue(flac, "Stream info/Total samples") == "400", "flac: the samples")
+    check(structureValue(flac, "Stream info/Bits per sample") == "16", "flac: the bits")
+    check(structureValue(flac, "Vorbis comment/artist") == "Ada", "flac: a comment")
+    check(structureSpan(flac, "Padding") == "120+8196", "flac: the padding block")
+    check(structureSpan(flac, "Audio frames") == "8316+203", "flac: the frames")
+    var notLast = F.flacFile
+    notLast[120] &= 0x7F
+    check(analyze(notLast).outcome.problems.isEmpty == false, "flac: a block that runs into the audio is noticed")
+    check(audioDuration(187.4) == "3:07" && audioDuration(3725) == "1:02:05" && audioDuration(0.25) == "0.25 s", "durations")
+
+    // Java: the constant pool resolved, the fields and methods, and their code.
+    let java = sound("class", F.classFile, id: "class", summary: "Java class Hello, Java 21, 2 fields, 2 methods").outcome.roots
+    check(structureValue(java, "Constant pool") == "58 entries", "class: the pool")
+    check(structureValue(java, "Constant pool/#9 Fieldref") == "Hello.name Ljava/lang/String;", "class: a field reference, resolved")
+    check(structureValue(java, "Super class") == "#2 · java/lang/Object", "class: the super class")
+    check(structureValue(java, "Fields/ANSWER") == "I", "class: a field")
+    check(structureChildren(java, "Fields/ANSWER").contains { $0.name == "ConstantValue" && $0.value == "42" }, "class: a constant's value")
+    check(structureValue(java, "Methods/main") == "([Ljava/lang/String;)V", "class: a method")
+    check(structureValue(java, "Methods/main/Access flags") == "0x0009 · public, static", "class: a method's flags")
+    check(structureValue(java, "Methods/main/Code/Exception table length") == "1", "class: the try")
+    check(structureChildren(java, "Attributes").contains { $0.name == "SourceFile" && $0.value == "Hello.java" }, "class: the source file")
+    let cutClass = analyze(Array(F.classFile.prefix(400)))
+    check(cutClass.outcome.problems == ["The file ends inside the constant pool."], "class: cut off: \(cutClass.outcome.problems)")
+    check(JavaClassParser.modifiedUTF8(ArraySlice([0x41, 0xC0, 0x80, 0xED, 0xA0, 0xBD, 0xED, 0xB8, 0x80])) == "A\u{0}😀", "class: modified UTF-8")
+    check(!JavaClassParser.matches(head: [0xCA, 0xFE, 0xBA, 0xBE, 0, 0, 0, 2, 0, 0], length: 10), "class: a fat Mach-O is not Java")
+
+    // PE: the hand-built PE32+ with one import and an overlay.
+    let peResult = sound("pe", F.peFile, id: "pe", summary: "Windows program, x86-64, Windows console, 2 sections, imports from 1 DLL")
+    let pe = peResult.outcome.roots
+    check(pe.map(\.name) == ["DOS header", "DOS stub", "PE headers", "Padding", ".text", ".idata", "Overlay"], "pe: the parts: \(pe.map(\.name))")
+    check(structureNode(pe, "DOS stub")?.note?.contains("cannot be run in DOS mode") == true, "pe: the stub's message")
+    check(structureValue(pe, "PE headers/COFF header/Machine") == "0x8664 · x86-64", "pe: the machine")
+    check(structureValue(pe, "PE headers/Optional header/Magic") == "0x20B · PE32+ (64-bit)", "pe: PE32+")
+    check(structureValue(pe, "PE headers/Optional header/DLL characteristics") == "0x8160 · high-entropy ASLR, ASLR, DEP, terminal server aware", "pe: the DLL flags")
+    check(structureValue(pe, "PE headers/Optional header/Data directories/Import table") == "40 bytes at 0x00002000", "pe: the import directory")
+    check(structureValue(pe, "PE headers/Section table/.text/Characteristics") == "0x60000020 · code, execute, read", "pe: a section's flags")
+    check(structureValue(pe, ".idata/Import directory/KERNEL32.dll") == "1 function", "pe: the DLL")
+    check(structureNode(pe, ".idata", "Import directory", "KERNEL32.dll")?.note == "ExitProcess", "pe: the function")
+    check(structureSpan(pe, "Overlay") == "1536+48" && peResult.outcome.findings.map(\.title) == ["Data after the program"], "pe: the overlay")
+    var dos = [UInt8](repeating: 0, count: 200)
+    dos[0] = 0x4D; dos[1] = 0x5A; dos[60] = 0x40
+    check(analyze(dos).identity?.id == "dos", "pe: MZ without PE is DOS")
+    var wx = F.peFile
+    wx[392 + 40 + 39] |= 0x20 // .idata: executable as well as writable
+    check(PEParser.parse(DataByteSource(wx), context: ParseContext()).findings.contains { $0.title == "A section can be written and run" }, "pe: W+X")
+
+    // Binary plist: the objects, each a run of the file, and the trailer.
+    let plist = sound("bplist", F.plistFile, id: "bplist", summary: "Binary property list, 19 objects, the top one a dictionary of 8 entries").outcome.roots
+    check(plist.map(\.name) == ["Header", "Objects", "Offset table", "Trailer"], "bplist: the parts")
+    check(structureValue(plist, "Objects/#0 dictionary (top)") == "8 entries: \"age\", \"blob\", \"name\", \"ok\", \"pi\", \"tags\", \"when\", \"wide\"",
+          "bplist: the top dictionary's keys")
+    check(structureValue(plist, "Objects/#0 dictionary (top)/Value 3") == "#11 · \"name\" = \"Ada\"", "bplist: a value, with its key")
+    let objects = structureChildren(plist, "Objects")
+    check(objects.contains { $0.name.hasSuffix("UTF-16 string") && $0.value == "Köln→" }, "bplist: a UTF-16 string")
+    check(objects.contains { $0.name.hasSuffix("date") && $0.value == "2020-01-02T03:04:05Z" }, "bplist: a date")
+    check(objects.contains { $0.name.hasSuffix("real") && $0.value == "3.5" }, "bplist: a real")
+    check(structureValue(plist, "Trailer/Top object") == "0", "bplist: the top object")
+    var badPlist = F.plistFile
+    badPlist[badPlist.count - 1] = 0xFF
+    let badPlistResult = analyze(badPlist)
+    check(badPlistResult.outcome.problems.count == 1 && structureProblems(badPlistResult.outcome.roots, fileLength: Int64(badPlist.count)).isEmpty,
+          "bplist: a broken trailer")
+
+    // .DS_Store: the buddy allocator's blocks and the records.
+    let ds = sound("dsstore", F.dsStoreFile, id: "dsstore", summary: ".DS_Store, 4 records about 2 items and the folder").outcome.roots
+    check(ds.map(\.name) == ["Header", "Block 1 · DSDB", "Free space", "Root block", "Block 2 · leaf"], "dsstore: the blocks: \(ds.map(\.name))")
+    check(structureValue(ds, "Root block/Directory entry") == "DSDB → block 1", "dsstore: the directory")
+    check(structureValue(ds, "Block 2 · leaf/a.txt · Iloc") == "icon position: x 100, y 200", "dsstore: an icon's place")
+    check(structureValue(ds, "Block 2 · leaf/b.txt · cmmt/Value") == "a comment", "dsstore: a comment")
+    check(structurePath(ds, "Block 2 · leaf/(folder) · bwsp/Value")?.export != nil, "dsstore: a property list can be saved")
+
+    // Whatever is done to them, every parser gives a sound tree.
+    var random = BytesCheckRandom(seed: 0x5EED_F11E)
+    for (label, file) in [("gzip", F.gzipFile), ("tar", F.tarFile), ("wav", F.wavFile), ("mp3", F.mp3File), ("flac", F.flacFile), ("class", F.classFile),
+                          ("pe", F.peFile), ("bplist", F.plistFile), ("dsstore", F.dsStoreFile)] {
+        var faults = 0
+        for round in 0..<120 {
+            var bytes = file
+            switch round % 3 {
+            case 0: bytes = Array(bytes.prefix(random.below(bytes.count)))
+            case 1:
+                for _ in 0..<(1 + random.below(8)) { bytes[random.below(bytes.count)] = random.byte() }
+            default:
+                // Lengths and offsets: big numbers in random places.
+                let at = random.below(max(1, bytes.count - 4))
+                for k in 0..<4 { bytes[at + k] = [0xFF, 0x7F, 0x80, 0x00][random.below(4)] }
+            }
+            let result = analyze(bytes)
+            let problems = structureProblems(result.outcome.roots, fileLength: Int64(bytes.count))
+            if !problems.isEmpty {
+                faults += 1
+                if faults == 1 { print("  \(label) round \(round): \(problems.prefix(2))") }
+            }
+        }
+        check(faults == 0, "\(label): damaged copies give sound trees (\(faults) did not)")
+    }
+}
+
+checkMoreParsers()
 
 // MARK: GIF, BMP, ICO and WebP
 
@@ -18646,12 +19141,13 @@ func checkByteTools() {
     check(ok(JWT.decode(ByteTool.jwt.defaults["input"] ?? "", now: now)) != nil, "the JWT example decodes")
     let sample: [UInt8] = [0x12, 0x34, 0x56, 0x78]
     let seedable = ByteTool.allCases.filter { $0.accepts(sample) }
-    check(!ByteTool.asciiTable.accepts(sample) && !ByteTool.uuid.accepts(sample) && ByteTool.uuid.accepts([UInt8](repeating: 1, count: 16)) && seedable.count == ByteTool.allCases.count - 3, "which tools can take four bytes: \(ByteTool.allCases.filter { !$0.accepts(sample) }.map(\.rawValue))")
+    check(!ByteTool.asciiTable.accepts(sample) && !ByteTool.uuid.accepts(sample) && ByteTool.uuid.accepts([UInt8](repeating: 1, count: 16)) && Set(ByteTool.allCases.filter { !$0.accepts(sample) }) == [.asciiTable, .uuid, .jwt, .fileMode, .demangle], "which tools can take four bytes: \(ByteTool.allCases.filter { !$0.accepts(sample) }.map(\.rawValue))")
     check(ByteTool.hex.seed(from: sample) == ["input": "12345678"] && ByteTool.decimal.seed(from: sample) == ["input": "305419896"] && ByteTool.binary.seed(from: [5]) == ["input": "101"] && ByteTool.twosComplement.seed(from: sample) == ["input": "0x12345678", "width": "32"] && ByteTool.float.seed(from: sample) == ["input": "0x12345678", "format": "32"], "bytes become each tool's own kind of input")
     check(ByteTool.ipAddress.seed(from: [192, 168, 1, 1]) == ["input": "192.168.1.1"] && ByteTool.ipAddress.seed(from: [UInt8](repeating: 0, count: 15) + [1]) == ["input": "::1"] && ByteTool.ipAddress.seed(from: [1, 2, 3]) == nil, "bytes become an address")
     check(ByteTool.float.seed(from: [1, 2, 3]) == nil && ByteTool.byteOrder.seed(from: [1, 2, 3]) == nil && ByteTool.twosComplement.seed(from: [UInt8](repeating: 1, count: 9)) == nil && ByteTool.hex.seed(from: [UInt8](repeating: 1, count: ByteTool.carryLimit + 1)) == nil, "a tool that cannot hold the bytes refuses them")
     check(ByteTool.universal.seed(from: Array("Hi".utf8)) == ["input": "Hi", "from": "text"] && ByteTool.universal.seed(from: [0, 255]) == ["input": "00 FF", "from": "hex"] && ByteTool.base64.seed(from: [0, 255]) == ["input": "00 FF", "kind": "hex", "mode": "encode"], "text goes across as text, other bytes as hex")
-    check(ByteTool.allCases.filter({ $0.accepts(Array("Hello".utf8)) }).count >= ByteTool.allCases.count - 5, "most tools take a word")
+    let refuseWord = ByteTool.allCases.filter { !$0.accepts(Array("Hello".utf8)) }
+    check(Set(refuseWord) == [.asciiTable, .float, .uuid, .byteOrder, .ipAddress, .fileMode], "every tool takes a word but those with no room for five bytes, and File Permissions: \(refuseWord.map(\.rawValue))")
     // Every seed that the registry makes must be fields the tool really has.
     var strayFields: [String] = []
     for tool in ByteTool.allCases {
@@ -18662,6 +19158,444 @@ func checkByteTools() {
     check(strayFields.isEmpty, "a seed names only fields the tool has: \(strayFields)")
 }
 checkByteTools()
+
+// MARK: Symbol demangler and file permissions
+
+func checkDemangleAndFileMode() {
+    // Names and what GNU c++filt 2.42 prints for them: C++ from GCC and Clang and from libstdc++, Rust from rustc's
+    // standard library, in both of Rust's manglings.
+    let demanglePairs: [(String, String)] = [
+        ("_Z2f0v", "f0()"),
+        ("_Z2f1icydebwDsDiahsn", "f1(int, char, unsigned long long, double, long double, bool, wchar_t, char16_t, char32_t, signed char, unsigned char, short, __int128)"),
+        ("_Z2f2PKcPKPcRViOiRKPKi", "f2(char const*, char* const*, int volatile&, int&&, int const* const&)"),
+        ("_Z2f3PFviEPA3_iRA4_iMN5outer5inner6WidgetEiMS7_KFviE", "f3(void (*)(int), int (*) [3], int (&) [4], int outer::inner::Widget::*, void (outer::inner::Widget::*)(int) const)"),
+        ("_Z2f4RSt6vectorIiSaIiEERKNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEERSt3mapIS8_S_IdSaIdEESt4lessIS8_ESaISt4pairIS9_SD_EEESt10unique_ptrIN5outer5inner6WidgetESt14default_deleteISO_EE", "f4(std::vector<int, std::allocator<int> >&, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, std::map<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::vector<double, std::allocator<double> >, std::less<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > >, std::allocator<std::pair<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const, std::vector<double, std::allocator<double> > > > >&, std::unique_ptr<outer::inner::Widget, std::default_delete<outer::inner::Widget> >)"),
+        ("_Z2f5St8functionIFiiPKcEESt10shared_ptrIKN5outer5inner6WidgetEE", "f5(std::function<int (int, char const*)>, std::shared_ptr<outer::inner::Widget const>)"),
+        ("_Z2f6z", "f6(...)"),
+        ("_Z2f7iz", "f7(int, ...)"),
+        ("_Z2f8NSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEE", "f8(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >)"),
+        ("_Z2ttI4WrapEiRT_IiE", "int tt<Wrap>(Wrap<int>&)"),
+        ("_Z4deepPPiPKi", "deep(int**, int const*)"),
+        ("_Z5getfpv", "getfp()"),
+        ("_Z6useAllv", "useAll()"),
+        ("_Z7throwerv", "thrower()"),
+        ("_ZN5outer5inner6Widget5countE", "outer::inner::Widget::count"),
+        ("_ZN5outer5inner6WidgetC1ERKS1_", "outer::inner::Widget::Widget(outer::inner::Widget const&)"),
+        ("_ZN5outer5inner6WidgetC1Ev", "outer::inner::Widget::Widget()"),
+        ("_ZN5outer5inner6WidgetC2ERKS1_", "outer::inner::Widget::Widget(outer::inner::Widget const&)"),
+        ("_ZN5outer5inner6WidgetC2Ev", "outer::inner::Widget::Widget()"),
+        ("_ZN5outer5inner6WidgetD1Ev", "outer::inner::Widget::~Widget()"),
+        ("_ZN5outer5inner6WidgetD2Ev", "outer::inner::Widget::~Widget()"),
+        ("_ZN5outer5inner6WidgetaSEOS1_", "outer::inner::Widget::operator=(outer::inner::Widget&&)"),
+        ("_ZNK5outer5inner6Widget4drawEv", "outer::inner::Widget::draw() const"),
+        ("_ZNK5outer5inner6WidgetclEi", "outer::inner::Widget::operator()(int) const"),
+        ("_ZNK5outer5inner6WidgetcvbEv", "outer::inner::Widget::operator bool() const"),
+        ("_ZNK5outer5inner6WidgetltERKS1_", "outer::inner::Widget::operator<(outer::inner::Widget const&) const"),
+        ("_ZNK5outer5inner7Derived4drawEv", "outer::inner::Derived::draw() const"),
+        ("_ZNO5outer5inner6Widget3refEv", "outer::inner::Widget::ref() &&"),
+        ("_ZNR5outer5inner6Widget3refEv", "outer::inner::Widget::ref() &"),
+        ("_ZNSt13runtime_errorC1EPKc", "std::runtime_error::runtime_error(char const*)"),
+        ("_ZNSt13runtime_errorD1Ev", "std::runtime_error::~runtime_error()"),
+        ("_ZNSt17_Function_handlerIFiiEZ6useAllvEUliE_E10_M_managerERSt9_Any_dataRKS3_St18_Manager_operation", "std::_Function_handler<int (int), useAll()::{lambda(int)#1}>::_M_manager(std::_Any_data&, std::_Any_data const&, std::_Manager_operation)"),
+        ("_ZNSt17_Function_handlerIFiiEZ6useAllvEUliE_E9_M_invokeERKSt9_Any_dataOi", "std::_Function_handler<int (int), useAll()::{lambda(int)#1}>::_M_invoke(std::_Any_data const&, int&&)"),
+        ("_ZSt21ios_base_library_initv", "std::ios_base_library_init()"),
+        ("_ZTIN5outer5inner6WidgetE", "typeinfo for outer::inner::Widget"),
+        ("_ZTIN5outer5inner7DerivedE", "typeinfo for outer::inner::Derived"),
+        ("_ZTISt13runtime_error", "typeinfo for std::runtime_error"),
+        ("_ZTIZ6useAllvEUliE_", "typeinfo for useAll()::{lambda(int)#1}"),
+        ("_ZTSN5outer5inner6WidgetE", "typeinfo name for outer::inner::Widget"),
+        ("_ZTSN5outer5inner7DerivedE", "typeinfo name for outer::inner::Derived"),
+        ("_ZTSZ6useAllvEUliE_", "typeinfo name for useAll()::{lambda(int)#1}"),
+        ("_ZTTN5outer5inner7DerivedE", "VTT for outer::inner::Derived"),
+        ("_ZTVN10__cxxabiv117__class_type_infoE", "vtable for __cxxabiv1::__class_type_info"),
+        ("_ZTVN10__cxxabiv121__vmi_class_type_infoE", "vtable for __cxxabiv1::__vmi_class_type_info"),
+        ("_ZTVN5outer5inner6WidgetE", "vtable for outer::inner::Widget"),
+        ("_ZTVN5outer5inner7DerivedE", "vtable for outer::inner::Derived"),
+        ("_ZTv0_n24_NK5outer5inner7Derived4drawEv", "virtual thunk to outer::inner::Derived::draw() const"),
+        ("_ZlsRSoRKN5outer5inner6WidgetE", "operator<<(std::basic_ostream<char, std::char_traits<char> >&, outer::inner::Widget const&)"),
+        ("_Znwm", "operator new(unsigned long)"),
+        ("_Znwmi", "operator new(unsigned long, int)"),
+        ("_ZNSt14numeric_limitsIfE5trapsE", "std::numeric_limits<float>::traps"),
+        ("_ZNSt8ios_base9basefieldE", "std::ios_base::basefield"),
+        ("_ZNKSt3_V214error_category23default_error_conditionEi", "std::_V2::error_category::default_error_condition(int) const"),
+        ("_ZNKSt7__cxx118time_getIcSt19istreambuf_iteratorIcSt11char_traitsIcEEE13get_monthnameES4_S4_RSt8ios_baseRSt12_Ios_IostateP2tm", "std::__cxx11::time_get<char, std::istreambuf_iterator<char, std::char_traits<char> > >::get_monthname(std::istreambuf_iterator<char, std::char_traits<char> >, std::istreambuf_iterator<char, std::char_traits<char> >, std::ios_base&, std::_Ios_Iostate&, tm*) const"),
+        ("_ZNSt17moneypunct_bynameIcLb1EEC1EPKcm", "std::moneypunct_byname<char, true>::moneypunct_byname(char const*, unsigned long)"),
+        ("_ZNSs4_Rep10_M_refdataEv", "std::basic_string<char, std::char_traits<char>, std::allocator<char> >::_Rep::_M_refdata()"),
+        ("_ZNSt15numpunct_bynameIwEC1EPKcm", "std::numpunct_byname<wchar_t>::numpunct_byname(char const*, unsigned long)"),
+        ("_ZNSt12strstreambufD2Ev", "std::strstreambuf::~strstreambuf()"),
+        ("_ZNSt10filesystem18directory_iteratorC1ERKNS_4pathENS_17directory_optionsEPSt10error_code", "std::filesystem::directory_iterator::directory_iterator(std::filesystem::path const&, std::filesystem::directory_options, std::error_code*)"),
+        ("_ZStplIwSt11char_traitsIwESaIwEENSt7__cxx1112basic_stringIT_T0_T1_EEPKS5_RKS8_", "std::__cxx11::basic_string<wchar_t, std::char_traits<wchar_t>, std::allocator<wchar_t> > std::operator+<wchar_t, std::char_traits<wchar_t>, std::allocator<wchar_t> >(wchar_t const*, std::__cxx11::basic_string<wchar_t, std::char_traits<wchar_t>, std::allocator<wchar_t> > const&)"),
+        ("_ZNSt10moneypunctIcLb0EEC1EP15__locale_structPKcm", "std::moneypunct<char, false>::moneypunct(__locale_struct*, char const*, unsigned long)"),
+        ("_ZNSoC2EOSo", "std::basic_ostream<char, std::char_traits<char> >::basic_ostream(std::basic_ostream<char, std::char_traits<char> >&&)"),
+        ("_ZNKSt7__cxx1112basic_stringIwSt11char_traitsIwESaIwEE12find_last_ofERKS4_m", "std::__cxx11::basic_string<wchar_t, std::char_traits<wchar_t>, std::allocator<wchar_t> >::find_last_of(std::__cxx11::basic_string<wchar_t, std::char_traits<wchar_t>, std::allocator<wchar_t> > const&, unsigned long) const"),
+        ("_ZNKSt7codecvtIDic11__mbstate_tE11do_encodingEv", "std::codecvt<char32_t, char, __mbstate_t>::do_encoding() const"),
+        ("_ZNSs12_M_leak_hardEv", "std::basic_string<char, std::char_traits<char>, std::allocator<char> >::_M_leak_hard()"),
+        ("_ZSt20__throw_out_of_rangePKc", "std::__throw_out_of_range(char const*)"),
+        ("_ZNSt15numpunct_bynameIwED0Ev", "std::numpunct_byname<wchar_t>::~numpunct_byname()"),
+        ("_ZNKSbIwSt11char_traitsIwESaIwEE7compareERKS2_", "std::basic_string<wchar_t, std::char_traits<wchar_t>, std::allocator<wchar_t> >::compare(std::basic_string<wchar_t, std::char_traits<wchar_t>, std::allocator<wchar_t> > const&) const"),
+        ("_ZNSo4swapERSo", "std::basic_ostream<char, std::char_traits<char> >::swap(std::basic_ostream<char, std::char_traits<char> >&)"),
+        ("_ZNSbIwSt11char_traitsIwESaIwEE12_Alloc_hiderC1EPwRKS1_", "std::basic_string<wchar_t, std::char_traits<wchar_t>, std::allocator<wchar_t> >::_Alloc_hider::_Alloc_hider(wchar_t*, std::allocator<wchar_t> const&)"),
+        ("_ZNSt7__cxx1118basic_stringstreamIwSt11char_traitsIwESaIwEE3strEONS_12basic_stringIwS2_S3_EE", "std::__cxx11::basic_stringstream<wchar_t, std::char_traits<wchar_t>, std::allocator<wchar_t> >::str(std::__cxx11::basic_string<wchar_t, std::char_traits<wchar_t>, std::allocator<wchar_t> >&&)"),
+        ("_ZNSt10moneypunctIwLb1EE4intlE", "std::moneypunct<wchar_t, true>::intl"),
+        ("_ZNSt7__cxx1119basic_ostringstreamIcSt11char_traitsIcESaIcEEC1Ev", "std::__cxx11::basic_ostringstream<char, std::char_traits<char>, std::allocator<char> >::basic_ostringstream()"),
+        ("_ZNSt7codecvtIDsc11__mbstate_tED1Ev", "std::codecvt<char16_t, char, __mbstate_t>::~codecvt()"),
+        ("_ZNSt13runtime_errorD1Ev", "std::runtime_error::~runtime_error()"),
+        ("_ZNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEE6appendERKS4_mm", "std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::append(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, unsigned long, unsigned long)"),
+        ("_ZNSi6sentryC1ERSib", "std::basic_istream<char, std::char_traits<char> >::sentry::sentry(std::basic_istream<char, std::char_traits<char> >&, bool)"),
+        ("_ZNSt14numeric_limitsIsE5trapsE", "std::numeric_limits<short>::traps"),
+        ("_ZNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEC2ERKS4_mRKS3_", "std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::basic_string(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, unsigned long, std::allocator<char> const&)"),
+        ("_ZNSt7__cxx1112basic_stringIwSt11char_traitsIwESaIwEE6insertEmmw", "std::__cxx11::basic_string<wchar_t, std::char_traits<wchar_t>, std::allocator<wchar_t> >::insert(unsigned long, unsigned long, wchar_t)"),
+        ("_ZNSbIwSt11char_traitsIwESaIwEE4_Rep12_S_empty_repEv", "std::basic_string<wchar_t, std::char_traits<wchar_t>, std::allocator<wchar_t> >::_Rep::_S_empty_rep()"),
+        ("_ZNSt8ios_base13_M_grow_wordsEib", "std::ios_base::_M_grow_words(int, bool)"),
+        ("_ZNSt19basic_ostringstreamIwSt11char_traitsIwESaIwEE4swapERS3_", "std::basic_ostringstream<wchar_t, std::char_traits<wchar_t>, std::allocator<wchar_t> >::swap(std::basic_ostringstream<wchar_t, std::char_traits<wchar_t>, std::allocator<wchar_t> >&)"),
+        ("_ZNSt14numeric_limitsIwE15has_denorm_lossE", "std::numeric_limits<wchar_t>::has_denorm_loss"),
+        ("_ZNSt14numeric_limitsIcE13has_quiet_NaNE", "std::numeric_limits<char>::has_quiet_NaN"),
+        ("_ZNKSt8numpunctIwE8truenameEv", "std::numpunct<wchar_t>::truename() const"),
+        ("_ZNKSt7num_getIcSt19istreambuf_iteratorIcSt11char_traitsIcEEE14_M_extract_intIlEES3_S3_S3_RSt8ios_baseRSt12_Ios_IostateRT_", "std::istreambuf_iterator<char, std::char_traits<char> > std::num_get<char, std::istreambuf_iterator<char, std::char_traits<char> > >::_M_extract_int<long>(std::istreambuf_iterator<char, std::char_traits<char> >, std::istreambuf_iterator<char, std::char_traits<char> >, std::ios_base&, std::_Ios_Iostate&, long&) const"),
+        ("_ZTISt5ctypeIwE", "typeinfo for std::ctype<wchar_t>"),
+        ("_ZNSt12domain_errorD1Ev", "std::domain_error::~domain_error()"),
+        ("_ZNSt15basic_streambufIcSt11char_traitsIcEE10pubseekposESt4fposI11__mbstate_tESt13_Ios_Openmode", "std::basic_streambuf<char, std::char_traits<char> >::pubseekpos(std::fpos<__mbstate_t>, std::_Ios_Openmode)"),
+        ("_ZNSt7__cxx117collateIcEC2Em", "std::__cxx11::collate<char>::collate(unsigned long)"),
+        ("_ZNSt14numeric_limitsIaE13has_quiet_NaNE", "std::numeric_limits<signed char>::has_quiet_NaN"),
+        ("_ZTv0_n24_NSt19basic_ostringstreamIcSt11char_traitsIcESaIcEED1Ev", "virtual thunk to std::basic_ostringstream<char, std::char_traits<char>, std::allocator<char> >::~basic_ostringstream()"),
+        ("_ZNSt9basic_iosIwSt11char_traitsIwEE4moveEOS2_", "std::basic_ios<wchar_t, std::char_traits<wchar_t> >::move(std::basic_ios<wchar_t, std::char_traits<wchar_t> >&&)"),
+        ("_ZNKSt8time_getIcSt19istreambuf_iteratorIcSt11char_traitsIcEEE3getES3_S3_RSt8ios_baseRSt12_Ios_IostateP2tmcc", "std::time_get<char, std::istreambuf_iterator<char, std::char_traits<char> > >::get(std::istreambuf_iterator<char, std::char_traits<char> >, std::istreambuf_iterator<char, std::char_traits<char> >, std::ios_base&, std::_Ios_Iostate&, tm*, char, char) const"),
+        ("_ZNSt9money_getIcSt19istreambuf_iteratorIcSt11char_traitsIcEEEC2Em", "std::money_get<char, std::istreambuf_iterator<char, std::char_traits<char> > >::money_get(unsigned long)"),
+        ("_ZNSt15basic_stringbufIwSt11char_traitsIwESaIwEEC1ERKSbIwS1_S2_ESt13_Ios_Openmode", "std::basic_stringbuf<wchar_t, std::char_traits<wchar_t>, std::allocator<wchar_t> >::basic_stringbuf(std::basic_string<wchar_t, std::char_traits<wchar_t>, std::allocator<wchar_t> > const&, std::_Ios_Openmode)"),
+        ("_ZTVSt11range_error", "vtable for std::range_error"),
+        ("_ZNSt7__cxx1112basic_stringIwSt11char_traitsIwESaIwEE18_M_construct_aux_2Emw", "std::__cxx11::basic_string<wchar_t, std::char_traits<wchar_t>, std::allocator<wchar_t> >::_M_construct_aux_2(unsigned long, wchar_t)"),
+        ("_ZStlsIwSt11char_traitsIwEERSt13basic_ostreamIT_T0_ES6_PKS3_", "std::basic_ostream<wchar_t, std::char_traits<wchar_t> >& std::operator<< <wchar_t, std::char_traits<wchar_t> >(std::basic_ostream<wchar_t, std::char_traits<wchar_t> >&, wchar_t const*)"),
+        ("_ZNSt8valarrayImEC2Em", "std::valarray<unsigned long>::valarray(unsigned long)"),
+        ("_ZNSt14numeric_limitsIwE12min_exponentE", "std::numeric_limits<wchar_t>::min_exponent"),
+        ("_ZSt25notify_all_at_thread_exitRSt18condition_variableSt11unique_lockISt5mutexE", "std::notify_all_at_thread_exit(std::condition_variable&, std::unique_lock<std::mutex>)"),
+        ("_ZNSt7__cxx118messagesIcED1Ev", "std::__cxx11::messages<char>::~messages()"),
+        ("_ZNSt15basic_stringbufIwSt11char_traitsIwESaIwEE8_M_pbumpEPwS4_l", "std::basic_stringbuf<wchar_t, std::char_traits<wchar_t>, std::allocator<wchar_t> >::_M_pbump(wchar_t*, wchar_t*, long)"),
+        ("_ZNSi6ignoreEli", "std::basic_istream<char, std::char_traits<char> >::ignore(long, int)"),
+        ("_ZNSo6sentryC2ERSo", "std::basic_ostream<char, std::char_traits<char> >::sentry::sentry(std::basic_ostream<char, std::char_traits<char> >&)"),
+        ("_ZNKSt7num_putIcSt19ostreambuf_iteratorIcSt11char_traitsIcEEE6do_putES3_RSt8ios_basecl", "std::num_put<char, std::ostreambuf_iterator<char, std::char_traits<char> > >::do_put(std::ostreambuf_iterator<char, std::char_traits<char> >, std::ios_base&, char, long) const"),
+        ("_ZNSt14numeric_limitsIaE9is_iec559E", "std::numeric_limits<signed char>::is_iec559"),
+        ("_ZNSt6localeC1EPNS_5_ImplE", "std::locale::locale(std::locale::_Impl*)"),
+        ("_ZN9__gnu_cxx18stdio_sync_filebufIcSt11char_traitsIcEEC1EOS3_", "__gnu_cxx::stdio_sync_filebuf<char, std::char_traits<char> >::stdio_sync_filebuf(__gnu_cxx::stdio_sync_filebuf<char, std::char_traits<char> >&&)"),
+        ("_ZNKSs4findERKSsm", "std::basic_string<char, std::char_traits<char>, std::allocator<char> >::find(std::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, unsigned long) const"),
+        ("_ZNSt12ctype_bynameIcEC2ERKNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEEm", "std::ctype_byname<char>::ctype_byname(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, unsigned long)"),
+        ("_ZStrsIwSt11char_traitsIwESaIwEERSt13basic_istreamIT_T0_ES7_RSbIS4_S5_T1_E", "std::basic_istream<wchar_t, std::char_traits<wchar_t> >& std::operator>><wchar_t, std::char_traits<wchar_t>, std::allocator<wchar_t> >(std::basic_istream<wchar_t, std::char_traits<wchar_t> >&, std::basic_string<wchar_t, std::char_traits<wchar_t>, std::allocator<wchar_t> >&)"),
+        ("_ZNSt7__cxx1115numpunct_bynameIwEC1ERKNS_12basic_stringIcSt11char_traitsIcESaIcEEEm", "std::__cxx11::numpunct_byname<wchar_t>::numpunct_byname(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, unsigned long)"),
+        ("_ZNSt10filesystem7__cxx1118directory_iteratorC1ERKNS0_4pathENS_17directory_optionsEPSt10error_code", "std::filesystem::__cxx11::directory_iterator::directory_iterator(std::filesystem::__cxx11::path const&, std::filesystem::directory_options, std::error_code*)"),
+        ("_ZNSdD1Ev", "std::basic_iostream<char, std::char_traits<char> >::~basic_iostream()"),
+        ("_ZNKSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEE13find_first_ofEPKcm", "std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::find_first_of(char const*, unsigned long) const"),
+        ("_ZNSt15time_put_bynameIcSt19ostreambuf_iteratorIcSt11char_traitsIcEEEC1EPKcm", "std::time_put_byname<char, std::ostreambuf_iterator<char, std::char_traits<char> > >::time_put_byname(char const*, unsigned long)"),
+        ("_ZNSi4peekEv", "std::basic_istream<char, std::char_traits<char> >::peek()"),
+        ("_RNvNvNtNtNtNtCsgczF5crJ4sT_3std3sys4args4unix3imp15ARGV_INIT_ARRAY12init_wrapper", "std[bcb96dfbba0ab899]::sys::args::unix::imp::ARGV_INIT_ARRAY::init_wrapper"),
+        ("_RNvXsa_NtCsgczF5crJ4sT_3std2fsNtB5_4FileNtNtB7_2io4Read8read_buf", "<std[bcb96dfbba0ab899]::fs::File as std[bcb96dfbba0ab899]::io::Read>::read_buf"),
+        ("_RNvXsu_NtNtNtCscI6d9CVNmLh_4core3fmt3num3imptNtB9_8UpperExp3fmt", "<u16 as core[940e698046960fd5]::fmt::UpperExp>::fmt"),
+        ("_RNvMs8_NtNtNtCs3zN6SLm6Q09_6object4read4coff7sectionNtNtBb_2pe18ImageSectionHeader11name_offset", "<object[29aabc33c82717ab]::pe::ImageSectionHeader>::name_offset"),
+        ("_RNvMsa_NtCscI6d9CVNmLh_4core3fmtNtB5_9Formatter9debug_set", "<core[940e698046960fd5]::fmt::Formatter>::debug_set"),
+        ("_RNvMs_NtNtCs40k4W9msRzi_5alloc3ffi5c_strNtB4_7CString8from_raw", "<alloc[2ea6bcb46fca0c42]::ffi::c_str::CString>::from_raw"),
+        ("_RNvXs3_NtNtCs72oxeLBbweZ_5gimli4read12endian_sliceNtB5_9DebugByteNtNtCscI6d9CVNmLh_4core3fmt5Debug3fmt", "<gimli[51fbc075e426583b]::read::endian_slice::DebugByte as core[940e698046960fd5]::fmt::Debug>::fmt"),
+        ("_RNvXs2a_NtCs72oxeLBbweZ_5gimli9constantsNtB6_5DwEndNtNtCscI6d9CVNmLh_4core3fmt7Display3fmt", "<gimli[51fbc075e426583b]::constants::DwEnd as core[940e698046960fd5]::fmt::Display>::fmt"),
+        ("_RINvNtNtNtCscI6d9CVNmLh_4core5slice4sort6stable14driftsort_mainNtNtCscIsuJ8n2VmD_9addr2line8function22InlinedFunctionAddressNCINvMNtCs40k4W9msRzi_5alloc5sliceSBZ_7sort_byNCNvMs1_B11_INtB11_8FunctionINtNtNtCs72oxeLBbweZ_5gimli4read12endian_slice11EndianSliceNtNtB3h_9endianity12LittleEndianEE5parse0E0INtNtB26_3vec3VecBZ_EECsgczF5crJ4sT_3std", "core[940e698046960fd5]::slice::sort::stable::driftsort_main::<addr2line[941fb286b56bac01]::function::InlinedFunctionAddress, <[addr2line[941fb286b56bac01]::function::InlinedFunctionAddress]>::sort_by<<addr2line[941fb286b56bac01]::function::Function<gimli[51fbc075e426583b]::read::endian_slice::EndianSlice<gimli[51fbc075e426583b]::endianity::LittleEndian>>>::parse::{closure#0}>::{closure#0}, alloc[2ea6bcb46fca0c42]::vec::Vec<addr2line[941fb286b56bac01]::function::InlinedFunctionAddress>>"),
+        ("_RINvNtNtNtNtCscI6d9CVNmLh_4core5slice4sort6stable9quicksort9quicksortNtNtCscIsuJ8n2VmD_9addr2line8function15FunctionAddressNCINvMNtCs40k4W9msRzi_5alloc5sliceSB15_11sort_by_keyyNCNvMs0_B17_INtB17_9FunctionsINtNtNtCs72oxeLBbweZ_5gimli4read12endian_slice11EndianSliceNtNtB3o_9endianity12LittleEndianEE5parses_0E0ECsgczF5crJ4sT_3std", "core[940e698046960fd5]::slice::sort::stable::quicksort::quicksort::<addr2line[941fb286b56bac01]::function::FunctionAddress, <[addr2line[941fb286b56bac01]::function::FunctionAddress]>::sort_by_key<u64, <addr2line[941fb286b56bac01]::function::Functions<gimli[51fbc075e426583b]::read::endian_slice::EndianSlice<gimli[51fbc075e426583b]::endianity::LittleEndian>>>::parse::{closure#1}>::{closure#0}>"),
+        ("_RNvMs16_NtCsgczF5crJ4sT_3std4pathNtB6_4Path15__with_extension", "<std[bcb96dfbba0ab899]::path::Path>::_with_extension"),
+        ("_RNvXsk_NtNtCscI6d9CVNmLh_4core3fmt3numtNtB7_5Octal3fmt", "<u16 as core[940e698046960fd5]::fmt::Octal>::fmt"),
+        ("_RNvXsF_NtCscI6d9CVNmLh_4core4charNtB5_11ToTitlecaseNtNtNtNtB7_4iter6traits12double_ended19DoubleEndedIterator15advance_back_by", "<core[940e698046960fd5]::char::ToTitlecase as core[940e698046960fd5]::iter::traits::double_ended::DoubleEndedIterator>::advance_back_by"),
+        ("_RNvXs0_NtCscIsuJ8n2VmD_9addr2line4lineNtB5_21LineLocationRangeIterNtNtNtNtCscI6d9CVNmLh_4core4iter6traits8iterator8Iterator4next", "<addr2line[941fb286b56bac01]::line::LineLocationRangeIter as core[940e698046960fd5]::iter::traits::iterator::Iterator>::next"),
+        ("_RNvXsd_NtNtCsgczF5crJ4sT_3std2io5stdioNtB5_6StdoutNtNtCscI6d9CVNmLh_4core3fmt5Debug3fmt", "<std[bcb96dfbba0ab899]::io::stdio::Stdout as core[940e698046960fd5]::fmt::Debug>::fmt"),
+        ("_RNvNtNtCsgczF5crJ4sT_3std3net8hostname8hostname", "std[bcb96dfbba0ab899]::net::hostname::hostname"),
+        ("_RNvMNtCscI6d9CVNmLh_4core3stre12escape_debug", "<str>::escape_debug"),
+        ("_RNvNtNtNtCscI6d9CVNmLh_4core7unicode12unicode_data11conversions8to_title", "core[940e698046960fd5]::unicode::unicode_data::conversions::to_title"),
+        ("_RNvXsU_NtCsfKiFC1ztrmh_9hashbrown3rawNtB5_18RawIterHashIndicesNtNtNtNtCscI6d9CVNmLh_4core4iter6traits8iterator8Iterator4next", "<hashbrown[b769a265377ec5fb]::raw::RawIterHashIndices as core[940e698046960fd5]::iter::traits::iterator::Iterator>::next"),
+        ("_RNvXsP_NtCsgczF5crJ4sT_3std7processNtB5_15ExitStatusErrorNtNtCscI6d9CVNmLh_4core3fmt7Display3fmt", "<std[bcb96dfbba0ab899]::process::ExitStatusError as core[940e698046960fd5]::fmt::Display>::fmt"),
+        ("_RNvXs5_NtNtCsgczF5crJ4sT_3std2io4pipeNtB5_10PipeReaderNtB7_4Read11read_to_end", "<std[bcb96dfbba0ab899]::io::pipe::PipeReader as std[bcb96dfbba0ab899]::io::Read>::read_to_end"),
+        ("_RNvNtNtCscI6d9CVNmLh_4core9panicking11panic_const29panic_const_gen_fn_none_panic", "core[940e698046960fd5]::panicking::panic_const::panic_const_gen_fn_none_panic"),
+        ("_RNvNtNtCscI6d9CVNmLh_4core9panicking11panic_const23panic_const_gen_fn_none", "core[940e698046960fd5]::panicking::panic_const::panic_const_gen_fn_none"),
+        ("_RNvMs0_NtNtNtNtCsgczF5crJ4sT_3std2os4unix3net8datagramNtB5_12UnixDatagram16set_read_timeout", "<std[bcb96dfbba0ab899]::os::unix::net::datagram::UnixDatagram>::set_read_timeout"),
+        ("_RNvXs7_NtNtCs40k4W9msRzi_5alloc3ffi5c_strINtNtB9_5boxed3BoxNtNtNtCscI6d9CVNmLh_4core3ffi5c_str4CStrEINtNtB11_7convert4FromRBV_E4from", "<alloc[2ea6bcb46fca0c42]::boxed::Box<core[940e698046960fd5]::ffi::c_str::CStr> as core[940e698046960fd5]::convert::From<&core[940e698046960fd5]::ffi::c_str::CStr>>::from"),
+        ("_RNvMsA_NtCsgczF5crJ4sT_3std2fsNtB5_8DirEntry8metadata", "<std[bcb96dfbba0ab899]::fs::DirEntry>::metadata"),
+        ("_RNvMs19_NtCs40k4W9msRzi_5alloc6stringNtB6_5Drain6as_str", "<alloc[2ea6bcb46fca0c42]::string::Drain>::as_str"),
+        ("_RNvXsb_NtCsgczF5crJ4sT_3std2fsNtB5_4FileNtNtB7_2io5Write14write_vectored", "<std[bcb96dfbba0ab899]::fs::File as std[bcb96dfbba0ab899]::io::Write>::write_vectored"),
+        ("_RNvXsu_NtCsfKiFC1ztrmh_9hashbrown3rawNtB5_18FullBucketsIndicesNtNtCscI6d9CVNmLh_4core7default7Default7default", "<hashbrown[b769a265377ec5fb]::raw::FullBucketsIndices as core[940e698046960fd5]::default::Default>::default"),
+        ("_RNvMs3_NtCs40k4W9msRzi_5alloc7raw_vecINtB5_6RawVecTNtNtNtCsgczF5crJ4sT_3std3ffi6os_str8OsStringBN_EE8grow_oneBT_", "<alloc[2ea6bcb46fca0c42]::raw_vec::RawVec<(std[bcb96dfbba0ab899]::ffi::os_str::OsString, std[bcb96dfbba0ab899]::ffi::os_str::OsString)>>::grow_one"),
+        ("_RNvXs5_NtNtCsgczF5crJ4sT_3std2io4pipeNtB5_10PipeReaderNtB7_4Read13read_vectored", "<std[bcb96dfbba0ab899]::io::pipe::PipeReader as std[bcb96dfbba0ab899]::io::Read>::read_vectored"),
+        ("_RNvXs9_NtCsgczF5crJ4sT_3std7processNtB5_11ChildStdoutNtNtB7_2io4Read4read", "<std[bcb96dfbba0ab899]::process::ChildStdout as std[bcb96dfbba0ab899]::io::Read>::read"),
+        ("_RNvXs1_NtNtNtCsgczF5crJ4sT_3std3sys6os_str5bytesNtB5_3BufNtNtCscI6d9CVNmLh_4core3fmt5Debug3fmt", "<std[bcb96dfbba0ab899]::sys::os_str::bytes::Buf as core[940e698046960fd5]::fmt::Debug>::fmt"),
+        ("_RNvXse_NtCscI6d9CVNmLh_4core4charNtB5_15CaseMappingIterNtNtNtNtB7_4iter6traits8iterator8Iterator4last", "<core[940e698046960fd5]::char::CaseMappingIter as core[940e698046960fd5]::iter::traits::iterator::Iterator>::last"),
+        ("_RNvMNtNtNtNtNtCsgczF5crJ4sT_3std3sys3net10connection6socket4unixNtB2_6Socket3new", "<std[bcb96dfbba0ab899]::sys::net::connection::socket::unix::Socket>::new"),
+        ("_RNvXs8_NtNtCs72oxeLBbweZ_5gimli4read6abbrevNtB5_10AttributesNtNtCscI6d9CVNmLh_4core3cmp9PartialEq2eq", "<gimli[51fbc075e426583b]::read::abbrev::Attributes as core[940e698046960fd5]::cmp::PartialEq>::eq"),
+        ("_RNvXss_NtNtCs40k4W9msRzi_5alloc3ffi5c_strNtB5_8NulErrorNtNtCscI6d9CVNmLh_4core3fmt7Display3fmt", "<alloc[2ea6bcb46fca0c42]::ffi::c_str::NulError as core[940e698046960fd5]::fmt::Display>::fmt"),
+        ("_RNvXs0_NtCsgczF5crJ4sT_3std9backtraceNtB5_15BacktraceSymbolNtNtCscI6d9CVNmLh_4core3fmt5Debug3fmt", "<std[bcb96dfbba0ab899]::backtrace::BacktraceSymbol as core[940e698046960fd5]::fmt::Debug>::fmt"),
+        ("_RNvXsw_NtNtCs40k4W9msRzi_5alloc3ffi5c_strNtNtNtCscI6d9CVNmLh_4core3ffi5c_str4CStrNtNtB9_6borrow7ToOwned8to_owned", "<core[940e698046960fd5]::ffi::c_str::CStr as alloc[2ea6bcb46fca0c42]::borrow::ToOwned>::to_owned"),
+        ("_RNvXs6_NtNtCsgczF5crJ4sT_3std3net11socket_addreNtB5_13ToSocketAddrs15to_socket_addrs", "<str as std[bcb96dfbba0ab899]::net::socket_addr::ToSocketAddrs>::to_socket_addrs"),
+        ("_RNvXs4_NtNtNtCscI6d9CVNmLh_4core3fmt3num3impsNtB9_7Display3fmt", "<i16 as core[940e698046960fd5]::fmt::Display>::fmt"),
+        ("_RNvXs0_NtNtCscI6d9CVNmLh_4core3ffi5c_strNtB5_22FromBytesUntilNulErrorNtNtB9_3fmt7Display3fmt", "<core[940e698046960fd5]::ffi::c_str::FromBytesUntilNulError as core[940e698046960fd5]::fmt::Display>::fmt"),
+        ("_RNvMs5_NtNtNtNtCsgczF5crJ4sT_3std2os4unix3net9ancillaryNtB5_15SocketAncillary7add_fds", "<std[bcb96dfbba0ab899]::os::unix::net::ancillary::SocketAncillary>::add_fds"),
+        ("_RNvXNtNtNtNtNtCsgczF5crJ4sT_3std3sys7process4unix4unix15linux_child_extNtNtBc_7process5ChildNtNtNtNtBc_2os5linux7process8ChildExt5pidfd", "<std[bcb96dfbba0ab899]::process::Child as std[bcb96dfbba0ab899]::os::linux::process::ChildExt>::pidfd"),
+        ("_RNvXsj_NtNtNtCscI6d9CVNmLh_4core3fmt3num3impiNtB9_7Display3fmt", "<isize as core[940e698046960fd5]::fmt::Display>::fmt"),
+        ("_RNvXs2_NtNtCsgczF5crJ4sT_3std6thread6scopedNtB5_5ScopeNtNtCscI6d9CVNmLh_4core3fmt5Debug3fmt", "<std[bcb96dfbba0ab899]::thread::scoped::Scope as core[940e698046960fd5]::fmt::Debug>::fmt"),
+        ("_RNvMs6_NtNtCscI6d9CVNmLh_4core3fmt8buildersNtB5_8DebugMap21finish_non_exhaustive", "<core[940e698046960fd5]::fmt::builders::DebugMap>::finish_non_exhaustive"),
+        ("_RNvNtCscI6d9CVNmLh_4core5ascii14escape_default", "core[940e698046960fd5]::ascii::escape_default"),
+        ("_RNvXsm_NtCscI6d9CVNmLh_4core4charNtB5_16TryFromCharErrorNtNtB7_3fmt7Display3fmt", "<core[940e698046960fd5]::char::TryFromCharError as core[940e698046960fd5]::fmt::Display>::fmt"),
+        ("_RNvNtCscI6d9CVNmLh_4core9panicking14panic_nounwind", "core[940e698046960fd5]::panicking::panic_nounwind"),
+        ("_RNvXsh_NtCscI6d9CVNmLh_4core3fmteNtB5_5Debug3fmt", "<str as core[940e698046960fd5]::fmt::Debug>::fmt"),
+        ("_RNvXsY_NtCs40k4W9msRzi_5alloc6stringNtB5_6StringINtNtCscI6d9CVNmLh_4core7convert7TryFromINtNtB7_3vec3VechEE8try_from", "<alloc[2ea6bcb46fca0c42]::string::String as core[940e698046960fd5]::convert::TryFrom<alloc[2ea6bcb46fca0c42]::vec::Vec<u8>>>::try_from"),
+        ("_RNvMNtNtCsgczF5crJ4sT_3std3net3udpNtB2_9UdpSocket4peek", "<std[bcb96dfbba0ab899]::net::udp::UdpSocket>::peek"),
+        ("_RNvNvNtNtNtCsiYJAoV6uih0_6memchr4arch6x86_646memchr11memchr3_raw2FN", "memchr[dd11310a2f9999b8]::arch::x86_64::memchr::memchr3_raw::FN"),
+        ("_RNvXNtNtCs3zN6SLm6Q09_6object4read4utilNtB2_5BytesNtNtCscI6d9CVNmLh_4core3fmt5Debug3fmt", "<object[29aabc33c82717ab]::read::util::Bytes as core[940e698046960fd5]::fmt::Debug>::fmt"),
+        ("_RNvXs38_NtCs72oxeLBbweZ_5gimli9constantsNtB6_6DwAddrNtNtCscI6d9CVNmLh_4core3fmt7Display3fmt", "<gimli[51fbc075e426583b]::constants::DwAddr as core[940e698046960fd5]::fmt::Display>::fmt"),
+        ("_RNvMNtNtNtCsgczF5crJ4sT_3std4sync6poison7condvarNtB2_7Condvar10notify_all", "<std[bcb96dfbba0ab899]::sync::poison::condvar::Condvar>::notify_all"),
+        ("_RNvMs16_NtCsgczF5crJ4sT_3std4pathNtB6_4Path10components", "<std[bcb96dfbba0ab899]::path::Path>::components"),
+        ("_RNvXs4_NtNtCscI6d9CVNmLh_4core3str5lossyNtB5_10Utf8ChunksNtNtB9_3fmt5Debug3fmt", "<core[940e698046960fd5]::str::lossy::Utf8Chunks as core[940e698046960fd5]::fmt::Debug>::fmt"),
+        ("_RNvCs9hJ03s5DiqP_7___rustc24___rust_foreign_exception", "__rustc[6c289b9f9c454d21]::__rust_foreign_exception"),
+        ("_ZN4core3fmt9Formatter3pad17h0123456789abcdefE", "core::fmt::Formatter::pad::h0123456789abcdef"),
+        ("_ZN71_$LT$alloc..vec..Vec$LT$T$GT$$u20$as$u20$core..ops..drop..Drop$GT$4drop17h1234567890abcdefE", "<alloc::vec::Vec<T> as core::ops::drop::Drop>4drop::h1234567890abcdef"),
+        ("_ZN3std2rt10lang_start28_$u7b$$u7b$closure$u7d$$u7d$17h9e7a8f6b5c4d3e2fE", "std::rt::lang_start::{{closure}}::h9e7a8f6b5c4d3e2f"),
+        ("_ZN5hello4main17h0000000000000000E", "hello::main::h0000000000000000"),
+        ("_ZN4test5Point3new17haaaaaaaaaaaaaaaaE", "test::Point::new::haaaaaaaaaaaaaaaa"),
+        ("_ZN8bytes_rs12_$LT$impl$GT$3len17hbbbbbbbbbbbbbbbbE", "_ZN8bytes_rs12_$LT$impl$GT$3len17hbbbbbbbbbbbbbbbbE"),
+    ]
+    var wrong: [String] = []
+    // c++filt prints a name it cannot read as it was; this gives nil for it.
+    for (symbol, expected) in demanglePairs where (Demangler.demangle(symbol)?.text ?? symbol) != expected { wrong.append(symbol) }
+    check(wrong.isEmpty, "each name reads as c++filt reads it: \(wrong.prefix(5))")
+    check(Demangler.demangle("_ZNK5outer6Widget4drawEv")?.scheme == .itanium && Demangler.demangle("_RNvCs1234_7mycrate3foo")?.scheme == .rustV0
+          && Demangler.demangle("_ZN4core3fmt9Formatter3pad17h0123456789abcdefE")?.scheme == .rustLegacy, "which mangling a name uses")
+    check(Demangler.demangle("__ZNK5outer6Widget4drawEv")?.text == "outer::Widget::draw() const", "macOS's extra underscore")
+    check(Demangler.demangle("_ZN4core3fmt9Formatter3pad17h0123456789abcdefE", verbose: false)?.text == "core::fmt::Formatter::pad"
+          && Demangler.demangle("_RNvCs1234_7mycrate3foo", verbose: false)?.text == "mycrate::foo"
+          && Demangler.demangle("_RNvCs1234_7mycrate3foo")?.text == "mycrate[3c1c0]::foo", "hashes are left out on request")
+    check(Demangler.demangle("_ZNSs4sizeEv", verbose: false)?.text == "std::string::size()" && Demangler.demangle("_ZNSs4sizeEv")?.text == "std::basic_string<char, std::char_traits<char>, std::allocator<char> >::size()", "std::string, short or in full")
+    check(Demangler.demangle("_ZN3foo3barEv.cold")?.text == "foo::bar() [clone .cold]" && Demangler.demangle("_ZN3foo3barEv.isra.0")?.text == "foo::bar() [clone .isra.0]", "GCC's clones")
+    check(["", "_Z", "_R", "main", "_Zfoo", "?foo@@YAXXZ", "$s4main3fooyyF", "_ZN3foo", "_Z1fT_", "_RNvC", "_RB_", "_ZNSt6vectorIiSaIiEE9push_backERKi!"].allSatisfy { Demangler.demangle($0) == nil },
+          "what is not a whole mangled name is not read")
+    let log = Demangler.demangleAll(in: "#0 0x10 in _ZN3foo3barEv (a.out)\n#1 _RNvCs1234_7mycrate3foo+0x4")
+    check(log.count == 2 && log.text == "#0 0x10 in foo::bar() (a.out)\n#1 mycrate[3c1c0]::foo+0x4", "names inside a backtrace: \(log.text)")
+    // A few bytes can stand for a name of any length: the reader gives up rather than run on.
+    var deep = "_Z1fPiPS_"
+    for i in 0..<3000 { deep += "PS" + String(i, radix: 36).uppercased() + "_" }
+    var doubling = "_Z1fPi"
+    var previous = "S_"
+    for k in 0..<30 { doubling += "PFv" + previous + previous + "E"; previous = "S" + String(2 * k + 1, radix: 36).uppercased() + "_" }
+    var rustDoubling = "_RINvCs1_1a1fTlE"
+    for _ in 0..<40 { rustDoubling += "TB9_B9_E" }
+    rustDoubling += "E"
+    let started = Date()
+    check(Demangler.demangle(deep) == nil && Demangler.demangle(doubling) == nil && Demangler.demangle("_Z1f" + String(repeating: "P", count: 15000) + "i") == nil
+          && Demangler.demangle("_R" + String(repeating: "INvC1a1f", count: 3000)) == nil, "names that grow without end are refused")
+    _ = Demangler.demangle(rustDoubling)
+    check(Date().timeIntervalSince(started) < 5, "and quickly")
+    var survived = 0
+    for (symbol, _) in demanglePairs.prefix(40) {
+        let bytes = Array(symbol.utf8)
+        for cut in 0..<bytes.count { _ = Demangler.demangle(String(decoding: bytes[0..<cut], as: UTF8.self)) }
+        for at in 0..<bytes.count {
+            for byte: UInt8 in [0x5F, 0x53, 0x42, 0x30, 0x45, 0x49, 0x54] {
+                var changed = bytes
+                changed[at] = byte
+                _ = Demangler.demangle(String(decoding: changed, as: UTF8.self))
+            }
+        }
+        survived += 1
+    }
+    check(survived == 40, "names cut short or changed anywhere are read or refused, never crash")
+
+    // File modes.
+    func mode(_ text: String) -> FileMode? { if case .success(let value) = FileMode.parse(text) { return value }; return nil }
+    check(mode("755")?.lsString == "-rwxr-xr-x" && mode("755")?.symbolic == "u=rwx,g=rx,o=rx" && mode("644")?.octal == "644" && mode("0644")?.octal == "644" && mode("0o4755")?.octal == "4755", "octal")
+    check(mode("-rwxr-xr-x")?.octal == "755" && mode("drwxrwxrwt")?.octal == "1777" && mode("drwxrwxrwt")?.kind == .directory && mode("rw-r--r--")?.octal == "644" && mode("rw-r--r--")?.kind == nil
+          && mode("-rw-r--r--@")?.octal == "644" && mode("lrwxrwxrwx")?.kind == .symlink, "ls -l's letters")
+    check(mode("-rwsr-Sr-T")?.octal == "7744" && mode("-rwsr-Sr-T")?.lsString == "-rwsr-Sr-T" && mode("2755")?.lsString == "-rwxr-sr-x" && mode("1777")?.symbolic == "u=rwx,g=rwx,o=rwxt", "s, S, t and T")
+    check(mode("100644")?.kind == .regular && mode("100644")?.fullOctal == "100644" && mode("40755")?.kind == .directory && mode("40755")?.fullOctal == "040755" && mode("755")?.fullOctal == nil, "the type bits stat gives")
+    check(["", "abc", "999", "8", "277777", "070755", "-rwxr-xr-q", "-rwxr-xr", "xrwxr-xr-x", "-rwsr-xr-s"].allSatisfy { mode($0) == nil }, "what is not a mode is refused")
+    check(mode("4644")?.specialNotes.contains { $0.contains("does nothing") } == true && mode("drwxrwxrwt")?.specialNotes.first?.contains("only a file's owner") == true && mode("755")?.specialNotes.isEmpty == true, "what the special bits mean")
+    // chmod clauses, against what coreutils chmod did to a file with each umask.
+    let chmodRuns = """
+        777 -w 022 577
+        777 -w 077 577
+        777 -w 002 557
+        644 u+x 022 744
+        644 +x 022 755
+        644 a+x 022 755
+        755 go-w 022 755
+        755 o= 022 750
+        755 =r 022 444
+        755 =w 022 200
+        644 =rw 022 644
+        600 g=u 022 660
+        640 o=g 022 644
+        640 u+s 022 4640
+        640 g+s 022 2640
+        755 +t 022 1755
+        755 o+t 022 1755
+        755 u=rwxs 022 4755
+        755 g+s,o-rx 022 2750
+        644 a+X 022 644
+        744 a+X 022 755
+        644 u+X 022 644
+        600 g+rX,o+rX 022 644
+        777 a-w 022 555
+        777 u-w,g=r,o= 022 540
+        755 ug+w 022 775
+        4755 u-s 022 755
+        6755 ug-s 022 755
+        1777 o-t 022 777
+        4755 u=rx 022 555
+        2755 g=rx 022 755
+        1777 o=rwx 022 777
+        644 u=g 022 444
+        644 go=u 022 666
+        600 u+x,g=u,o=g 022 777
+        755 u-x+s 022 4655
+        640 u+rw-x 022 640
+        0 a+rwx 022 777
+        0 +rwx 022 755
+        777 a= 022 0
+        777 = 022 0
+        755 g-x,o-x,u+s 022 4744
+        644 664 022 664
+        644 4755 022 4755
+        644 u+x 077 744
+        644 +x 077 744
+        644 a+x 077 755
+        755 go-w 077 755
+        755 o= 077 750
+        755 =r 077 400
+        755 =w 077 200
+        644 =rw 077 600
+        600 g=u 077 660
+        640 o=g 077 644
+        640 u+s 077 4640
+        640 g+s 077 2640
+        755 +t 077 1755
+        755 o+t 077 1755
+        755 u=rwxs 077 4755
+        755 g+s,o-rx 077 2750
+        644 a+X 077 644
+        744 a+X 077 755
+        644 u+X 077 644
+        600 g+rX,o+rX 077 644
+        777 a-w 077 555
+        777 u-w,g=r,o= 077 540
+        755 ug+w 077 775
+        4755 u-s 077 755
+        6755 ug-s 077 755
+        1777 o-t 077 777
+        4755 u=rx 077 555
+        2755 g=rx 077 755
+        1777 o=rwx 077 777
+        644 u=g 077 444
+        644 go=u 077 666
+        600 u+x,g=u,o=g 077 777
+        755 u-x+s 077 4655
+        640 u+rw-x 077 640
+        0 a+rwx 077 777
+        0 +rwx 077 700
+        777 a= 077 0
+        777 = 077 0
+        755 g-x,o-x,u+s 077 4744
+        644 664 077 664
+        644 4755 077 4755
+        644 u+x 002 744
+        644 +x 002 755
+        644 a+x 002 755
+        755 go-w 002 755
+        755 o= 002 750
+        755 =r 002 444
+        755 =w 002 220
+        644 =rw 002 664
+        600 g=u 002 660
+        640 o=g 002 644
+        640 u+s 002 4640
+        640 g+s 002 2640
+        755 +t 002 1755
+        755 o+t 002 1755
+        755 u=rwxs 002 4755
+        755 g+s,o-rx 002 2750
+        644 a+X 002 644
+        744 a+X 002 755
+        644 u+X 002 644
+        600 g+rX,o+rX 002 644
+        777 a-w 002 555
+        777 u-w,g=r,o= 002 540
+        755 ug+w 002 775
+        4755 u-s 002 755
+        6755 ug-s 002 755
+        1777 o-t 002 777
+        4755 u=rx 002 555
+        2755 g=rx 002 755
+        1777 o=rwx 002 777
+        644 u=g 002 444
+        644 go=u 002 666
+        600 u+x,g=u,o=g 002 777
+        755 u-x+s 002 4655
+        640 u+rw-x 002 640
+        0 a+rwx 002 777
+        0 +rwx 002 775
+        777 a= 002 0
+        777 = 002 0
+        755 g-x,o-x,u+s 002 4744
+        644 664 002 664
+        644 4755 002 4755
+        644 u+x 000 744
+        644 +x 000 755
+        644 a+x 000 755
+        755 go-w 000 755
+        755 o= 000 750
+        755 =r 000 444
+        755 =w 000 222
+        644 =rw 000 666
+        600 g=u 000 660
+        640 o=g 000 644
+        640 u+s 000 4640
+        640 g+s 000 2640
+        755 +t 000 1755
+        755 o+t 000 1755
+        755 u=rwxs 000 4755
+        755 g+s,o-rx 000 2750
+        644 a+X 000 644
+        744 a+X 000 755
+        644 u+X 000 644
+        600 g+rX,o+rX 000 644
+        777 -w 000 555
+        777 a-w 000 555
+        777 u-w,g=r,o= 000 540
+        755 ug+w 000 775
+        4755 u-s 000 755
+        6755 ug-s 000 755
+        1777 o-t 000 777
+        4755 u=rx 000 555
+        2755 g=rx 000 755
+        1777 o=rwx 000 777
+        644 u=g 000 444
+        644 go=u 000 666
+        600 u+x,g=u,o=g 000 777
+        755 u-x+s 000 4655
+        640 u+rw-x 000 640
+        0 a+rwx 000 777
+        0 +rwx 000 777
+        777 a= 000 0
+        777 = 000 0
+        755 g-x,o-x,u+s 000 4744
+        644 664 000 664
+        644 4755 000 4755
+        """
+    var chmodWrong: [String] = []
+    for line in chmodRuns.split(separator: "\n") {
+        let part = line.split(separator: " ").map(String.init)
+        guard part.count == 4, let start = UInt16(part[0], radix: 8), let mask = UInt16(part[2], radix: 8) else { chmodWrong.append(String(line)); continue }
+        let result = FileMode(permissions: start, kind: .regular).applying(part[1], umask: mask)
+        guard case .success(let after) = result, String(after.permissions, radix: 8) == part[3] else { chmodWrong.append(String(line)); continue }
+    }
+    check(chmodRuns.split(separator: "\n").count == 168 && chmodWrong.isEmpty, "chmod clauses do what chmod does: \(chmodWrong.prefix(5))")
+    check(FileMode(permissions: 0o644, kind: .directory).applying("a+X").map(\.permissions) == .success(0o755) && FileMode(permissions: 0o644, kind: .regular).applying("a+X").map(\.permissions) == .success(0o644), "X: a directory, or already executable")
+    check(["u+q", "u", "z+x", "u+x,", "99999", "u!x"].allSatisfy { if case .failure = FileMode(permissions: 0o644).applying($0) { return true }; return false }
+          && FileMode(permissions: 0o644).applying("") == .success(FileMode(permissions: 0o644)), "a change chmod would refuse is refused")
+    let created = FileMode.created(umask: "022")
+    check(created?.file.octal == "644" && created?.directory.octal == "755" && FileMode.created(umask: "077")?.file.octal == "600" && FileMode.created(umask: "0002")?.directory.octal == "775" && FileMode.created(umask: "8") == nil, "what a umask leaves")
+    check(ByteTool.fileMode.seed(from: Array("-rw-r--r--".utf8)) == ["input": "-rw-r--r--", "change": ""] && ByteTool.fileMode.seed(from: [0x81, 0xA4]) == ["input": "100644", "change": ""]
+          && ByteTool.fileMode.seed(from: [0x12, 0x34, 0x56, 0x78]) == nil && ByteTool.demangle.seed(from: Array("_ZN3foo3barEv".utf8)) == ["input": "_ZN3foo3barEv"], "bytes sent to the two tools")
+    check(ByteTool.matching("c++filt").contains(.demangle) && ByteTool.matching("umask").contains(.fileMode), "searching finds them")
+    check(mode(ByteTool.fileMode.defaults["input"] ?? "") != nil && Demangler.demangle(ByteTool.demangle.defaults["input"] ?? "")?.text == "std::vector<int, std::allocator<int> >::push_back(int const&)", "the examples read")
+}
+checkDemangleAndFileMode()
 
 // MARK: Home weather
 

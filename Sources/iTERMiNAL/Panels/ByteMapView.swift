@@ -96,8 +96,12 @@ struct ByteMapView: View {
                 .frame(height: 52)
                 .padding(.horizontal, 10)
                 .padding(.top, 6)
-            picture(result)
-            legend
+            if model.mapShowsPairs {
+                pairs
+            } else {
+                picture(result)
+                legend
+            }
             FadedDivider()
             details(analysis)
         }
@@ -118,19 +122,77 @@ struct ByteMapView: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            Picker("Colour the map by", selection: $model.mapColoring) {
-                ForEach(ByteMapColoring.allCases, id: \.self) { coloring in
-                    Text(coloring.title).tag(coloring)
+            if !model.mapShowsPairs {
+                Picker("Colour the map by", selection: $model.mapColoring) {
+                    ForEach(ByteMapColoring.allCases, id: \.self) { coloring in
+                        Text(coloring.title).tag(coloring)
+                    }
                 }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .fixedSize()
+                .help("Byte kinds: each square is coloured by what kinds of byte it holds · Entropy: by how random the bytes around it are")
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .fixedSize()
-            .help("Byte kinds: each square is coloured by what kinds of byte it holds · Entropy: by how random the bytes around it are")
+            Toggle("Byte pairs", isOn: $model.mapShowsPairs)
+                .toggleStyle(.button)
+                .controlSize(.small)
+                .help("Which byte follows which, over the whole file: a square for each pair, brighter the more often it comes. Text is a block in the middle, machine code a scatter, compressed or encrypted data an even square")
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
         .background(theme.surface)
+    }
+
+    // MARK: Byte pairs
+
+    @State private var pairHover: (first: UInt8, second: UInt8)?
+
+    /// 256 × 256 squares: the first byte of a pair down the side, the second along the top.
+    @ViewBuilder
+    private var pairs: some View {
+        switch model.digram {
+        case .idle:
+            notice("Counting byte pairs…")
+        case .counting(let fraction):
+            progress(fraction)
+        case .ready(let counts, let image):
+            VStack(spacing: 4) {
+                GeometryReader { geometry in
+                    let edge = max(min(geometry.size.width, geometry.size.height) - 8, 16)
+                    ZStack {
+                        if let image {
+                            Image(decorative: image, scale: 1)
+                                .resizable()
+                                .interpolation(edge * displayScale >= 512 ? .none : .medium)
+                                .frame(width: edge, height: edge)
+                        }
+                    }
+                    .frame(width: edge, height: edge)
+                    .overlay(Rectangle().strokeBorder(theme.textSecondary.opacity(0.35), lineWidth: 0.5))
+                    .contentShape(Rectangle())
+                    .onContinuousHover { phase in
+                        switch phase {
+                        case .active(let point):
+                            let column = min(max(Int(point.x / edge * 256), 0), 255)
+                            let row = min(max(Int(point.y / edge * 256), 0), 255)
+                            pairHover = (UInt8(row), UInt8(column))
+                        case .ended:
+                            pairHover = nil
+                        }
+                    }
+                    .frame(width: geometry.size.width, height: geometry.size.height)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Byte pairs of \(model.fileName)")
+                Text(pairHover.map { DigramAnalyzer.describe(first: $0.first, second: $0.second, in: counts) }
+                     ?? "First byte down, second across: 00 at the top left, FF at the bottom right." + (counts.sampled ? " Counted in samples of the file." : ""))
+                    .font(.system(size: 10, design: .monospaced))
+                    .foregroundStyle(theme.textSecondary)
+                    .lineLimit(1)
+                    .padding(.bottom, 4)
+            }
+        }
     }
 
     // MARK: The graph

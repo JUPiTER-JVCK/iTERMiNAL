@@ -826,8 +826,14 @@ A tour of the app in thirty-four pictures, in five groups.
   each size (little- or big-endian), a character, text, a time and an address.
   Find bytes or text (the magnifier, or ⌘F while the dump has the keys; ⌘G and ⇧⌘G for the next
   and the one before): hex such as `DE AD ?? EF` where `??` is any byte, or text in UTF-8, UTF-16
-  or Latin-1, with A to Z in either case if you like; it wraps round the file, and a big file is
+  or Latin-1, with A to Z in either case if you like; or a **number**: a value such as `100`,
+  `-5`, `0x1F` or `3.14`, or a range such as `100..200`, stored as an 8- to 64-bit integer, signed
+  or not, or a 32- or 64-bit float, in either byte order, anywhere or only at offsets that are a
+  multiple of its size. It wraps round the file, and a big file is
   searched in the background and can be stopped by searching again.
+  Select bytes and the **Selection** menu under the dump hashes them (MD5, SHA-1, SHA-256,
+  SHA-512 and CRC-32, up to 64 MB) or sends them, up to 4,096 bytes, to a tool of the Bytes
+  panel; the bookmark beside it marks them.
   Go to an offset (`0x1F40`, `+16`, `end-0x20`, `50%`), and copy the selection as
   hex, a C array, Python bytes or Base64. Folders, pipes and devices are refused, as they
   are not a fixed set of bytes.
@@ -855,8 +861,10 @@ A tour of the app in thirty-four pictures, in five groups.
   The **Structure** outlook takes a PNG, a JPEG, a GIF, a BMP, an icon, a WebP, a TIFF,
   a HEIC or AVIF, a JPEG 2000 or JPEG XL image, an MP4 or QuickTime movie, a PDF,
   a ZIP archive (or a .docx, .xlsx, .jar, .apk), a Word 97–2003 document (.doc) or another
-  compound file (.xls, .ppt, .msg, .msi), a CSV or TSV table, any text file, an ELF or
-  Mach-O program or library, a pcap or a pcapng capture apart into its fields, each tied to its bytes: click a field and its bytes are selected
+  compound file (.xls, .ppt, .msg, .msi), a CSV or TSV table, any text file, an ELF,
+  Mach-O or Windows (PE) program or library, a Java class file, a gzip or tar archive, a WAV,
+  AVI or other RIFF file, an MP3 or FLAC, a binary property list, a `.DS_Store`, a pcap or a
+  pcapng capture apart into its fields, each tied to its bytes: click a field and its bytes are selected
   in the dump below, select bytes and the field that holds them is shown. A PNG
   is its chunks, with their CRCs checked (the first 512 MB of chunk data; past
   that a CRC is shown, not checked). A capture is its packets, and a packet is
@@ -889,6 +897,20 @@ A tour of the app in thirty-four pictures, in five groups.
   section opened, in either class and byte order; a Mach-O is its header and load
   commands (segments with their sections, symbols, libraries, build version, entry point,
   code signature), and a universal binary shows each architecture where it lies. A
+  Windows program is its DOS header and stub (with the Rich header named), its PE and
+  optional headers, data directories and sections laid out in file order, with each DLL it
+  imports and the functions it takes from it, and any certificate table and data after the
+  program; a section that can be both written and run is pointed out. A Java class file is
+  its constant pool, with every entry resolved to what it names, then its fields and methods,
+  each method's bytecode and exception table. A gzip file is its members, each decompressed
+  to check its CRC-32 and size; a tar archive its headers, with their checksums checked,
+  PAX and GNU long names applied, and each file's data. A WAV is its RIFF chunks, with the
+  format read and the length worked out; an MP3 its ID3 tags (pictures included), its
+  Xing, Info or VBRI header and its frames, with junk between frames named; a FLAC its
+  metadata blocks (stream info, seek table, Vorbis comments, pictures), then its audio. A
+  binary property list is its objects with every reference resolved, and a `.DS_Store` its
+  B-tree of records (icon positions, window settings, the property lists inside).
+  Pictures and files inside these can be saved or opened on their own. A
   compound file, the container of the old Office formats, is a small file system in a
   file, and is shown as it lies on disk: its header, then its sectors in runs, each named
   by what it belongs to (the FAT, the DIFAT, the directory with every entry's fields,
@@ -949,12 +971,30 @@ A tour of the app in thirty-four pictures, in five groups.
   are pointed out. Click one to select its bytes in the dump, then **Save As…** or
   **Open in #HEX** to look at it on its own. A file found is never run or unpacked
   beyond what measuring its length needs.
-- **Bytes panel** — thirty-one small converters in one panel (⌥⌘K), each live as you type:
+  The **Strings** outlook lists every run of text in the file, as `strings` prints them but
+  with where each one is: ASCII and UTF-8, and UTF-16 in either byte order (taken for text
+  only in Latin, Greek and Cyrillic, since random bytes make runs of anything else). Set
+  the shortest run to list (4 characters at first), filter by what the text holds, and click
+  one to select it in the dump; the first 5,000 that match are listed.
+  The **Compare** outlook takes a second file and lists where the two differ, offset by
+  offset, run by run, with the bytes only the longer one has; the runs are coloured in the
+  dump, and the arrows go from one to the next. A file is compared a megabyte at a time,
+  and at most 100,000 runs are listed, though every byte that differs is counted.
+  The **Bookmarks** outlook keeps named, coloured runs of bytes to come back to, drawn in
+  the dump; they are kept by offset for each file (by its full path) between launches, up
+  to 1,000 in a file and for the 200 files changed last.
+  The Map's **Byte pairs** switch shows, in place of the picture of the file, how often each byte
+  is followed by each other byte, as Veles drew it: text is a block in the middle, machine
+  code a scatter along its common opcodes, compressed or encrypted data an even grey
+  square; point at it for the pair and its count.
+- **Bytes panel** — thirty-three small converters in one panel (⌥⌘K), each live as you type:
   the **Universal Converter** takes anything (text, hex, binary, octal, decimal bytes or a
   big decimal number, Base64, Base64 URL-safe, Base32, Base58, Ascii85, URL-encoded text,
   HTML entities, `\u` escapes, Punycode, a hexdump) — it guesses which, and you can say —
   and writes it every other way at once. Beside it: the Binary, Decimal, Hex, Octal and
-  **Base** (2 to 36, any size of number) converters; **Bits & Bytes** and **Two's Complement**
+  **Base** (2 to 36, any size of number) converters; **File Permissions** (a mode in octal or as
+  `ls -l` shows it, as switches you click, written every way, changed by `chmod` clauses such as
+  `g+w,o-rx` as coreutils' `chmod` changes it, and what a `umask` leaves a new file and folder); **Bits & Bytes** and **Two's Complement**
   as rows of switches you click, with the weight of each bit and how negation works;
   a **Bitwise calculator** (AND, OR, XOR, NAND, NOR, XNOR, NOT, shifts and rotates, at 8
   to 64 bits, bit by bit); **IEEE 754** at 16, 32 and 64 bits with the sign, exponent and
@@ -967,7 +1007,10 @@ A tour of the app in thirty-four pictures, in five groups.
   with a warning for credentials in a URL and look-alike hosts); **Punycode (IDN)**; HTML entities;
   **Hexdump** (writes `hexdump -C` and `xxd` layouts, and reads them back); **ASN.1 / DER**
   (reads hex, Base64 or PEM into a tree with offsets, names well-known OIDs and opens
-  OCTET and BIT STRINGs that hold more DER, and builds elements); hashes and checksums
+  OCTET and BIT STRINGs that hold more DER, and builds elements); a **Symbol Demangler** that reads
+  C++ names mangled by GCC and Clang (`_ZN…`) and Rust's, legacy and v0, as `c++filt` prints
+  them, one at a time or every one in a pasted backtrace or `nm` listing, with Rust's hashes left
+  out if you like; hashes and checksums
   (MD5, SHA-1, SHA-224/256/384/512, HMAC, the common CRCs, Adler-32, FNV-1a, with a box to paste an expected
   hash into); Unix **timestamps** (seconds to nanoseconds, ISO 8601, FILETIME and more), **UUIDs**
   (any spelling, version, variant and the time in a v1, v6 or v7 one), a **JWT decoder** that can
@@ -2155,7 +2198,8 @@ Sources/
 │   │                and written back out as JSON, YAML or TOML —
 │   │                Foundation-only
 │   ├── ByteTools/   the Bytes panel's engines: every format as bytes, big numbers, bit
-│   │                patterns, IEEE 754, varints, URLs, Punycode, ASN.1, the hashes, dates, UUIDs
+│   │                patterns, IEEE 754, varints, URLs, Punycode, ASN.1, the hashes, dates, UUIDs,
+│   │                the C++ and Rust demangler, file modes
 │   │                and tokens, and the registry that lets one tool hand bytes to another —
 │   │                Foundation-only, checked against published test vectors
 │   ├── Bytes/       the #HEX panel's reading and layout: byte sources over a
@@ -2163,7 +2207,8 @@ Sources/
 │   │                search, the copy formats, editing and its safe save; Structure/ holds the parsers (PNG, JPEG, GIF, BMP,
 │   │                ICO, WebP, TIFF, MP4 and the images in its boxes, JPEG XL,
 │   │                PDF, ZIP and the deflate decoder its checks use, compound files and Word, CSV, text,
-│   │                ELF, Mach-O, pcap, pcapng, the packet dissector), the PDF stream filters and
+│   │                ELF, Mach-O, PE, Java class, gzip, tar, RIFF, MP3, FLAC, binary plist, .DS_Store,
+│   │                pcap, pcapng, the packet dissector), the PDF stream filters and
 │   │                findings, the finder for files inside files, and what they make; Map/ holds the
 │   │                entropy, the byte map and the Hilbert curve — Foundation-only
 │   ├── HTTP/        request/response types, formatting, the site-explorer and

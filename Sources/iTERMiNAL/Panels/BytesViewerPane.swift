@@ -34,6 +34,9 @@ struct BytesViewerPaneView: View {
                 if let exportNote = model.exportNote {
                     noticeStrip(exportNote, isError: false, theme: theme, dismiss: model.dismissExportNote)
                 }
+                if let hashes = model.selectionHashes {
+                    hashStrip(hashes, theme: theme)
+                }
                 outlook(buffer: buffer, theme: theme)
                 FadedDivider()
                 statusStrip(theme: theme)
@@ -91,6 +94,21 @@ struct BytesViewerPaneView: View {
                         .frame(height: max(120, geometry.size.height * 0.45))
                     FadedDivider()
                 }
+                if model.mode == .strings {
+                    StringsListView(model: model, theme: theme, accent: settings.accentColor)
+                        .frame(height: max(120, geometry.size.height * 0.45))
+                    FadedDivider()
+                }
+                if model.mode == .compare {
+                    CompareView(model: model, theme: theme, accent: settings.accentColor)
+                        .frame(height: max(120, geometry.size.height * 0.4))
+                    FadedDivider()
+                }
+                if model.mode == .bookmarks {
+                    BookmarksView(model: model, theme: theme, accent: settings.accentColor)
+                        .frame(height: max(120, geometry.size.height * 0.4))
+                    FadedDivider()
+                }
                 dump(buffer: buffer, theme: theme)
             }
         }
@@ -137,7 +155,8 @@ struct BytesViewerPaneView: View {
                 case .redo: model.redo()
                 case .save: model.save()
                 }
-            }
+            },
+            marks: model.gridMarks
         )
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Bytes of \(model.fileName)")
@@ -237,17 +256,23 @@ struct BytesViewerPaneView: View {
 
     private func modeBar(theme: Theme) -> some View {
         HStack(spacing: 10) {
-            UnderlinedTabBar(
-                selection: $model.mode,
-                items: [
-                    (BytesMode.hex, "Hex"),
-                    (BytesMode.bits, "Bits"),
-                    (BytesMode.structure, "Structure"),
-                    (BytesMode.map, "Map"),
-                    (BytesMode.files, "Files")
-                ]
-            )
-            .help("Hex: every byte as a number, with the text beside it · Bits: every byte as its eight bits · Structure: the fields the file's format says it is made of, beside their bytes · Map: how random each part is, and the whole file as a picture · Files: the files found inside this one, to save or open")
+            // Eight outlooks are wider than a narrow panel: they scroll sideways rather than squeeze the go-to field out.
+            ScrollView(.horizontal, showsIndicators: false) {
+                UnderlinedTabBar(
+                    selection: $model.mode,
+                    items: [
+                        (BytesMode.hex, "Hex"),
+                        (BytesMode.bits, "Bits"),
+                        (BytesMode.structure, "Structure"),
+                        (BytesMode.map, "Map"),
+                        (BytesMode.files, "Files"),
+                        (BytesMode.strings, "Strings"),
+                        (BytesMode.compare, "Compare"),
+                        (BytesMode.bookmarks, "Bookmarks")
+                    ]
+                )
+            }
+            .help("Hex: every byte as a number, with the text beside it · Bits: every byte as its eight bits · Structure: the fields the file's format says it is made of, beside their bytes · Map: how random each part is, the whole file as a picture, and which bytes follow which · Files: the files found inside this one, to save or open · Strings: every run of text in it · Compare: where it differs from another file · Bookmarks: the runs of bytes you have marked")
             Spacer(minLength: 0)
             TextField("Go to offset", text: $model.goToText)
                 .textFieldStyle(.plain)
@@ -332,12 +357,13 @@ struct BytesViewerPaneView: View {
                 Picker("Look for", selection: $model.findKind) {
                     Text("Hex").tag(BytesViewerModel.FindKind.hex)
                     Text("Text").tag(BytesViewerModel.FindKind.text)
+                    Text("#").tag(BytesViewerModel.FindKind.number)
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
-                .frame(width: 86)
-                .help("Hex: bytes such as DE AD ?? EF, where ?? is any byte · Text: letters, in the encoding chosen")
-                TextField(model.findKind == .hex ? "DE AD ?? EF" : "Text to find", text: $model.findText)
+                .frame(width: 112)
+                .help("Hex: bytes such as DE AD ?? EF, where ?? is any byte · Text: letters, in the encoding chosen · #: a number, or a range of them, stored as the type chosen")
+                TextField(findPlaceholder, text: $model.findText)
                     .textFieldStyle(.plain)
                     .font(.system(size: 12, design: .monospaced))
                     .padding(.horizontal, 6)
@@ -367,6 +393,24 @@ struct BytesViewerPaneView: View {
                     .menuStyle(.borderlessButton)
                     .fixedSize()
                     .help("The bytes the text is looked for as")
+                }
+                if model.findKind == .number {
+                    Menu {
+                        Picker("Stored as", selection: $model.findNumberKind) {
+                            ForEach(NumberQuery.Kind.allCases, id: \.self) { kind in
+                                Text(kind.title).tag(kind)
+                            }
+                        }
+                        .pickerStyle(.inline)
+                        Toggle("Big-endian", isOn: $model.findNumberBigEndian)
+                        Toggle("Only where the type is aligned", isOn: $model.findNumberAligned)
+                    } label: {
+                        Text(model.findNumberKind.title + (model.findNumberBigEndian ? " BE" : " LE"))
+                            .font(.system(size: 11))
+                    }
+                    .menuStyle(.borderlessButton)
+                    .fixedSize()
+                    .help("The type the number is stored as, its byte order, and whether it is looked for only at offsets that are a multiple of its size")
                 }
                 Button(action: model.findPrevious) {
                     Image(systemName: "chevron.up")
@@ -440,6 +484,29 @@ struct BytesViewerPaneView: View {
                 .font(.system(size: 11, design: .monospaced))
                 .lineLimit(1)
             Spacer(minLength: 0)
+            Button(action: model.addBookmark) {
+                Image(systemName: "bookmark")
+            }
+            .buttonStyle(.plain)
+            .disabled(model.selection == nil)
+            .help("Bookmark the selection")
+            .accessibilityLabel("Bookmark the selection")
+            Menu {
+                Button(model.isHashing ? "Hashing…" : "Hash the selection") { model.hashSelection() }
+                    .disabled(model.isHashing)
+                Menu("Send to Bytes") {
+                    ForEach(BytesViewerModel.sendTools, id: \.self) { tool in
+                        Button(tool.title) { model.sendSelection(to: tool) }
+                    }
+                }
+            } label: {
+                Text("Selection")
+                    .font(.system(size: 11))
+            }
+            .menuStyle(.borderlessButton)
+            .fixedSize()
+            .disabled(model.selection == nil)
+            .help("Hash the selected bytes, or open them in a tool of the Bytes panel (up to \(ByteTool.carryLimit.formatted()) bytes)")
             Menu {
                 ForEach(ByteExportFormat.allCases, id: \.self) { format in
                     Button(format.title) { model.copySelection(as: format) }
@@ -455,6 +522,55 @@ struct BytesViewerPaneView: View {
         .foregroundStyle(theme.textSecondary)
         .padding(.horizontal, 10)
         .padding(.vertical, 5)
+    }
+
+    private var findPlaceholder: String {
+        switch model.findKind {
+        case .hex: return "DE AD ?? EF"
+        case .text: return "Text to find"
+        case .number: return "1234, -5, 0x1F, 3.14 or 100..200"
+        }
+    }
+
+    /// The hashes of the selection, each to copy.
+    private func hashStrip(_ hashes: SelectionHashes, theme: Theme) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack {
+                Text("Hashes of \(FieldText.bytes(hashes.range.upperBound - hashes.range.lowerBound)) at 0x\(String(hashes.range.lowerBound, radix: 16, uppercase: true))")
+                    .font(.system(size: 11, weight: .medium))
+                Spacer()
+                Button("Dismiss", action: model.dismissHashes)
+                    .buttonStyle(.plain)
+                    .font(.system(size: 11))
+            }
+            ForEach(hashes.lines) { line in
+                HStack(spacing: 6) {
+                    Text(line.title)
+                        .font(.system(size: 10, weight: .medium))
+                        .frame(width: 56, alignment: .leading)
+                    Text(line.value)
+                        .font(.system(size: 10, design: .monospaced))
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .textSelection(.enabled)
+                    Spacer(minLength: 0)
+                    Button {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(line.value, forType: .string)
+                    } label: {
+                        Image(systemName: "doc.on.doc")
+                            .font(.system(size: 10))
+                    }
+                    .buttonStyle(.plain)
+                    .help("Copy the \(line.title)")
+                    .accessibilityLabel("Copy the \(line.title)")
+                }
+            }
+        }
+        .foregroundStyle(theme.textSecondary)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .background(theme.surface)
     }
 
     private func noticeStrip(_ text: String, isError: Bool, theme: Theme, dismiss: @escaping () -> Void) -> some View {
