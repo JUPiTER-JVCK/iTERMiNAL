@@ -20791,7 +20791,8 @@ let goldenArgumentLabels: [(String, [String])] = [
     ("git push origin main", ["The remote (usually origin)", "The branch"]),
     ("git add a b", ["A file or folder to stage", "A file or folder to stage"]),
     ("git log a", ["A commit, branch or file"]),
-    ("ssh h ls -l", ["Where to connect (user@host)", "A command to run there"]),
+    // `-l` is ls's here, not ssh's login name: past the host, the words are the remote command's (`runs | 2`).
+    ("ssh h ls -l", ["Where to connect (user@host)", "A command to run there", "A command to run there"]),
     ("ssh -p 22 h", ["Where to connect (user@host)"]),
     ("head -n 3 f g", ["A file to read", "A file to read"]),
     ("tail -3 f", ["A file to read"]),
