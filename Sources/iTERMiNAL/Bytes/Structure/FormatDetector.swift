@@ -59,6 +59,8 @@ enum FormatDetector {
         Signature(id: "woff", name: "a WOFF font", detail: "Web Open Font Format", offset: 0, bytes: ascii("wOFF")),
         Signature(id: "woff2", name: "a WOFF2 font", detail: "Web Open Font Format 2", offset: 0, bytes: ascii("wOF2")),
         Signature(id: "otf", name: "an OpenType font", detail: "CFF outlines", offset: 0, bytes: ascii("OTTO")),
+        Signature(id: "bplist", name: "a binary property list", detail: "Apple bplist00", offset: 0, bytes: ascii("bplist")),
+        Signature(id: "dsstore", name: "a Finder .DS_Store file", detail: "folder view settings", offset: 0, bytes: [0, 0, 0, 1, 0x42, 0x75, 0x64, 0x31]),
     ]
 
     /// What `head` — the first bytes of a file `length` bytes long — looks like, or nil.

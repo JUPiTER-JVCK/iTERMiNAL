@@ -319,6 +319,14 @@ jobs:
             Sources/iTERMiNAL/Bytes/Structure/TextParser.swift \
             Sources/iTERMiNAL/Bytes/Structure/TableParser.swift \
             Sources/iTERMiNAL/Bytes/Structure/CFBParser.swift \
+            Sources/iTERMiNAL/Bytes/Structure/GzipParser.swift \
+            Sources/iTERMiNAL/Bytes/Structure/RIFFParser.swift \
+            Sources/iTERMiNAL/Bytes/Structure/MP3Parser.swift \
+            Sources/iTERMiNAL/Bytes/Structure/FLACParser.swift \
+            Sources/iTERMiNAL/Bytes/Structure/JavaClassParser.swift \
+            Sources/iTERMiNAL/Bytes/Structure/PEParser.swift \
+            Sources/iTERMiNAL/Bytes/Structure/BinaryPlistParser.swift \
+            Sources/iTERMiNAL/Bytes/Structure/DSStoreParser.swift \
             Sources/iTERMiNAL/Bytes/Map/HilbertCurve.swift \
             Sources/iTERMiNAL/Bytes/Map/EntropyAnalysis.swift \
             Sources/iTERMiNAL/Bytes/Map/ByteMapLayout.swift \

@@ -10432,15 +10432,18 @@ func checkWhatAFileIs() {
     check(identity(structureJoin(structureASCII("MZ"), [UInt8](repeating: 0, count: 58), [0x40, 0, 0, 0], structureASCII("PE"), [0, 0])) == "pe", "a Windows program by its PE header")
     check(identity(Array("just some words\nand a second line\n".utf8)) == "text" && FormatDetector.identify(head: Array("naïve café\n".utf8), length: 12)?.detail == "valid UTF-8", "text is text, and says if it is UTF-8")
     check(identity([0x00, 0x01, 0x02, 0xFE, 0xFF, 0x10, 0x00, 0x80]) == nil && identity([]) == nil, "bytes that are nothing known are nothing")
-    check(FormatDetector.identify(head: structureBytes("89504E470D0A1A0A"), length: 100)?.hasParser == true && FormatDetector.identify(head: [0x1F, 0x8B, 0x08, 0], length: 100)?.hasParser == false && FormatDetector.identify(head: [0xFF, 0xD8, 0xFF], length: 100)?.hasParser == true,
+    check(FormatDetector.identify(head: structureBytes("89504E470D0A1A0A"), length: 100)?.hasParser == true && FormatDetector.identify(head: Array("BZh9".utf8), length: 100)?.hasParser == false && FormatDetector.identify(head: [0x1F, 0x8B, 0x08, 0], length: 100)?.hasParser == true && FormatDetector.identify(head: [0xFF, 0xD8, 0xFF], length: 100)?.hasParser == true,
           "and it says which it can take apart")
     let unknown = FormatRegistry.analyze(DataByteSource([0x01, 0x02, 0x00, 0xFF, 0x10]))
     check(unknown.identity == nil && unknown.outcome.roots.isEmpty && unknown.message.contains("Hex and Bits"), "a file nothing knows is told so, and pointed to the dump")
+    let bzip = FormatRegistry.analyze(DataByteSource(Array("BZh91AY&SY".utf8)))
+    check(bzip.identity?.id == "bzip2" && bzip.message.contains("bzip2") && bzip.message.contains("no structure view"), "a file it knows but cannot take apart is named, and the lack is said")
     let gzip = FormatRegistry.analyze(DataByteSource([0x1F, 0x8B, 0x08, 0, 0, 0]))
-    check(gzip.identity?.id == "gzip" && gzip.message.contains("gzip") && gzip.message.contains("no structure view"), "a file it knows but cannot take apart is named, and the lack is said")
+    check(gzip.identity?.id == "gzip" && gzip.message.contains("gzip") && gzip.message.contains("not enough of it"), "a file of a kind it can take apart, too short to, says so: \(gzip.message)")
     check(FormatRegistry.parserIDs == ["png", "pcap", "pcapng", "jpeg", "mp4", "pdf", "gif", "bmp", "ico", "webp", "tiff", "jxl", "heic", "avif", "jp2", "zip", "elf", "macho",
-                                       "cfb", "doc", "xls", "ppt", "msg", "msi", "csv", "text", "script", "xml", "html", "rtf", "ps"],
-          "thirty-one formats so far: four read by the MP4 parser, six by the compound file parser, six by the text parser: \(FormatRegistry.parserIDs.sorted())")
+                                       "class", "pe", "cfb", "doc", "xls", "ppt", "msg", "msi", "gzip", "tar", "wav", "avi", "riff", "flac", "bplist", "dsstore", "mp3",
+                                       "csv", "text", "script", "xml", "html", "rtf", "ps"],
+          "forty-two formats so far: four read by the MP4 parser, six by the compound file parser, three by the RIFF parser, six by the text parser: \(FormatRegistry.parserIDs.sorted())")
 }
 checkWhatAFileIs()
 
@@ -11960,6 +11963,291 @@ func checkDigrams() {
           && DigramAnalyzer.describe(first: 1, second: 1, in: digram) == "0x01 then 0x01: never", "the words for a pair: \(DigramAnalyzer.describe(first: 0x61, second: 0x62, in: digram))")
 }
 checkDigrams()
+
+/// Real files: gzip and tar from Python, WAV, MP3 and FLAC from ffmpeg, a class from javac, a binary plist from
+/// plistlib, and a PE and a .DS_Store built by hand to their specifications (objdump reads the PE).
+struct MoreParserFixtures {
+    static let gzipFile: [UInt8] = structureJoin(
+        structureBytes("1f8b080800f1536502ff6e6f7465732e74787400f348cdc9c9d751c84bcc4d4d51c84dcd4d4a2dd2e3f2205a10007ba098c33f0000001f8b080000f1536502ffcb48cdc9c95748afca2ce0ca186e4c001ce66bb8dc000000"))
+
+    static let tarFile: [UInt8] = structureJoin(
+        structureBytes("646f63732f"),
+        [UInt8](repeating: 0, count: 95),
+        structureBytes("303030303735350030303030303030003030303030303000303030303030303030303000313435323437373034303000303130343331002035"),
+        [UInt8](repeating: 0, count: 100),
+        structureBytes("757374617200303061646100000000000000000000000000000000000000000000000000000000007374616666"),
+        [UInt8](repeating: 0, count: 210),
+        structureBytes("646f63732f726561646d652e747874"),
+        [UInt8](repeating: 0, count: 85),
+        structureBytes("303030303634340030303030303030003030303030303000303030303030303030313000313435323437373034303000303132343136002030"),
+        [UInt8](repeating: 0, count: 100),
+        structureBytes("757374617200303061646100000000000000000000000000000000000000000000000000000000007374616666"),
+        [UInt8](repeating: 0, count: 210),
+        structureBytes("72656164206d650a"),
+        [UInt8](repeating: 0, count: 504),
+        structureBytes("646f63732f6c696e6b"),
+        [UInt8](repeating: 0, count: 91),
+        structureBytes("303030303634340030303030303030003030303030303000303030303030303030303000313435323437373034303000303133323735002032726561646d652e747874"),
+        [UInt8](repeating: 0, count: 90),
+        structureBytes("757374617200303061646100000000000000000000000000000000000000000000000000000000007374616666"),
+        [UInt8](repeating: 0, count: 210),
+        structureBytes("2e2f2e2f40506178486561646572"),
+        [UInt8](repeating: 0, count: 86),
+        structureBytes("303030303030300030303030303030003030303030303000303030303030303032313000303030303030303030303000303130323036002078"),
+        [UInt8](repeating: 0, count: 100),
+        structureBytes("7573746172003030"),
+        [UInt8](repeating: 0, count: 247),
+        structureBytes("31333620706174683d642f7878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878782e7478740a"),
+        [UInt8](repeating: 0, count: 376),
+        structureBytes("642f7878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878303030303634340030303030303030003030303030303000303030303030303030333000313435323437373034303000303336363737002030"),
+        [UInt8](repeating: 0, count: 100),
+        structureBytes("757374617200303061646100000000000000000000000000000000000000000000000000000000007374616666"),
+        [UInt8](repeating: 0, count: 210),
+        structureBytes("6c6f6e67206e616d652066696c6520636f6e74656e74730a"),
+        [UInt8](repeating: 0, count: 1512))
+
+    static let wavFile: [UInt8] = structureJoin(
+        structureBytes("52494646a001000057415645666d74201000000001000100401f0000803e0000020010004c49535434000000494e464f494152540400000041646100494e414d05000000546f6e650000495346540e0000004c61766636302e31362e31303000646174614001000000006b05320ac50db60fcd0f050e940ae40581000ffb33f67ff264f021f0bff10cf5a6f9fffe760466093b0d7e0fed0f7a0e500bd006820106fc03f70ff3a4f009f051f157f4bdf8fefd7d039208a40c370ffd0fe00e000cb507810201fddcf7adf3f3f001f0f3f0acf3dbf700fd8002b407ff0bdf0efd0f370fa40c93087d03fffdbdf857f452f109f0a3f00ff302f705fc8101cf064f0b790eed0f7f0f3b0d67097704fffea6f90df5bff121f063f07ef232f60efb8000e305940a040ecd0fb70fc50d330a6c05010095facef53bf24af033f0fbf16cf51cfa7ffff104cd09810d9c0fdf0f410ef40a5a0601018afb9af6c5f282f013f086f1b0f430f97efefa03fd08f10c5c0ff70faf0ea90b4307020283fc6ef75cf3c9f003f020f100f44bf87ffdff022408530c0d0fff0f0d0f540c2508000380fd4cf801f421f103f0"))
+
+    static let mp3File: [UInt8] = structureJoin(
+        structureBytes("494433030000000000425449543200000006000000546f6e6500545045310000000500000041646100545353450000000f0000004c61766636302e31362e3130300000000000000000000000ffe338c0000000000000000000496e666f0000000f00000005000002400080808080808080808080808080808080808080a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0ffffffffffffffffffffffffffffffffffffffff000000004c61766336302e33310000000000000000000000002402c00000000000000240d589cced0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000ffe318c4000af006d5b9410002ff4770db60060f83e0fbd408020720f83e7f1383e0fa2081c441f07df820ebbfc31c06fd218e5dfce74fbba526873859c437fc6544251ca10b7f83ffe318c40f10994290019450006f07ea07b900197112700f8980e647581dea61ef806802402a2b08a0bafff211e8aa443e1f1a6ffff90a0342509035ff894e834affffd7f81800c0ffe318c4070cf0ca380197100068018c7e50c0181cc03f40c00a03dc0c3022dcc0c07301fe0601c82000612b171c0601280dd37c6f8fffffffaeffffdf79a8cc7a371affffe675f2ffe318c40e1059269c019a3800805f47f5b97c026765c56c3a06c993675e65ce2d730bfd18f3dd80280142022230affccbbf9c3528022677fea2cd0925bffe3135c427cfa3782ad5ffe318c4070e48ca5001cf00016c6cbd7b168f93c873dc312795d3a94828b8a89b50d50c5f053a86c74e9d2a18b09f3e8de13e8db8a0b882b828e8477457452a4c414d45332e3130544147546f6e650000000000000000000000000000000000000000000000000000416461"),
+        [UInt8](repeating: 0, count: 91),
+        structureBytes("ff"))
+
+    static let flacFile: [UInt8] = structureJoin(
+        structureBytes("664c614300000022024002400000cb0000cb01f400f000000190229589928a80ff950243244b1017f56f0400004a0d0000004c61766636302e31362e313030030000000a0000007469746c653d546f6e650a0000006172746973743d41646115000000656e636f6465723d4c61766636302e31362e313030810020"),
+        [UInt8](repeating: 0, count: 8193),
+        structureBytes("fff8740800018f244e0000056b0a320dc50fb60fcd0e050a94e599cabe6c54bfaf1072df30c12cff1e002992890a08c590c2395161308b226ba6b944490b2d77a6118512164b57ebca224491564356a1308c0b85d7346132c1184a4b2311e5e2892144a5f4cb2891142308d732e29111445afbad22c148a4c461064992890a08c590c2395161308b226ba6b944490b2d77a6118512164b57ebca224491564356a1308c0b85d7346132c1184a4b2311e5e2892144a5f4cb2891142308d732e29111445afbad22c14880e6a4"))
+
+    static let classFile: [UInt8] = structureJoin(
+        structureBytes("cafebabe00000041003b0a000200030700040c000500060100106a6176612f6c616e672f4f626a6563740100063c696e69743e01000328295608000801000341646109000a000b07000c0c000d000e01000548656c6c6f0100046e616d650100124c6a6176612f6c616e672f537472696e673b09001000110700120c001300140100106a6176612f6c616e672f53797374656d0100036f75740100154c6a6176612f696f2f5072696e7453747265616d3b12000000160c001700180100176d616b65436f6e63617457697468436f6e7374616e74730100152849294c6a6176612f6c616e672f537472696e673b0a001a001b07001c0c001d001e0100136a6176612f696f2f5072696e7453747265616d0100077072696e746c6e010015284c6a6176612f6c616e672f537472696e673b295607002001001a6a6176612f6c616e672f52756e74696d65457863657074696f6e010006414e535745520100014901000d436f6e7374616e7456616c7565030000002a010004436f646501000f4c696e654e756d6265725461626c650100046d61696e010016285b4c6a6176612f6c616e672f537472696e673b295601000d537461636b4d61705461626c6501000a536f7572636546696c6501000a48656c6c6f2e6a617661010010426f6f7473747261704d6574686f647308002e01000748656c6c6f20010f0600300a003100320700330c001700340100246a6176612f6c616e672f696e766f6b652f537472696e67436f6e636174466163746f7279010098284c6a6176612f6c616e672f696e766f6b652f4d6574686f6448616e646c6573244c6f6f6b75703b4c6a6176612f6c616e672f537472696e673b4c6a6176612f6c616e672f696e766f6b652f4d6574686f64547970653b4c6a6176612f6c616e672f537472696e673b5b4c6a6176612f6c616e672f4f626a6563743b294c6a6176612f6c616e672f696e766f6b652f43616c6c536974653b01000c496e6e6572436c61737365730700370100256a6176612f6c616e672f696e766f6b652f4d6574686f6448616e646c6573244c6f6f6b757007003901001e6a6176612f6c616e672f696e766f6b652f4d6574686f6448616e646c65730100064c6f6f6b75700021000a000200000002001800210022000100230000000200240002000d000e000000020001000500060001002500000027000200010000000b2ab700012a1207b50009b10000000100260000000a0002000000010004000300090027002800010025000000450002000200000014b2000f2abeba00150000b60019a700064c2bbfb100010000000d0010001f000200260000000a0002000000050013000600290000000700025007001f020003002a00000002002b002c000000080001002f0001002d00350000000a000100360038003a0019"))
+
+    static let peFile: [UInt8] = structureJoin(
+        structureBytes("4d5a"),
+        [UInt8](repeating: 0, count: 58),
+        structureBytes("800000000000000000000000000000000000546869732070726f6772616d2063616e6e6f742062652072756e20696e20444f53206d6f64652e0d0d0a2400000000000000504500006486020000f153650000000000000000f00022000b020e0000020000000200000000000000100000001000000000004001000000001000000002000006000000000000000600000000000000003000000002000000000000030060810000100000000000001000000000000000001000000000000010000000000000000000001000000000000000000000000020000028"),
+        [UInt8](repeating: 0, count: 115),
+        structureBytes("2e7465787400000010000000001000000002000000020000000000000000000000000000200000602e6964617461000000010000002000000002000000040000000000000000000000000000400000c0000000000000000000000000000000000000000000000000000000000000000000000000000000004883ec2831c9ff150000000000000000cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc302000000000000000000000602000004020000000000000000000000000000000000000000000000000000000000000502000000000000000000000000000005020000000000000000000000000000000004578697450726f636573730000004b45524e454c33322e646c6c"),
+        [UInt8](repeating: 0, count: 404),
+        structureBytes("4f5645524c415920444154414f5645524c415920444154414f5645524c415920444154414f5645524c41592044415441"))
+
+    static let plistFile: [UInt8] = structureJoin(
+        structureBytes("62706c6973743030d80102030405060708090a0b0c0d0e11125361676554626c6f62546e616d65526f6b5270695474616773547768656e5477696465102443000102534164610923400c000000000000a20f10516151623341c1deca9280000065004b00f6006c006e219208191d22272a2d32373c3e4246475053555760000000000000010100000000000000130000000000000000000000000000006b"))
+
+    static let dsStoreFile: [UInt8] = structureJoin(
+        structureBytes("00000001427564310000080000000800000008000000100c000000870000200b0000000000000002000000000000000400000001000010"),
+        [UInt8](repeating: 0, count: 2000),
+        structureBytes("03000000000000080b000000250000100c"),
+        [UInt8](repeating: 0, count: 1015),
+        structureBytes("01044453444200000001"),
+        [UInt8](repeating: 0, count: 1010),
+        structureBytes("0400000001002e62777370626c6f620000003b62706c6973743030d101025b53686f775369646562617209080b17000000000000010100000000000000030000000000000000000000000000001800000001002e7653726e6c6f6e6700000001000000050061002e007400780074496c6f63626c6f620000001000000064000000c8ffffffffffff0000000000050062002e007400780074636d6d747573747200000009006100200063006f006d006d0065006e0074"),
+        [UInt8](repeating: 0, count: 3907))
+
+}
+
+func checkMoreParsers() {
+    func analyze(_ bytes: [UInt8], name: String? = nil) -> StructureResult {
+        var context = ParseContext()
+        context.fileName = name
+        return FormatRegistry.analyze(DataByteSource(bytes), context: context)
+    }
+    func sound(_ label: String, _ bytes: [UInt8], id: String, summary: String) -> StructureResult {
+        let result = analyze(bytes)
+        check(result.identity?.id == id, "\(label): taken for \(id), not \(result.identity?.id ?? "nothing")")
+        check(result.outcome.summary == summary, "\(label): summary is \"\(result.outcome.summary ?? "none")\"")
+        check(result.outcome.problems.isEmpty, "\(label): no problems, not \(result.outcome.problems)")
+        let tree = structureProblems(result.outcome.roots, fileLength: Int64(bytes.count))
+        check(tree.isEmpty, "\(label): a sound tree, not \(tree.prefix(3))")
+        return result
+    }
+    typealias F = MoreParserFixtures
+
+    // gzip: two members, the first with a name; both trailers checked against the data.
+    let gz = sound("gzip", F.gzipFile, id: "gzip", summary: "gzip, notes.txt, 2 members, 283 bytes decompressed").outcome.roots
+    check(structureValue(gz, "Member/File name") == "notes.txt", "gzip: the first member's name")
+    check(structureValue(gz, "Member/Flags") == "name", "gzip: the name flag")
+    check(structureValue(gz, "Member/Modified") == "2023-11-14 22:13:20 UTC", "gzip: the time")
+    check(structureValue(gz, "Member/Trailer") == "checks out", "gzip: the first trailer checks out")
+    check(structureValue(gz, "Member/Compressed data") == "26 bytes → 63 bytes", "gzip: what the first member decompresses to")
+    check(structureValue(gz, "Member 2/Trailer/Size") == "220 bytes", "gzip: the second member's size")
+    check(structureSpan(gz, "Member 2") == "54+34", "gzip: the second member's bytes")
+    var badCRC = Array(F.gzipFile.prefix(54))
+    badCRC[46] ^= 0xFF
+    let bad = analyze(badCRC)
+    check(bad.outcome.problems == ["Member 1: the CRC-32 in the trailer does not match the data."], "gzip: a wrong CRC is said: \(bad.outcome.problems)")
+    check(structurePath(bad.outcome.roots, "Member/Trailer/CRC-32")?.kind == .problem, "gzip: the wrong CRC is marked")
+    let cut = analyze(Array(F.gzipFile.prefix(30)))
+    check(cut.outcome.problems.count == 1 && cut.outcome.problems[0].hasPrefix("Member 1 cannot be decompressed"), "gzip: cut off in the data: \(cut.outcome.problems)")
+    check(structureProblems(cut.outcome.roots, fileLength: 30).isEmpty, "gzip: cut off, the tree is sound")
+    let trailing = analyze(F.gzipFile + Array("junk".utf8))
+    check(trailing.outcome.roots.last?.name == "Data after the last member" && trailing.outcome.roots.last?.length == 4, "gzip: trailing garbage is shown")
+    let padded = analyze(F.gzipFile + [UInt8](repeating: 0, count: 100))
+    check(padded.outcome.roots.last?.name == "Padding", "gzip: trailing zeros are padding")
+    check(!GzipParser.matches(head: [0x1F, 0x8B, 0x08, 0xE0] + [UInt8](repeating: 0, count: 20), length: 24), "gzip: reserved flags are not gzip")
+
+    // tar: a directory, a file, a link, and a PAX header that names the entry after it.
+    let tar = sound("tar", F.tarFile, id: "tar", summary: "tar archive, 2 files, 5 entries").outcome.roots
+    check(tar.map(\.name) == ["docs/", "docs/readme.txt", "docs/link", "././@PaxHeader", "d/" + String(repeating: "x", count: 120) + ".txt", "End of archive"],
+          "tar: the entries, with the long name from its PAX header: \(tar.map(\.name))")
+    check(structureNode(tar, "docs/readme.txt", "Header", "Mode")?.value == "644 · rw-r--r--", "tar: the mode")
+    check(structureNode(tar, "docs/readme.txt", "Header", "Owner")?.value == "ada", "tar: the owner")
+    check(structureNode(tar, "docs/readme.txt", "Header", "Modified")?.value == "2023-11-14 22:13:20 UTC", "tar: the time")
+    check(structureNode(tar, "docs/readme.txt", "Header", "Checksum")?.kind == .checksum, "tar: the checksum matches")
+    check(structureNode(tar, "docs/link", "Header", "Link name")?.value == "readme.txt", "tar: the link's target")
+    check(structureNode(tar, "docs/readme.txt", "Data")?.export != nil, "tar: a file's data can be saved")
+    check(structureNode(tar, "docs/readme.txt", "Data").map { "\($0.offset)+\($0.length)" } == "1024+8", "tar: a file's data")
+    check(structureSpan(tar, "End of archive") == "4096+1024", "tar: the end")
+    check(TarParser.permissions(0o4755) == "rwsr-xr-x" && TarParser.permissions(0o1777) == "rwxrwxrwt" && TarParser.permissions(0o2640) == "rw-r-S---",
+          "tar: special bits are shown as ls shows them")
+    check(TarParser.octal(ArraySlice(Array("0000644 ".utf8) + [0])) == 0o644 && TarParser.octal(ArraySlice([0x80, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0])) == 1 << 32,
+          "tar: octal and base 256")
+    var badTar = F.tarFile
+    badTar[512] = UInt8(ascii: "D")
+    check(!TarParser.matches(head: Array(badTar[512...]), length: Int64(badTar.count - 512)), "tar: a header whose checksum fails is not taken for tar")
+    let badTarResult = TarParser.parse(DataByteSource(badTar), context: ParseContext())
+    check(badTarResult.problems.contains { $0.contains("checksum does not match") }, "tar: a bad checksum is said")
+
+    // WAV: fmt, the LIST INFO chunk ffmpeg writes, and the samples.
+    let wav = sound("wav", F.wavFile, id: "wav", summary: "WAV audio, PCM, 1 ch, 8000 Hz, 16-bit, 0.02 s").outcome.roots
+    check(structureValue(wav, "RIFF WAVE/fmt /Format") == "1 · PCM", "wav: the format")
+    check(structureValue(wav, "RIFF WAVE/fmt /Sample rate") == "8000 Hz", "wav: the rate")
+    check(structureValue(wav, "RIFF WAVE/LIST") == "INFO", "wav: the INFO list")
+    check(structureChildren(wav, "RIFF WAVE/LIST").contains { $0.name == "ISFT" && $0.value?.hasPrefix("Lavf") == true }, "wav: the software that wrote it")
+    check(structureSpan(wav, "RIFF WAVE/data") == "96+328", "wav: the samples")
+    let shortWav = analyze(Array(F.wavFile.prefix(200)))
+    check(shortWav.outcome.problems.contains { $0.contains("only") } && structureProblems(shortWav.outcome.roots, fileLength: 200).isEmpty, "wav: cut off")
+    check(!RIFFParser.matches(head: Array("RIFF\u{0}\u{0}\u{0}\u{0}WEBPVP8 ".utf8), length: 16), "riff: WebP is left to its own parser")
+    let riff = analyze(Array("RIFF".utf8) + [12, 0, 0, 0] + Array("ABCDtest".utf8) + [0, 0, 0, 0])
+    check(riff.identity?.id == "riff" && riff.outcome.summary == "RIFF ABCD, 1 chunks", "riff: another form: \(riff.outcome.summary ?? "")")
+
+    // MP3: an ID3v2.3 tag, an Info frame and five of sound, and an ID3v1 tag.
+    let mp3 = sound("mp3", F.mp3File, id: "mp3", summary: "MP3, 8000 Hz, mono, 8 kbit/s, 0.36 s, Info header, \"Tone\" by Ada").outcome.roots
+    check(mp3.map(\.name) == ["ID3v2 tag", "Audio", "ID3v1 tag"], "mp3: the parts")
+    check(structureValue(mp3, "ID3v2 tag/TIT2 · Title") == "Tone" && structureValue(mp3, "ID3v2 tag/TPE1 · Artist") == "Ada", "mp3: the tag's text")
+    check(structureValue(mp3, "Audio") == "6 frames", "mp3: the frames")
+    check(structureValue(mp3, "Audio/Frame 2/Header/Bitrate") == "8 kbit/s", "mp3: a frame's bitrate")
+    check(structureChildren(mp3, "Audio/Frame 1").contains { $0.name == "Info header" }, "mp3: the Info header")
+    check(structureValue(mp3, "ID3v1 tag/Genre") == "255 · none", "mp3: the ID3v1 genre")
+    // Without its tags it is known by its frames.
+    let bare = Array(F.mp3File[76..<(F.mp3File.count - 128)])
+    let bareResult = analyze(bare)
+    check(bareResult.identity?.id == "mp3" && structureValue(bareResult.outcome.roots, "Audio") == "6 frames", "mp3: no tags, still MP3")
+    check(MP3Parser.FrameHeader(0xFF, 0xFB, 0x90, 0x64)?.length == 417 && MP3Parser.FrameHeader(0xFF, 0xFB, 0x92, 0x64)?.length == 418,
+          "mp3: 128 kbit/s at 44.1 kHz is 417 bytes, 418 padded")
+    check(MP3Parser.FrameHeader(0xFF, 0xF1, 0x50, 0x80) == nil, "mp3: ADTS AAC (layer 0) is not MPEG audio")
+    check(!MP3Parser.matches(head: [0xFF, 0xD8, 0xFF, 0xE0] + [UInt8](repeating: 0, count: 60), length: 64), "mp3: a JPEG is not MP3")
+    var broken = F.mp3File
+    for i in 436..<440 { broken[i] = 0x55 } // the fourth frame's header
+    let brokenResult = analyze(broken)
+    check(brokenResult.outcome.problems.contains { $0.hasPrefix("The frames are broken") }, "mp3: broken frames are said")
+    check(structureProblems(brokenResult.outcome.roots, fileLength: Int64(broken.count)).isEmpty, "mp3: broken, the tree is sound")
+    check(structureChildren(brokenResult.outcome.roots, "Audio").map(\.name) == ["Frame 1", "Frame 2", "Frame 3", "Not a frame", "Frame 4", "Frame 5"],
+          "mp3: the walk finds the frames after the damage")
+    check(MP3Parser.frameText(ArraySlice([1, 0xFF, 0xFE, 0x41, 0, 0x42, 0, 0, 0])) == "AB" && MP3Parser.frameText(ArraySlice([0, 0xE9])) == "é",
+          "mp3: UTF-16 and Latin-1 frame text")
+
+    // FLAC: stream info, Vorbis comments, padding, and the frames.
+    let flac = sound("flac", F.flacFile, id: "flac", summary: "FLAC, 8000 Hz, 1 ch, 16-bit, 0.05 s, \"Tone\" by Ada").outcome.roots
+    check(structureValue(flac, "Stream info/Total samples") == "400", "flac: the samples")
+    check(structureValue(flac, "Stream info/Bits per sample") == "16", "flac: the bits")
+    check(structureValue(flac, "Vorbis comment/artist") == "Ada", "flac: a comment")
+    check(structureSpan(flac, "Padding") == "120+8196", "flac: the padding block")
+    check(structureSpan(flac, "Audio frames") == "8316+203", "flac: the frames")
+    var notLast = F.flacFile
+    notLast[120] &= 0x7F
+    check(analyze(notLast).outcome.problems.isEmpty == false, "flac: a block that runs into the audio is noticed")
+    check(audioDuration(187.4) == "3:07" && audioDuration(3725) == "1:02:05" && audioDuration(0.25) == "0.25 s", "durations")
+
+    // Java: the constant pool resolved, the fields and methods, and their code.
+    let java = sound("class", F.classFile, id: "class", summary: "Java class Hello, Java 21, 2 fields, 2 methods").outcome.roots
+    check(structureValue(java, "Constant pool") == "58 entries", "class: the pool")
+    check(structureValue(java, "Constant pool/#9 Fieldref") == "Hello.name Ljava/lang/String;", "class: a field reference, resolved")
+    check(structureValue(java, "Super class") == "#2 · java/lang/Object", "class: the super class")
+    check(structureValue(java, "Fields/ANSWER") == "I", "class: a field")
+    check(structureChildren(java, "Fields/ANSWER").contains { $0.name == "ConstantValue" && $0.value == "42" }, "class: a constant's value")
+    check(structureValue(java, "Methods/main") == "([Ljava/lang/String;)V", "class: a method")
+    check(structureValue(java, "Methods/main/Access flags") == "0x0009 · public, static", "class: a method's flags")
+    check(structureValue(java, "Methods/main/Code/Exception table length") == "1", "class: the try")
+    check(structureChildren(java, "Attributes").contains { $0.name == "SourceFile" && $0.value == "Hello.java" }, "class: the source file")
+    let cutClass = analyze(Array(F.classFile.prefix(400)))
+    check(cutClass.outcome.problems == ["The file ends inside the constant pool."], "class: cut off: \(cutClass.outcome.problems)")
+    check(JavaClassParser.modifiedUTF8(ArraySlice([0x41, 0xC0, 0x80, 0xED, 0xA0, 0xBD, 0xED, 0xB8, 0x80])) == "A\u{0}😀", "class: modified UTF-8")
+    check(!JavaClassParser.matches(head: [0xCA, 0xFE, 0xBA, 0xBE, 0, 0, 0, 2, 0, 0], length: 10), "class: a fat Mach-O is not Java")
+
+    // PE: the hand-built PE32+ with one import and an overlay.
+    let peResult = sound("pe", F.peFile, id: "pe", summary: "Windows program, x86-64, Windows console, 2 sections, imports from 1 DLL")
+    let pe = peResult.outcome.roots
+    check(pe.map(\.name) == ["DOS header", "DOS stub", "PE headers", "Padding", ".text", ".idata", "Overlay"], "pe: the parts: \(pe.map(\.name))")
+    check(structureNode(pe, "DOS stub")?.note?.contains("cannot be run in DOS mode") == true, "pe: the stub's message")
+    check(structureValue(pe, "PE headers/COFF header/Machine") == "0x8664 · x86-64", "pe: the machine")
+    check(structureValue(pe, "PE headers/Optional header/Magic") == "0x20B · PE32+ (64-bit)", "pe: PE32+")
+    check(structureValue(pe, "PE headers/Optional header/DLL characteristics") == "0x8160 · high-entropy ASLR, ASLR, DEP, terminal server aware", "pe: the DLL flags")
+    check(structureValue(pe, "PE headers/Optional header/Data directories/Import table") == "40 bytes at 0x00002000", "pe: the import directory")
+    check(structureValue(pe, "PE headers/Section table/.text/Characteristics") == "0x60000020 · code, execute, read", "pe: a section's flags")
+    check(structureValue(pe, ".idata/Import directory/KERNEL32.dll") == "1 function", "pe: the DLL")
+    check(structureNode(pe, ".idata", "Import directory", "KERNEL32.dll")?.note == "ExitProcess", "pe: the function")
+    check(structureSpan(pe, "Overlay") == "1536+48" && peResult.outcome.findings.map(\.title) == ["Data after the program"], "pe: the overlay")
+    var dos = [UInt8](repeating: 0, count: 200)
+    dos[0] = 0x4D; dos[1] = 0x5A; dos[60] = 0x40
+    check(analyze(dos).identity?.id == "dos", "pe: MZ without PE is DOS")
+    var wx = F.peFile
+    wx[392 + 40 + 39] |= 0x20 // .idata: executable as well as writable
+    check(PEParser.parse(DataByteSource(wx), context: ParseContext()).findings.contains { $0.title == "A section can be written and run" }, "pe: W+X")
+
+    // Binary plist: the objects, each a run of the file, and the trailer.
+    let plist = sound("bplist", F.plistFile, id: "bplist", summary: "Binary property list, 19 objects, the top one a dictionary of 8 entries").outcome.roots
+    check(plist.map(\.name) == ["Header", "Objects", "Offset table", "Trailer"], "bplist: the parts")
+    check(structureValue(plist, "Objects/#0 dictionary (top)") == "8 entries: \"age\", \"blob\", \"name\", \"ok\", \"pi\", \"tags\", \"when\", \"wide\"",
+          "bplist: the top dictionary's keys")
+    check(structureValue(plist, "Objects/#0 dictionary (top)/Value 3") == "#11 · \"name\" = \"Ada\"", "bplist: a value, with its key")
+    let objects = structureChildren(plist, "Objects")
+    check(objects.contains { $0.name.hasSuffix("UTF-16 string") && $0.value == "Köln→" }, "bplist: a UTF-16 string")
+    check(objects.contains { $0.name.hasSuffix("date") && $0.value == "2020-01-02T03:04:05Z" }, "bplist: a date")
+    check(objects.contains { $0.name.hasSuffix("real") && $0.value == "3.5" }, "bplist: a real")
+    check(structureValue(plist, "Trailer/Top object") == "0", "bplist: the top object")
+    var badPlist = F.plistFile
+    badPlist[badPlist.count - 1] = 0xFF
+    let badPlistResult = analyze(badPlist)
+    check(badPlistResult.outcome.problems.count == 1 && structureProblems(badPlistResult.outcome.roots, fileLength: Int64(badPlist.count)).isEmpty,
+          "bplist: a broken trailer")
+
+    // .DS_Store: the buddy allocator's blocks and the records.
+    let ds = sound("dsstore", F.dsStoreFile, id: "dsstore", summary: ".DS_Store, 4 records about 2 items and the folder").outcome.roots
+    check(ds.map(\.name) == ["Header", "Block 1 · DSDB", "Free space", "Root block", "Block 2 · leaf"], "dsstore: the blocks: \(ds.map(\.name))")
+    check(structureValue(ds, "Root block/Directory entry") == "DSDB → block 1", "dsstore: the directory")
+    check(structureValue(ds, "Block 2 · leaf/a.txt · Iloc") == "icon position: x 100, y 200", "dsstore: an icon's place")
+    check(structureValue(ds, "Block 2 · leaf/b.txt · cmmt/Value") == "a comment", "dsstore: a comment")
+    check(structurePath(ds, "Block 2 · leaf/(folder) · bwsp/Value")?.export != nil, "dsstore: a property list can be saved")
+
+    // Whatever is done to them, every parser gives a sound tree.
+    var random = BytesCheckRandom(seed: 0x5EED_F11E)
+    for (label, file) in [("gzip", F.gzipFile), ("tar", F.tarFile), ("wav", F.wavFile), ("mp3", F.mp3File), ("flac", F.flacFile), ("class", F.classFile),
+                          ("pe", F.peFile), ("bplist", F.plistFile), ("dsstore", F.dsStoreFile)] {
+        var faults = 0
+        for round in 0..<120 {
+            var bytes = file
+            switch round % 3 {
+            case 0: bytes = Array(bytes.prefix(random.below(bytes.count)))
+            case 1:
+                for _ in 0..<(1 + random.below(8)) { bytes[random.below(bytes.count)] = random.byte() }
+            default:
+                // Lengths and offsets: big numbers in random places.
+                let at = random.below(max(1, bytes.count - 4))
+                for k in 0..<4 { bytes[at + k] = [0xFF, 0x7F, 0x80, 0x00][random.below(4)] }
+            }
+            let result = analyze(bytes)
+            let problems = structureProblems(result.outcome.roots, fileLength: Int64(bytes.count))
+            if !problems.isEmpty {
+                faults += 1
+                if faults == 1 { print("  \(label) round \(round): \(problems.prefix(2))") }
+            }
+        }
+        check(faults == 0, "\(label): damaged copies give sound trees (\(faults) did not)")
+    }
+}
+
+checkMoreParsers()
 
 // MARK: GIF, BMP, ICO and WebP
 

@@ -125,7 +125,7 @@ final class FieldExport {
     }
 
     private static let renamed: [String: String] = ["jpeg": "jpg", "gzip": "gz", "zstd": "zst", "bzip2": "bz2", "midi": "mid", "sqlite": "db", "text": "txt",
-                                                    "script": "txt", "cfb": "ole", "matroska": "mkv", "pe": "exe", "macho": "macho"]
+                                                    "script": "txt", "cfb": "ole", "matroska": "mkv", "pe": "exe", "macho": "macho", "bplist": "plist"]
     private static let asNamed: Set<String> = ["png", "gif", "bmp", "tiff", "webp", "pdf", "zip", "7z", "rar", "tar", "xml", "rtf", "html", "jp2", "jxl", "heic",
                                                "avif", "mp4", "wav", "avi", "ico", "flac", "ogg", "wasm", "pcap", "pcapng", "woff", "woff2", "otf", "ps",
                                                "class", "mp3", "xz", "lz4", "elf"]
