@@ -619,7 +619,9 @@ A tour of the app in thirty-four pictures, in five groups.
   for you to fill in, so an unedited Return fails rather than guesses. Measured on
   45 questions it had not been tuned on, before fixing what they showed, the
   offline search put the right program first 78% of the time and in the top
-  three 87%; the method, and what the misses were, are in
+  three 87% (measured while tldr-pages examples were still bundled, so it is
+  not a figure for the 85 hand-written pages alone); the method, and what the
+  misses were, are in
   [`docs/design/cheatsheet.md`](docs/design/cheatsheet.md).
   **Ask AI** is optional and never happens by itself: with an assistant set up
   (Settings → AI), it asks that assistant to choose among the 40 commands the
