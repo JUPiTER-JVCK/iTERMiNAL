@@ -191,6 +191,10 @@ struct CommandSpec: Equatable {
     /// one gets its sentence from this, its arguments' and its flags' `says`; one that has not
     /// keeps the plain description the explainer falls back to.
     var verb: String? = nil
+    /// The tool runs a command given as its arguments, starting at this plain argument (`runs`):
+    /// 1 for `xargs grep -s x`, 2 for `ssh host ls -l`. That word and every one after it belong to
+    /// the command it runs, so none of them is one of the tool's own flags. Nil for most tools.
+    var runsAt: Int? = nil
 
     var hasSubcommands: Bool { !subcommands.isEmpty }
 
@@ -223,6 +227,10 @@ struct CommandSpec: Equatable {
 ///
 /// `NAMES` are comma-separated. `-m <message>` takes the next word as its value;
 /// `--author=<pattern>` takes it after the `=`.
+///
+/// `runs | N` says the tool runs a command given as its arguments, from the Nth plain argument on
+/// (`xargs`, `caffeinate`: 1; `ssh`, after the host: 2). From there every word is that command's,
+/// flags included. Only for a tool with no subcommands.
 ///
 /// `does | VERB` says what a tool does, as the start of a sentence; `says: named {v}` on a flag or an
 /// `arg` line says how it reads in one. A tool with a `does` line is explained from these.
@@ -275,6 +283,10 @@ enum CommandSpecs {
             if spec.options.isEmpty && spec.subcommands.isEmpty && spec.args.isEmpty {
                 problems.append("\(spec.name) has nothing in it")
             }
+            // Which argument starts the command would depend on the subcommand, which a `runs` line cannot say.
+            if spec.runsAt != nil && !spec.subcommands.isEmpty {
+                problems.append("\(spec.name): `runs` is for a tool with no subcommands")
+            }
             // A flag named here that the tool does not have would never be seen, and the
             // slot would always be there.
             let flags = Set(spec.options.flatMap(\.names) + spec.subcommandOptions.values.flatMap { $0.flatMap(\.names) })
@@ -315,7 +327,7 @@ enum CommandSpecs {
             let fixedParts: Int
             switch directive {
             case "opt", "sopt": fixedParts = 3
-            case "sub", "arg", "does": fixedParts = 2
+            case "sub", "arg", "does", "runs": fixedParts = 2
             default: fixedParts = allParts.count
             }
             let parts = Array(allParts.prefix(fixedParts))
@@ -363,6 +375,18 @@ enum CommandSpecs {
                 }
                 if current!.verb != nil { problem("\(current!.name) says what it does twice") }
                 current!.verb = verb
+
+            case "runs":
+                guard current != nil, parts.count == 2, argument.isEmpty, attributes.isEmpty else {
+                    problem("a runs line is `runs | n`, inside a cmd")
+                    continue
+                }
+                guard let n = Int(parts[1].trimmingCharacters(in: .whitespaces)), n >= 1 else {
+                    problem("`runs` names the plain argument the command starts at: 1, 2 and so on")
+                    continue
+                }
+                if current!.runsAt != nil { problem("\(current!.name) says where its command starts twice") }
+                current!.runsAt = n
 
             case "arg":
                 guard current != nil, parts.count == 2, argument.isEmpty else {
@@ -807,7 +831,7 @@ enum CommandSpecs {
     opt | -G | Colorize the output
     opt | -i | Show inode numbers
     opt | -s | Show the size in blocks
-    opt | -n | Show user and group as numbers (with -l)
+    opt | -n | Long format, with user and group as numbers
     opt | -@ | Show extended attributes (with -l)
     opt | -C | List in columns
     opt | -H | Follow a link named on the command line
@@ -822,7 +846,7 @@ enum CommandSpecs {
     opt | -g | Accepted for compatibility; has no effect
     opt | -k | Sizes in blocks of 1024 bytes
     opt | -m | List across the page, separated by commas
-    opt | -o | Long format without the group (with -l)
+    opt | -o | Long format without the group
     opt | -p | Add a slash after folders
     opt | -q | Show unprintable characters as ?
     opt | -u | Use the time the file was last opened
@@ -834,7 +858,7 @@ enum CommandSpecs {
     opt | -B | Show unprintable characters as octal codes
     opt | -W | Show whiteout entries
     opt | -I | Do not add -A automatically for root
-    opt | -y | With -t, sort names alphabetically
+    opt | -y | With -t, sort equal times by name in the same order
     opt | -D <format> | Date format for -l (strftime style) | kind: text
     opt | --color=<when> | Colorize: always, auto or never | kind: choice always=colorize-always auto=colorize-on-terminal never=no-colour
 
@@ -858,9 +882,10 @@ enum CommandSpecs {
     arg | What to move
     arg | Where to move it to (or the new name) | last
     opt | -i | Ask before overwriting
-    opt | -f | Overwrite without asking
-    opt | -n | Never overwrite an existing file
+    opt | -f | Overwrite without asking | overrides: -i
+    opt | -n | Never overwrite an existing file | overrides: -f, -i
     opt | -v | Show each file as it is moved
+    opt | -h | Replace a link to a folder instead of moving into it
 
     cmd rm
     arg | What to delete
@@ -870,7 +895,7 @@ enum CommandSpecs {
     opt | -v | Show each file as it is removed
     opt | -d | Remove empty folders too
     opt | -I | Ask once before removing more than three files
-    opt | -P | Overwrite the file's contents before removing it
+    opt | -P | Has no effect; kept for compatibility
     opt | -x | Stay on the same volume when removing folders
 
     cmd mkdir
@@ -897,20 +922,23 @@ enum CommandSpecs {
     opt | -e | Show $ at the end of each line (implies -v)
     opt | -t | Show tabs as ^I (implies -v)
     opt | -u | Do not buffer the output
+    opt | -l | Lock the output while writing to it
 
     cmd head
     arg | A file to read
-    opt | -n <count> | Number of lines to show | kind: number | conflicts: -c
-    opt | -c <bytes> | Number of bytes to show | kind: number
+    opt | -n <count>, --lines=<count> | Number of lines to show | kind: number | conflicts: -c
+    opt | -c <bytes>, --bytes=<bytes> | Number of bytes to show | kind: number
 
     cmd tail
     arg | A file to read
-    opt | -n <count> | Number of lines to show | kind: text
-    opt | -c <bytes> | Number of bytes to show | kind: text
+    opt | -n <count>, --lines=<count> | Number of lines to show | kind: text
+    opt | -c <bytes>, --bytes=<bytes> | Number of bytes to show | kind: text
+    opt | -b <blocks>, --blocks=<blocks> | Number of 512-byte blocks to show | kind: text
     opt | -f | Keep showing new lines as they are added
     opt | -F | Like -f, but follow a file that is renamed or replaced
     opt | -r | Show the lines in reverse order
-    opt | -q | Never print file name headers
+    opt | -q, --quiet, --silent | Never print file name headers
+    opt | -v, --verbose | Always print file name headers
 
     cmd wc
     arg | A file to read
@@ -993,7 +1021,7 @@ enum CommandSpecs {
     opt | -d <action>, --directories=<action> | What to do with folders: read, skip or recurse | kind: choice read=read-as-files skip=skip-folders recurse=search-recursively | group: Files
     opt | -D <action>, --devices=<action> | What to do with devices: read or skip | kind: choice read=read-devices skip=skip-devices | group: Files
     opt | -G, --basic-regexp | Use basic regular expressions (the default) | overrides: -E, -F | group: Match
-    opt | -U, --binary | Search binary files without translating line endings | group: Files
+    opt | -U, --binary | Search binary files, but do not print them | group: Files
     opt | -z, --null-data | Treat input lines as ending in a zero byte | group: Files
     opt | -y | Same as -i (obsolete) | group: Match
     opt | --label=<name> | Name to show for standard input | kind: text | group: Output
@@ -1012,6 +1040,12 @@ enum CommandSpecs {
     opt | -n | Only print what the script prints
     opt | -e <script> | Add this script
     opt | -f <file> | Read the script from a file
+    opt | -I <suffix> | Edit in place as one stream ('' for no backup) | risk: careful
+    opt | -r | Same as -E
+    opt | -H | Turn on enhanced regular expression features
+    opt | -a | Open files for w only when first written to
+    opt | -l | Buffer the output by line
+    opt | -u | Do not buffer the output
 
     cmd find
     arg | Where to start looking | start: .
@@ -1170,7 +1204,7 @@ enum CommandSpecs {
     opt | -S, --show-error | Show errors even with -s | says: showing errors
     opt | -L, --location | Follow redirects | says: following redirects
     opt | -o <file>, --output <file> | Write the response to a file | kind: file | says: saving to {v}
-    opt | -O, --remote-name | Save under the name the server gives | says: saving under the server's file name
+    opt | -O, --remote-name | Save under the file name in the address | says: saving under the file name in the address
     opt | -X <method>, --request <method> | Use this HTTP method | kind: text | says: using the {v} method
     opt | -H <header>, --header <header> | Add a request header | kind: text | says: with the header {v}
     opt | -d <data>, --data <data> | Send this data in a POST | kind: text | says: sending the data {v}
@@ -1231,6 +1265,7 @@ enum CommandSpecs {
 
     cmd ssh
     does | connect over ssh
+    runs | 2
     arg | Where to connect (user@host) | says: to {v}
     arg | A command to run there | says: and run {v}
     opt | -p <port> | Port to connect to | kind: text | says: on port {v}
@@ -1359,7 +1394,7 @@ enum CommandSpecs {
     opt | -v | Show more detail | says: in more detail
     opt | -L | Show how long each address is valid | says: with address lifetimes
     opt | -m | Show the media types an interface supports | says: with supported media
-    opt | -r | Show routing information for the interface | says: with routing information
+    opt | -r | Show how many routes refer to each interface | says: with route counts
 
     cmd networksetup
     opt | -listallnetworkservices | List every network service
@@ -1537,7 +1572,8 @@ enum CommandSpecs {
     sub compare | Compare a backup with the current files
     sopt startbackup | -a, --auto | Behave like an automatic backup | says: as an automatic backup
     sopt startbackup | -b, --block | Wait until the backup finishes | says: waiting until it finishes
-    sopt addexclusion | -p | Exclude by path, so it applies wherever the item moves | says: by path
+    sopt addexclusion, removeexclusion | -p | A fixed path, whatever is there (needs root) | says: by a fixed path
+    sopt addexclusion, removeexclusion | -v | A whole volume, tracked by its UUID (needs root) | says: as a whole volume
 
     cmd hdiutil
     sub attach | Mount a disk image
@@ -1654,6 +1690,7 @@ enum CommandSpecs {
 
     cmd caffeinate
     does | keep the Mac awake
+    runs | 1
     opt | -d | Keep the display from sleeping | says: keeping the display on
     opt | -i | Keep the Mac from idle sleeping | says: preventing idle sleep
     opt | -m | Keep the disk from idle sleeping | says: keeping the disk awake
@@ -1887,6 +1924,7 @@ enum CommandSpecs {
     opt | -R | Change folders and everything in them
     opt | -v | Print each file as it is changed
     opt | -h | Change a link itself, not what it points to
+    opt | -f | Do not report files it could not change
     cmd chown
     does | change the owner
     arg | The new owner | says: to {v}
@@ -1916,7 +1954,8 @@ enum CommandSpecs {
     opt | -a | Show processes from all users | says: including other users' processes
     opt | -x | Include processes with no terminal | says: including ones with no terminal
     opt | -u | Show user, CPU and memory columns | says: with user, CPU and memory
-    opt | -e | Show each process's environment as well | says: with their environment
+    opt | -e | Same as -A: show every process | says: across the whole system
+    opt | -E | Show each process's environment as well | says: with their environment
     opt | -r | Sort by CPU use | says: sorted by CPU use
     opt | -m | Sort by memory use | says: sorted by memory use
     opt | -p <pid> | Only this process | kind: text | says: only process {v}
@@ -1996,14 +2035,24 @@ enum CommandSpecs {
     sopt split-window | -v | Split top and bottom | says: top and bottom
     cmd xargs
     does | run a command on each input
+    runs | 1
     arg | The command to run on each input | says: using {v}
     arg | An argument for that command | says: with {v}
-    opt | -n <count> | Use at most this many arguments per command | kind: number | says: with at most {v} arguments at a time
+    opt | -n <count>, --max-args=<count> | Use at most this many arguments per command | kind: number | says: with at most {v} arguments at a time
     opt | -I <name> | Replace this name in the command with each input line | kind: text | says: putting each input line where {v} is
-    opt | -0 | Input items are separated by NUL, not whitespace | says: with inputs separated by NUL
-    opt | -P <jobs> | Run this many commands at once | kind: number | says: {v} at a time
-    opt | -p | Ask before running each command | says: asking before each one
-    opt | -t | Print each command before running it | says: printing each command first
+    opt | -0, --null | Input items are separated by NUL, not whitespace | says: with inputs separated by NUL
+    opt | -P <jobs>, --max-procs=<jobs> | Run this many commands at once | kind: number | says: {v} at a time
+    opt | -p, --interactive | Ask before running each command | says: asking before each one
+    opt | -t, --verbose | Print each command before running it | says: printing each command first
+    opt | -L <lines> | Run the command once for this many input lines | kind: number | says: once for every {v} lines
+    opt | -J <name> | Put the inputs where this name is, not at the end | kind: text | says: putting the inputs where {v} is
+    opt | -E <word> | Stop reading input at this word | kind: text | says: stopping at the word {v}
+    opt | -R <count> | With -I, replace in at most this many arguments | kind: signed-number | requires: -I
+    opt | -S <bytes> | With -I, let a replaced argument grow to this size | kind: number | requires: -I
+    opt | -s <bytes>, --max-chars=<bytes> | Keep each command line within this many bytes | kind: number
+    opt | -x, --exit | With -n, stop if a command line would be too long | requires: -n
+    opt | -o | Give the command the terminal as its input | says: with the terminal as its input
+    opt | -r, --no-run-if-empty | Accepted and ignored: empty input runs nothing anyway
     cmd zip
     does | make a zip archive
     arg | The archive to make | says: called {v}
@@ -2179,7 +2228,7 @@ enum CommandSpecs {
     opt | -b <n>, --buffers=<n> | Use this many kilobytes of buffer | kind: signed-number
     opt | -B, --auto-buffers | Do not grow the buffer for piped input
     opt | -c, --clear-screen | Repaint from the top instead of scrolling
-    opt | -C, --CLEAR-SCREEN | Like -c, but clear the screen first
+    opt | -C, --CLEAR-SCREEN | Same as -c, kept for older versions of less
     opt | -d, --dumb | Do not complain that the terminal is dumb
     opt | -D <xcolor>, --color=<xcolor> | Set a colour: a letter, then the colour | kind: text
     opt | -e, --quit-at-eof | Quit the second time the end is reached
@@ -2214,10 +2263,10 @@ enum CommandSpecs {
     opt | -S, --chop-long-lines | Cut long lines instead of wrapping them | says: cutting long lines
     opt | -t <tag>, --tag=<tag> | Start at this tag | kind: text
     opt | -T <file>, --tag-file=<file> | Read tags from this file | kind: file
-    opt | -u, --underline-special | Show backspace and carriage return as underline
+    opt | -u, --underline-special | Send backspaces and carriage returns to the terminal as is
     opt | -U, --UNDERLINE-SPECIAL | Show tabs, backspaces and returns as ^ codes
     opt | -w, --hilite-unread | Highlight the first new line after a forward move
-    opt | -W, --HILITE-UNREAD | Highlight the first new line after any move
+    opt | -W, --HILITE-UNREAD | Like -w, after any forward move of more than a line
     opt | -x <n>, --tabs=<n> | Set the tab stops, for example 4 or 4,8 | kind: text
     opt | -X, --no-init | Leave the screen as it was when less quits | says: leaving the screen as it was
     opt | -y <n>, --max-forw-scroll=<n> | Scroll forward at most this many lines | kind: number
@@ -2230,7 +2279,7 @@ enum CommandSpecs {
     opt | --follow-name | Follow the file by name, not by descriptor
     opt | --header=<lines,cols,start> | Keep this many top lines and columns fixed | kind: text
     opt | --incsearch | Search as you type
-    opt | --intr=<c> | Use this character to interrupt, not Ctrl-C | kind: text
+    opt | --intr=<c> | Use this character, not ^X, to stop waiting for data | kind: text
     opt | --line-num-width=<n> | Make the line number column this wide | kind: number
     opt | --match-shift=<n> | Keep a match this many columns from the edge | kind: number
     opt | --modelines=<n> | Look at this many lines for a vim modeline | kind: number
@@ -2243,12 +2292,12 @@ enum CommandSpecs {
     opt | --no-search-header-columns | Searches skip the header columns
     opt | --no-search-headers | Searches skip headers entirely
     opt | --no-vbell | Do not flash the screen as a bell
-    opt | --proc-backspace | Show backspace as a ^H code
-    opt | --PROC-BACKSPACE | Process backspaces as overstrikes
-    opt | --proc-return | Show carriage return as a ^M code
-    opt | --PROC-RETURN | Process carriage returns as overstrikes
-    opt | --proc-tab | Show tabs as ^I codes
-    opt | --PROC-TAB | Show tabs as spaces
+    opt | --proc-backspace | Use backspaces for underline and bold, whatever -u or -U say
+    opt | --PROC-BACKSPACE | Treat backspaces as control characters (^H)
+    opt | --proc-return | Drop a carriage return before a newline, whatever -u or -U say
+    opt | --PROC-RETURN | Treat carriage returns as control characters (^M)
+    opt | --proc-tab | Expand tabs to spaces, whatever -U says
+    opt | --PROC-TAB | Treat tabs as control characters (^I)
     opt | --redraw-on-quit | Redraw the last screen when less quits
     opt | --rscroll=<c> | Mark cut-off lines with this character | kind: text
     opt | --save-marks | Keep marks between runs
@@ -2285,14 +2334,21 @@ enum CommandSpecs {
     cmd uniq
     arg | A file to read
     arg | Where to write the result
-    opt | -c | Put the number of repeats in front of each line
-    opt | -d | Show only lines that are repeated
-    opt | -u | Show only lines that are not repeated
+    opt | -c, --count | Put the number of repeats in front of each line
+    opt | -d, --repeated | Show only lines that are repeated
+    opt | -u, --unique | Show only lines that are not repeated
+    opt | -i, --ignore-case | Ignore upper and lower case
+    opt | -f <num>, --skip-fields <num> | Ignore this many fields at the start of each line | kind: number
+    opt | -s <chars>, --skip-chars <chars> | Ignore this many characters at the start of each line | kind: number
     cmd cut
     arg | A file to read
     opt | -d <char> | Fields are separated by this character | kind: text
     opt | -f <list> | Keep these fields, for example 1,3 or 2-4 | kind: text
     opt | -c <list> | Keep these character positions | kind: text
+    opt | -b <list> | Keep these byte positions | kind: text
+    opt | -n | With -b, do not split a multi-byte character | requires: -b
+    opt | -s | With -f, drop lines that have no separator | requires: -f
+    opt | -w | Fields are separated by spaces and tabs | conflicts: -d
     cmd echo
     arg | Text to print
     opt | -n | Do not print the final newline

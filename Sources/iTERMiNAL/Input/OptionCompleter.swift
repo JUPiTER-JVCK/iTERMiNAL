@@ -86,6 +86,7 @@ enum OptionCompleter {
         var unknownSubcommand = false
         var expectingValue = false
         var optionsEnded = false
+        var plainArguments = 0
         for word in words[(index + 1)...] {
             let arg = word.text
             if optionsEnded { continue }
@@ -105,7 +106,11 @@ enum OptionCompleter {
             if spec.hasSubcommands, subcommand == nil, !unknownSubcommand {
                 subcommand = spec.subcommand(named: arg)
                 if subcommand == nil { unknownSubcommand = true }
+                continue
             }
+            // `xargs grep -`: the words from the command it runs on are that command's, not its flags.
+            plainArguments += 1
+            if let at = spec.runsAt, plainArguments >= at { optionsEnded = true }
         }
         // The word at the caret is a value, or after `--` a plain argument.
         if optionsEnded || expectingValue { return nil }
