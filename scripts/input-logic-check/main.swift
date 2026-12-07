@@ -19141,12 +19141,13 @@ func checkByteTools() {
     check(ok(JWT.decode(ByteTool.jwt.defaults["input"] ?? "", now: now)) != nil, "the JWT example decodes")
     let sample: [UInt8] = [0x12, 0x34, 0x56, 0x78]
     let seedable = ByteTool.allCases.filter { $0.accepts(sample) }
-    check(!ByteTool.asciiTable.accepts(sample) && !ByteTool.uuid.accepts(sample) && ByteTool.uuid.accepts([UInt8](repeating: 1, count: 16)) && seedable.count == ByteTool.allCases.count - 3, "which tools can take four bytes: \(ByteTool.allCases.filter { !$0.accepts(sample) }.map(\.rawValue))")
+    check(!ByteTool.asciiTable.accepts(sample) && !ByteTool.uuid.accepts(sample) && ByteTool.uuid.accepts([UInt8](repeating: 1, count: 16)) && Set(ByteTool.allCases.filter { !$0.accepts(sample) }) == [.asciiTable, .uuid, .jwt, .fileMode, .demangle], "which tools can take four bytes: \(ByteTool.allCases.filter { !$0.accepts(sample) }.map(\.rawValue))")
     check(ByteTool.hex.seed(from: sample) == ["input": "12345678"] && ByteTool.decimal.seed(from: sample) == ["input": "305419896"] && ByteTool.binary.seed(from: [5]) == ["input": "101"] && ByteTool.twosComplement.seed(from: sample) == ["input": "0x12345678", "width": "32"] && ByteTool.float.seed(from: sample) == ["input": "0x12345678", "format": "32"], "bytes become each tool's own kind of input")
     check(ByteTool.ipAddress.seed(from: [192, 168, 1, 1]) == ["input": "192.168.1.1"] && ByteTool.ipAddress.seed(from: [UInt8](repeating: 0, count: 15) + [1]) == ["input": "::1"] && ByteTool.ipAddress.seed(from: [1, 2, 3]) == nil, "bytes become an address")
     check(ByteTool.float.seed(from: [1, 2, 3]) == nil && ByteTool.byteOrder.seed(from: [1, 2, 3]) == nil && ByteTool.twosComplement.seed(from: [UInt8](repeating: 1, count: 9)) == nil && ByteTool.hex.seed(from: [UInt8](repeating: 1, count: ByteTool.carryLimit + 1)) == nil, "a tool that cannot hold the bytes refuses them")
     check(ByteTool.universal.seed(from: Array("Hi".utf8)) == ["input": "Hi", "from": "text"] && ByteTool.universal.seed(from: [0, 255]) == ["input": "00 FF", "from": "hex"] && ByteTool.base64.seed(from: [0, 255]) == ["input": "00 FF", "kind": "hex", "mode": "encode"], "text goes across as text, other bytes as hex")
-    check(ByteTool.allCases.filter({ $0.accepts(Array("Hello".utf8)) }).count >= ByteTool.allCases.count - 5, "most tools take a word")
+    let refuseWord = ByteTool.allCases.filter { !$0.accepts(Array("Hello".utf8)) }
+    check(Set(refuseWord) == [.asciiTable, .float, .uuid, .byteOrder, .ipAddress, .fileMode], "every tool takes a word but those with no room for five bytes, and File Permissions: \(refuseWord.map(\.rawValue))")
     // Every seed that the registry makes must be fields the tool really has.
     var strayFields: [String] = []
     for tool in ByteTool.allCases {
@@ -19157,6 +19158,444 @@ func checkByteTools() {
     check(strayFields.isEmpty, "a seed names only fields the tool has: \(strayFields)")
 }
 checkByteTools()
+
+// MARK: Symbol demangler and file permissions
+
+func checkDemangleAndFileMode() {
+    // Names and what GNU c++filt 2.42 prints for them: C++ from GCC and Clang and from libstdc++, Rust from rustc's
+    // standard library, in both of Rust's manglings.
+    let demanglePairs: [(String, String)] = [
+        ("_Z2f0v", "f0()"),
+        ("_Z2f1icydebwDsDiahsn", "f1(int, char, unsigned long long, double, long double, bool, wchar_t, char16_t, char32_t, signed char, unsigned char, short, __int128)"),
+        ("_Z2f2PKcPKPcRViOiRKPKi", "f2(char const*, char* const*, int volatile&, int&&, int const* const&)"),
+        ("_Z2f3PFviEPA3_iRA4_iMN5outer5inner6WidgetEiMS7_KFviE", "f3(void (*)(int), int (*) [3], int (&) [4], int outer::inner::Widget::*, void (outer::inner::Widget::*)(int) const)"),
+        ("_Z2f4RSt6vectorIiSaIiEERKNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEERSt3mapIS8_S_IdSaIdEESt4lessIS8_ESaISt4pairIS9_SD_EEESt10unique_ptrIN5outer5inner6WidgetESt14default_deleteISO_EE", "f4(std::vector<int, std::allocator<int> >&, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, std::map<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::vector<double, std::allocator<double> >, std::less<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > >, std::allocator<std::pair<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const, std::vector<double, std::allocator<double> > > > >&, std::unique_ptr<outer::inner::Widget, std::default_delete<outer::inner::Widget> >)"),
+        ("_Z2f5St8functionIFiiPKcEESt10shared_ptrIKN5outer5inner6WidgetEE", "f5(std::function<int (int, char const*)>, std::shared_ptr<outer::inner::Widget const>)"),
+        ("_Z2f6z", "f6(...)"),
+        ("_Z2f7iz", "f7(int, ...)"),
+        ("_Z2f8NSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEE", "f8(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >)"),
+        ("_Z2ttI4WrapEiRT_IiE", "int tt<Wrap>(Wrap<int>&)"),
+        ("_Z4deepPPiPKi", "deep(int**, int const*)"),
+        ("_Z5getfpv", "getfp()"),
+        ("_Z6useAllv", "useAll()"),
+        ("_Z7throwerv", "thrower()"),
+        ("_ZN5outer5inner6Widget5countE", "outer::inner::Widget::count"),
+        ("_ZN5outer5inner6WidgetC1ERKS1_", "outer::inner::Widget::Widget(outer::inner::Widget const&)"),
+        ("_ZN5outer5inner6WidgetC1Ev", "outer::inner::Widget::Widget()"),
+        ("_ZN5outer5inner6WidgetC2ERKS1_", "outer::inner::Widget::Widget(outer::inner::Widget const&)"),
+        ("_ZN5outer5inner6WidgetC2Ev", "outer::inner::Widget::Widget()"),
+        ("_ZN5outer5inner6WidgetD1Ev", "outer::inner::Widget::~Widget()"),
+        ("_ZN5outer5inner6WidgetD2Ev", "outer::inner::Widget::~Widget()"),
+        ("_ZN5outer5inner6WidgetaSEOS1_", "outer::inner::Widget::operator=(outer::inner::Widget&&)"),
+        ("_ZNK5outer5inner6Widget4drawEv", "outer::inner::Widget::draw() const"),
+        ("_ZNK5outer5inner6WidgetclEi", "outer::inner::Widget::operator()(int) const"),
+        ("_ZNK5outer5inner6WidgetcvbEv", "outer::inner::Widget::operator bool() const"),
+        ("_ZNK5outer5inner6WidgetltERKS1_", "outer::inner::Widget::operator<(outer::inner::Widget const&) const"),
+        ("_ZNK5outer5inner7Derived4drawEv", "outer::inner::Derived::draw() const"),
+        ("_ZNO5outer5inner6Widget3refEv", "outer::inner::Widget::ref() &&"),
+        ("_ZNR5outer5inner6Widget3refEv", "outer::inner::Widget::ref() &"),
+        ("_ZNSt13runtime_errorC1EPKc", "std::runtime_error::runtime_error(char const*)"),
+        ("_ZNSt13runtime_errorD1Ev", "std::runtime_error::~runtime_error()"),
+        ("_ZNSt17_Function_handlerIFiiEZ6useAllvEUliE_E10_M_managerERSt9_Any_dataRKS3_St18_Manager_operation", "std::_Function_handler<int (int), useAll()::{lambda(int)#1}>::_M_manager(std::_Any_data&, std::_Any_data const&, std::_Manager_operation)"),
+        ("_ZNSt17_Function_handlerIFiiEZ6useAllvEUliE_E9_M_invokeERKSt9_Any_dataOi", "std::_Function_handler<int (int), useAll()::{lambda(int)#1}>::_M_invoke(std::_Any_data const&, int&&)"),
+        ("_ZSt21ios_base_library_initv", "std::ios_base_library_init()"),
+        ("_ZTIN5outer5inner6WidgetE", "typeinfo for outer::inner::Widget"),
+        ("_ZTIN5outer5inner7DerivedE", "typeinfo for outer::inner::Derived"),
+        ("_ZTISt13runtime_error", "typeinfo for std::runtime_error"),
+        ("_ZTIZ6useAllvEUliE_", "typeinfo for useAll()::{lambda(int)#1}"),
+        ("_ZTSN5outer5inner6WidgetE", "typeinfo name for outer::inner::Widget"),
+        ("_ZTSN5outer5inner7DerivedE", "typeinfo name for outer::inner::Derived"),
+        ("_ZTSZ6useAllvEUliE_", "typeinfo name for useAll()::{lambda(int)#1}"),
+        ("_ZTTN5outer5inner7DerivedE", "VTT for outer::inner::Derived"),
+        ("_ZTVN10__cxxabiv117__class_type_infoE", "vtable for __cxxabiv1::__class_type_info"),
+        ("_ZTVN10__cxxabiv121__vmi_class_type_infoE", "vtable for __cxxabiv1::__vmi_class_type_info"),
+        ("_ZTVN5outer5inner6WidgetE", "vtable for outer::inner::Widget"),
+        ("_ZTVN5outer5inner7DerivedE", "vtable for outer::inner::Derived"),
+        ("_ZTv0_n24_NK5outer5inner7Derived4drawEv", "virtual thunk to outer::inner::Derived::draw() const"),
+        ("_ZlsRSoRKN5outer5inner6WidgetE", "operator<<(std::basic_ostream<char, std::char_traits<char> >&, outer::inner::Widget const&)"),
+        ("_Znwm", "operator new(unsigned long)"),
+        ("_Znwmi", "operator new(unsigned long, int)"),
+        ("_ZNSt14numeric_limitsIfE5trapsE", "std::numeric_limits<float>::traps"),
+        ("_ZNSt8ios_base9basefieldE", "std::ios_base::basefield"),
+        ("_ZNKSt3_V214error_category23default_error_conditionEi", "std::_V2::error_category::default_error_condition(int) const"),
+        ("_ZNKSt7__cxx118time_getIcSt19istreambuf_iteratorIcSt11char_traitsIcEEE13get_monthnameES4_S4_RSt8ios_baseRSt12_Ios_IostateP2tm", "std::__cxx11::time_get<char, std::istreambuf_iterator<char, std::char_traits<char> > >::get_monthname(std::istreambuf_iterator<char, std::char_traits<char> >, std::istreambuf_iterator<char, std::char_traits<char> >, std::ios_base&, std::_Ios_Iostate&, tm*) const"),
+        ("_ZNSt17moneypunct_bynameIcLb1EEC1EPKcm", "std::moneypunct_byname<char, true>::moneypunct_byname(char const*, unsigned long)"),
+        ("_ZNSs4_Rep10_M_refdataEv", "std::basic_string<char, std::char_traits<char>, std::allocator<char> >::_Rep::_M_refdata()"),
+        ("_ZNSt15numpunct_bynameIwEC1EPKcm", "std::numpunct_byname<wchar_t>::numpunct_byname(char const*, unsigned long)"),
+        ("_ZNSt12strstreambufD2Ev", "std::strstreambuf::~strstreambuf()"),
+        ("_ZNSt10filesystem18directory_iteratorC1ERKNS_4pathENS_17directory_optionsEPSt10error_code", "std::filesystem::directory_iterator::directory_iterator(std::filesystem::path const&, std::filesystem::directory_options, std::error_code*)"),
+        ("_ZStplIwSt11char_traitsIwESaIwEENSt7__cxx1112basic_stringIT_T0_T1_EEPKS5_RKS8_", "std::__cxx11::basic_string<wchar_t, std::char_traits<wchar_t>, std::allocator<wchar_t> > std::operator+<wchar_t, std::char_traits<wchar_t>, std::allocator<wchar_t> >(wchar_t const*, std::__cxx11::basic_string<wchar_t, std::char_traits<wchar_t>, std::allocator<wchar_t> > const&)"),
+        ("_ZNSt10moneypunctIcLb0EEC1EP15__locale_structPKcm", "std::moneypunct<char, false>::moneypunct(__locale_struct*, char const*, unsigned long)"),
+        ("_ZNSoC2EOSo", "std::basic_ostream<char, std::char_traits<char> >::basic_ostream(std::basic_ostream<char, std::char_traits<char> >&&)"),
+        ("_ZNKSt7__cxx1112basic_stringIwSt11char_traitsIwESaIwEE12find_last_ofERKS4_m", "std::__cxx11::basic_string<wchar_t, std::char_traits<wchar_t>, std::allocator<wchar_t> >::find_last_of(std::__cxx11::basic_string<wchar_t, std::char_traits<wchar_t>, std::allocator<wchar_t> > const&, unsigned long) const"),
+        ("_ZNKSt7codecvtIDic11__mbstate_tE11do_encodingEv", "std::codecvt<char32_t, char, __mbstate_t>::do_encoding() const"),
+        ("_ZNSs12_M_leak_hardEv", "std::basic_string<char, std::char_traits<char>, std::allocator<char> >::_M_leak_hard()"),
+        ("_ZSt20__throw_out_of_rangePKc", "std::__throw_out_of_range(char const*)"),
+        ("_ZNSt15numpunct_bynameIwED0Ev", "std::numpunct_byname<wchar_t>::~numpunct_byname()"),
+        ("_ZNKSbIwSt11char_traitsIwESaIwEE7compareERKS2_", "std::basic_string<wchar_t, std::char_traits<wchar_t>, std::allocator<wchar_t> >::compare(std::basic_string<wchar_t, std::char_traits<wchar_t>, std::allocator<wchar_t> > const&) const"),
+        ("_ZNSo4swapERSo", "std::basic_ostream<char, std::char_traits<char> >::swap(std::basic_ostream<char, std::char_traits<char> >&)"),
+        ("_ZNSbIwSt11char_traitsIwESaIwEE12_Alloc_hiderC1EPwRKS1_", "std::basic_string<wchar_t, std::char_traits<wchar_t>, std::allocator<wchar_t> >::_Alloc_hider::_Alloc_hider(wchar_t*, std::allocator<wchar_t> const&)"),
+        ("_ZNSt7__cxx1118basic_stringstreamIwSt11char_traitsIwESaIwEE3strEONS_12basic_stringIwS2_S3_EE", "std::__cxx11::basic_stringstream<wchar_t, std::char_traits<wchar_t>, std::allocator<wchar_t> >::str(std::__cxx11::basic_string<wchar_t, std::char_traits<wchar_t>, std::allocator<wchar_t> >&&)"),
+        ("_ZNSt10moneypunctIwLb1EE4intlE", "std::moneypunct<wchar_t, true>::intl"),
+        ("_ZNSt7__cxx1119basic_ostringstreamIcSt11char_traitsIcESaIcEEC1Ev", "std::__cxx11::basic_ostringstream<char, std::char_traits<char>, std::allocator<char> >::basic_ostringstream()"),
+        ("_ZNSt7codecvtIDsc11__mbstate_tED1Ev", "std::codecvt<char16_t, char, __mbstate_t>::~codecvt()"),
+        ("_ZNSt13runtime_errorD1Ev", "std::runtime_error::~runtime_error()"),
+        ("_ZNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEE6appendERKS4_mm", "std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::append(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, unsigned long, unsigned long)"),
+        ("_ZNSi6sentryC1ERSib", "std::basic_istream<char, std::char_traits<char> >::sentry::sentry(std::basic_istream<char, std::char_traits<char> >&, bool)"),
+        ("_ZNSt14numeric_limitsIsE5trapsE", "std::numeric_limits<short>::traps"),
+        ("_ZNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEC2ERKS4_mRKS3_", "std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::basic_string(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, unsigned long, std::allocator<char> const&)"),
+        ("_ZNSt7__cxx1112basic_stringIwSt11char_traitsIwESaIwEE6insertEmmw", "std::__cxx11::basic_string<wchar_t, std::char_traits<wchar_t>, std::allocator<wchar_t> >::insert(unsigned long, unsigned long, wchar_t)"),
+        ("_ZNSbIwSt11char_traitsIwESaIwEE4_Rep12_S_empty_repEv", "std::basic_string<wchar_t, std::char_traits<wchar_t>, std::allocator<wchar_t> >::_Rep::_S_empty_rep()"),
+        ("_ZNSt8ios_base13_M_grow_wordsEib", "std::ios_base::_M_grow_words(int, bool)"),
+        ("_ZNSt19basic_ostringstreamIwSt11char_traitsIwESaIwEE4swapERS3_", "std::basic_ostringstream<wchar_t, std::char_traits<wchar_t>, std::allocator<wchar_t> >::swap(std::basic_ostringstream<wchar_t, std::char_traits<wchar_t>, std::allocator<wchar_t> >&)"),
+        ("_ZNSt14numeric_limitsIwE15has_denorm_lossE", "std::numeric_limits<wchar_t>::has_denorm_loss"),
+        ("_ZNSt14numeric_limitsIcE13has_quiet_NaNE", "std::numeric_limits<char>::has_quiet_NaN"),
+        ("_ZNKSt8numpunctIwE8truenameEv", "std::numpunct<wchar_t>::truename() const"),
+        ("_ZNKSt7num_getIcSt19istreambuf_iteratorIcSt11char_traitsIcEEE14_M_extract_intIlEES3_S3_S3_RSt8ios_baseRSt12_Ios_IostateRT_", "std::istreambuf_iterator<char, std::char_traits<char> > std::num_get<char, std::istreambuf_iterator<char, std::char_traits<char> > >::_M_extract_int<long>(std::istreambuf_iterator<char, std::char_traits<char> >, std::istreambuf_iterator<char, std::char_traits<char> >, std::ios_base&, std::_Ios_Iostate&, long&) const"),
+        ("_ZTISt5ctypeIwE", "typeinfo for std::ctype<wchar_t>"),
+        ("_ZNSt12domain_errorD1Ev", "std::domain_error::~domain_error()"),
+        ("_ZNSt15basic_streambufIcSt11char_traitsIcEE10pubseekposESt4fposI11__mbstate_tESt13_Ios_Openmode", "std::basic_streambuf<char, std::char_traits<char> >::pubseekpos(std::fpos<__mbstate_t>, std::_Ios_Openmode)"),
+        ("_ZNSt7__cxx117collateIcEC2Em", "std::__cxx11::collate<char>::collate(unsigned long)"),
+        ("_ZNSt14numeric_limitsIaE13has_quiet_NaNE", "std::numeric_limits<signed char>::has_quiet_NaN"),
+        ("_ZTv0_n24_NSt19basic_ostringstreamIcSt11char_traitsIcESaIcEED1Ev", "virtual thunk to std::basic_ostringstream<char, std::char_traits<char>, std::allocator<char> >::~basic_ostringstream()"),
+        ("_ZNSt9basic_iosIwSt11char_traitsIwEE4moveEOS2_", "std::basic_ios<wchar_t, std::char_traits<wchar_t> >::move(std::basic_ios<wchar_t, std::char_traits<wchar_t> >&&)"),
+        ("_ZNKSt8time_getIcSt19istreambuf_iteratorIcSt11char_traitsIcEEE3getES3_S3_RSt8ios_baseRSt12_Ios_IostateP2tmcc", "std::time_get<char, std::istreambuf_iterator<char, std::char_traits<char> > >::get(std::istreambuf_iterator<char, std::char_traits<char> >, std::istreambuf_iterator<char, std::char_traits<char> >, std::ios_base&, std::_Ios_Iostate&, tm*, char, char) const"),
+        ("_ZNSt9money_getIcSt19istreambuf_iteratorIcSt11char_traitsIcEEEC2Em", "std::money_get<char, std::istreambuf_iterator<char, std::char_traits<char> > >::money_get(unsigned long)"),
+        ("_ZNSt15basic_stringbufIwSt11char_traitsIwESaIwEEC1ERKSbIwS1_S2_ESt13_Ios_Openmode", "std::basic_stringbuf<wchar_t, std::char_traits<wchar_t>, std::allocator<wchar_t> >::basic_stringbuf(std::basic_string<wchar_t, std::char_traits<wchar_t>, std::allocator<wchar_t> > const&, std::_Ios_Openmode)"),
+        ("_ZTVSt11range_error", "vtable for std::range_error"),
+        ("_ZNSt7__cxx1112basic_stringIwSt11char_traitsIwESaIwEE18_M_construct_aux_2Emw", "std::__cxx11::basic_string<wchar_t, std::char_traits<wchar_t>, std::allocator<wchar_t> >::_M_construct_aux_2(unsigned long, wchar_t)"),
+        ("_ZStlsIwSt11char_traitsIwEERSt13basic_ostreamIT_T0_ES6_PKS3_", "std::basic_ostream<wchar_t, std::char_traits<wchar_t> >& std::operator<< <wchar_t, std::char_traits<wchar_t> >(std::basic_ostream<wchar_t, std::char_traits<wchar_t> >&, wchar_t const*)"),
+        ("_ZNSt8valarrayImEC2Em", "std::valarray<unsigned long>::valarray(unsigned long)"),
+        ("_ZNSt14numeric_limitsIwE12min_exponentE", "std::numeric_limits<wchar_t>::min_exponent"),
+        ("_ZSt25notify_all_at_thread_exitRSt18condition_variableSt11unique_lockISt5mutexE", "std::notify_all_at_thread_exit(std::condition_variable&, std::unique_lock<std::mutex>)"),
+        ("_ZNSt7__cxx118messagesIcED1Ev", "std::__cxx11::messages<char>::~messages()"),
+        ("_ZNSt15basic_stringbufIwSt11char_traitsIwESaIwEE8_M_pbumpEPwS4_l", "std::basic_stringbuf<wchar_t, std::char_traits<wchar_t>, std::allocator<wchar_t> >::_M_pbump(wchar_t*, wchar_t*, long)"),
+        ("_ZNSi6ignoreEli", "std::basic_istream<char, std::char_traits<char> >::ignore(long, int)"),
+        ("_ZNSo6sentryC2ERSo", "std::basic_ostream<char, std::char_traits<char> >::sentry::sentry(std::basic_ostream<char, std::char_traits<char> >&)"),
+        ("_ZNKSt7num_putIcSt19ostreambuf_iteratorIcSt11char_traitsIcEEE6do_putES3_RSt8ios_basecl", "std::num_put<char, std::ostreambuf_iterator<char, std::char_traits<char> > >::do_put(std::ostreambuf_iterator<char, std::char_traits<char> >, std::ios_base&, char, long) const"),
+        ("_ZNSt14numeric_limitsIaE9is_iec559E", "std::numeric_limits<signed char>::is_iec559"),
+        ("_ZNSt6localeC1EPNS_5_ImplE", "std::locale::locale(std::locale::_Impl*)"),
+        ("_ZN9__gnu_cxx18stdio_sync_filebufIcSt11char_traitsIcEEC1EOS3_", "__gnu_cxx::stdio_sync_filebuf<char, std::char_traits<char> >::stdio_sync_filebuf(__gnu_cxx::stdio_sync_filebuf<char, std::char_traits<char> >&&)"),
+        ("_ZNKSs4findERKSsm", "std::basic_string<char, std::char_traits<char>, std::allocator<char> >::find(std::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, unsigned long) const"),
+        ("_ZNSt12ctype_bynameIcEC2ERKNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEEm", "std::ctype_byname<char>::ctype_byname(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, unsigned long)"),
+        ("_ZStrsIwSt11char_traitsIwESaIwEERSt13basic_istreamIT_T0_ES7_RSbIS4_S5_T1_E", "std::basic_istream<wchar_t, std::char_traits<wchar_t> >& std::operator>><wchar_t, std::char_traits<wchar_t>, std::allocator<wchar_t> >(std::basic_istream<wchar_t, std::char_traits<wchar_t> >&, std::basic_string<wchar_t, std::char_traits<wchar_t>, std::allocator<wchar_t> >&)"),
+        ("_ZNSt7__cxx1115numpunct_bynameIwEC1ERKNS_12basic_stringIcSt11char_traitsIcESaIcEEEm", "std::__cxx11::numpunct_byname<wchar_t>::numpunct_byname(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, unsigned long)"),
+        ("_ZNSt10filesystem7__cxx1118directory_iteratorC1ERKNS0_4pathENS_17directory_optionsEPSt10error_code", "std::filesystem::__cxx11::directory_iterator::directory_iterator(std::filesystem::__cxx11::path const&, std::filesystem::directory_options, std::error_code*)"),
+        ("_ZNSdD1Ev", "std::basic_iostream<char, std::char_traits<char> >::~basic_iostream()"),
+        ("_ZNKSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEE13find_first_ofEPKcm", "std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::find_first_of(char const*, unsigned long) const"),
+        ("_ZNSt15time_put_bynameIcSt19ostreambuf_iteratorIcSt11char_traitsIcEEEC1EPKcm", "std::time_put_byname<char, std::ostreambuf_iterator<char, std::char_traits<char> > >::time_put_byname(char const*, unsigned long)"),
+        ("_ZNSi4peekEv", "std::basic_istream<char, std::char_traits<char> >::peek()"),
+        ("_RNvNvNtNtNtNtCsgczF5crJ4sT_3std3sys4args4unix3imp15ARGV_INIT_ARRAY12init_wrapper", "std[bcb96dfbba0ab899]::sys::args::unix::imp::ARGV_INIT_ARRAY::init_wrapper"),
+        ("_RNvXsa_NtCsgczF5crJ4sT_3std2fsNtB5_4FileNtNtB7_2io4Read8read_buf", "<std[bcb96dfbba0ab899]::fs::File as std[bcb96dfbba0ab899]::io::Read>::read_buf"),
+        ("_RNvXsu_NtNtNtCscI6d9CVNmLh_4core3fmt3num3imptNtB9_8UpperExp3fmt", "<u16 as core[940e698046960fd5]::fmt::UpperExp>::fmt"),
+        ("_RNvMs8_NtNtNtCs3zN6SLm6Q09_6object4read4coff7sectionNtNtBb_2pe18ImageSectionHeader11name_offset", "<object[29aabc33c82717ab]::pe::ImageSectionHeader>::name_offset"),
+        ("_RNvMsa_NtCscI6d9CVNmLh_4core3fmtNtB5_9Formatter9debug_set", "<core[940e698046960fd5]::fmt::Formatter>::debug_set"),
+        ("_RNvMs_NtNtCs40k4W9msRzi_5alloc3ffi5c_strNtB4_7CString8from_raw", "<alloc[2ea6bcb46fca0c42]::ffi::c_str::CString>::from_raw"),
+        ("_RNvXs3_NtNtCs72oxeLBbweZ_5gimli4read12endian_sliceNtB5_9DebugByteNtNtCscI6d9CVNmLh_4core3fmt5Debug3fmt", "<gimli[51fbc075e426583b]::read::endian_slice::DebugByte as core[940e698046960fd5]::fmt::Debug>::fmt"),
+        ("_RNvXs2a_NtCs72oxeLBbweZ_5gimli9constantsNtB6_5DwEndNtNtCscI6d9CVNmLh_4core3fmt7Display3fmt", "<gimli[51fbc075e426583b]::constants::DwEnd as core[940e698046960fd5]::fmt::Display>::fmt"),
+        ("_RINvNtNtNtCscI6d9CVNmLh_4core5slice4sort6stable14driftsort_mainNtNtCscIsuJ8n2VmD_9addr2line8function22InlinedFunctionAddressNCINvMNtCs40k4W9msRzi_5alloc5sliceSBZ_7sort_byNCNvMs1_B11_INtB11_8FunctionINtNtNtCs72oxeLBbweZ_5gimli4read12endian_slice11EndianSliceNtNtB3h_9endianity12LittleEndianEE5parse0E0INtNtB26_3vec3VecBZ_EECsgczF5crJ4sT_3std", "core[940e698046960fd5]::slice::sort::stable::driftsort_main::<addr2line[941fb286b56bac01]::function::InlinedFunctionAddress, <[addr2line[941fb286b56bac01]::function::InlinedFunctionAddress]>::sort_by<<addr2line[941fb286b56bac01]::function::Function<gimli[51fbc075e426583b]::read::endian_slice::EndianSlice<gimli[51fbc075e426583b]::endianity::LittleEndian>>>::parse::{closure#0}>::{closure#0}, alloc[2ea6bcb46fca0c42]::vec::Vec<addr2line[941fb286b56bac01]::function::InlinedFunctionAddress>>"),
+        ("_RINvNtNtNtNtCscI6d9CVNmLh_4core5slice4sort6stable9quicksort9quicksortNtNtCscIsuJ8n2VmD_9addr2line8function15FunctionAddressNCINvMNtCs40k4W9msRzi_5alloc5sliceSB15_11sort_by_keyyNCNvMs0_B17_INtB17_9FunctionsINtNtNtCs72oxeLBbweZ_5gimli4read12endian_slice11EndianSliceNtNtB3o_9endianity12LittleEndianEE5parses_0E0ECsgczF5crJ4sT_3std", "core[940e698046960fd5]::slice::sort::stable::quicksort::quicksort::<addr2line[941fb286b56bac01]::function::FunctionAddress, <[addr2line[941fb286b56bac01]::function::FunctionAddress]>::sort_by_key<u64, <addr2line[941fb286b56bac01]::function::Functions<gimli[51fbc075e426583b]::read::endian_slice::EndianSlice<gimli[51fbc075e426583b]::endianity::LittleEndian>>>::parse::{closure#1}>::{closure#0}>"),
+        ("_RNvMs16_NtCsgczF5crJ4sT_3std4pathNtB6_4Path15__with_extension", "<std[bcb96dfbba0ab899]::path::Path>::_with_extension"),
+        ("_RNvXsk_NtNtCscI6d9CVNmLh_4core3fmt3numtNtB7_5Octal3fmt", "<u16 as core[940e698046960fd5]::fmt::Octal>::fmt"),
+        ("_RNvXsF_NtCscI6d9CVNmLh_4core4charNtB5_11ToTitlecaseNtNtNtNtB7_4iter6traits12double_ended19DoubleEndedIterator15advance_back_by", "<core[940e698046960fd5]::char::ToTitlecase as core[940e698046960fd5]::iter::traits::double_ended::DoubleEndedIterator>::advance_back_by"),
+        ("_RNvXs0_NtCscIsuJ8n2VmD_9addr2line4lineNtB5_21LineLocationRangeIterNtNtNtNtCscI6d9CVNmLh_4core4iter6traits8iterator8Iterator4next", "<addr2line[941fb286b56bac01]::line::LineLocationRangeIter as core[940e698046960fd5]::iter::traits::iterator::Iterator>::next"),
+        ("_RNvXsd_NtNtCsgczF5crJ4sT_3std2io5stdioNtB5_6StdoutNtNtCscI6d9CVNmLh_4core3fmt5Debug3fmt", "<std[bcb96dfbba0ab899]::io::stdio::Stdout as core[940e698046960fd5]::fmt::Debug>::fmt"),
+        ("_RNvNtNtCsgczF5crJ4sT_3std3net8hostname8hostname", "std[bcb96dfbba0ab899]::net::hostname::hostname"),
+        ("_RNvMNtCscI6d9CVNmLh_4core3stre12escape_debug", "<str>::escape_debug"),
+        ("_RNvNtNtNtCscI6d9CVNmLh_4core7unicode12unicode_data11conversions8to_title", "core[940e698046960fd5]::unicode::unicode_data::conversions::to_title"),
+        ("_RNvXsU_NtCsfKiFC1ztrmh_9hashbrown3rawNtB5_18RawIterHashIndicesNtNtNtNtCscI6d9CVNmLh_4core4iter6traits8iterator8Iterator4next", "<hashbrown[b769a265377ec5fb]::raw::RawIterHashIndices as core[940e698046960fd5]::iter::traits::iterator::Iterator>::next"),
+        ("_RNvXsP_NtCsgczF5crJ4sT_3std7processNtB5_15ExitStatusErrorNtNtCscI6d9CVNmLh_4core3fmt7Display3fmt", "<std[bcb96dfbba0ab899]::process::ExitStatusError as core[940e698046960fd5]::fmt::Display>::fmt"),
+        ("_RNvXs5_NtNtCsgczF5crJ4sT_3std2io4pipeNtB5_10PipeReaderNtB7_4Read11read_to_end", "<std[bcb96dfbba0ab899]::io::pipe::PipeReader as std[bcb96dfbba0ab899]::io::Read>::read_to_end"),
+        ("_RNvNtNtCscI6d9CVNmLh_4core9panicking11panic_const29panic_const_gen_fn_none_panic", "core[940e698046960fd5]::panicking::panic_const::panic_const_gen_fn_none_panic"),
+        ("_RNvNtNtCscI6d9CVNmLh_4core9panicking11panic_const23panic_const_gen_fn_none", "core[940e698046960fd5]::panicking::panic_const::panic_const_gen_fn_none"),
+        ("_RNvMs0_NtNtNtNtCsgczF5crJ4sT_3std2os4unix3net8datagramNtB5_12UnixDatagram16set_read_timeout", "<std[bcb96dfbba0ab899]::os::unix::net::datagram::UnixDatagram>::set_read_timeout"),
+        ("_RNvXs7_NtNtCs40k4W9msRzi_5alloc3ffi5c_strINtNtB9_5boxed3BoxNtNtNtCscI6d9CVNmLh_4core3ffi5c_str4CStrEINtNtB11_7convert4FromRBV_E4from", "<alloc[2ea6bcb46fca0c42]::boxed::Box<core[940e698046960fd5]::ffi::c_str::CStr> as core[940e698046960fd5]::convert::From<&core[940e698046960fd5]::ffi::c_str::CStr>>::from"),
+        ("_RNvMsA_NtCsgczF5crJ4sT_3std2fsNtB5_8DirEntry8metadata", "<std[bcb96dfbba0ab899]::fs::DirEntry>::metadata"),
+        ("_RNvMs19_NtCs40k4W9msRzi_5alloc6stringNtB6_5Drain6as_str", "<alloc[2ea6bcb46fca0c42]::string::Drain>::as_str"),
+        ("_RNvXsb_NtCsgczF5crJ4sT_3std2fsNtB5_4FileNtNtB7_2io5Write14write_vectored", "<std[bcb96dfbba0ab899]::fs::File as std[bcb96dfbba0ab899]::io::Write>::write_vectored"),
+        ("_RNvXsu_NtCsfKiFC1ztrmh_9hashbrown3rawNtB5_18FullBucketsIndicesNtNtCscI6d9CVNmLh_4core7default7Default7default", "<hashbrown[b769a265377ec5fb]::raw::FullBucketsIndices as core[940e698046960fd5]::default::Default>::default"),
+        ("_RNvMs3_NtCs40k4W9msRzi_5alloc7raw_vecINtB5_6RawVecTNtNtNtCsgczF5crJ4sT_3std3ffi6os_str8OsStringBN_EE8grow_oneBT_", "<alloc[2ea6bcb46fca0c42]::raw_vec::RawVec<(std[bcb96dfbba0ab899]::ffi::os_str::OsString, std[bcb96dfbba0ab899]::ffi::os_str::OsString)>>::grow_one"),
+        ("_RNvXs5_NtNtCsgczF5crJ4sT_3std2io4pipeNtB5_10PipeReaderNtB7_4Read13read_vectored", "<std[bcb96dfbba0ab899]::io::pipe::PipeReader as std[bcb96dfbba0ab899]::io::Read>::read_vectored"),
+        ("_RNvXs9_NtCsgczF5crJ4sT_3std7processNtB5_11ChildStdoutNtNtB7_2io4Read4read", "<std[bcb96dfbba0ab899]::process::ChildStdout as std[bcb96dfbba0ab899]::io::Read>::read"),
+        ("_RNvXs1_NtNtNtCsgczF5crJ4sT_3std3sys6os_str5bytesNtB5_3BufNtNtCscI6d9CVNmLh_4core3fmt5Debug3fmt", "<std[bcb96dfbba0ab899]::sys::os_str::bytes::Buf as core[940e698046960fd5]::fmt::Debug>::fmt"),
+        ("_RNvXse_NtCscI6d9CVNmLh_4core4charNtB5_15CaseMappingIterNtNtNtNtB7_4iter6traits8iterator8Iterator4last", "<core[940e698046960fd5]::char::CaseMappingIter as core[940e698046960fd5]::iter::traits::iterator::Iterator>::last"),
+        ("_RNvMNtNtNtNtNtCsgczF5crJ4sT_3std3sys3net10connection6socket4unixNtB2_6Socket3new", "<std[bcb96dfbba0ab899]::sys::net::connection::socket::unix::Socket>::new"),
+        ("_RNvXs8_NtNtCs72oxeLBbweZ_5gimli4read6abbrevNtB5_10AttributesNtNtCscI6d9CVNmLh_4core3cmp9PartialEq2eq", "<gimli[51fbc075e426583b]::read::abbrev::Attributes as core[940e698046960fd5]::cmp::PartialEq>::eq"),
+        ("_RNvXss_NtNtCs40k4W9msRzi_5alloc3ffi5c_strNtB5_8NulErrorNtNtCscI6d9CVNmLh_4core3fmt7Display3fmt", "<alloc[2ea6bcb46fca0c42]::ffi::c_str::NulError as core[940e698046960fd5]::fmt::Display>::fmt"),
+        ("_RNvXs0_NtCsgczF5crJ4sT_3std9backtraceNtB5_15BacktraceSymbolNtNtCscI6d9CVNmLh_4core3fmt5Debug3fmt", "<std[bcb96dfbba0ab899]::backtrace::BacktraceSymbol as core[940e698046960fd5]::fmt::Debug>::fmt"),
+        ("_RNvXsw_NtNtCs40k4W9msRzi_5alloc3ffi5c_strNtNtNtCscI6d9CVNmLh_4core3ffi5c_str4CStrNtNtB9_6borrow7ToOwned8to_owned", "<core[940e698046960fd5]::ffi::c_str::CStr as alloc[2ea6bcb46fca0c42]::borrow::ToOwned>::to_owned"),
+        ("_RNvXs6_NtNtCsgczF5crJ4sT_3std3net11socket_addreNtB5_13ToSocketAddrs15to_socket_addrs", "<str as std[bcb96dfbba0ab899]::net::socket_addr::ToSocketAddrs>::to_socket_addrs"),
+        ("_RNvXs4_NtNtNtCscI6d9CVNmLh_4core3fmt3num3impsNtB9_7Display3fmt", "<i16 as core[940e698046960fd5]::fmt::Display>::fmt"),
+        ("_RNvXs0_NtNtCscI6d9CVNmLh_4core3ffi5c_strNtB5_22FromBytesUntilNulErrorNtNtB9_3fmt7Display3fmt", "<core[940e698046960fd5]::ffi::c_str::FromBytesUntilNulError as core[940e698046960fd5]::fmt::Display>::fmt"),
+        ("_RNvMs5_NtNtNtNtCsgczF5crJ4sT_3std2os4unix3net9ancillaryNtB5_15SocketAncillary7add_fds", "<std[bcb96dfbba0ab899]::os::unix::net::ancillary::SocketAncillary>::add_fds"),
+        ("_RNvXNtNtNtNtNtCsgczF5crJ4sT_3std3sys7process4unix4unix15linux_child_extNtNtBc_7process5ChildNtNtNtNtBc_2os5linux7process8ChildExt5pidfd", "<std[bcb96dfbba0ab899]::process::Child as std[bcb96dfbba0ab899]::os::linux::process::ChildExt>::pidfd"),
+        ("_RNvXsj_NtNtNtCscI6d9CVNmLh_4core3fmt3num3impiNtB9_7Display3fmt", "<isize as core[940e698046960fd5]::fmt::Display>::fmt"),
+        ("_RNvXs2_NtNtCsgczF5crJ4sT_3std6thread6scopedNtB5_5ScopeNtNtCscI6d9CVNmLh_4core3fmt5Debug3fmt", "<std[bcb96dfbba0ab899]::thread::scoped::Scope as core[940e698046960fd5]::fmt::Debug>::fmt"),
+        ("_RNvMs6_NtNtCscI6d9CVNmLh_4core3fmt8buildersNtB5_8DebugMap21finish_non_exhaustive", "<core[940e698046960fd5]::fmt::builders::DebugMap>::finish_non_exhaustive"),
+        ("_RNvNtCscI6d9CVNmLh_4core5ascii14escape_default", "core[940e698046960fd5]::ascii::escape_default"),
+        ("_RNvXsm_NtCscI6d9CVNmLh_4core4charNtB5_16TryFromCharErrorNtNtB7_3fmt7Display3fmt", "<core[940e698046960fd5]::char::TryFromCharError as core[940e698046960fd5]::fmt::Display>::fmt"),
+        ("_RNvNtCscI6d9CVNmLh_4core9panicking14panic_nounwind", "core[940e698046960fd5]::panicking::panic_nounwind"),
+        ("_RNvXsh_NtCscI6d9CVNmLh_4core3fmteNtB5_5Debug3fmt", "<str as core[940e698046960fd5]::fmt::Debug>::fmt"),
+        ("_RNvXsY_NtCs40k4W9msRzi_5alloc6stringNtB5_6StringINtNtCscI6d9CVNmLh_4core7convert7TryFromINtNtB7_3vec3VechEE8try_from", "<alloc[2ea6bcb46fca0c42]::string::String as core[940e698046960fd5]::convert::TryFrom<alloc[2ea6bcb46fca0c42]::vec::Vec<u8>>>::try_from"),
+        ("_RNvMNtNtCsgczF5crJ4sT_3std3net3udpNtB2_9UdpSocket4peek", "<std[bcb96dfbba0ab899]::net::udp::UdpSocket>::peek"),
+        ("_RNvNvNtNtNtCsiYJAoV6uih0_6memchr4arch6x86_646memchr11memchr3_raw2FN", "memchr[dd11310a2f9999b8]::arch::x86_64::memchr::memchr3_raw::FN"),
+        ("_RNvXNtNtCs3zN6SLm6Q09_6object4read4utilNtB2_5BytesNtNtCscI6d9CVNmLh_4core3fmt5Debug3fmt", "<object[29aabc33c82717ab]::read::util::Bytes as core[940e698046960fd5]::fmt::Debug>::fmt"),
+        ("_RNvXs38_NtCs72oxeLBbweZ_5gimli9constantsNtB6_6DwAddrNtNtCscI6d9CVNmLh_4core3fmt7Display3fmt", "<gimli[51fbc075e426583b]::constants::DwAddr as core[940e698046960fd5]::fmt::Display>::fmt"),
+        ("_RNvMNtNtNtCsgczF5crJ4sT_3std4sync6poison7condvarNtB2_7Condvar10notify_all", "<std[bcb96dfbba0ab899]::sync::poison::condvar::Condvar>::notify_all"),
+        ("_RNvMs16_NtCsgczF5crJ4sT_3std4pathNtB6_4Path10components", "<std[bcb96dfbba0ab899]::path::Path>::components"),
+        ("_RNvXs4_NtNtCscI6d9CVNmLh_4core3str5lossyNtB5_10Utf8ChunksNtNtB9_3fmt5Debug3fmt", "<core[940e698046960fd5]::str::lossy::Utf8Chunks as core[940e698046960fd5]::fmt::Debug>::fmt"),
+        ("_RNvCs9hJ03s5DiqP_7___rustc24___rust_foreign_exception", "__rustc[6c289b9f9c454d21]::__rust_foreign_exception"),
+        ("_ZN4core3fmt9Formatter3pad17h0123456789abcdefE", "core::fmt::Formatter::pad::h0123456789abcdef"),
+        ("_ZN71_$LT$alloc..vec..Vec$LT$T$GT$$u20$as$u20$core..ops..drop..Drop$GT$4drop17h1234567890abcdefE", "<alloc::vec::Vec<T> as core::ops::drop::Drop>4drop::h1234567890abcdef"),
+        ("_ZN3std2rt10lang_start28_$u7b$$u7b$closure$u7d$$u7d$17h9e7a8f6b5c4d3e2fE", "std::rt::lang_start::{{closure}}::h9e7a8f6b5c4d3e2f"),
+        ("_ZN5hello4main17h0000000000000000E", "hello::main::h0000000000000000"),
+        ("_ZN4test5Point3new17haaaaaaaaaaaaaaaaE", "test::Point::new::haaaaaaaaaaaaaaaa"),
+        ("_ZN8bytes_rs12_$LT$impl$GT$3len17hbbbbbbbbbbbbbbbbE", "_ZN8bytes_rs12_$LT$impl$GT$3len17hbbbbbbbbbbbbbbbbE"),
+    ]
+    var wrong: [String] = []
+    // c++filt prints a name it cannot read as it was; this gives nil for it.
+    for (symbol, expected) in demanglePairs where (Demangler.demangle(symbol)?.text ?? symbol) != expected { wrong.append(symbol) }
+    check(wrong.isEmpty, "each name reads as c++filt reads it: \(wrong.prefix(5))")
+    check(Demangler.demangle("_ZNK5outer6Widget4drawEv")?.scheme == .itanium && Demangler.demangle("_RNvCs1234_7mycrate3foo")?.scheme == .rustV0
+          && Demangler.demangle("_ZN4core3fmt9Formatter3pad17h0123456789abcdefE")?.scheme == .rustLegacy, "which mangling a name uses")
+    check(Demangler.demangle("__ZNK5outer6Widget4drawEv")?.text == "outer::Widget::draw() const", "macOS's extra underscore")
+    check(Demangler.demangle("_ZN4core3fmt9Formatter3pad17h0123456789abcdefE", verbose: false)?.text == "core::fmt::Formatter::pad"
+          && Demangler.demangle("_RNvCs1234_7mycrate3foo", verbose: false)?.text == "mycrate::foo"
+          && Demangler.demangle("_RNvCs1234_7mycrate3foo")?.text == "mycrate[3c1c0]::foo", "hashes are left out on request")
+    check(Demangler.demangle("_ZNSs4sizeEv", verbose: false)?.text == "std::string::size()" && Demangler.demangle("_ZNSs4sizeEv")?.text == "std::basic_string<char, std::char_traits<char>, std::allocator<char> >::size()", "std::string, short or in full")
+    check(Demangler.demangle("_ZN3foo3barEv.cold")?.text == "foo::bar() [clone .cold]" && Demangler.demangle("_ZN3foo3barEv.isra.0")?.text == "foo::bar() [clone .isra.0]", "GCC's clones")
+    check(["", "_Z", "_R", "main", "_Zfoo", "?foo@@YAXXZ", "$s4main3fooyyF", "_ZN3foo", "_Z1fT_", "_RNvC", "_RB_", "_ZNSt6vectorIiSaIiEE9push_backERKi!"].allSatisfy { Demangler.demangle($0) == nil },
+          "what is not a whole mangled name is not read")
+    let log = Demangler.demangleAll(in: "#0 0x10 in _ZN3foo3barEv (a.out)\n#1 _RNvCs1234_7mycrate3foo+0x4")
+    check(log.count == 2 && log.text == "#0 0x10 in foo::bar() (a.out)\n#1 mycrate[3c1c0]::foo+0x4", "names inside a backtrace: \(log.text)")
+    // A few bytes can stand for a name of any length: the reader gives up rather than run on.
+    var deep = "_Z1fPiPS_"
+    for i in 0..<3000 { deep += "PS" + String(i, radix: 36).uppercased() + "_" }
+    var doubling = "_Z1fPi"
+    var previous = "S_"
+    for k in 0..<30 { doubling += "PFv" + previous + previous + "E"; previous = "S" + String(2 * k + 1, radix: 36).uppercased() + "_" }
+    var rustDoubling = "_RINvCs1_1a1fTlE"
+    for _ in 0..<40 { rustDoubling += "TB9_B9_E" }
+    rustDoubling += "E"
+    let started = Date()
+    check(Demangler.demangle(deep) == nil && Demangler.demangle(doubling) == nil && Demangler.demangle("_Z1f" + String(repeating: "P", count: 15000) + "i") == nil
+          && Demangler.demangle("_R" + String(repeating: "INvC1a1f", count: 3000)) == nil, "names that grow without end are refused")
+    _ = Demangler.demangle(rustDoubling)
+    check(Date().timeIntervalSince(started) < 5, "and quickly")
+    var survived = 0
+    for (symbol, _) in demanglePairs.prefix(40) {
+        let bytes = Array(symbol.utf8)
+        for cut in 0..<bytes.count { _ = Demangler.demangle(String(decoding: bytes[0..<cut], as: UTF8.self)) }
+        for at in 0..<bytes.count {
+            for byte: UInt8 in [0x5F, 0x53, 0x42, 0x30, 0x45, 0x49, 0x54] {
+                var changed = bytes
+                changed[at] = byte
+                _ = Demangler.demangle(String(decoding: changed, as: UTF8.self))
+            }
+        }
+        survived += 1
+    }
+    check(survived == 40, "names cut short or changed anywhere are read or refused, never crash")
+
+    // File modes.
+    func mode(_ text: String) -> FileMode? { if case .success(let value) = FileMode.parse(text) { return value }; return nil }
+    check(mode("755")?.lsString == "-rwxr-xr-x" && mode("755")?.symbolic == "u=rwx,g=rx,o=rx" && mode("644")?.octal == "644" && mode("0644")?.octal == "644" && mode("0o4755")?.octal == "4755", "octal")
+    check(mode("-rwxr-xr-x")?.octal == "755" && mode("drwxrwxrwt")?.octal == "1777" && mode("drwxrwxrwt")?.kind == .directory && mode("rw-r--r--")?.octal == "644" && mode("rw-r--r--")?.kind == nil
+          && mode("-rw-r--r--@")?.octal == "644" && mode("lrwxrwxrwx")?.kind == .symlink, "ls -l's letters")
+    check(mode("-rwsr-Sr-T")?.octal == "7744" && mode("-rwsr-Sr-T")?.lsString == "-rwsr-Sr-T" && mode("2755")?.lsString == "-rwxr-sr-x" && mode("1777")?.symbolic == "u=rwx,g=rwx,o=rwxt", "s, S, t and T")
+    check(mode("100644")?.kind == .regular && mode("100644")?.fullOctal == "100644" && mode("40755")?.kind == .directory && mode("40755")?.fullOctal == "040755" && mode("755")?.fullOctal == nil, "the type bits stat gives")
+    check(["", "abc", "999", "8", "277777", "070755", "-rwxr-xr-q", "-rwxr-xr", "xrwxr-xr-x", "-rwsr-xr-s"].allSatisfy { mode($0) == nil }, "what is not a mode is refused")
+    check(mode("4644")?.specialNotes.contains { $0.contains("does nothing") } == true && mode("drwxrwxrwt")?.specialNotes.first?.contains("only a file's owner") == true && mode("755")?.specialNotes.isEmpty == true, "what the special bits mean")
+    // chmod clauses, against what coreutils chmod did to a file with each umask.
+    let chmodRuns = """
+        777 -w 022 577
+        777 -w 077 577
+        777 -w 002 557
+        644 u+x 022 744
+        644 +x 022 755
+        644 a+x 022 755
+        755 go-w 022 755
+        755 o= 022 750
+        755 =r 022 444
+        755 =w 022 200
+        644 =rw 022 644
+        600 g=u 022 660
+        640 o=g 022 644
+        640 u+s 022 4640
+        640 g+s 022 2640
+        755 +t 022 1755
+        755 o+t 022 1755
+        755 u=rwxs 022 4755
+        755 g+s,o-rx 022 2750
+        644 a+X 022 644
+        744 a+X 022 755
+        644 u+X 022 644
+        600 g+rX,o+rX 022 644
+        777 a-w 022 555
+        777 u-w,g=r,o= 022 540
+        755 ug+w 022 775
+        4755 u-s 022 755
+        6755 ug-s 022 755
+        1777 o-t 022 777
+        4755 u=rx 022 555
+        2755 g=rx 022 755
+        1777 o=rwx 022 777
+        644 u=g 022 444
+        644 go=u 022 666
+        600 u+x,g=u,o=g 022 777
+        755 u-x+s 022 4655
+        640 u+rw-x 022 640
+        0 a+rwx 022 777
+        0 +rwx 022 755
+        777 a= 022 0
+        777 = 022 0
+        755 g-x,o-x,u+s 022 4744
+        644 664 022 664
+        644 4755 022 4755
+        644 u+x 077 744
+        644 +x 077 744
+        644 a+x 077 755
+        755 go-w 077 755
+        755 o= 077 750
+        755 =r 077 400
+        755 =w 077 200
+        644 =rw 077 600
+        600 g=u 077 660
+        640 o=g 077 644
+        640 u+s 077 4640
+        640 g+s 077 2640
+        755 +t 077 1755
+        755 o+t 077 1755
+        755 u=rwxs 077 4755
+        755 g+s,o-rx 077 2750
+        644 a+X 077 644
+        744 a+X 077 755
+        644 u+X 077 644
+        600 g+rX,o+rX 077 644
+        777 a-w 077 555
+        777 u-w,g=r,o= 077 540
+        755 ug+w 077 775
+        4755 u-s 077 755
+        6755 ug-s 077 755
+        1777 o-t 077 777
+        4755 u=rx 077 555
+        2755 g=rx 077 755
+        1777 o=rwx 077 777
+        644 u=g 077 444
+        644 go=u 077 666
+        600 u+x,g=u,o=g 077 777
+        755 u-x+s 077 4655
+        640 u+rw-x 077 640
+        0 a+rwx 077 777
+        0 +rwx 077 700
+        777 a= 077 0
+        777 = 077 0
+        755 g-x,o-x,u+s 077 4744
+        644 664 077 664
+        644 4755 077 4755
+        644 u+x 002 744
+        644 +x 002 755
+        644 a+x 002 755
+        755 go-w 002 755
+        755 o= 002 750
+        755 =r 002 444
+        755 =w 002 220
+        644 =rw 002 664
+        600 g=u 002 660
+        640 o=g 002 644
+        640 u+s 002 4640
+        640 g+s 002 2640
+        755 +t 002 1755
+        755 o+t 002 1755
+        755 u=rwxs 002 4755
+        755 g+s,o-rx 002 2750
+        644 a+X 002 644
+        744 a+X 002 755
+        644 u+X 002 644
+        600 g+rX,o+rX 002 644
+        777 a-w 002 555
+        777 u-w,g=r,o= 002 540
+        755 ug+w 002 775
+        4755 u-s 002 755
+        6755 ug-s 002 755
+        1777 o-t 002 777
+        4755 u=rx 002 555
+        2755 g=rx 002 755
+        1777 o=rwx 002 777
+        644 u=g 002 444
+        644 go=u 002 666
+        600 u+x,g=u,o=g 002 777
+        755 u-x+s 002 4655
+        640 u+rw-x 002 640
+        0 a+rwx 002 777
+        0 +rwx 002 775
+        777 a= 002 0
+        777 = 002 0
+        755 g-x,o-x,u+s 002 4744
+        644 664 002 664
+        644 4755 002 4755
+        644 u+x 000 744
+        644 +x 000 755
+        644 a+x 000 755
+        755 go-w 000 755
+        755 o= 000 750
+        755 =r 000 444
+        755 =w 000 222
+        644 =rw 000 666
+        600 g=u 000 660
+        640 o=g 000 644
+        640 u+s 000 4640
+        640 g+s 000 2640
+        755 +t 000 1755
+        755 o+t 000 1755
+        755 u=rwxs 000 4755
+        755 g+s,o-rx 000 2750
+        644 a+X 000 644
+        744 a+X 000 755
+        644 u+X 000 644
+        600 g+rX,o+rX 000 644
+        777 -w 000 555
+        777 a-w 000 555
+        777 u-w,g=r,o= 000 540
+        755 ug+w 000 775
+        4755 u-s 000 755
+        6755 ug-s 000 755
+        1777 o-t 000 777
+        4755 u=rx 000 555
+        2755 g=rx 000 755
+        1777 o=rwx 000 777
+        644 u=g 000 444
+        644 go=u 000 666
+        600 u+x,g=u,o=g 000 777
+        755 u-x+s 000 4655
+        640 u+rw-x 000 640
+        0 a+rwx 000 777
+        0 +rwx 000 777
+        777 a= 000 0
+        777 = 000 0
+        755 g-x,o-x,u+s 000 4744
+        644 664 000 664
+        644 4755 000 4755
+        """
+    var chmodWrong: [String] = []
+    for line in chmodRuns.split(separator: "\n") {
+        let part = line.split(separator: " ").map(String.init)
+        guard part.count == 4, let start = UInt16(part[0], radix: 8), let mask = UInt16(part[2], radix: 8) else { chmodWrong.append(String(line)); continue }
+        let result = FileMode(permissions: start, kind: .regular).applying(part[1], umask: mask)
+        guard case .success(let after) = result, String(after.permissions, radix: 8) == part[3] else { chmodWrong.append(String(line)); continue }
+    }
+    check(chmodRuns.split(separator: "\n").count == 168 && chmodWrong.isEmpty, "chmod clauses do what chmod does: \(chmodWrong.prefix(5))")
+    check(FileMode(permissions: 0o644, kind: .directory).applying("a+X").map(\.permissions) == .success(0o755) && FileMode(permissions: 0o644, kind: .regular).applying("a+X").map(\.permissions) == .success(0o644), "X: a directory, or already executable")
+    check(["u+q", "u", "z+x", "u+x,", "99999", "u!x"].allSatisfy { if case .failure = FileMode(permissions: 0o644).applying($0) { return true }; return false }
+          && FileMode(permissions: 0o644).applying("") == .success(FileMode(permissions: 0o644)), "a change chmod would refuse is refused")
+    let created = FileMode.created(umask: "022")
+    check(created?.file.octal == "644" && created?.directory.octal == "755" && FileMode.created(umask: "077")?.file.octal == "600" && FileMode.created(umask: "0002")?.directory.octal == "775" && FileMode.created(umask: "8") == nil, "what a umask leaves")
+    check(ByteTool.fileMode.seed(from: Array("-rw-r--r--".utf8)) == ["input": "-rw-r--r--", "change": ""] && ByteTool.fileMode.seed(from: [0x81, 0xA4]) == ["input": "100644", "change": ""]
+          && ByteTool.fileMode.seed(from: [0x12, 0x34, 0x56, 0x78]) == nil && ByteTool.demangle.seed(from: Array("_ZN3foo3barEv".utf8)) == ["input": "_ZN3foo3barEv"], "bytes sent to the two tools")
+    check(ByteTool.matching("c++filt").contains(.demangle) && ByteTool.matching("umask").contains(.fileMode), "searching finds them")
+    check(mode(ByteTool.fileMode.defaults["input"] ?? "") != nil && Demangler.demangle(ByteTool.demangle.defaults["input"] ?? "")?.text == "std::vector<int, std::allocator<int> >::push_back(int const&)", "the examples read")
+}
+checkDemangleAndFileMode()
 
 // MARK: Home weather
 

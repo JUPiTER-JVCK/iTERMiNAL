@@ -348,6 +348,8 @@ jobs:
             Sources/iTERMiNAL/ByteTools/Digests.swift \
             Sources/iTERMiNAL/ByteTools/TextTools.swift \
             Sources/iTERMiNAL/ByteTools/DataTools.swift \
+            Sources/iTERMiNAL/ByteTools/Demangle.swift \
+            Sources/iTERMiNAL/ByteTools/FileMode.swift \
             Sources/iTERMiNAL/ByteTools/IPTools.swift \
             Sources/iTERMiNAL/ByteTools/ByteToolRegistry.swift \
             scripts/input-logic-check/main.swift
