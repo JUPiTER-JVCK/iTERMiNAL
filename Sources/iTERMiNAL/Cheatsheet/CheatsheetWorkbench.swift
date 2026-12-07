@@ -67,6 +67,11 @@ final class WorkbenchModel: ObservableObject {
         }
     }
 
+    /// Whether the command runs `program` with this subcommand.
+    func isActive(program: String, subcommand: String) -> Bool {
+        explanation.stages.contains { $0.command == program && $0.subcommand?.names[0] == subcommand }
+    }
+
     func fill(_ value: String) {
         guard let i = fillIndex, let t = CommandExplainer.fillPlaceholder(in: text, index: i, with: value) else { return }
         fillIndex = nil
