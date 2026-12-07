@@ -31,6 +31,9 @@ struct BytesViewerPaneView: View {
                 if let notice = model.notice {
                     noticeStrip(notice, isError: true, theme: theme, dismiss: model.dismissNotice)
                 }
+                if let exportNote = model.exportNote {
+                    noticeStrip(exportNote, isError: false, theme: theme, dismiss: model.dismissExportNote)
+                }
                 outlook(buffer: buffer, theme: theme)
                 FadedDivider()
                 statusStrip(theme: theme)
@@ -64,7 +67,7 @@ struct BytesViewerPaneView: View {
 
     // MARK: The dump, and what is above it
 
-    /// The dump alone, or under the tree of fields in the Structure outlook, or under the map.
+    /// The dump alone, or under the tree of fields in the Structure outlook, the map, or the list of files found inside.
     ///
     /// The dump is the last view of the stack in every outlook, so it stays the same view,
     /// and keeps its place in the file, when the outlook changes: a view that moved to another
@@ -81,6 +84,11 @@ struct BytesViewerPaneView: View {
                     ByteMapView(model: model, theme: theme, accent: settings.accentColor)
                         .frame(height: mapHeight(in: geometry.size.height))
                         .clipped()
+                    FadedDivider()
+                }
+                if model.mode == .files {
+                    EmbeddedFilesView(model: model, theme: theme, accent: settings.accentColor)
+                        .frame(height: max(120, geometry.size.height * 0.45))
                     FadedDivider()
                 }
                 dump(buffer: buffer, theme: theme)
@@ -235,10 +243,11 @@ struct BytesViewerPaneView: View {
                     (BytesMode.hex, "Hex"),
                     (BytesMode.bits, "Bits"),
                     (BytesMode.structure, "Structure"),
-                    (BytesMode.map, "Map")
+                    (BytesMode.map, "Map"),
+                    (BytesMode.files, "Files")
                 ]
             )
-            .help("Hex: every byte as a number, with the text beside it · Bits: every byte as its eight bits · Structure: the fields the file's format says it is made of, beside their bytes · Map: how random each part is, and the whole file as a picture")
+            .help("Hex: every byte as a number, with the text beside it · Bits: every byte as its eight bits · Structure: the fields the file's format says it is made of, beside their bytes · Map: how random each part is, and the whole file as a picture · Files: the files found inside this one, to save or open")
             Spacer(minLength: 0)
             TextField("Go to offset", text: $model.goToText)
                 .textFieldStyle(.plain)

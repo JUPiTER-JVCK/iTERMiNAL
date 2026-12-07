@@ -35,6 +35,29 @@ struct ParseOutcome {
     /// What the file turned out to be, when that takes more than its first bytes to say: a compound file is a
     /// Word document if it has a WordDocument stream.
     var identity: FormatIdentity?
+    /// What is worth a look, though nothing is wrong with the file: a PDF that runs JavaScript.
+    var findings: [StructureFinding] = []
+}
+
+/// Something in a file worth a look before it is opened or trusted, said in words, with where to find it.
+/// Not a fault: a `problem` is the file being wrong; a finding is the file doing something.
+struct StructureFinding: Equatable {
+    enum Level: Equatable {
+        /// What a harmful file needs: code that runs, a program that starts.
+        case caution
+        /// Worth knowing, and usually harmless.
+        case notice
+    }
+
+    var level: Level
+    /// "Runs JavaScript".
+    var title: String
+    /// What it means, and where it is.
+    var detail: String
+    /// The tree's node for the first place it is, to select.
+    var nodeID: String?
+    var offset: Int64
+    var length: Int64
 }
 
 /// One kind of file that can be taken apart.

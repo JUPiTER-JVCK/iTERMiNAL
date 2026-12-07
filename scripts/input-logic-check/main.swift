@@ -11358,13 +11358,18 @@ func checkPDF() {
     check(handNode("Header")?.value == "PDF 1.4" && handNode("Binary marker")?.kind == .padding && handNode("End of file marker")?.value == "%%EOF", "the header, its binary marker and the end of file marker")
     check(handNode("1 0 obj", "Dictionary", "/Type")?.value == "/Catalog" && handNode("3 0 obj", "Dictionary", "/MediaBox")?.value == "[0 0 100 100]" && handNode("3 0 obj", "Dictionary", "/Contents")?.value == "4 0 R", "dictionary entries, with a reference taken as one value")
     check(handNode("3 0 obj", "Dictionary", "/Resources")?.kind == .container && handNode("Trailer", "Dictionary", "/Info")?.resolvedChildren().first?.value == "(Hand \\(built\\))", "a dictionary inside a dictionary opens, and a string with escaped parentheses is whole")
-    check(handNode("4 0 obj", "Stream data")?.length == 50 && handNode("4 0 obj", "Stream data")?.note?.contains("Not decoded") == true, "a stream is skipped by its length, though its data says endstream inside it")
+    check(handNode("4 0 obj", "Stream data")?.length == 50 && handNode("4 0 obj", "Stream data", "Content")?.value == "0 0 m 10 10 l S % a comment with endstream inside?",
+          "a stream is skipped by its length, though its data says endstream inside it, and one with no filter is shown as it is")
     check(handNode("Cross-reference table", "Objects 0 to 4", "Object 0")?.value == "offset 0 · free" && handNode("startxref", "Offset")?.value == "325 · a cross-reference table", "the table's free entry, and startxref pointing at the table")
     check(handRoots.count == 10 && handNode("xref") == nil, "ten items at the top: header, binary marker, four objects, table, trailer, startxref and the end marker: \(handRoots.map { $0.name })")
     let incremental = FormatRegistry.analyze(DataByteSource(structureBytes(pdfFixtures[3].1))).outcome
     check(incremental.summary?.contains("2 revisions") == true && incremental.roots.filter { $0.name == "End of file marker" }.count == 2, "a file saved again by appending shows both revisions, and the object that was replaced")
     let xrefStream = FormatRegistry.analyze(DataByteSource(structureBytes(pdfFixtures[4].1))).outcome
-    check(xrefStream.summary?.contains("compressed cross-references") == true && xrefStream.roots.first { $0.name == "6 0 obj" }?.note?.contains("Not decoded") == true && xrefStream.roots.first { $0.name == "5 0 obj" }?.value?.hasPrefix("ObjStm") == true, "a cross-reference stream and an object stream are named, and said not to be decoded")
+    let xrefDecoded = xrefStream.roots.first { $0.name == "6 0 obj" }?.resolvedChildren().first { $0.name == "Stream data" }?.resolvedChildren().first
+    let packedDecoded = xrefStream.roots.first { $0.name == "5 0 obj" }?.resolvedChildren().first { $0.name == "Stream data" }?.resolvedChildren().first
+    check(xrefStream.summary?.contains("compressed cross-references") == true && xrefStream.roots.first { $0.name == "5 0 obj" }?.value?.hasPrefix("ObjStm") == true
+            && xrefDecoded?.note?.hasPrefix("FlateDecode: 28 bytes from 30 bytes") == true && packedDecoded?.resolvedChildren().map { $0.name } == ["Object 1", "Object 2", "Object 3"],
+          "a cross-reference stream and an object stream are named and decoded, and the objects packed in one are listed: \(xrefDecoded?.note ?? "") \(packedDecoded?.resolvedChildren().map { $0.name } ?? [])")
 
     // Made by hand, to be wrong.
     let eof = "%%EOF\n"
@@ -11458,7 +11463,7 @@ func checkPDF2() {
     // Streams: lines end in CR LF, and the length may be somewhere else.
     let crlf = parse(pdfText("%PDF-1.4\n1 0 obj\n<< /Length 5 >>\nstream\r\nABCDE\r\nendstream\r\nendobj\r\n", eof))
     let crlfData = objects(crlf).first?.resolvedChildren().first { $0.name == "Stream data" }
-    check(crlfData?.length == 5 && crlfData?.note?.contains("not decoded") == true || crlfData?.note?.contains("Not decoded") == true, "a stream that begins after CR LF")
+    check(crlfData?.length == 5 && crlfData?.resolvedChildren().first?.value == "ABCDE", "a stream that begins after CR LF")
     let crlfSearched = parse(pdfText("%PDF-1.4\n1 0 obj\n<< /Length 9 0 R >>\nstream\r\nABCDE\r\nendstream\r\nendobj\r\n", eof))
     check(objects(crlfSearched).first?.resolvedChildren().first { $0.name == "Stream data" }?.length == 5, "and one found by searching ends before the CR LF that precedes endstream")
     // Cross-reference entries: generation, offset 0 and the object they name.
@@ -11482,6 +11487,272 @@ func checkPDF2() {
     check(objects(tooMuch).count == 200 && tooMuch.problems.contains { $0.contains("Too much") }, "and 300 do: the listing gives up at 200 and says so: \(objects(tooMuch).count)")
 }
 checkPDF2()
+
+func checkPDFFilters() {
+    func dictionary(_ text: String) -> PDFValue {
+        var reader = PDFValueReader(Array(text.utf8))
+        return reader.value() ?? .null
+    }
+    // Streams written by zlib, Python's base64 and pypdf's own LZW encoder, each decoded by pypdf to the same bytes
+    // before it was written down here: the length and CRC-32 of what pypdf made.
+    let fixtures: [(String, String, String, Int, UInt32)] = [
+        ("flate", "<< /Filter /FlateDecode >>", "789c730a51d07733543034520849533037523007b15214343c527372f27514caf38b7252341542b2145c43b89c46d58eaa1d554b915a00d9dde219", 880, 0x45F29B86),
+        ("rawdeflate", "<< /Filter /Fl >>", "730a51d07733543034520849533037523007b15214343c527372f27514caf38b7252341542b2145c43b89c46d58eaa1d554b915a00", 880, 0x45F29B86),
+        ("png-predictors", "<< /Filter /FlateDecode /DecodeParms << /Predictor 12 /Colors 3 /Columns 5 >> >>", "789c01a0005fff00a54dca182530bb1d6d132cded6237b012ed91e1199018ca7524c2b23bf05a8026f8316214c125505f8e7960c189f7d034b5142008b53af8c6496617a16ce3504b47b7bc7a8c932041956fef3a19e72001f9ee491c5b10becb5563bfc1e6f9301427ecb86805e8de7a439610f008edb0280f882625c242192396a17aa022e930375827dc090716d8255e9a14d2104c1044cad3e311dc552695233ffbac00509d39e412a", 150, 0x75A43466),
+        ("tiff-predictor", "<< /Filter [/FlateDecode] /DecodeParms [<< /Predictor 2 /Colors 2 /Columns 4 >>] >>", "789c3be07330d5d2b1c5f3e7bb3f9cab4c5671ae6f773b2d26beee110097ba0bfb", 24, 0xB0ACE8A4),
+        ("asciihex", "<< /Filter /AHx >>", "34382036352036430a366320364620323e", 6, 0xEA2DFCC0),
+        ("ascii85", "<< /Filter /ASCII85Decode >>", "25404163255d32633a5b572c63426f63236452715b4c4e652e6e557444566a4b633f4745263b5c2b413f394a3d7a212b6725597e3e", 44, 0x8356A1AB),
+        ("lzw", "<< /Filter /LZWDecode >>", "801a0cc623119cc8683199e06673419cc46388184c7088118c402031984c2628c418c86132990ca203219a46678c998d02033c625c2030c22251034470c2668b8826b303248a373a9818a0517914ae80641048e0f0982c08c4648748a1e66319962664a698cc9099619a0c668199a6f3a34186154910412b062329962556339965117a75ba996eb653ef3659c5c6332487dda454a32caeab62b746a893a83d3659499e99ab70a8946ee51982e42dd08aad94cb601064a412594c38d14aa465a1e67b3482431c84caaab7f96c5a78628d18e172bc541f371cb4da74f6c9ec1e1b42b7563756d8cd9787bea49a3a51ca967a77a78f4122d9fed98b25d2d67361b70af5866f5ea7eba170eaf5b8cbb8ab48a5b92af59a89b886674c31889c2adab6a0cc2a58878c6a7a8e8121a8b27aa9ad2fa242b30ce96aa0cfa62ee3ee90c22f1b2a862caccba4ac2b68b2849b2248faac93a08b6248b8a3efdb0acfa0e92248b331283a1d0c3be9ba1483240b4a0e9127a34306a12b486a24d623e84b7286206a9ab69d24085364dc2f2f44569321c98a4ac62c0b2a0cd63589ab46ef24cc424cbc0c2ac3c0b92288cbe32ea0715ab52ca8caa21cbcab10e2b484c84b4bfecfadb1fab4ada4285a42fbc3b2d20531cd2ac27089af0d12c08ca7c8fbcaaabd295a6a8736ab4a12b9400902bcd632508a3e944ee85338c529947b968b40aa6a44e6ac4874e6a5d4e8ea0741bf69bb1d502a1552748ca63213a4febb4f2a848bb72ef2d2fda508da9f482b4ef2ac9321091c84a52c134a12c3a50f7a609522f153fc8537481c85372930a5bcb93e6894848d234932389c426ad3654a226ed540c55c975de898250ada36fdb26a4258eeb3782219222b107dad1ea5b40a6caaa7add2a152ac8982cd2056d625936232b2a324b4aa305a34b626b02a44b02e29badaf3a74b74c106acac02e18431295488a1c4f20d6295cc882d389bb0696a3aa5dc747a56aa3a490b753eb06884b6aa24aa965c942ab602090c2cb08290c2adf2454cada84ff20aa82ab0e3ecdd2cd31294ad34365c62b1abd75a5aef35d08e5708decf945775e5c95ab7bca4689b2550250cf7169538eaa2e48daa8d0a3588bdf3da2aa82308e2433ec473f20c89b7963d8c8b225c830b51aa77a4e363cd2942c372248b93da982da952ce91bbeef24aab3f0c7c68dc4d39ce174cc0a8ccb3c95db2556a98a830cbf0fead2a160cd65a4e533ca5a6f02db4d3de9bfb98be720883bd3e219402dcb16db60a0df04cf68aacaaa749c38086a7b9b5b7b8b8281f38ef1c31c5302cc08c11f29ccf9b8126282f15a4a447d664de21fb720415af992238e358d306428c796d11b6e0514a11602e477904b025e6b55a8105236409de95434444c8c2d954c9b8ee185848cb49e3353887b5059717e4734d0c3145c6e9302b32204916a9c84f69009f9ac342b60fc2d970eea4b1b4477c7d4f79d226045d4a2d37bc48d9593e70c4d55d9202844acf79042e6c6504a1060879cafa3b5c646152abe73a578d4993218bd0b69415c4c7e331dc37052565afd230a80d79d12a0521721857c0d658537e6b04e095281312888952d029d1212915a2471292cb7b4125c4a69a74cad28ca10d34e76c849064c8d65ec12034e5a25424c26e874c016736a542553f65d240dc496c2fa76d1936c7286b51ea5178856e3445c2a081172ad222c7817aafa2ad199df2467624c546a496e07621b48b87c594e54444dc7cd6723b8d4be1f7a30358fad3d94f712591c3aa54030056c943738da0e0b932aa59887b59209104d79ef5665c5bc9b38e0968851813886b484d078868c5db19672e6e0fa346244835261407630c48f949560d8d24b309e44d121521210499ab2716b8fe0b64b745ac5a1b35320455967ac55acda53e9629806bd622e172af78af2e93486850791b4912a94c27b590b14c898a5c320e86965220cc48118d8824348ed1876cb649c28d65a5f57c1e35a65227920630a521d03284884e48e36980b58e4016278ae64a8be75bb4189c1a12f8b3881a69460738dc1352d911ccb9236c8f754d32b4f87f6b41a0566b78953ba5bb6548f907266a81cf28f3f653cf6352984be2b21e769e645ab1312185f8c0c7d7fd00c811a67251818c2696e346ca7a495a4552c12e34d2b7486dbc359090b8b615baba0dc27b41a7962e38b33c500cf91744e7ee32273b9320d19187220ea0efa426f2495839052c4fb913251322494b8d6b5a85b5be2eb255664b11085c3078b791657671d1dde345a8292cabe2084209622525ebde3220b9af7b134b04a904dde83bc87d2e954211528524ecbc43e6d3ce734f258c6ccc99f3a85b4a1aeb5ef764c913434a7a1709ecafb0d95013558e461d4b86928cc519976b1449a1013a5a7422d51884233b97d14f49a43496c7b8ce86502d4c278e711eb792d49509ad9a24ace5543a964e448b41ef3da49f00a81422bb58348c58e581bb962650620df2412184f523dd726548143b563845e98f9855a24654825b6babe139a3a6308f8ce4ea57cc29965f129e69e4fccc2429a3129764bb778aa179c74a7a3d98a20a6c6bd205be289f27a905cb7bdd4149716849ba18060f4a5023366f71a4e29b7b02a11751a5b8693c88358323615e824d52c7b1d235d2632b4b435f38b18d083acbd07b90ee4430a6e8c037954561eae2202cca7e172fab8b9f096acd37c9c585c23afcee4b91303a55da0bcb32272dd37374da7a2f0529ca6ed42096ea7e93fddb35dbbc71ccfa3b39e4add916f2808de391efb17a8b1c57146ef99c02195266d8bf1258284f1533f327a9f91a29f73cfe4ef37c7aa6888a460379751eb19f5f05228dade45d43634e5f4792522ca7cbbc9e58c136a52a1cc4bbe89cef1749ef7529878cd364c8421cf61b24d6f70935c236521ec142c129927a28d3d1404e9262be471b24b29901b4a6e11e5a05dac24d0bed05d839c19a27462724931968281b752f4b58ffb8a23e413a392ca60bd12519d44e850f411371483f6cb275bbc39cea3a2c15c4841a94568f89f423ef45c9dff4778041634936e7a708e8c5fc258bb3231fc85d0cb5b5dcf098a5276f3dcba4fe26572ab4dc99c52146f9bfb8b58b6194d41458f2f3a3cc243f584ea2429430e6fb16b34eb1e10cf2c872ae2dcdc2494acd8bdd80cf5a5949e82c78699421318904a2a85da67d5ac16f8b5b76b4197560fb1b63696a508e80481aaf05e4fac68828acb62e16372112d5f122b564a892c60acc1cd9523f72b633c9452eaace50248322398e94a4262a60e65c44ab6a5a45a69368447d22c4b0e8d2240f48f0a26095a3928b23b438c4d45a24165b631e72cb6ca485d66aa528a6e77657c7d689048ab7e38091a4527a42944102ce5164469ae73a33c3bc6f6298234a7020872a60a95af064626becd633a746ab43445b45d26347b0bc067a77ef4cc7e3d2478220b5cc7e6e8a7c374d42410d202d66f905d00a3c70c88444e2c8e9ba928b0a3c256c2d07fcb7e5506d64ca8625982b822241a72e8b6ad8414268dd6430ad860e6b032080a5aa5b6db2eba61636491823c326cb648aa024e22e0ea2f7ef8e25c8505390766608602342870b302e3caa8edba21e96e6a2ac2afa67c4b07d63d87705b0494b72b36cd894821e5caa22b546424d040a9aa489120e1c476b8ab34bb69bedc4dc42f836a3f68625bf18e4745823648f041e34042c387000f20c0221ef2029a8b2b0234e73064e22edae61e2deff719d1885a478a26a3b8792d446ac5b639253025a48429a56a38c76a444342a5f14a23822a2c256c94c36aa7c31a756bde8e87f235e49047c5ca6223d266c9845a0b3c2b6440454546a94454f92234c8af48e723f8bb65fc38295463c6d8be103a554b6c70c44a4aae329483190aea1a6162631468c102246460a426ca29c82a221ce0865e54e4231ac9062a51de35e6a2488eaacf0b76b323b83dad7a22482e5088d43d225298428f06685cafaa36750c2445d1b23191bc5da9deab2a6e80e27ac792603ea62a24a810c0a6c88883b10b8d6a3927d86c4d986bedf8d5479c4c852928eb7220eb027ecc74482a2a51c4be96118ec403a522c5d6df87bd1ce5e64526e0cbe94c34240a2e85ad0044a45dae329283747ce5482a0c04b626a4a5722cbd07a04fa792de6bec246862b5a50f2f6a6cc60ee090f16672ec5c8912cecacee0b923fed0e8c02402020", 6000, 0x15CB963F),
+        ("runlength", "<< /Filter /RunLengthDecode >>", "02616263fc7a80", 8, 0x60AC033A),
+        ("a85-flate", "<< /Filter [/ASCII85Decode /FlateDecode] >>", "476172675e3b3a274d433c25702e2c235940724b32633b3d37597532386d34417036406e6f5959686f38405765315f693f5f274f34233853343b2568575a3e29344f5d68623c683b543a7e3e", 880, 0x45F29B86),
+    ]
+    var wrong: [String] = []
+    for (name, dict, hex, length, crc) in fixtures {
+        let bytes = structureBytes(hex)
+        let decoded = PDFFilters.decode(DataByteSource(bytes), range: 0..<Int64(bytes.count), dictionary: dictionary(dict))
+        if decoded.failure != nil || decoded.bytes.count != length || CRC32.checksum(decoded.bytes) != crc {
+            wrong.append("\(name): \(decoded.bytes.count) bytes, \(decoded.failure ?? "no failure"), applied \(decoded.applied)")
+        }
+    }
+    check(wrong.isEmpty, "Flate (with and without its zlib header), the PNG and TIFF predictors, ASCIIHex, ASCII85, LZW, RunLength and a chain of two decode to what pypdf makes: \(wrong)")
+    let chained = structureBytes(fixtures[8].2)
+    check(PDFFilters.decode(DataByteSource(chained), range: 0..<Int64(chained.count), dictionary: dictionary(fixtures[8].1)).applied == ["ASCII85Decode", "FlateDecode"],
+          "a chain is undone in the order it is listed")
+    let spec = PDFFilters.lzw(structureBytes("800B6050220C0C8501"), earlyChange: 1, limit: 100)
+    if case .success(let bytes) = spec { check(bytes == Array("-----A---B".utf8), "LZW: the example in the PDF specification") } else { check(false, "LZW: the example in the PDF specification decodes") }
+
+    // What a filter is told.
+    check(PDFFilters.decode(DataByteSource(Array("abc".utf8)), range: 0..<3, dictionary: dictionary("<< /Length 3 >>")).bytes == Array("abc".utf8), "no filter: the bytes as they are")
+    let jpeg = PDFFilters.decode(DataByteSource([0xFF, 0xD8, 0xFF, 0xE0]), range: 0..<4, dictionary: dictionary("<< /Filter /DCTDecode >>"))
+    check(jpeg.leftEncoded == "DCTDecode" && jpeg.failure == nil && jpeg.bytes == [0xFF, 0xD8, 0xFF, 0xE0], "a JPEG is left as it is, and is the image file")
+    let crypt = PDFFilters.decode(DataByteSource([1, 2]), range: 0..<2, dictionary: dictionary("<< /Filter /Crypt >>"))
+    check(crypt.leftEncoded == "Crypt" && crypt.failure?.contains("encrypted") == true, "the Crypt filter is said to be encryption")
+    check(PDFFilters.decode(DataByteSource([1]), range: 0..<1, dictionary: dictionary("<< /Filter /Nonsense >>")).failure?.contains("Nonsense") == true, "a filter it does not know is named")
+    check(PDFFilters.decode(DataByteSource([1]), range: 0..<1, dictionary: dictionary("<< /Filter 5 0 R >>")).failure?.contains("another object") == true, "a filter given by reference is said to be")
+    check(PDFFilters.decode(DataByteSource([1]), range: 0..<1, dictionary: dictionary("<< /Filter [/AHx /AHx /AHx /AHx /AHx /AHx /AHx /AHx /AHx] >>")).failure?.contains("9 filters") == true, "nine filters are too many")
+    check(PDFFilters.decode(DataByteSource(Array("34313E>".utf8)), range: 0..<7, dictionary: dictionary("<< /Filter [/AHx /AHx] >>")).bytes == [0x41], "the same filter twice")
+
+    // Hostile streams: a bomb, bad codes, digits out of range, runs past the end.
+    // 200,000 zeros, as zlib compresses them: 217 bytes.
+    let bomb = structureBytes("78daedc13101000000c2a0f54f6d067fa0" + String(repeating: "00", count: 193) + "80d7000d6d0001")
+    let limited = PDFFilters.decode(DataByteSource(bomb), range: 0..<Int64(bomb.count), dictionary: dictionary("<< /Filter /FlateDecode >>"), limit: 1000)
+    check(limited.bytes.count <= 1000 && limited.failure != nil, "a stream that expands past the limit stops there and says so: \(limited.bytes.count) \(limited.failure ?? "")")
+    if case .failure(let partial) = PDFFilters.lzw([0x80, 0x0B, 0xFF, 0xFF], earlyChange: 1, limit: 100) {
+        check(partial.made == [0x2F], "an LZW code not yet in the table stops it, and keeps what was made: \(partial.made)")
+    } else { check(false, "an LZW code not yet in the table is a fault") }
+    check(PDFFilters.ascii85(Array("s8W-!~>".utf8), limit: 100) == .success([0xFF, 0xFF, 0xFF, 0xFF]) && PDFFilters.ascii85(Array("s8W-\"~>".utf8), limit: 100) != .success([]), "ASCII85: the largest group, and one past it")
+    if case .failure = PDFFilters.ascii85(Array("s8W-\"~>".utf8), limit: 100) {} else { check(false, "ASCII85 past four bytes is a fault") }
+    if case .failure = PDFFilters.ascii85(Array("a~>".utf8), limit: 100) {} else { check(false, "ASCII85 ending in a lone character is a fault") }
+    check(PDFFilters.ascii85(Array("<~z~>".utf8), limit: 100) == .success([0, 0, 0, 0]), "ASCII85: z is four zeros, and a leading <~ is allowed")
+    if case .failure = PDFFilters.asciiHex(Array("4G>".utf8), limit: 100) {} else { check(false, "ASCIIHex: G is not a digit") }
+    if case .failure = PDFFilters.runLength([5, 1, 2], limit: 100) {} else { check(false, "RunLength: a run past the end is a fault") }
+    check(PDFFilters.runLength([0xFF, 7, 128, 9, 9], limit: 100) == .success([7, 7]), "RunLength: 128 ends it, and what follows is not read")
+    if case .failure = PDFFilters.predict([7, 1, 2, 3], parms: dictionary("<< /Predictor 12 /Columns 3 >>")) {} else { check(false, "a PNG row method of 7 is a fault") }
+    if case .failure = PDFFilters.predict([0], parms: dictionary("<< /Predictor 12 /Columns 0 >>")) {} else { check(false, "zero columns is a fault") }
+    var random = BytesCheckRandom(seed: 1951)
+    var crashedNothing = true
+    for round in 0..<600 {
+        let length = random.below(300)
+        var junk = (0..<length).map { _ in UInt8(random.below(256)) }
+        if round % 3 == 0, !junk.isEmpty { junk[0] = 0x78; if junk.count > 1 { junk[1] = 0x9C } }
+        for filter in ["/FlateDecode", "/LZWDecode", "/ASCIIHexDecode", "/ASCII85Decode", "/RunLengthDecode", "[/AHx /Fl]", "/Fl /DecodeParms << /Predictor 15 /Columns 7 /Colors 2 >>"] {
+            let result = PDFFilters.decode(DataByteSource(junk), range: 0..<Int64(junk.count), dictionary: dictionary("<< /Filter \(filter) >>"), limit: 4096)
+            if result.bytes.count > 4096 * 2 { crashedNothing = false }
+        }
+    }
+    check(crashedNothing, "600 random streams through every filter stay within their limits")
+
+    // Values and names.
+    let value = dictionary("<< /Type /Annot /S /J#61vaScript /JS (app.alert\\(1\\)) /K [1 2.5 (x) <414> 3 0 R] /N null /B true /Sub << /D 7 >> >>")
+    check(value["Type"] == .name("Annot") && value["S"] == .name("JavaScript") && value["JS"] == .string(Array("app.alert(1)".utf8)), "names with escapes are read as they mean, strings with escapes are whole")
+    check(value["K"] == .array([.integer(1), .real(2.5), .string([0x78]), .string([0x41, 0x40]), .reference(3, 0)]) && value["N"] == .null && value["B"] == .boolean(true) && value["Sub"]?["D"] == .integer(7),
+          "arrays, numbers, hex strings with an odd digit, references, null, booleans and dictionaries inside dictionaries: \(String(describing: value["K"]))")
+    check(PDFValueReader.decodeName(Array("J#61vaScript".utf8)) == ("JavaScript", true) && PDFValueReader.decodeName(Array("A#20B".utf8)) == ("A B", false), "a letter written as an escape is a disguise; a space is not")
+    check(dictionary(String(repeating: "[", count: 100) + String(repeating: "]", count: 100)) == .null, "values nested too deep are not read")
+    check(dictionary("<< /A (never ends >>") == .null && dictionary("<< /A 1 ") == .null && dictionary("(\\101\\60x)") == .string([0x41, 0x30, 0x78]), "what does not end is nothing; octal escapes")
+    let names = PDFNames.scan(Array("<< /OpenAction 5 0 R /T (/JavaScript in a string) /U <2F4A53> % /Launch in a comment\n/A#41 [/URI] >>".utf8)).map { $0.name }
+    check(names == ["OpenAction", "T", "U", "AA", "URI"], "names are found, and what strings and comments say is not: \(names)")
+}
+checkPDFFilters()
+
+func checkPDFFindings() {
+    func parse(_ bytes: [UInt8]) -> ParseOutcome { FormatRegistry.analyze(DataByteSource(bytes)).outcome }
+    func node(_ roots: [FieldNode], _ path: String...) -> FieldNode? {
+        var level = roots
+        var found: FieldNode?
+        for name in path {
+            guard let hit = level.first(where: { $0.name == name }) else { return nil }
+            found = hit
+            level = hit.resolvedChildren()
+        }
+        return found
+    }
+    // Written by pypdf: JavaScript run when the document opens (the catalog's names, object 3, and the action, object 5), an
+    // attached file (6, its file specification 7) and a link (9). pypdf reads the attachment back as the bytes below.
+    let actions = structureBytes("255044462d312e330a25e2e3cfd30a312030206f626a0a3c3c0a2f50726f647563657220287079706466290a3e3e0a656e646f626a0a322030206f626a0a3c3c0a2f54797065202f50616765730a2f436f756e7420310a2f4b696473205b203420302052205d0a3e3e0a656e646f626a0a332030206f626a0a3c3c0a2f54797065202f436174616c6f670a2f50616765732032203020520a2f4e616d6573203c3c0a2f4a617661536372697074203c3c0a2f4e616d6573205b202830356536646137375c303535653238655c303535346330665c303535623764395c30353533386266313032383737303929203520302052205d0a3e3e0a2f456d62656464656446696c65732038203020520a3e3e0a3e3e0a656e646f626a0a342030206f626a0a3c3c0a2f54797065202f506167650a2f5265736f7572636573203c3c0a3e3e0a2f4d65646961426f78205b20302e3020302e302032303020313030205d0a2f506172656e742032203020520a2f416e6e6f7473205b203920302052205d0a3e3e0a656e646f626a0a352030206f626a0a3c3c0a2f54797065202f416374696f6e0a2f53202f4a6176615363726970740a2f4a5320286170705c303536616c6572745c3035305c30343768695c3034375c3035315c303733290a3e3e0a656e646f626a0a362030206f626a0a3c3c0a2f54797065202f456d62656464656446696c650a2f4c656e6774682032360a3e3e0a73747265616d0a68656c6c6f2066726f6d20696e7369646520746865205044460a0a656e6473747265616d0a656e646f626a0a372030206f626a0a3c3c0a2f54797065202f46696c65737065630a2f46202868656c6c6f5c303536747874290a2f4546203c3c0a2f462036203020520a3e3e0a3e3e0a656e646f626a0a382030206f626a0a3c3c0a2f4e616d6573205b202868656c6c6f5c30353674787429203720302052205d0a3e3e0a656e646f626a0a392030206f626a0a3c3c0a2f54797065202f416e6e6f740a2f53756274797065202f4c696e6b0a2f52656374205b203130203130203530203330205d0a2f426f72646572205b203020302030205d0a2f41203c3c0a2f53202f5552490a2f54797065202f416374696f6e0a2f555249202868747470735c3037325c3035375c3035376578616d706c655c303536636f6d5c303537290a3e3e0a2f502034203020520a3e3e0a656e646f626a0a787265660a302031300a303030303030303030302036353533352066200a30303030303030303135203030303030206e200a30303030303030303534203030303030206e200a30303030303030313133203030303030206e200a30303030303030323832203030303030206e200a30303030303030333934203030303030206e200a30303030303030343835203030303030206e200a30303030303030353831203030303030206e200a30303030303030363535203030303030206e200a30303030303030373038203030303030206e200a747261696c65720a3c3c0a2f53697a652031300a2f526f6f742033203020520a2f496e666f2031203020520a3e3e0a7374617274787265660a3838300a2525454f460a")
+    let outcome = parse(actions)
+    check(outcome.problems.isEmpty && structureProblems(outcome.roots, fileLength: Int64(actions.count)).isEmpty, "pypdf's file is sound: \(outcome.problems)")
+    let titles = outcome.findings.map { $0.title }
+    check(titles == ["Runs JavaScript", "Carries attached files", "Links to web addresses"], "JavaScript first, then the attachment and the link: \(titles)")
+    check(outcome.findings.first?.detail.contains("In objects 3 and 5.") == true && outcome.findings.first?.level == .caution && outcome.findings.first?.nodeID?.contains("-3-0") == true,
+          "the JavaScript is in the catalog's names and the action, and the finding points at the first: \(outcome.findings.first?.detail ?? "")")
+    check(outcome.findings.allSatisfy { $0.offset >= 0 && $0.offset + $0.length <= Int64(actions.count) } && outcome.findings.dropFirst().allSatisfy { $0.level == .notice }, "each points into the file")
+    let attachment = node(outcome.roots, "6 0 obj", "Stream data", "Content")
+    check(attachment?.value == "hello from inside the PDF" && attachment?.kind == .text && attachment?.export?.suggestedName == "object-6-attachment.txt",
+          "the attached file is shown, and can be saved under a name: \(attachment?.value ?? "none") \(attachment?.export?.suggestedName ?? "")")
+    if case .made(let make)? = attachment?.export?.content, case .success(let bytes) = make() {
+        check(bytes == Array("hello from inside the PDF\n".utf8), "saving it gives the bytes pypdf reads")
+    } else { check(false, "the attachment can be made for saving") }
+    if case .range(let range)? = node(outcome.roots, "6 0 obj", "Stream data")?.export?.content {
+        check(range.count == 26, "the stream as stored can be saved as it lies")
+    } else { check(false, "the stream as stored can be saved") }
+
+    // By hand, read back by pypdf: object 5 is an object stream holding 3 (a page with an event action) and 4 (an action
+    // whose /S is /J#61vaScript, which pypdf, like any reader, takes for /JavaScript).
+    let packed = structureBytes("255044462d312e350a25e2e3cfd30a312030206f626a0a3c3c202f54797065202f436174616c6f67202f5061676573203220302052203e3e0a656e646f626a0a322030206f626a0a3c3c202f54797065202f5061676573202f4b696473205b33203020525d202f436f756e742031203e3e0a656e646f626a0a352030206f626a0a3c3c202f54797065202f4f626a53746d202f4e2032202f46697273742039202f46696c746572202f466c6174654465636f6465202f4c656e67746820313134203e3e0a73747265616d0a789c3356305030513037e5b2b151d00fa92c4855d00f484c079345a979250a4640f920057ddfd494cc44a7fc0a856803a080a10118c72ae83b3a2a8034fa03cd00a9b3b30322b051c10afa5eca66866589c1c945990525405eb082466241815e624e6a51498c86518ca626482d00f402202f0a656e6473747265616d0a656e646f626a0a787265660a3020360a303030303030303030302036353533352066200a30303030303030303135203030303030206e200a30303030303030303634203030303030206e200a303030303030303030302036353533352066200a303030303030303030302036353533352066200a30303030303030313231203030303030206e200a747261696c65720a3c3c202f53697a652036202f526f6f74203120302052203e3e0a7374617274787265660a3333350a2525454f460a")
+    let packedOutcome = parse(packed)
+    check(packedOutcome.findings.map { $0.title } == ["Hides names with escapes", "Runs JavaScript", "Acts on events"], "what is packed in an object stream is found: \(packedOutcome.findings.map { $0.title })")
+    check(packedOutcome.findings.first?.detail.contains("/JavaScript") == true && packedOutcome.findings[1].detail.contains("In object 4 (in object stream 5).") == true,
+          "and said to be in the object it is in, inside the stream: \(packedOutcome.findings.map { $0.detail })")
+    let decodedStream = node(packedOutcome.roots, "5 0 obj", "Stream data", "Decoded")
+    check(decodedStream?.resolvedChildren().map { $0.name } == ["Object 3", "Object 4"] && decodedStream?.note?.hasPrefix("FlateDecode: 128 bytes from") == true,
+          "the object stream decodes, and lists the objects in it: \(decodedStream?.resolvedChildren().map { $0.name } ?? []) \(decodedStream?.note ?? "")")
+    check(structureProblems(packedOutcome.roots, fileLength: Int64(packed.count)).isEmpty, "and its tree is sound")
+
+    // An update that adds JavaScript to a file that had none.
+    let eof = "%%EOF\n"
+    let updated = parse(pdfText("%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\n", eof, "2 0 obj\n<< /S /JavaScript /JS (x) >>\nendobj\n", eof))
+    check(updated.findings.first?.detail.contains("2 (revision 2)") == true && updated.findings.first?.detail.contains("Only in what later updates added") == true,
+          "what an update added is said to be: \(updated.findings.first?.detail ?? "")")
+    // Not in a string, not in a comment.
+    let quiet = parse(pdfText("%PDF-1.4\n1 0 obj\n<< /Title (/JavaScript /Launch) >>\nendobj\n% /OpenAction\n", eof))
+    check(quiet.findings.isEmpty, "names in strings and comments are not findings: \(quiet.findings.map { $0.title })")
+    // A cross-reference stream says a file is encrypted as a trailer does; its streams are then not decoded.
+    let encrypted = parse(pdfText("%PDF-1.5\n1 0 obj\n<< /Type /XRef /Encrypt 2 0 R /Length 3 >>\nstream\nabc\nendstream\nendobj\n2 0 obj\n<< /Length 3 /Filter /FlateDecode >>\nstream\nxyz\nendstream\nendobj\n", eof))
+    check(encrypted.problems.contains { $0.contains("encrypted") } && node(encrypted.roots, "2 0 obj", "Stream data", "Decoded")?.value == "not decoded", "encryption in a cross-reference stream is seen")
+    let broken = parse(pdfText("%PDF-1.5\n5 0 obj\n<< /Type /ObjStm /N 1 /First 4 /Filter /FlateDecode /Length 3 >>\nstream\nabc\nendstream\nendobj\n", eof))
+    check(broken.findings.last?.title == "Not everything could be looked through" && broken.findings.last?.detail.contains("object 5") == true, "an object stream that cannot be decoded is said not to have been looked through")
+    let damaged = node(broken.roots, "5 0 obj", "Stream data", "Decoded")
+    check(damaged?.kind == .problem && damaged?.note?.contains("FlateDecode stopped") == true, "a stream that cannot be decoded says why: \(damaged?.note ?? "")")
+    let image = parse(pdfText("%PDF-1.4\n1 0 obj\n<< /Subtype /Image /Filter /DCTDecode /Length 4 >>\nstream\n\u{FF}\u{D8}xy\nendstream\nendobj\n", eof))
+    check(node(image.roots, "1 0 obj", "Stream data")?.export?.suggestedName == "object-1-stream.jpg", "a JPEG stream is saved as a .jpg")
+
+    // Random files made of the words of a PDF, with every node opened (and so every stream decoded).
+    var random = BytesCheckRandom(seed: 1979)
+    let words = ["1 0 obj\n", "5 0 obj", "<<", ">>", "/Length 5 ", "/Length 40 ", "\nstream\n", "endstream", "endobj\n", "/Type /ObjStm /N 2 /First 4 ", "/N 99999999 ",
+                 "/Filter /FlateDecode ", "/Filter [/AHx /A85 /LZW /RL /Fl] ", "/DecodeParms << /Predictor 12 /Columns 3 >> ", "/JS ", "/J#61vaScript ", "/OpenAction ",
+                 "(", ")", "<", ">", "[", "]", "x\u{9C}", "3 0 4 2 ", "%%EOF\n", "\n", " ", "%", "abc", "~>", "\u{1}\u{80}\u{FF}"]
+    var unsound: [String] = []
+    for _ in 0..<800 {
+        var text = "%PDF-1.5\n"
+        for _ in 0..<(1 + random.below(50)) { text += words[random.below(words.count)] }
+        let bytes = Array(text.utf8)
+        let result = parse(bytes)
+        if let issue = structureProblems(result.roots, fileLength: Int64(bytes.count)).first { unsound.append("\(text.debugDescription): \(issue)") }
+        if result.findings.contains(where: { $0.offset < 0 || $0.offset + $0.length > Int64(bytes.count) }) { unsound.append("\(text.debugDescription): a finding outside the file") }
+        if unsound.count > 3 { break }
+    }
+    check(unsound.isEmpty, "800 random PDFs, every stream decoded, give sound trees and findings inside the file: \(unsound.prefix(2))")
+}
+checkPDFFindings()
+
+func checkEmbeddedFiles() {
+    // Seventeen files laid end to end with bytes between them that begin nothing: made by Pillow (PNG, JPEG, a GIF of two
+    // frames, BMP), Python's zipfile (one ZIP seekable, one written as a stream, with its sizes in data descriptors), pypdf,
+    // gzip, wave, sqlite3 and gcc (an ELF program), and by their specifications (7-Zip, Mach-O thin and universal, PE, MP4,
+    // PEM). The length of each is the length of the file that made it.
+    let composite = structureBytes("eeeeee89504e470d0a1a0a0000000d49484452000000040000000308020000003b9639910000001449444154789c633c2127c700034c0c480085030026da010a40003b0f0000000049454e44ae426082eeeeeeeeeeeeeeeeffd8ffe000104a46494600010100000100010000ffdb0043000d090a0b0a080d0b0a0b0e0e0d0f13201513121213271c1e17202e2931302e292d2c333a4a3e333646372c2d405741464c4e525352323e5a615a50604a51524fffc0000b080008001001011100ffc4001f0000010501010101010100000000000000000102030405060708090a0bffc400b5100002010303020403050504040000017d01020300041105122131410613516107227114328191a1082342b1c11552d1f02433627282090a161718191a25262728292a3435363738393a434445464748494a535455565758595a636465666768696a737475767778797a838485868788898a92939495969798999aa2a3a4a5a6a7a8a9aab2b3b4b5b6b7b8b9bac2c3c4c5c6c7c8c9cad2d3d4d5d6d7d8d9dae1e2e3e4e5e6e7e8e9eaf1f2f3f4f5f6f7f8f9faffda0008010100003f003fe105ff00a65fa51ff082ff00d32fd2bfffd9eeeeeeeeeeeeeeeeeeeeeeeeee47494638396105000500810000ff000000000000000000000021ff0b4e45545343415045322e30030100000021f904000a0000002c000000000500050000080b0001081c48b0a0418201010021f904010a0001002c0000000005000500810000ff000000000000000000080b0001081c48b0a041820101003beeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee424d4e0000000000000036000000280000000300000002000000010018000000000018000000c40e0000c40e00000000000000000000030201030201030201000000030201030201030201000000eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee504b03041400000008003523875dc14842590c0000002c0100000900000068656c6c6f2e747874cb48cdc9c957c81825892001504b03041400000000003523875d08c4a4344d0000004d00000007000000646f742e706e6789504e470d0a1a0a0000000d49484452000000040000000308020000003b9639910000001449444154789c633c2127c700034c0c480085030026da010a40003b0f0000000049454e44ae426082504b010214031400000008003523875dc14842590c0000002c01000009000000000000000000000080010000000068656c6c6f2e747874504b010214031400000000003523875d08c4a4344d0000004d000000070000000000000000000000800133000000646f742e706e67504b050600000000020002006c000000a50000000000eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee504b03041400080008003523875d00000000000000000000000005000000612e7478742b2e294a4dcc4d4d51281e65a4280000504b070885839ff9100000000e010000504b03041400080000000000210000000000000000000000000005000000622e74787478787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878504b07088f5d0e5e6400000064000000504b010214031400080008003523875d85839ff9100000000e010000050000000000000000000000800100000000612e747874504b01021403140008000000000021008f5d0e5e6400000064000000050000000000000000000000800143000000622e747874504b0506000000000200020066000000da0000000000eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee255044462d312e330a25e2e3cfd30a312030206f626a0a3c3c0a2f50726f647563657220287079706466290a3e3e0a656e646f626a0a322030206f626a0a3c3c0a2f54797065202f50616765730a2f436f756e7420310a2f4b696473205b203420302052205d0a3e3e0a656e646f626a0a332030206f626a0a3c3c0a2f54797065202f436174616c6f670a2f50616765732032203020520a2f4e616d6573203c3c0a2f4a617661536372697074203c3c0a2f4e616d6573205b202830356536646137375c303535653238655c303535346330665c303535623764395c30353533386266313032383737303929203520302052205d0a3e3e0a2f456d62656464656446696c65732038203020520a3e3e0a3e3e0a656e646f626a0a342030206f626a0a3c3c0a2f54797065202f506167650a2f5265736f7572636573203c3c0a3e3e0a2f4d65646961426f78205b20302e3020302e302032303020313030205d0a2f506172656e742032203020520a2f416e6e6f7473205b203920302052205d0a3e3e0a656e646f626a0a352030206f626a0a3c3c0a2f54797065202f416374696f6e0a2f53202f4a6176615363726970740a2f4a5320286170705c303536616c6572745c3035305c30343768695c3034375c3035315c303733290a3e3e0a656e646f626a0a362030206f626a0a3c3c0a2f54797065202f456d62656464656446696c650a2f4c656e6774682032360a3e3e0a73747265616d0a68656c6c6f2066726f6d20696e7369646520746865205044460a0a656e6473747265616d0a656e646f626a0a372030206f626a0a3c3c0a2f54797065202f46696c65737065630a2f46202868656c6c6f5c303536747874290a2f4546203c3c0a2f462036203020520a3e3e0a3e3e0a656e646f626a0a382030206f626a0a3c3c0a2f4e616d6573205b202868656c6c6f5c30353674787429203720302052205d0a3e3e0a656e646f626a0a392030206f626a0a3c3c0a2f54797065202f416e6e6f740a2f53756274797065202f4c696e6b0a2f52656374205b203130203130203530203330205d0a2f426f72646572205b203020302030205d0a2f41203c3c0a2f53202f5552490a2f54797065202f416374696f6e0a2f555249202868747470735c3037325c3035375c3035376578616d706c655c303536636f6d5c303537290a3e3e0a2f502034203020520a3e3e0a656e646f626a0a787265660a302031300a303030303030303030302036353533352066200a30303030303030303135203030303030206e200a30303030303030303534203030303030206e200a30303030303030313133203030303030206e200a30303030303030323832203030303030206e200a30303030303030333934203030303030206e200a30303030303030343835203030303030206e200a30303030303030353831203030303030206e200a30303030303030363535203030303030206e200a30303030303030373038203030303030206e200a747261696c65720a3c3c0a2f53697a652031300a2f526f6f742033203020520a2f496e666f2031203020520a3e3e0a7374617274787265660a3838300a2525454f460aeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee1f8b08080000000002ff6e6f74652e747874004bafca2c50c84d55481fa5c9a201471c101140010000eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee524946464500000057415645666d74201000000001000100401f0000401f0000010008006461746121000000000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee53514c69746520666f726d61742033000200010100402020000000020000000200000000000000000000000100000004000000000000000000000001000000000000000000000000000000000000000000000000000000000000000000000002002e95c90d0000000101df0001df0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001f0106170f0f012f7461626c65747402435245415445205441424c4520742878290d0000000101f90001f900000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000005010213726f77eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee377abcaf271c000408a834b800000000000000000200000000000000be23c2580100eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee7f454c4602010100000000000000000002003e000100000040014000000000004000000000000000d801000000000000000000004000380004004000060005000100000005000000200100000000000020014000000000002001400000000000540000000000000054000000000000000800000000000000040000000400000020010000000000002001400000000000200140000000000020000000000000002000000000000000080000000000000053e574640400000020010000000000002001400000000000200140000000000020000000000000002000000000000000080000000000000051e5746406000000000000000000000000000000000000000000000000000000000000000000000000000000000000001000000000000000040000001000000005000000474e5500020000c0040000000300000000000000f30f1efaebfe00001400000000000000017a5200017810011b0c070890010000100000001c000000d8ffffff06000000000000004743433a20285562756e74752031332e332e302d367562756e7475327e32342e30342e31292031332e332e3000002e7368737472746162002e6e6f74652e676e752e70726f7065727479002e74657874002e65685f6672616d65002e636f6d6d656e7400000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000b0000000700000002000000000000002001400000000000200100000000000020000000000000000000000000000000080000000000000000000000000000001e00000001000000060000000000000040014000000000004001000000000000060000000000000000000000000000000100000000000000000000000000000024000000010000000200000000000000480140000000000048010000000000002c000000000000000000000000000000080000000000000000000000000000002e000000010000003000000000000000000000000000000074010000000000002d00000000000000000000000000000001000000000000000100000000000000010000000300000000000000000000000000000000000000a1010000000000003700000000000000000000000000000001000000000000000000000000000000eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeecffaedfe0c00000100000000020000000200000058000000000000000000000019000000480000005f5f54455854000000000000000000000000000000000000c8000000000000000000000000000000c800000000000000050000000500000000000000000000001d00000010000000c800000028000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000053535353535353535353535353535353535353535353535353535353535353535353535353535353eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeecafebabe000000010100000c0000000000000040000000f000000004000000000000000000000000000000000000000000000000000000000000000000000000cffaedfe0c00000100000000020000000200000058000000000000000000000019000000480000005f5f54455854000000000000000000000000000000000000c8000000000000000000000000000000c800000000000000050000000500000000000000000000001d00000010000000c800000028000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000053535353535353535353535353535353535353535353535353535353535353535353535353535353eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee4d5a00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000400000005045000064860100000000000000000000000000f00022000b02000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000002000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000002e746578740000000002000000100000000200000002000000000000000000000000000020000060000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee000000146674797069736f6d0000000069736f6d000000086d6f6f76000000106d6461740101010101010101eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee2d2d2d2d2d424547494e2043455254494649434154452d2d2d2d2d0a4d494942414141410a2d2d2d2d2d454e442043455254494649434154452d2d2d2d2d0aeeeeeeeeeeeeee")
+    let expected: [(String, Int64, Int64, String)] = [
+        ("png", 3, 77, "4 × 3"),
+        ("jpeg", 88, 347, "16 × 8"),
+        ("gif", 448, 121, "5 × 5, 2 frames"),
+        ("bmp", 587, 78, "3 × 2"),
+        ("zip", 688, 295, "2 entries"),
+        ("zip", 1011, 342, "2 entries"),
+        ("pdf", 1386, 1157, "PDF 1.3"),
+        ("gzip", 2581, 41, "note.txt, 320 bytes when decompressed"),
+        ("riff", 2665, 77, "WAV audio"),
+        ("sqlite", 2790, 1024, "pages of 512 bytes"),
+        ("7z", 3867, 34, "version 0.4"),
+        ("elf", 3959, 856, "64-bit, x86-64"),
+        ("macho", 4878, 240, "program, arm64"),
+        ("macho", 5186, 304, "1 architecture"),
+        ("pe", 5563, 1024, "program, x86-64, 1 sections"),
+        ("mp4", 6665, 44, "brand isom"),
+        ("pem", 6792, 63, "CERTIFICATE"),
+    ]
+    let nested: [(Int64, Int64, String)] = [(776, 77, "png"), (5250, 240, "macho")]
+    let pngLength: Int64 = 77
+    let scan = EmbeddedFileScanner.scan(DataByteSource(composite))
+    let top = scan.files.filter { $0.parent == nil }
+    var wrong: [String] = []
+    for (index, (id, offset, length, detail)) in expected.enumerated() {
+        guard index < top.count else { wrong.append("\(id) at \(offset): not found"); continue }
+        let found = top[index]
+        if found.id != id || found.offset != offset || found.length != length || !found.detail.contains(detail) {
+            wrong.append("\(id) at \(offset)+\(length) \"\(detail)\": found \(found.id) at \(found.offset)+\(found.length) \"\(found.detail)\"")
+        }
+    }
+    if top.count > expected.count { wrong.append("and more: \(top.dropFirst(expected.count).map { "\($0.id)@\($0.offset)+\($0.length)" })") }
+    check(wrong.isEmpty, "every file is found where it is, as long as it is, with what its headers say: \(wrong.prefix(4))")
+    let inner = scan.files.filter { $0.parent != nil }
+    check(inner.map { "\($0.id)@\($0.offset)+\($0.length)" } == nested.map { "\($0.2)@\($0.0)+\($0.1)" },
+          "a PNG stored in a ZIP and a Mach-O in a universal binary are found inside them, and a ZIP's entries are not taken for ZIPs: \(inner.map { "\($0.id)@\($0.offset)+\($0.length)" })")
+    check(inner.allSatisfy { file in file.parent.map { scan.files[$0].offset <= file.offset && file.end <= scan.files[$0].end } == true }, "and each is inside the find it says it is inside")
+    check(scan.stoppedEarly == nil && scan.scanned == Int64(composite.count) && scan.afterEnd == nil, "the whole file is looked through; it starts with nothing, so nothing is after its end")
+
+    // A PNG with a ZIP after it: the file is a PNG to anything that reads it from the front, and the rest is said to follow it.
+    let png = Array(composite[Int(expected[0].1)..<Int(expected[0].1 + pngLength)])
+    let zipFixture = Array(composite[Int(expected[4].1)..<Int(expected[4].1 + expected[4].2)])
+    let polyglot = EmbeddedFileScanner.scan(DataByteSource(png + zipFixture))
+    check(polyglot.files.first?.offset == 0 && polyglot.afterEnd == pngLength..<Int64(png.count + zipFixture.count) && polyglot.files.contains { $0.id == "zip" && $0.offset == pngLength },
+          "a file that goes on after its own end: what follows is found and said to follow it")
+    check(EmbeddedFileScanner.scan(DataByteSource(png)).files.map { $0.length } == [pngLength] && EmbeddedFileScanner.scan(DataByteSource(png)).afterEnd == nil, "a file that is only itself")
+    // A signature split across the edge of a piece of reading.
+    var straddle = [UInt8](repeating: 0xEE, count: EmbeddedFileScanner.pieceSize + 300)
+    straddle.replaceSubrange((EmbeddedFileScanner.pieceSize - 3)..<(EmbeddedFileScanner.pieceSize - 3 + png.count), with: png)
+    check(EmbeddedFileScanner.scan(DataByteSource(straddle)).files.map { $0.offset } == [Int64(EmbeddedFileScanner.pieceSize - 3)], "a signature across the edge of a piece is found")
+    var seen: [Double] = []
+    let stopped = EmbeddedFileScanner.scan(DataByteSource(straddle), isCancelled: { true }) { seen.append($0) }
+    check(stopped.stoppedEarly != nil && stopped.files.isEmpty, "a look that is stopped says so")
+    _ = EmbeddedFileScanner.scan(DataByteSource(straddle)) { seen.append($0) }
+    check(seen.last == 1 && seen.count == 2, "progress is told after each piece, ending at 1: \(seen)")
+
+    // Cut short at many lengths, and random bytes strewn with the beginnings of every format.
+    var unsound: [String] = []
+    for length in stride(from: 0, through: composite.count, by: 37) {
+        let cut = Array(composite[0..<length])
+        let result = EmbeddedFileScanner.scan(DataByteSource(cut))
+        if let bad = result.files.first(where: { $0.offset < 0 || $0.end > Int64(length) || $0.length <= 0 }) { unsound.append("cut at \(length): \(bad)") }
+        if zip(result.files, result.files.dropFirst()).contains(where: { $0.offset > $1.offset }) { unsound.append("cut at \(length): out of order") }
+    }
+    var random = BytesCheckRandom(seed: 2008)
+    for round in 0..<40 {
+        var bytes = (0..<20_000).map { _ in random.byte() }
+        for _ in 0..<60 {
+            let carver = EmbeddedFileScanner.carvers[random.below(EmbeddedFileScanner.carvers.count)]
+            let at = random.below(bytes.count - 40) + carver.magicOffset
+            bytes.replaceSubrange(at..<(at + carver.magic.count), with: carver.magic)
+            if round % 2 == 0 { for offset in 0..<16 { bytes[at - carver.magicOffset + carver.magic.count + offset] = [0, 1, 0xFF, 0x20][random.below(4)] } }
+        }
+        let result = EmbeddedFileScanner.scan(DataByteSource(bytes))
+        if let bad = result.files.first(where: { $0.offset < 0 || $0.end > Int64(bytes.count) || $0.length <= 0 }) { unsound.append("random \(round): \(bad)") }
+        if unsound.count > 3 { break }
+    }
+    check(unsound.isEmpty, "files cut short, and random bytes strewn with signatures, give only finds inside the file: \(unsound.prefix(2))")
+}
+checkEmbeddedFiles()
+func checkEmbeddedFilesCost() {
+    // Ten thousand mentions of %PDF-1.4 and no %%EOF: one search to the end, not ten thousand.
+    var text: [UInt8] = []
+    for _ in 0..<10_000 { text += Array("see %PDF-1.4 here; ".utf8) }
+    text += [UInt8](repeating: 0x20, count: 2_000_000)
+    let started = Date()
+    let result = EmbeddedFileScanner.scan(DataByteSource(text))
+    let seconds = Date().timeIntervalSince(started)
+    check(result.files.isEmpty && result.stoppedEarly == nil && seconds < 20, "many signatures with no end are not each searched to the end of the file: \(seconds) s")
+}
+checkEmbeddedFilesCost()
 
 // MARK: GIF, BMP, ICO and WebP
 

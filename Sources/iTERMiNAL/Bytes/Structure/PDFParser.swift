@@ -6,7 +6,11 @@ import Foundation
 /// A PDF is meant to be read from the end, through `startxref`; read from the front it needs no index,
 /// shows every revision a file was saved as, and shows objects an update replaced. Each object is a
 /// dictionary, array or value, sometimes followed by a stream of bytes; the stream is skipped by its
-/// `/Length` and is never decoded here (most are compressed). What is inside an object is made when it is opened.
+/// `/Length` while the file is walked, and decoded (`PDFFilters`) when it is opened. What is inside an object is
+/// made when it is opened.
+///
+/// Every object, and every object stream that can be decoded, is looked through for the names that make a
+/// PDF worth a look before it is opened: JavaScript, actions, attached files (`PDFFindingsTally`).
 enum PDFParser: FormatParser {
     static let identity = FormatIdentity(id: "pdf", name: "a PDF document", detail: "Portable Document Format", hasParser: true)
 
@@ -14,6 +18,18 @@ enum PDFParser: FormatParser {
     static let scanBudget: Int64 = 1024 * 1024 * 1024
     /// The most cross-reference entries checked against the objects they point at.
     static let verifyLimit = 2000
+    /// The most of one object's body read to look for names in, and to read its dictionary from.
+    static let bodyReadLimit: Int64 = 1024 * 1024
+    /// The most decoded out of all the object streams in a file, to look through.
+    static let objectStreamBudget: Int64 = 256 * 1024 * 1024
+    /// The most a stream is decoded to when it is saved.
+    static let exportLimit: Int64 = 256 * 1024 * 1024
+
+    /// What is learned about the whole file only once it has been walked, for what is made later when a node is
+    /// opened: whether it is encrypted, so its streams cannot be decoded.
+    final class DocumentFacts {
+        var encrypted = false
+    }
 
     static func matches(head: [UInt8], length: Int64) -> Bool {
         head.count >= 5 && Array(head[0..<5]) == Array("%PDF-".utf8)
@@ -255,6 +271,12 @@ enum PDFParser: FormatParser {
         var tableMismatches: [String] = []
         var stoppedEarly = false
         var unrecognised = 0
+        let document = DocumentFacts()
+        var tally = PDFFindingsTally()
+        var streamBudget = objectStreamBudget
+        var unreadObjectStreams = 0
+        var firstUnread: PDFFindingsTally.Place?
+        var latestRevision = 1
 
         func note(_ node: FieldNode) { outcome.roots.append(node) }
 
@@ -373,9 +395,39 @@ enum PDFParser: FormatParser {
             }
 
             if let header = lexer.objectHeader(position) {
-                let object = walkObject(lexer: lexer, source: source, start: start, header: header, total: total, index: index)
+                let object = walkObject(lexer: lexer, source: source, start: start, header: header, total: total, index: index, document: document)
                 objects += 1
                 note(object.node)
+                let revision = revisions + 1
+                latestRevision = max(latestRevision, revision)
+                let place = PDFFindingsTally.Place(number: header.number, revision: revision, nodeID: object.node.id, offset: object.node.offset,
+                                                   length: object.node.length, insideStream: nil)
+                tally.add(object.names, at: place)
+                if object.encrypts { encrypted = true }
+                if object.facts?.type == "ObjStm", let range = object.stream {
+                    var read = false
+                    if streamBudget > 0, !context.isCancelled() {
+                        let decoded = PDFFilters.decode(source, range: range, dictionary: object.dictionary, limit: min(PDFFilters.defaultLimit, streamBudget),
+                                                        isCancelled: context.isCancelled)
+                        streamBudget -= Int64(decoded.bytes.count)
+                        if decoded.failure == nil, decoded.leftEncoded == nil {
+                            read = true
+                            if let packed = packedObjects(decoded.bytes, dictionary: object.dictionary) {
+                                for item in packed {
+                                    tally.add(PDFNames.scan(Array(decoded.bytes[item.range])),
+                                              at: PDFFindingsTally.Place(number: item.number, revision: revision, nodeID: place.nodeID, offset: place.offset,
+                                                                         length: place.length, insideStream: header.number))
+                                }
+                            } else {
+                                tally.add(PDFNames.scan(decoded.bytes), at: place)
+                            }
+                        }
+                    }
+                    if !read {
+                        unreadObjectStreams += 1
+                        if firstUnread == nil { firstUnread = place }
+                    }
+                }
                 if let facts = object.facts {
                     if facts.type == "Pages", pages == nil, !object.hasParent, let count = object.count { pages = count }
                     if facts.type == "XRef" { streamXrefs += 1 }
@@ -423,6 +475,8 @@ enum PDFParser: FormatParser {
         }
         if encrypted { problems.append("The file is encrypted: the strings and streams in it are scrambled, and are not decoded here.") }
         outcome.problems = Array(problems.prefix(20))
+        document.encrypted = encrypted
+        outcome.findings = tally.findings(revisions: max(revisions, latestRevision), unreadObjectStreams: encrypted ? 0 : unreadObjectStreams, unreadPlace: firstUnread)
         var summary = "PDF" + (version.isEmpty ? "" : " \(version)")
         summary += ", \(objects) \(objects == 1 ? "object" : "objects")"
         if let pages { summary += ", \(pages) \(pages == 1 ? "page" : "pages")" }
@@ -452,10 +506,18 @@ enum PDFParser: FormatParser {
         var isLinearized = false
         /// Nothing after this can be read.
         var fatal = false
+        /// The names in its body, for the findings.
+        var names: [PDFNames.Hit] = []
+        /// Its stream's bytes, when it has one.
+        var stream: Range<Int64>?
+        /// Its dictionary, read as values, when it has a stream: what its filters are.
+        var dictionary: PDFValue = .null
+        /// A cross-reference stream that says the file is encrypted, as a trailer would.
+        var encrypts = false
     }
 
     private static func walkObject(lexer: Lexer, source: ByteSource, start: Int64, header: (number: Int64, generation: Int64, body: Int64),
-                                   total: Int64, index: Int) -> ObjectResult {
+                                   total: Int64, index: Int, document: DocumentFacts) -> ObjectResult {
         let name = "\(header.number) \(header.generation) obj"
         let id = "pdf/obj\(index)-\(header.number)-\(header.generation)"
         let at = FieldText.hexNumber(UInt64(start), size: 1)
@@ -554,6 +616,14 @@ enum PDFParser: FormatParser {
             summary.append("stream \(FieldText.bytes(streamEnd - streamStart))")
             _ = streamStart
         }
+        let body = source.read(bodyStart..<min(contentEnd, bodyStart + bodyReadLimit))
+        var dictionary = PDFValue.null
+        if isDictionary, streamStart != nil {
+            var reader = PDFValueReader(body)
+            dictionary = reader.value() ?? .null
+        }
+        let capturedDictionary = dictionary
+        let capturedType = type
         let capturedEntries = entries
         let capturedStream = streamStart.flatMap { s in streamEnd.map { (s, $0) } }
         let capturedNote = streamNote
@@ -568,12 +638,16 @@ enum PDFParser: FormatParser {
             children: .deferred(DeferredChildren {
                 objectChildren(id: id, lexer: lexer, source: source, start: start, header: header, bodyStart: capturedBody, contentEnd: capturedContentEnd,
                                isDictionary: !capturedEntries.isEmpty || isDictionary, stream: capturedStream, streamNote: capturedNote,
-                               end: capturedEnd, hasEnd: capturedHasEnd)
+                               end: capturedEnd, hasEnd: capturedHasEnd, dictionary: capturedDictionary, type: capturedType, document: document)
             }))
         var result = ObjectResult(node: node, end: end, facts: ObjectFacts(type: type, summary: summary.joined(separator: " · "), problem: problem))
         result.hasParent = hasParent
         result.count = count
         result.isLinearized = isLinearized
+        result.names = PDFNames.scan(body)
+        result.stream = capturedStream.map { $0.0..<$0.1 }
+        result.dictionary = dictionary
+        result.encrypts = type == "XRef" && entries.contains { $0.key == "Encrypt" }
         return result
     }
 
@@ -583,8 +657,9 @@ enum PDFParser: FormatParser {
         case "Pages": return "A node of the page tree: its Kids are pages or more nodes, and Count is how many pages are below it."
         case "Page": return "One page: its size (MediaBox), its resources and its content stream."
         case "Font": return "A font the pages use."
-        case "XRef": return "A cross-reference stream: the index of objects, as a compressed table, in place of a cross-reference table. Not decoded here."
-        case "ObjStm": return "An object stream: several objects stored compressed inside one stream. Not decoded here, so these objects are not listed."
+        case "XRef": return "A cross-reference stream: the index of objects, as a compressed table, in place of a cross-reference table. Open its stream data to see the table decoded."
+        case "ObjStm": return "An object stream: several objects stored compressed inside one stream. Open its stream data to see them, decoded."
+        case "EmbeddedFile": return "A file attached to the document. Open its stream data to see it decoded, or save it."
         case "Metadata": return "Document metadata as XMP, an XML packet."
         default: return isStream ? "An object with a stream of bytes: page content, an image, a font file. The bytes are usually compressed." : nil
         }
@@ -592,7 +667,7 @@ enum PDFParser: FormatParser {
 
     private static func objectChildren(id: String, lexer: Lexer, source: ByteSource, start: Int64, header: (number: Int64, generation: Int64, body: Int64),
                                        bodyStart: Int64, contentEnd: Int64, isDictionary: Bool, stream: (Int64, Int64)?, streamNote: String?,
-                                       end: Int64, hasEnd: Bool) -> [FieldNode] {
+                                       end: Int64, hasEnd: Bool, dictionary: PDFValue, type: String?, document: DocumentFacts) -> [FieldNode] {
         var nodes: [FieldNode] = []
         let numberEnd = lexer.integer(start)?.end ?? start
         nodes.append(FieldNode(id: id + "/number", name: "Object number", offset: start, length: numberEnd - start, kind: .integer, value: "\(header.number)",
@@ -612,9 +687,18 @@ enum PDFParser: FormatParser {
         if let (dataStart, dataEnd) = stream {
             let keyword = lexer.skipSpace(contentEnd)
             nodes.append(FieldNode(id: id + "/stream-keyword", name: "stream", offset: keyword, length: 6, kind: .magic, value: "stream"))
-            nodes.append(FieldNode(id: id + "/stream-data", name: "Stream data", offset: dataStart, length: dataEnd - dataStart, kind: .bytes,
+            let dataID = id + "/stream-data"
+            let number = header.number
+            let format = (try? PDFFilters.chain(of: dictionary).get())?.first { PDFFilters.formats[$0.name] != nil }?.name
+            let rawExtension = format == "DCTDecode" ? "jpg" : format == "JPXDecode" ? "jp2" : "bin"
+            nodes.append(FieldNode(id: dataID, name: "Stream data", offset: dataStart, length: dataEnd - dataStart, kind: .bytes,
                                    value: FieldText.bytes(dataEnd - dataStart),
-                                   note: streamNote ?? "The bytes of the stream, as stored: usually compressed, as its Filter says. Not decoded here."))
+                                   note: (streamNote.map { $0 + " " } ?? "") + "The bytes of the stream, as stored: usually compressed, as its Filter says. Open it to see them decoded.",
+                                   children: .deferred(DeferredChildren {
+                                       [decodedNode(id: dataID + "/decoded", source: source, range: dataStart..<dataEnd, dictionary: dictionary, number: number,
+                                                    type: type, document: document)]
+                                   }),
+                                   export: FieldExport(suggestedName: "object-\(number)-stream.\(rawExtension)", what: "Stream As Stored", content: .range(dataStart..<dataEnd))))
             let after = lexer.skipWhite(dataEnd)
             if lexer.keyword("endstream", at: after) {
                 nodes.append(FieldNode(id: id + "/endstream", name: "endstream", offset: after, length: 9, kind: .magic, value: "endstream"))
@@ -627,6 +711,107 @@ enum PDFParser: FormatParser {
             nodes.append(FieldNode(id: id + "/endobj", name: "endobj", offset: word, length: 6, kind: .magic, value: "endobj"))
         }
         return nodes
+    }
+
+    // MARK: Decoded streams
+
+    /// A stream, decoded: what it says, or why it could not be. It covers the stream's bytes in the file, as what it
+    /// says is made from them; an object stream's objects are listed inside it.
+    private static func decodedNode(id: String, source: ByteSource, range: Range<Int64>, dictionary: PDFValue, number: Int64, type: String?,
+                                    document: DocumentFacts) -> FieldNode {
+        let stored = range.upperBound - range.lowerBound
+        if document.encrypted, type != "XRef" {
+            return FieldNode(id: id, name: "Decoded", offset: range.lowerBound, length: stored, kind: .bytes, value: "not decoded",
+                             note: "The file is encrypted, so its streams are scrambled and cannot be decoded without its key.")
+        }
+        let decoded = PDFFilters.decode(source, range: range, dictionary: dictionary)
+        if let format = decoded.leftEncoded.flatMap({ PDFFilters.formats[$0] }), decoded.failure == nil {
+            return FieldNode(id: id, name: "Decoded", offset: range.lowerBound, length: stored, kind: .bytes,
+                             value: format + (decoded.applied.isEmpty ? ", stored as it is" : ""),
+                             note: decoded.applied.isEmpty
+                                ? "These bytes are \(format) file, as they are: save the stream to open it."
+                                : "Once \(decoded.applied.joined(separator: " then ")) is undone, \(FieldText.bytes(Int64(decoded.bytes.count))) of \(format) are left, which is not decoded further.")
+        }
+        let identity = FormatDetector.identify(head: Array(decoded.bytes.prefix(4096)), length: Int64(decoded.bytes.count))
+        let shown = preview(decoded.bytes, identity: identity)
+        let name = decoded.applied.isEmpty && decoded.failure == nil ? "Content" : "Decoded"
+        var note: String
+        if let failure = decoded.failure {
+            note = failure + (decoded.bytes.isEmpty ? "" : " The first \(FieldText.bytes(Int64(decoded.bytes.count))) are shown.")
+        } else if decoded.applied.isEmpty {
+            note = "The stream has no filter: these are its bytes as they are."
+        } else {
+            note = "\(decoded.applied.joined(separator: " then ")): \(FieldText.bytes(Int64(decoded.bytes.count))) from \(FieldText.bytes(stored))."
+        }
+        if let identity, !["text", "script"].contains(identity.id) { note += " Decoded, it looks like \(identity.name)." }
+        var children: FieldNode.Children = .none
+        if type == "ObjStm", decoded.failure == nil, let packed = packedObjects(decoded.bytes, dictionary: dictionary) {
+            let bytes = decoded.bytes
+            children = .list(packed.prefix(1000).enumerated().map { index, item in
+                let text = String(decoding: bytes[item.range].prefix(120).map { isWhite($0) ? 0x20 : HexGeometry.textByte($0) }, as: UTF8.self)
+                return FieldNode(id: id + "/packed\(index + 1)", name: "Object \(item.number)", offset: range.lowerBound, length: stored, kind: .text,
+                                 value: text.trimmingCharacters(in: .whitespaces) + (item.range.count > 120 ? "…" : ""),
+                                 note: "Stored compressed in this object stream: \(FieldText.bytes(Int64(item.range.count))) of it, once decoded.")
+            })
+        }
+        let what = type == "EmbeddedFile" ? "attachment" : "decoded"
+        let export = FieldExport(suggestedName: "object-\(number)-\(what).\(FieldExport.fileExtension(forFormat: identity?.id))", what: "Decoded Stream", content: .made {
+            let full = PDFFilters.decode(source, range: range, dictionary: dictionary, limit: exportLimit)
+            if let failure = full.failure { return .failure(FieldExport.Failure(words: failure)) }
+            return .success(full.bytes)
+        })
+        return FieldNode(id: id, name: name, offset: range.lowerBound, length: stored, kind: decoded.failure != nil ? .problem : (shown.isText ? .text : .bytes),
+                         value: shown.text, note: note, children: children, export: export)
+    }
+
+    /// The objects packed into a decoded object stream: each one's number and where its bytes are in what was decoded.
+    /// Nil if the stream's header does not add up.
+    static func packedObjects(_ decoded: [UInt8], dictionary: PDFValue) -> [(number: Int64, range: Range<Int>)]? {
+        guard let count = dictionary["N"]?.integerValue, let first = dictionary["First"]?.integerValue,
+              count >= 0, count <= 100_000, first >= 0, first <= Int64(decoded.count) else { return nil }
+        var pairs: [(Int64, Int64)] = []
+        var position = 0
+        for _ in 0..<count {
+            var reader = PDFValueReader(decoded, at: position)
+            guard case .integer(let number)? = reader.value(), case .integer(let offset)? = reader.value(), offset >= 0,
+                  reader.position <= Int(first) else { return nil }
+            pairs.append((number, offset))
+            position = reader.position
+        }
+        var out: [(number: Int64, range: Range<Int>)] = []
+        for (index, pair) in pairs.enumerated() {
+            let start = first + pair.1
+            let end = index + 1 < pairs.count ? first + pairs[index + 1].1 : Int64(decoded.count)
+            guard start <= end, end <= Int64(decoded.count) else { return nil }
+            out.append((pair.0, Int(start)..<Int(end)))
+        }
+        return out
+    }
+
+    /// A line for what decoded bytes are: the start of them as text, what format they look like, or their first bytes in hex.
+    static func preview(_ bytes: [UInt8], identity: FormatIdentity?) -> (text: String, isText: Bool) {
+        if bytes.isEmpty { return ("empty", false) }
+        if let identity, !["text", "script", "xml", "html", "rtf", "ps"].contains(identity.id) {
+            return ("\(identity.name) · \(FieldText.bytes(Int64(bytes.count)))", false)
+        }
+        let sample = bytes.prefix(512)
+        let readable = sample.filter { ($0 >= 0x20 && $0 < 0x7F) || $0 >= 0x80 || isWhite($0) }.count
+        if readable * 100 >= sample.count * 95 {
+            var text = ""
+            var lastWasSpace = false
+            for byte in bytes.prefix(200) {
+                if isWhite(byte) {
+                    if !lastWasSpace { text += " " }
+                    lastWasSpace = true
+                } else {
+                    text += String(UnicodeScalar(HexGeometry.textByte(byte)))
+                    lastWasSpace = false
+                }
+            }
+            return (text.trimmingCharacters(in: .whitespaces) + (bytes.count > 200 ? "…" : ""), true)
+        }
+        let hex = bytes.prefix(24).map { String(format: "%02X", $0) }.joined(separator: " ")
+        return (hex + (bytes.count > 24 ? " …" : "") + " · \(FieldText.bytes(Int64(bytes.count)))", false)
     }
 
     // MARK: Dictionaries
