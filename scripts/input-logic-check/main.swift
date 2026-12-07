@@ -22326,5 +22326,361 @@ func checkNetworkCapture() {
 }
 checkNetworkCapture()
 
+// Postman import: a collection becomes one .http file that reads back as the same
+// requests; credentials never land in the file; what isn't carried over is named.
+func checkPostmanImport() {
+    func collection(_ json: String) -> PostmanImport.Collection? {
+        try? PostmanImport.collection(from: Data(json.utf8)).get()
+    }
+    func problem(_ json: String) -> String? {
+        if case .failure(let problem) = PostmanImport.collection(from: Data(json.utf8)) { return problem.message }
+        return nil
+    }
+
+    let sample = #"""
+    {
+      "info": {"name": "Pet Store", "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"},
+      "variable": [
+        {"key": "baseUrl", "value": "https://api.example.com"},
+        {"key": "apiToken", "value": "s3cr3t-value-1234567890"},
+        {"key": "off", "value": "x", "disabled": true},
+        {"key": "has space", "value": "x"}
+      ],
+      "auth": {"type": "bearer", "bearer": [{"key": "token", "value": "{{accessToken}}", "type": "string"}]},
+      "event": [{"listen": "prerequest", "script": {"exec": ["pm.environment.set('a', 1);"]}}],
+      "item": [
+        {"name": "Pets", "item": [
+          {"name": "List pets", "request": {
+            "method": "GET",
+            "header": [{"key": "Accept", "value": "application/json"}, {"key": "X-Off", "value": "1", "disabled": true}],
+            "url": {"raw": "{{baseUrl}}/pets?limit=10", "host": ["{{baseUrl}}"], "path": ["pets"], "query": [{"key": "limit", "value": "10"}]}
+          }},
+          {"name": "Get pet", "request": {
+            "method": "GET",
+            "url": {"raw": "{{baseUrl}}/pets/:petId", "variable": [{"key": "petId", "value": "42"}]},
+            "auth": {"type": "noauth"}
+          }},
+          {"name": "Create pet", "event": [{"listen": "test", "script": {"exec": ["pm.test('ok', () => {});"]}}], "request": {
+            "method": "POST",
+            "header": [],
+            "body": {"mode": "raw", "raw": "{\n  \"name\": \"Rex\",\n  \"id\": \"{{$guid}}\"\n}\n", "options": {"raw": {"language": "json"}}},
+            "url": "{{baseUrl}}/pets"
+          }}
+        ]},
+        {"name": "Login", "request": {
+          "method": "POST",
+          "auth": {"type": "basic", "basic": [{"key": "username", "value": "ada"}, {"key": "password", "value": "hunter2"}]},
+          "body": {"mode": "urlencoded", "urlencoded": [{"key": "grant type", "value": "pass&word"}, {"key": "user", "value": "{{user name}}"}, {"key": "skip", "value": "1", "disabled": true}]},
+          "url": "{{baseUrl}}/login"
+        }},
+        {"name": "Literal token", "request": {
+          "method": "GET",
+          "auth": {"type": "bearer", "bearer": [{"key": "token", "value": "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.abcdefghijk"}]},
+          "url": "{{baseUrl}}/me"
+        }},
+        {"name": "Key in query", "request": {
+          "method": "GET",
+          "auth": {"type": "apikey", "apikey": [{"key": "key", "value": "api_key"}, {"key": "value", "value": "{{key}}"}, {"key": "in", "value": "query"}]},
+          "url": "{{baseUrl}}/search?q=a"
+        }},
+        {"name": "Upload", "request": {
+          "method": "POST",
+          "body": {"mode": "formdata", "formdata": [{"key": "f", "type": "file", "src": "/tmp/x"}]},
+          "url": "{{baseUrl}}/upload"
+        }},
+        {"name": "Query", "request": {
+          "method": "POST",
+          "body": {"mode": "graphql", "graphql": {"query": "{ pets { name } }", "variables": ""}},
+          "url": "{{baseUrl}}/graphql"
+        }},
+        {"name": "Signed", "request": {"method": "GET", "auth": {"type": "awsv4", "awsv4": []}, "url": "{{baseUrl}}/s3"}},
+        {"name": "Breaks the file", "request": {"method": "POST", "body": {"mode": "raw", "raw": "a\n### not a separator\nb"}, "url": "{{baseUrl}}/x"}},
+        {"name": "Random", "request": {"method": "GET", "url": "{{baseUrl}}/r?e={{$randomEmail}}&n={{$randomInt}}"}},
+        {"name": "Address only", "request": "https://example.com/plain"}
+      ]
+    }
+    """#
+
+    check(PostmanImport.kind(of: Data(sample.utf8)) == .collection, "a v2.1 collection is recognised")
+    guard let imported = collection(sample) else {
+        check(false, "the sample collection imports")
+        return
+    }
+    let file = HTTPFile(text: imported.text)
+    let byName = Dictionary(file.requests.map { ($0.name ?? "", $0) }, uniquingKeysWith: { a, _ in a })
+    check(imported.name == "Pet Store", "the collection's name: \(imported.name)")
+    check(imported.requestCount == file.requests.count && imported.requestCount == 11, "eleven of twelve requests are written, and read back: \(imported.requestCount), \(file.requests.count)")
+    check(file.variables.map(\.name) == ["baseUrl"], "only the plain collection variable is a file variable: \(file.variables.map(\.name))")
+    check(!imported.text.contains("s3cr3t") && !imported.text.contains("hunter2") && !imported.text.contains("eyJhbGci"), "no credential from the collection is in the file")
+    check(imported.text.hasPrefix("# Imported from the Postman collection “Pet Store”."), "the file says where it came from")
+
+    let list = byName["Pets / List pets"]
+    check(list?.method == "GET" && list?.url == "{{baseUrl}}/pets?limit=10", "a folder's name prefixes its requests, and the raw address is kept")
+    check(list?.headers.map(\.name) == ["Accept", "Authorization"], "a switched-off header is left out, and the collection's sign-in is inherited: \(String(describing: list?.headers))")
+    check(list?.headers.last?.value == "Bearer {{accessToken}}", "a token written as a {{variable}} is kept as it is")
+    check(byName["Pets / Get pet"]?.url == "{{baseUrl}}/pets/42", "a path variable is filled in from its value")
+    check(byName["Pets / Get pet"]?.headers.isEmpty == true, "noauth turns the inherited sign-in off")
+    let create = byName["Pets / Create pet"]
+    check(create?.body == "{\n  \"name\": \"Rex\",\n  \"id\": \"{{$guid}}\"\n}", "a raw body is kept, without the line break at its end: \(String(describing: create?.body))")
+    check(create?.headers.contains(HTTPFile.Request.Header(name: "Content-Type", value: "application/json")) == true, "a JSON body gets the type Postman would send")
+    let login = byName["Login"]
+    check(login?.headers.contains(HTTPFile.Request.Header(name: "Authorization", value: "Basic {{basicAuth}}")) == true, "Basic sign-in becomes a placeholder, never the password")
+    check(login?.body == "grant%20type=pass%26word&user={{user name}}", "a form body is encoded, its {{variables}} left whole: \(String(describing: login?.body))")
+    check(login?.headers.contains(HTTPFile.Request.Header(name: "Content-Type", value: "application/x-www-form-urlencoded")) == true, "a form body gets its type")
+    check(byName["Literal token"]?.headers.first?.value == "Bearer {{token}}", "a literal bearer token becomes {{token}}")
+    check(byName["Key in query"]?.url == "{{baseUrl}}/search?q=a&api_key={{key}}", "an API key sent in the query is added to it: \(String(describing: byName["Key in query"]?.url))")
+    check(byName["Upload"]?.body == nil && byName["Upload"] != nil, "a multipart request is kept, without its body")
+    check(byName["Query"]?.body == "{\"query\": \"{ pets { name } }\", \"variables\": {}}", "a GraphQL body is sent as JSON: \(String(describing: byName["Query"]?.body))")
+    check(byName["Breaks the file"] == nil, "a body with a line that would end the request is left out, not written")
+    check(byName["Address only"]?.url == "https://example.com/plain" && byName["Address only"]?.method == "GET", "a request written as an address alone is a GET")
+
+    let notes = imported.notes.joined(separator: "\n")
+    check(notes.contains("1 request left out — “Breaks the file”"), "a request left out is named: \(notes)")
+    check(notes.contains("{{token}}") && notes.contains("{{basicAuth}}"), "each placeholder is explained")
+    check(notes.contains("apiToken"), "a collection variable that looks like a credential is named as left out")
+    check(notes.contains("has space"), "a variable name a .http file can't hold is named")
+    check(notes.contains("2 scripts"), "scripts at every level are counted: \(notes)")
+    check(notes.contains("1 header switched off"), "switched-off headers are counted")
+    check(notes.contains("1 multipart form body"), "multipart bodies are counted")
+    check(notes.contains("awsv4"), "an unsupported sign-in is named")
+    check(notes.contains("$randomEmail") && !notes.contains("$randomInt") && !notes.contains("$guid"), "only random values this app doesn't fill in are named")
+
+    // Postman's address made of parts, with no raw.
+    let parts = collection(#"{"info": {"name": "P"}, "item": [{"name": "a", "request": {"method": "get", "url": {"protocol": "https", "host": ["api", "example", "com"], "port": "8443", "path": ["v1", ":id"], "query": [{"key": "a", "value": "1"}, {"key": "b", "value": "2", "disabled": true}], "variable": [{"key": "id"}]}}}]}"#)
+    check(HTTPFile(text: parts?.text ?? "").requests.first?.url == "https://api.example.com:8443/v1/{{id}}?a=1", "an address is put together from its parts, a path variable with no value as {{id}}: \(String(describing: HTTPFile(text: parts?.text ?? "").requests.first?.url))")
+    check(HTTPFile(text: parts?.text ?? "").requests.first?.method == "GET", "a method is written in capitals")
+    check(PostmanImport.fillingPathVariables("http://localhost:8080/a/:b?x=:b", ["b": "1"]) == "http://localhost:8080/a/1?x=:b", "a port and the query are not path variables")
+
+    // Format v2.0 writes a sign-in's values as an object, not a list.
+    let v20 = collection(#"{"info": {"name": "Old", "schema": "https://schema.getpostman.com/json/collection/v2.0.0/collection.json"}, "item": [{"name": "a", "request": {"method": "GET", "url": "https://x.test/a", "auth": {"type": "bearer", "bearer": {"token": "{{t}}"}}}}, {"name": "b", "request": {"method": "GET", "url": "https://x.test/b", "auth": {"type": "apikey", "apikey": {"key": "X-Key", "value": "literal-key-value"}}}}]}"#)
+    let v20File = HTTPFile(text: v20?.text ?? "")
+    check(v20File.requests.first?.headers == [HTTPFile.Request.Header(name: "Authorization", value: "Bearer {{t}}")], "a v2.0 bearer token, as an object")
+    check(v20File.requests.last?.headers == [HTTPFile.Request.Header(name: "X-Key", value: "{{apiKey}}")] && v20?.text.contains("literal-key-value") == false, "a v2.0 API key in a header, its literal value kept out")
+
+    // Problems.
+    check(problem("not json")?.hasPrefix("This isn't valid JSON") == true, "not JSON is refused")
+    check(problem(#"{"info": {}, "requests": [], "order": []}"#)?.contains("v1") == true, "the v1 format is named")
+    check(problem(#"{"info": {"name": "x"}, "item": []}"#) == "There are no requests in this collection.", "an empty collection is refused")
+    check(problem(#"{"info": {"name": "x"}, "item": [{"name": "n", "request": {"method": "M-SEARCH", "url": "http://x"}}]}"#)?.contains("method") == true, "a method a .http file can't hold is the reason given")
+    check(PostmanImport.kind(of: Data("[]".utf8)) == nil && PostmanImport.kind(of: Data("{}".utf8)) == nil, "neither an array nor an empty object is an export")
+
+    // Environments.
+    let environmentJSON = #"""
+    {"id": "1", "name": "Staging (EU)", "_postman_variable_scope": "environment", "values": [
+      {"key": "baseUrl", "value": "https://staging.example.eu/v1", "type": "default", "enabled": true},
+      {"key": "token", "value": "abc", "type": "secret", "enabled": true},
+      {"key": "clientSecret", "value": "plain", "type": "default", "enabled": true},
+      {"key": "region", "value": "eu", "enabled": true},
+      {"key": "old", "value": "1", "enabled": false},
+      {"key": "a b", "value": "1", "enabled": true},
+      {"key": "ref", "value": "{{token}}", "enabled": true}
+    ]}
+    """#
+    check(PostmanImport.kind(of: Data(environmentJSON.utf8)) == .environment, "an environment export is recognised")
+    if let environment = try? PostmanImport.environment(from: Data(environmentJSON.utf8)).get() {
+        check(environment.suggestedName == "Staging-EU", "the name becomes one the file can hold: \(environment.suggestedName)")
+        check(environment.variables.map(\.name) == ["baseUrl", "token", "clientSecret", "region", "ref"], "values switched off and unusable names are left out")
+        check(environment.variables.filter(\.isSecret).map(\.name) == ["token", "clientSecret"], "a Postman secret and a value named like one are secrets; a {{reference}} is not")
+        check(environment.hosts == ["staging.example.eu"], "secrets are meant for the hosts of the environment's addresses")
+        check(environment.notes.contains { $0.contains("a b") } && environment.notes.contains { $0.hasPrefix("1 value switched off") }, "what was left out is named")
+    } else {
+        check(false, "the environment imports")
+    }
+    check(PostmanImport.usableEnvironmentName("  ") == "imported" && PostmanImport.usableEnvironmentName("dev") == "dev", "an environment always gets a usable name")
+
+    // Small rules.
+    check(PostmanImport.isTemplateOnly("{{a}}") && PostmanImport.isTemplateOnly(" {{a}}{{b}} ") && !PostmanImport.isTemplateOnly("Bearer {{a}}") && !PostmanImport.isTemplateOnly("abc") && !PostmanImport.isTemplateOnly("{{a"), "what counts as nothing but variables")
+    check(PostmanImport.looksSecret(name: "password", value: "x") && PostmanImport.looksSecret(name: "gh", value: "ghp_" + String(repeating: "a", count: 36)) && !PostmanImport.looksSecret(name: "baseUrl", value: "https://x") && !PostmanImport.looksSecret(name: "token", value: ""), "what looks like a credential")
+    check(PostmanImport.dynamicVariables(in: "{{$randomInt 1 5}} {{a}} {{$guid}} {{$randomInt}}") == ["$randomInt", "$guid"], "dynamic names, once each")
+    check(PostmanImport.jsonString("a\"b\\c\n\u{1}") == "\"a\\\"b\\\\c\\n\\u0001\"", "a JSON string literal")
+}
+checkPostmanImport()
+
+// Certificate export (HTTP/CertificateExport.swift): a chain as one PEM file, file names, and a
+// PKCS #12 trust store. The key derivation is held to RFC 7292's published vectors; the store's
+// bytes are pinned to a file that openssl (MAC verified) and keytool (two trustedCertEntry rows)
+// both read when the check was written.
+func checkCertificateExport() {
+    func hex(_ bytes: [UInt8]) -> String { bytes.map { String(format: "%02X", $0) }.joined() }
+    func bytes(_ hex: String) -> [UInt8] { stride(from: 0, to: hex.count, by: 2).map { UInt8(hex.dropFirst($0).prefix(2), radix: 16)! } }
+    guard let leafData = Data(base64Encoded: "MIIBkDCCATagAwIBAgIUKDGs4VyA9YW7DBdutHtS3hxDICYwCgYIKoZIzj0EAwIwFzEVMBMGA1UEAwwMVGVzdCBSb290IENBMB4XDTI2MTIwMTE2MDMyMloXDTI2MTIxMTE2MDMyMlowFDESMBAGA1UEAwwJbGVhZi50ZXN0MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAElD3banwXSJGWk+ITJd+dV5hInhuNnn/dsQN57fhVAFXi1I2epcVtR+4Be1JH8vr1hfQnEHXi3GCykUCJMNBIPaNjMGEwFAYDVR0RBA0wC4IJbGVhZi50ZXN0MAkGA1UdEwQCMAAwHQYDVR0OBBYEFBGrll3qRldKRGbveh3UFRahaXxPMB8GA1UdIwQYMBaAFI1IBdsyK4BhFXSnMXfNgdL6pbCOMAoGCCqGSM49BAMCA0gAMEUCIQDCuYwfY4lxU1W48V1mS4iaUJlGWDwpUq+Dp5wkt+f2UwIgDJBsMf3tunyD54vVJyCVO4p5UOPpWZwrwsOH5jdnp7E="), let caData = Data(base64Encoded: "MIIBhDCCASmgAwIBAgIUM/VzlneCWI+yl4k2m1Iv8qoXBbEwCgYIKoZIzj0EAwIwFzEVMBMGA1UEAwwMVGVzdCBSb290IENBMB4XDTI2MTIwMTE2MDMyMloXDTM2MTEyODE2MDMyMlowFzEVMBMGA1UEAwwMVGVzdCBSb290IENBMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEEZf7SyeJqW6d0UzA5PjReG+c+wpYkQEhki3Tfd4aYbDm8zhFBRS4ujotMvTH4QYOmxerwlfRqiqm+sAHVSX5VaNTMFEwHQYDVR0OBBYEFI1IBdsyK4BhFXSnMXfNgdL6pbCOMB8GA1UdIwQYMBaAFI1IBdsyK4BhFXSnMXfNgdL6pbCOMA8GA1UdEwEB/wQFMAMBAf8wCgYIKoZIzj0EAwIDSQAwRgIhAOdosvDFZzP9Api0mM2FvKvdNaKVSAsv/Mz2rYm4TDbKAiEA7aw0615wui0cYW//2wxL4ZNc/kLMzF1HC0ssi6BouWk="),
+          case .success(let leaf) = X509Certificate.parse(Array(leafData)), case .success(let ca) = X509Certificate.parse(Array(caData)) else {
+        check(false, "the two certificates made with openssl read"); return
+    }
+
+    // PEM, and names.
+    let pem = CertificateExport.pemChain([leaf, ca])
+    check(X509Certificate.derBlocks(fromPEM: pem) == [leaf.der, ca.der], "a chain's PEM reads back as the chain, in order")
+    check(pem.components(separatedBy: "-----BEGIN CERTIFICATE-----").count == 3 && pem.hasSuffix("-----END CERTIFICATE-----\n"), "one PEM block for each certificate")
+    check(CertificateExport.pemChain([]) == "", "no chain, no text")
+    check(CertificateExport.fileStem(leaf) == "leaf.test" && CertificateExport.fileStem(ca) == "Test Root CA", "a file is named for its certificate")
+    check(CertificateExport.aliases([leaf, ca, ca]) == ["leaf.test", "Test Root CA", "Test Root CA (2)"], "names in a trust store are unique: \(CertificateExport.aliases([leaf, ca, ca]))")
+
+    // RFC 7292 key derivation over SHA-1: the published vectors.
+    check(hex(CertificateExport.pkcs12Key(password: "smeg", salt: bytes("0A58CF64530D823F"), iterations: 1, id: 1, length: 24)) == "8AAAE6297B6CB04642AB5B077851284EB7128F1A2A7FBCA3", "PKCS #12 key, id 1")
+    check(hex(CertificateExport.pkcs12Key(password: "smeg", salt: bytes("0A58CF64530D823F"), iterations: 1, id: 2, length: 8)) == "79993DFE048D3B76", "PKCS #12 key, id 2")
+    check(hex(CertificateExport.pkcs12Key(password: "smeg", salt: bytes("3D83C0E4546AC140"), iterations: 1, id: 3, length: 20)) == "8D967D88F6CAA9D714800AB3D48051D63F73A312", "PKCS #12 key, id 3 (the integrity key)")
+
+    // The trust store.
+    guard let store = CertificateExport.pkcs12TrustStore([leaf, ca], password: "changeit", salt: Array("saltsalt".utf8), iterations: 2048) else {
+        check(false, "a trust store is made"); return
+    }
+    check(store.count == 1126 && hex(DigestAlgorithm.sha256.digest(store)).lowercased() == "083fe14076129de74833699d76d60ced44c65a38c35c598d8c17f41696812ad7",
+          "the trust store's bytes are those openssl and keytool read: \(store.count) bytes")
+    if case .success(let nodes) = ASN1.parse(store), nodes.count == 1 {
+        check(nodes[0].isUniversal(16) && nodes[0].isConstructed && nodes[0].totalLength == store.count && nodes[0].children.count == 3, "a trust store is one DER SEQUENCE of three parts, nothing after it")
+    } else {
+        check(false, "a trust store parses as DER")
+    }
+    check(CertificateExport.pkcs12TrustStore([leaf], password: "changeit", salt: [1]) != CertificateExport.pkcs12TrustStore([leaf], password: "changeit", salt: [2]), "the salt changes the file")
+    check(CertificateExport.pkcs12TrustStore([], password: "changeit", salt: [1]) == nil, "no certificates, no trust store")
+    check(CertificateExport.pkcs12TrustStore([leaf], password: "", salt: [1]) == nil, "no trust store with an empty password")
+    check(CertificateExport.pkcs12TrustStore([leaf], password: "pässwort", salt: [1]) == nil, "no trust store with a password Java refuses")
+    check(CertificateExport.isUsablePassword("changeit") && CertificateExport.isUsablePassword("a b!~") && !CertificateExport.isUsablePassword("") && !CertificateExport.isUsablePassword("tab\there") && !CertificateExport.isUsablePassword("€uro"), "which passwords every tool opens")
+}
+checkCertificateExport()
+
+// Addresses in scripts and stylesheets (HTTP/ScriptLinks.swift): string literals that are written as
+// addresses, read and never run; comments, patterns and sentences left alone; url() and @import in CSS,
+// relative to the stylesheet. Extract and the site explorer both use it.
+func checkScriptLinks() {
+    let base = URL(string: "https://app.example.com/static/js/main.js")!
+    let script = #"""
+    import { a } from "./util.js";
+    import b from '../lib/b.mjs';
+    import React from "react";
+    const API = "https://api.example.com/v2";
+    fetch("/api/v1/users?active=1").then(r => r.json());
+    axios.post('/api/v1/login', body);
+    const url = `/api/v1/users/${id}/posts`;
+    const fixed = `/health`;
+    const built = `${base}/x`;
+    // fetch("/commented/out")
+    /* fetch("/also/commented") */
+    const re = /"[^"]*"/g;
+    const type = "text/html";
+    const sentence = "/ is the root";
+    const pattern = "/^a+$/";
+    const tag = "</div>";
+    const escaped = "\/escaped\/path";
+    const proto = "//cdn.example.com/x.js";
+    const twice = "/api/v1/login";
+    const mail = "mailto:a@example.com";
+    const multi = "a
+    "/after/broken/line";
+    """#
+    let found = ScriptLinks.addresses(in: Data(script.utf8), kind: .javaScript, base: base)
+    check(found == [
+        "https://app.example.com/static/js/util.js",
+        "https://app.example.com/static/lib/b.mjs",
+        "https://api.example.com/v2",
+        "https://app.example.com/api/v1/users?active=1",
+        "https://app.example.com/api/v1/login",
+        "https://app.example.com/api/v1/users/",
+        "https://app.example.com/health",
+        "https://app.example.com/escaped/path",
+        "https://app.example.com/after/broken/line",
+    ], "a script's addresses, in order, once each: \(found)")
+
+    check(ScriptLinks.isCandidate("/api") && ScriptLinks.isCandidate("/_next/data/x.json") && ScriptLinks.isCandidate("./x") && ScriptLinks.isCandidate("https://a.test/b"),
+          "paths, module paths and addresses are candidates")
+    check(!ScriptLinks.isCandidate("/") && !ScriptLinks.isCandidate("//x") && !ScriptLinks.isCandidate("/>") && !ScriptLinks.isCandidate("/\\d+/")
+          && !ScriptLinks.isCandidate("/a b") && !ScriptLinks.isCandidate("/(a|b)") && !ScriptLinks.isCandidate("react") && !ScriptLinks.isCandidate("https://"),
+          "the root alone, protocol-relative, markup, patterns, sentences and bare names are not")
+
+    // Stylesheets.
+    let css = #"""
+    @import "theme.css";
+    @import url('print.css') print;
+    /* background: url(/commented.png); */
+    .a { background: url( "../img/a.png" ) no-repeat; }
+    .b { background-image: url(/img/b.svg#icon); }
+    .c { background: url(data:image/png;base64,AAAA); }
+    @font-face { src: url('https://fonts.example.com/f.woff2') format("woff2"); }
+    """#
+    let styles = ScriptLinks.addresses(in: Data(css.utf8), kind: .css, base: URL(string: "https://app.example.com/static/css/site.css")!)
+    check(styles == [
+        "https://app.example.com/static/css/theme.css",
+        "https://app.example.com/static/css/print.css",
+        "https://app.example.com/static/img/a.png",
+        "https://app.example.com/img/b.svg",
+        "https://fonts.example.com/f.woff2",
+    ], "a stylesheet's addresses, relative to it, data: and comments left out: \(styles)")
+
+    // What counts as a script or a stylesheet.
+    check(ScriptLinks.kind(mediaType: "application/javascript", path: "/x") == .javaScript && ScriptLinks.kind(mediaType: "text/javascript", path: "/") == .javaScript, "declared scripts")
+    check(ScriptLinks.kind(mediaType: "text/css", path: "/x") == .css, "a declared stylesheet")
+    check(ScriptLinks.kind(mediaType: "", path: "/a/app.mjs") == .javaScript && ScriptLinks.kind(mediaType: "text/plain", path: "/site.CSS") == .css, "the address decides when the type says nothing")
+    check(ScriptLinks.kind(mediaType: "text/html", path: "/app.js") == nil && ScriptLinks.kind(mediaType: "text/plain", path: "/notes.txt") == nil, "a type that says something else wins")
+
+    // Through the link scanner (the site explorer) and Extract.
+    check(ResponseLinkScanner.links(in: Data(script.utf8), contentKind: .other("application/javascript"), baseURL: base.absoluteString, contentType: "application/javascript; charset=utf-8") == found,
+          "the site explorer reads a script by its type")
+    check(ResponseLinkScanner.links(in: Data(script.utf8), contentKind: .plainText, baseURL: base.absoluteString).count == found.count,
+          "and by its address when no type is given")
+    check(ResponseLinkScanner.links(in: Data(script.utf8), contentKind: .plainText, baseURL: "https://app.example.com/readme.txt", contentType: "text/plain").isEmpty,
+          "plain text is not read as a script")
+    let extracted = ResponseExtractor.extract(body: Data(script.utf8), contentType: "text/javascript", url: base.absoluteString, kind: .plainText)
+    check(extracted.kindLabel == "JavaScript" && extracted.links.rows.count == found.count && extracted.note == nil, "Extract lists a script's addresses: \(extracted.kindLabel), \(extracted.links.rows.count)")
+    let quiet = ResponseExtractor.extract(body: Data("let a = 1;".utf8), contentType: "text/javascript", url: base.absoluteString, kind: .plainText)
+    check(quiet.links.isEmpty && quiet.note?.contains("builds while it runs") == true, "a script with no addresses says why there may still be some")
+    check(ResponseExtractor.extract(body: Data(css.utf8), contentType: "text/css", url: "https://app.example.com/a.css", kind: .plainText).kindLabel == "Stylesheet", "Extract reads a stylesheet")
+
+    // Division is not a regular expression; a regular expression's quotes are not strings.
+    let division = #"const half = total / 2; fetch("/after/division"); const r = /[/"]x/.test(s); go('/after/regex'); const q = (a) / b / c; f("/three")"#
+    check(ScriptLinks.addresses(in: Data(division.utf8), kind: .javaScript, base: base) == ["https://app.example.com/after/division", "https://app.example.com/after/regex", "https://app.example.com/three"],
+          "strings after division and after a pattern: \(ScriptLinks.addresses(in: Data(division.utf8), kind: .javaScript, base: base))")
+
+    // Hostile input ends.
+    check(ScriptLinks.addresses(in: Data("\"/a".utf8), kind: .javaScript, base: base) == ["https://app.example.com/a"], "a string cut off at the end of the file")
+    check(ScriptLinks.addresses(in: Data("`${`".utf8), kind: .javaScript, base: base).isEmpty && ScriptLinks.addresses(in: Data("/*".utf8), kind: .javaScript, base: base).isEmpty, "a template or comment cut off at the end")
+    let many = (0..<6_000).map { "\"/p\($0)\"" }.joined(separator: ";")
+    check(ScriptLinks.addresses(in: Data(many.utf8), kind: .javaScript, base: base).count == ScriptLinks.maxLinks, "no more than the limit")
+}
+checkScriptLinks()
+
+// Copy as Code (HTTP/HTTPCodeExport.swift): each language's string literal escapes what would end it or
+// run something, and each snippet carries the request as the builder holds it. Every snippet was run
+// against a local server sending the hostile body below when this was written: Python, Node, Go and
+// Swift all delivered it, and both headers, byte for byte.
+func checkCodeExport() {
+    let hostile = "a \"b\" \\ $HOME ${x} \\(y) `c` é 🎉\nnext\ttab\r\u{1}"
+    check(HTTPCodeExport.pythonString(hostile) == #""a \"b\" \\ $HOME ${x} \\(y) `c` é 🎉\nnext\ttab\r\x01""#, "a Python string: \(HTTPCodeExport.pythonString(hostile))")
+    check(HTTPCodeExport.jsString(hostile) == #""a \"b\" \\ $HOME ${x} \\(y) `c` é 🎉\nnext\ttab\r\u0001""#, "a JavaScript string: \(HTTPCodeExport.jsString(hostile))")
+    check(HTTPCodeExport.goString(hostile) == #""a \"b\" \\ $HOME ${x} \\(y) `c` é 🎉\nnext\ttab\r\x01""#, "a Go string: \(HTTPCodeExport.goString(hostile))")
+    check(HTTPCodeExport.swiftString(hostile) == #""a \"b\" \\ $HOME ${x} \\(y) `c` é 🎉\nnext\ttab\r\u{1}""#, "a Swift string: \(HTTPCodeExport.swiftString(hostile))")
+    check(HTTPCodeExport.jsString("\u{2028}") == "\"\\u2028\"" && HTTPCodeExport.pythonString("\u{2029}") == "\"\\u2029\"", "a line or paragraph separator is escaped where a parser could read it as a line break")
+    check(HTTPCodeExport.swiftString("\0") == #""\0""# && HTTPCodeExport.goString("\u{7F}") == #""\x7f""#, "NUL and DEL")
+
+    let spec = HTTPRequestSpec(method: HTTPMethod("POST"), url: "api.example.com/v1/items?a=1", headers: [
+        HTTPHeaderField(name: "Content-Type", value: "application/json"),
+        HTTPHeaderField(name: "X-Dup", value: "one"),
+        HTTPHeaderField(name: "x-dup", value: "two"),
+        HTTPHeaderField(name: "", value: "nameless"),
+    ], body: "{\"a\": 1}")
+    let python = HTTPCodeExport.code(for: spec, in: .python)
+    check(python.contains("\"https://api.example.com/v1/items?a=1\""), "an address with no scheme is the https one sending uses")
+    check(python.contains("\"X-Dup\": \"one, two\","), "Python's dict takes a header sent twice once, its values joined")
+    check(python.contains(#"data="{\"a\": 1}".encode("utf-8"),"#), "a Python body is sent as UTF-8 bytes")
+    check(!python.contains("nameless"), "a header with no name is not written")
+    let js = HTTPCodeExport.code(for: spec, in: .javaScript)
+    check(js.contains(#"    ["X-Dup", "one"],"#) && js.contains(#"    ["x-dup", "two"],"#), "fetch gets each header as a pair, repeats kept")
+    check(js.hasPrefix("const response = await fetch(\"https://api.example.com/v1/items?a=1\", {\n  method: \"POST\","), "fetch with its method")
+    let go = HTTPCodeExport.code(for: spec, in: .go)
+    check(go.contains("\t\"strings\"") && go.contains("body := strings.NewReader(") && go.contains("req.Header.Add(\"x-dup\", \"two\")"), "Go reads the body from a string and adds each header")
+    let swift = HTTPCodeExport.code(for: spec, in: .swift)
+    check(swift.contains("request.httpMethod = \"POST\"") && swift.contains("request.httpBody = Data(\"{\\\"a\\\": 1}\".utf8)"), "Swift sets the method and the body")
+
+    let bare = HTTPRequestSpec(method: .get, url: "https://example.com/", headers: [HTTPHeaderField(name: "Host", value: "other.test")], body: "")
+    let bareGo = HTTPCodeExport.code(for: bare, in: .go)
+    check(!bareGo.contains("strings") && bareGo.contains("http.NewRequest(\"GET\", \"https://example.com/\", nil)"), "no body: no reader, and nothing imported for one")
+    check(bareGo.contains("req.Host = \"other.test\"") && !bareGo.contains("Header.Add(\"Host\""), "Go is given Host the way it sends one")
+    check(!HTTPCodeExport.code(for: bare, in: .python).contains("data=") && !HTTPCodeExport.code(for: bare, in: .swift).contains("httpBody"), "an empty body is no body")
+    check(HTTPCodeExport.code(for: HTTPRequestSpec(method: .get, url: "https://x.test", headers: [], body: "b"), in: .javaScript).hasPrefix("// fetch refuses a body on a GET request"),
+          "fetch's refusal of a GET body is said, not hidden")
+    check(HTTPCodeExport.Language.allCases.map(\.title) == ["Python (requests)", "JavaScript (fetch)", "Go (net/http)", "Swift (URLSession)"], "the languages, as the menu lists them")
+}
+checkCodeExport()
+
 print("\(checks - failures)/\(checks) checks passed")
 exit(failures == 0 ? 0 : 1)

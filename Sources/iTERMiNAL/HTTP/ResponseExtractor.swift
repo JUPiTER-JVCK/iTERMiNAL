@@ -80,6 +80,20 @@ enum ResponseExtractor {
             return result
 
         case .plainText, .other:
+            // A script or a stylesheet: the addresses written out in it, read,
+            // never run.
+            if let script = ScriptLinks.kind(mediaType: mime, path: path) {
+                let found = ScriptLinks.addresses(in: body, kind: script, base: base)
+                result.kindLabel = script == .javaScript ? "JavaScript" : "Stylesheet"
+                result.languages = [.regex]
+                result.links = linkTable(found)
+                if found.isEmpty {
+                    result.note = script == .javaScript
+                        ? "No addresses are written out in this script's strings. One it builds while it runs can't be seen without running it, which this app doesn't do."
+                        : "This stylesheet points at nothing with url() or @import."
+                }
+                return result
+            }
             // CSV and TSV arrive as text, or as their own media type.
             let text = HTTPResponseFormatter.decodedText(body, contentType: contentType)
             let wantsDelimited = mime.contains("csv") || mime.contains("tab-separated") || path.hasSuffix(".csv") || path.hasSuffix(".tsv")

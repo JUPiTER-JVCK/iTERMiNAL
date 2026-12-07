@@ -40,6 +40,7 @@ struct HTTPCollectionsListView: View {
     @State private var query = ""
     @State private var collapsed: Set<String> = []
     @State private var deleting: (request: HTTPFile.Request, index: Int, file: URL)?
+    @State private var postmanImport: HTTPPostmanImport?
 
     var body: some View {
         let theme = Theme.current(for: colorScheme, themeID: appThemeID)
@@ -67,6 +68,8 @@ struct HTTPCollectionsListView: View {
             HStack(spacing: 12) {
                 Button("Add Folder…", action: addFolder)
                     .help("Use a folder of .http files as a collection. The files stay where they are.")
+                Button("Import…") { postmanImport = HTTPPostmanImport.choose() }
+                    .help("Import a Postman collection (v2.0 or v2.1) as a .http file, or a Postman environment into a collection's environments. You see what will be written before anything is.")
                 Spacer()
                 Button {
                     collections.reload()
@@ -82,6 +85,9 @@ struct HTTPCollectionsListView: View {
         }
         .background(theme.background)
         .onAppear { collections.reload() }
+        .sheet(item: $postmanImport) { pending in
+            HTTPPostmanImportSheet(pending: pending, preferredCollection: model.collectionID)
+        }
         .confirmationDialog(
             "Delete “\(deleting?.request.displayName ?? "")”?",
             isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),

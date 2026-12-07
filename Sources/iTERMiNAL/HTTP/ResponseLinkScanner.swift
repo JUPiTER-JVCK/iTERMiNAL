@@ -21,8 +21,10 @@ enum ResponseLinkScanner {
     static let maxScannedBytes = 2_000_000
 
     /// Absolute `http(s)` URLs found in `body`, resolved against `baseURL`,
-    /// fragments removed, without repeats, in order of appearance.
-    static func links(in body: Data, contentKind: HTTPContentKind, baseURL: String) -> [String] {
+    /// fragments removed, without repeats, in order of appearance. A script or
+    /// a stylesheet — by `contentType`, or by the address when the type says
+    /// nothing — is read by `ScriptLinks`.
+    static func links(in body: Data, contentKind: HTTPContentKind, baseURL: String, contentType: String? = nil) -> [String] {
         guard let base = URL(string: baseURL) else { return [] }
         let sample = body.count > maxScannedBytes ? body.prefix(maxScannedBytes) : body
         switch contentKind {
@@ -30,6 +32,10 @@ enum ResponseLinkScanner {
             return htmlLinks(String(decoding: sample, as: UTF8.self), base: base)
         case .json:
             return jsonLinks(Data(sample), base: base)
+        case .plainText, .other:
+            let mediaType = HTTPAddress.mediaType(fromContentType: contentType) ?? ""
+            guard let kind = ScriptLinks.kind(mediaType: mediaType, path: base.path) else { return [] }
+            return ScriptLinks.addresses(in: Data(sample), kind: kind, base: base)
         default:
             return []
         }
@@ -156,7 +162,7 @@ enum ResponseLinkScanner {
 
     /// `value` as an absolute http(s) URL with no fragment, or nil for
     /// anything else — `mailto:`, `javascript:`, `data:`, a bare `#anchor`.
-    private static func resolve(_ value: String, against base: URL) -> String? {
+    static func resolve(_ value: String, against base: URL) -> String? {
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, !trimmed.hasPrefix("#") else { return nil }
         // Not characters a written address contains. A value with any of them

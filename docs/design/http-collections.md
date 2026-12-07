@@ -218,8 +218,8 @@ which `api-lists-check.py` checks.
 
 - **Running scripts:** JetBrains' `> {% %}` response handlers and `< {% %}`
   pre-request scripts. They are preserved in the file and never run.
-- Importing Postman or Insomnia collections. cURL import already exists, and a
-  Postman v2.1 importer could follow on the same parser.
+- Importing Insomnia collections. (Postman collections and environments are
+  imported since: `HTTP/PostmanImport.swift`, below.)
 - **Run all requests in a file** as a test suite, with assertions.
 - Collections over SFTP, and sync between Macs. The folder is the unit of
   sharing, and git already shares folders.
@@ -262,4 +262,10 @@ which `api-lists-check.py` checks.
 - Which environment a collection uses, the list of folders, and which variables
   are secret (with their hosts) are kept in user defaults, on this Mac, and not
   in snapshots.
-
+- **Postman import came later**, in `HTTP/PostmanImport.swift` (Foundation only,
+  in the logic check) and the collections column's **Import…**. A collection
+  becomes one `.http` file; an environment goes through `HTTPCollections.set`, so
+  its secrets take the same Keychain-and-hosts path as one typed in the editor. A
+  credential the collection held as plain text is never written to the file: it
+  becomes a `{{placeholder}}` with a note. Each request is written, read back with
+  `HTTPFile`, and kept only if it reads back the same.
