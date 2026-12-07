@@ -179,6 +179,20 @@ struct CertificateChainView: View {
                     .font(.system(size: 11))
                     .foregroundStyle(theme.textSecondary)
             }
+            if !certificates.isEmpty {
+                HStack(spacing: 12) {
+                    Button("Copy Chain PEM") { copy(CertificateExport.pemChain(certificates)) }
+                        .help("Every certificate above as PEM, the server's own first")
+                    Menu("Export Chain") {
+                        Button("PEM, One File…", action: exportChainPEM)
+                        Button("PKCS #12 Trust Store…", action: exportTrustStore)
+                    }
+                    .menuStyle(.borderlessButton)
+                    .fixedSize()
+                    .help("The chain exactly as the server presented it. Nothing is fetched to complete it.")
+                }
+                .controlSize(.small)
+            }
         }
     }
 
@@ -244,6 +258,7 @@ struct CertificateChainView: View {
                         Button("Copy SHA-256") { copy(certificate.fingerprint(.sha256)) }
                         Button("Copy PEM") { copy(certificate.pem) }
                         Button("Export PEM…") { export(certificate) }
+                        Button("Export DER…") { exportDER(certificate) }
                         Button("Open in #HEX") { openInBytes(certificate) }
                     }
                     .controlSize(.small)
@@ -260,10 +275,50 @@ struct CertificateChainView: View {
     }
 
     private func export(_ certificate: X509Certificate) {
+        save(Data(certificate.pem.utf8), suggesting: CertificateExport.fileStem(certificate) + ".pem")
+    }
+
+    private func exportDER(_ certificate: X509Certificate) {
+        save(Data(certificate.der), suggesting: CertificateExport.fileStem(certificate) + ".der")
+    }
+
+    private func exportChainPEM() {
+        guard let leaf = certificates.first else { return }
+        save(Data(CertificateExport.pemChain(certificates).utf8), suggesting: CertificateExport.fileStem(leaf) + "-chain.pem")
+    }
+
+    /// The chain as a PKCS #12 trust store, after asking for its password.
+    private func exportTrustStore() {
+        guard let leaf = certificates.first else { return }
+        let alert = NSAlert()
+        alert.messageText = "Export a PKCS #12 Trust Store"
+        alert.informativeText = "The \(certificates.count == 1 ? "certificate" : "\(certificates.count) certificates"), marked as trusted, the way Java's keytool marks them. The file holds no private key: its password guards against changes, not against reading. \(CertificateExport.defaultPassword) is the password Java's own trust store uses. Letters, digits and ASCII symbols only: Java refuses any other character."
+        let field = NSTextField(string: CertificateExport.defaultPassword)
+        field.frame = NSRect(x: 0, y: 0, width: 260, height: 24)
+        alert.accessoryView = field
+        alert.addButton(withTitle: "Continue")
+        alert.addButton(withTitle: "Cancel")
+        alert.window.initialFirstResponder = field
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        let password = field.stringValue
+        var salt = [UInt8](repeating: 0, count: 16)
+        var generator = SystemRandomNumberGenerator()
+        for index in salt.indices { salt[index] = generator.next() }
+        guard let store = CertificateExport.pkcs12TrustStore(certificates, password: password, salt: salt) else {
+            let refusal = NSAlert()
+            refusal.messageText = "That password can't be used"
+            refusal.informativeText = "Use at least one character, and only letters, digits, spaces and ASCII symbols, so every tool can open the file."
+            refusal.runModal()
+            return
+        }
+        save(Data(store), suggesting: CertificateExport.fileStem(leaf) + "-truststore.p12")
+    }
+
+    private func save(_ data: Data, suggesting name: String) {
         let panel = NSSavePanel()
-        panel.nameFieldStringValue = (certificate.commonName ?? "certificate").replacingOccurrences(of: "*", with: "wildcard") + ".pem"
+        panel.nameFieldStringValue = name
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        try? Data(certificate.pem.utf8).write(to: url, options: .atomic)
+        try? data.write(to: url, options: .atomic)
     }
 
     /// The certificate's DER in the #HEX panel, whose structure view reads ASN.1.

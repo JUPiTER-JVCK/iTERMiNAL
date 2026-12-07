@@ -596,7 +596,7 @@ final class SiteExplorerModel: ObservableObject {
         let contentType = header(response, "content-type")
         let links = await Task.detached(priority: .userInitiated) { () -> [String] in
             let kind = HTTPResponseFormatter.classify(contentTypeHeader: contentType, sampleBytes: response.body.prefix(256))
-            return ResponseLinkScanner.links(in: response.body, contentKind: kind, baseURL: response.finalURL)
+            return ResponseLinkScanner.links(in: response.body, contentKind: kind, baseURL: response.finalURL, contentType: contentType)
         }.value
         var added = 0
         if tree?.insert(url: response.finalURL, provenance: .discovered) == .added { added += 1 }

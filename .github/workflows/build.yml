@@ -172,6 +172,7 @@ jobs:
             Sources/iTERMiNAL/HTTP/NetworkCapture.swift \
             Sources/iTERMiNAL/HTTP/ConnectionInspection.swift \
             Sources/iTERMiNAL/HTTP/X509Certificate.swift \
+            Sources/iTERMiNAL/HTTP/CertificateExport.swift \
             Sources/iTERMiNAL/Data/DataNode.swift \
             Sources/iTERMiNAL/Data/TOMLParser.swift \
             Sources/iTERMiNAL/Data/YAMLParser.swift \
@@ -183,12 +184,15 @@ jobs:
             Sources/iTERMiNAL/HTTP/HTTPEnvironmentFile.swift \
             Sources/iTERMiNAL/HTTP/HTTPRequestTools.swift \
             Sources/iTERMiNAL/HTTP/HTTPHeaderCatalog.swift \
+            Sources/iTERMiNAL/HTTP/HTTPCodeExport.swift \
             Sources/iTERMiNAL/HTTP/CurlImport.swift \
+            Sources/iTERMiNAL/HTTP/PostmanImport.swift \
             Sources/iTERMiNAL/HTTP/HTTPDraft.swift \
             Sources/iTERMiNAL/Panels/HTTPHistoryStore.swift \
             Sources/iTERMiNAL/HTTP/RobotsTxtParser.swift \
             Sources/iTERMiNAL/HTTP/SitemapParser.swift \
             Sources/iTERMiNAL/HTTP/ResponseLinkScanner.swift \
+            Sources/iTERMiNAL/HTTP/ScriptLinks.swift \
             Sources/iTERMiNAL/HTTP/SitePathTree.swift \
             Sources/iTERMiNAL/HTTP/SiteExplorerCommands.swift \
             Sources/iTERMiNAL/HTTP/HTMLEntities.swift \

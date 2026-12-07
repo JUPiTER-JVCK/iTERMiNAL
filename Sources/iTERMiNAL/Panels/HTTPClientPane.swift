@@ -337,6 +337,19 @@ final class HTTPClientModel: ObservableObject, Identifiable {
         return HTTPMessage.curlCommand(for: spec)
     }
 
+    /// "Copy as Code": the request "Copy as cURL" gives, as code in `language`,
+    /// as written or filled in — which is said in the same way.
+    func codeSnippet(_ language: HTTPCodeExport.Language, filledIn: Bool) -> String? {
+        guard filledIn else { return HTTPCodeExport.code(for: builderSpec, in: language) }
+        let note = builderNote
+        guard let (spec, _) = prepared() else { return nil }
+        builderNote = note
+        if HTTPTemplate.hasVariables(builderSpec) {
+            builderNote = "Copied with its variables filled in. Anything secret in it is on the clipboard as it is."
+        }
+        return HTTPCodeExport.code(for: spec, in: language)
+    }
+
     // MARK: Collections
 
     /// The builder as a `.http` file would hold it. Rows switched off are left
@@ -864,6 +877,16 @@ struct HTTPClientPaneView: View {
                 Button("Map This Site", action: mapSite)
                 Button("Copy as cURL") { copyAsCURL(filledIn: false) }
                 Button("Copy as cURL, Variables Filled In") { copyAsCURL(filledIn: true) }
+                Menu("Copy as Code") {
+                    ForEach(HTTPCodeExport.Language.allCases) { language in
+                        Button(language.title) { copyAsCode(language, filledIn: false) }
+                    }
+                    Section("Variables Filled In") {
+                        ForEach(HTTPCodeExport.Language.allCases) { language in
+                            Button(language.title) { copyAsCode(language, filledIn: true) }
+                        }
+                    }
+                }
                 Button("Paste cURL", action: model.pasteCurl)
             } label: {
                 Image(systemName: "ellipsis.circle")
@@ -956,6 +979,12 @@ struct HTTPClientPaneView: View {
         guard let command = model.curlCommand(filledIn: filledIn) else { return }
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(command, forType: .string)
+    }
+
+    private func copyAsCode(_ language: HTTPCodeExport.Language, filledIn: Bool) {
+        guard let code = model.codeSnippet(language, filledIn: filledIn) else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(code, forType: .string)
     }
 
     private func save() {

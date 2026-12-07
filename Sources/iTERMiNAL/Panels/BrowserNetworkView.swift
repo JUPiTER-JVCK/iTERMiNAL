@@ -152,6 +152,14 @@ struct BrowserNetworkSheet: View {
                 NetworkEntryActions.copy(NetworkEntryActions.curl(entry))
                 note = "Copied as a cURL command."
             }
+            Menu("Copy as Code") {
+                ForEach(HTTPCodeExport.Language.allCases) { language in
+                    Button(language.title) {
+                        NetworkEntryActions.copy(HTTPCodeExport.code(for: entry.requestSpec, in: language))
+                        note = "Copied as \(language.title) code."
+                    }
+                }
+            }
             Menu("Network Tools") {
                 tool("nmap — this port", NetworkTools.nmapCommand(for: entry.url))
                 tool("nmap — this host", NetworkTools.nmapHostCommand(for: entry.url))

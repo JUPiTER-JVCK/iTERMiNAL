@@ -707,7 +707,14 @@ A tour of the app in thirty-four pictures, in five groups.
   first, read field by field (names covered, validity, key, usages, where to
   check revocation, Certificate Transparency timestamps counted), whether they
   cover the host asked for, the system's verdict in its own words, fingerprints,
-  and PEM to copy or save or open in the #HEX panel. The verdict is recorded and
+  and PEM or DER to copy or save or open in the #HEX panel. **Copy Chain PEM**
+  and **Export Chain** take the whole chain at once: as one PEM file, or as a
+  PKCS #12 trust store that Java's `keytool` and `openssl pkcs12` both read — each
+  certificate marked as trusted, the way `keytool` marks one it imports, and no
+  private key, since there is none to hold. Its password (`changeit`, Java's own,
+  unless you change it; ASCII only, because Java refuses anything else) guards
+  against changes, not against reading. The chain is exactly the one the server
+  presented: nothing is fetched to complete it. The verdict is recorded and
   never changed: the request is trusted or refused exactly as before. Last, notes
   on the response's security headers — HSTS, CSP, framing, `nosniff`, cookies by
   name and flags, never their values — which are notes, not a grade. A padlock
@@ -740,7 +747,30 @@ A tour of the app in thirty-four pictures, in five groups.
   `< ./file` sends a text file beside the `.http` file, never one outside its
   folder. **Copy as cURL** copies the request as written; **Copy as cURL,
   Variables Filled In** copies it as it would be sent, secrets and all, and says
-  so. Design: [`docs/design/http-collections.md`](docs/design/http-collections.md).
+  so. **Copy as Code** does the same as a Python (`requests`), JavaScript
+  (`fetch`), Go (`net/http`) or Swift (`URLSession`) snippet that prints the
+  status and the body, every value escaped as that language's string literal; the
+  browser's Network view offers it beside Copy as cURL. Design:
+  [`docs/design/http-collections.md`](docs/design/http-collections.md).
+
+  *Importing from Postman.* **Import…**, under the collections, reads a Postman
+  collection (v2.0 or v2.1, exported as JSON) into one `.http` file in a
+  collection you choose, or a Postman environment into a collection's
+  `http-client.env.json`. A sheet shows what will be written, and where, before
+  anything is; nothing is sent. Folders become part of each request's name, and
+  `{{variables}}`, path variables, raw, form and GraphQL bodies, and Bearer, Basic
+  and API-key sign-in come across. **Credentials do not go into the file**: a token,
+  password or key the collection held as plain text becomes `{{token}}`,
+  `{{basicAuth}}` or `{{apiKey}}`, with a note to set it in an environment, as a
+  secret, and a collection variable that looks like a credential is left out the
+  same way. An environment's secrets — Postman's own, and values named or shaped
+  like one — go to the Keychain, sent only to the hosts you list (filled in from
+  the environment's addresses). What is not carried over is listed, never dropped
+  in silence: scripts (this app runs none), multipart and file bodies, other
+  sign-in schemes, switched-off headers, and Postman's random-data variables. Each
+  request is read back after it is written, and one whose body has a line the
+  `.http` format would read as something else is left out, with its name, rather
+  than corrupting the file.
 
   *Building a request.* The method menu's **Other…** takes any method
   (`PROPFIND`, `REPORT`), refusing one with a space or other character that
@@ -2321,8 +2351,10 @@ followed a few levels, a few at a time), and the page you entered. `ls`,
 - **Bounded.** Four sitemaps at a time, at most 40 files, three levels deep,
   25,000 paths per `open`; responses stop at the HTTP client's size limit.
   `.gz` sitemaps are not read.
-- **Lossy where it says so.** Links come from `href`/`src` in HTML and from
-  URL-shaped strings in JSON — not scripts, and `<base>` is ignored. A
+- **Lossy where it says so.** Links come from `href`/`src` in HTML, from
+  URL-shaped strings in JSON, and from the addresses written out in a script or a
+  stylesheet ([Extract](#extract) says how) — read, never run — and `<base>` is
+  ignored. A
   server with directory listings on shows up as ordinary links. Settings →
   HTTP Client can switch link-reading off, leaving only what is declared.
 - **robots.txt rules are prefixes**, shown as the site wrote them;
@@ -2358,7 +2390,15 @@ something in them:
 
 **For data**, a JSON array of objects, a CSV or TSV file, an RSS or Atom feed
 and a sitemap each become a table (**Records**), and any other response lists
-the addresses found in it.
+the addresses found in it. **A script or a stylesheet** — by its type, or by its
+`.js`, `.mjs` or `.css` ending when the type says nothing — lists the addresses
+written out in it: in a script, string literals that are a web address, a path
+from the site's root (`"/api/v1/users"`) or a module path (`"./util.js"`), and a
+template literal up to its first `${` when that ends in `/`; comments and regular
+expressions are skipped. In a stylesheet, `url(…)` and `@import`, relative to the
+stylesheet, `data:` left out. It is read, never run, so an address a script
+builds while it runs is missed, and a string that only looks like a path is
+listed.
 
 **Query** asks the response a question of your own, in the language a scraper
 would use:
