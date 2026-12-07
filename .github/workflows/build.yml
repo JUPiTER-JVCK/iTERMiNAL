@@ -283,6 +283,10 @@ jobs:
             Sources/iTERMiNAL/Bytes/OffsetExpression.swift \
             Sources/iTERMiNAL/Bytes/ByteInterpreter.swift \
             Sources/iTERMiNAL/Bytes/ByteExport.swift \
+            Sources/iTERMiNAL/Bytes/ByteStrings.swift \
+            Sources/iTERMiNAL/Bytes/NumberSearch.swift \
+            Sources/iTERMiNAL/Bytes/ByteCompare.swift \
+            Sources/iTERMiNAL/Bytes/ByteBookmarks.swift \
             Sources/iTERMiNAL/Bytes/Structure/FieldNode.swift \
             Sources/iTERMiNAL/Bytes/Structure/CRC32.swift \
             Sources/iTERMiNAL/Bytes/Structure/FieldList.swift \
@@ -322,6 +326,7 @@ jobs:
             Sources/iTERMiNAL/Bytes/Map/ByteMapAnalyzer.swift \
             Sources/iTERMiNAL/Bytes/Map/ByteMapText.swift \
             Sources/iTERMiNAL/Bytes/Map/ByteMapRaster.swift \
+            Sources/iTERMiNAL/Bytes/Map/DigramAnalysis.swift \
             Sources/iTERMiNAL/ByteTools/BigNumber.swift \
             Sources/iTERMiNAL/ByteTools/ByteFormats.swift \
             Sources/iTERMiNAL/ByteTools/Punycode.swift \

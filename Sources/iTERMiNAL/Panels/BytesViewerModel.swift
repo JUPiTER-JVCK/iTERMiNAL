@@ -5,7 +5,41 @@ import AppKit
 /// the file's format says they make up, as a map of what kind of bytes are where, or as
 /// the files found inside the file.
 enum BytesMode: String, CaseIterable, Hashable {
-    case hex, bits, structure, map, files
+    case hex, bits, structure, map, files, strings, compare, bookmarks
+}
+
+/// Where the Strings outlook has got to with the open file.
+enum StringsState {
+    case idle
+    case scanning(Double)
+    case ready(StringScan)
+}
+
+/// Where a comparison with another file has got to.
+enum CompareState {
+    case idle
+    case comparing(Double)
+    case ready(ByteComparison)
+    case failed(String)
+}
+
+/// Where the Map's picture of byte pairs has got to.
+enum DigramState {
+    case idle
+    case counting(Double)
+    case ready(DigramCounts, CGImage?)
+}
+
+/// The hashes of the bytes that were selected when they were asked for.
+struct SelectionHashes: Equatable {
+    struct Line: Equatable, Identifiable {
+        let title: String
+        let value: String
+        var id: String { title }
+    }
+
+    let range: Range<Int64>
+    let lines: [Line]
 }
 
 /// Where the Files outlook has got to with the open file.
@@ -140,6 +174,23 @@ final class BytesViewerModel: ObservableObject {
     enum FindKind: String, CaseIterable {
         case hex
         case text
+        case number
+    }
+
+    /// For a number: the type it is stored as, its byte order, and whether it is only looked for where a value of
+    /// the type would be aligned.
+    @Published var findNumberKind: NumberQuery.Kind = NumberQuery.Kind(rawValue: UserDefaults.standard.string(forKey: "bytes.findNumberKind") ?? "") ?? .int32 {
+        didSet {
+            UserDefaults.standard.set(findNumberKind.rawValue, forKey: "bytes.findNumberKind")
+            findStatus = nil
+            lastMatch = nil
+        }
+    }
+    @Published var findNumberBigEndian: Bool = BytesViewerModel.storedFlag("bytes.findNumberBigEndian", default: false) {
+        didSet { UserDefaults.standard.set(findNumberBigEndian, forKey: "bytes.findNumberBigEndian") }
+    }
+    @Published var findNumberAligned: Bool = BytesViewerModel.storedFlag("bytes.findNumberAligned", default: false) {
+        didSet { UserDefaults.standard.set(findNumberAligned, forKey: "bytes.findNumberAligned") }
     }
 
     @Published private(set) var showsFind = false
@@ -217,12 +268,61 @@ final class BytesViewerModel: ObservableObject {
     /// The file the last Open in #HEX of a part wrote, removed when the next one is.
     private var extractedFile: URL?
 
+    // MARK: Strings
+
+    /// The runs of text in the file. Like the look for files inside, it reads the whole file, so it waits to be looked at.
+    @Published private(set) var strings: StringsState = .idle
+    private var stringsCancellation: ParseCancellation?
+    /// What the list of strings is cut down to.
+    @Published var stringsFilter = ""
+    /// The fewest characters a run must have to be listed.
+    @Published var stringsMinLength: Int = BytesViewerModel.storedInt("bytes.stringsMinLength", default: 4) {
+        didSet {
+            UserDefaults.standard.set(stringsMinLength, forKey: "bytes.stringsMinLength")
+            guard stringsMinLength != oldValue else { return }
+            resetStrings()
+            if mode == .strings { startStringsIfNeeded() }
+        }
+    }
+
+    // MARK: Comparing
+
+    /// The file the open one is compared with, byte for byte.
+    @Published private(set) var compareURL: URL?
+    @Published private(set) var comparison: CompareState = .idle
+    private var compareSource: FileByteSource?
+    private var compareCancellation: ParseCancellation?
+
+    // MARK: Bookmarks
+
+    /// The open file's bookmarks, kept between launches by the file's path.
+    @Published private(set) var bookmarks: [ByteBookmark] = []
+    private lazy var bookmarkStore = ByteBookmarks.load(from: .standard)
+
+    // MARK: Byte pairs
+
+    /// Whether the Map shows which byte follows which, in place of the file laid out.
+    @Published var mapShowsPairs: Bool = BytesViewerModel.storedFlag("bytes.mapShowsPairs", default: false) {
+        didSet {
+            UserDefaults.standard.set(mapShowsPairs, forKey: "bytes.mapShowsPairs")
+            if mapShowsPairs, mode == .map { startDigramIfNeeded() }
+        }
+    }
+    @Published private(set) var digram: DigramState = .idle
+    private var digramCancellation: ParseCancellation?
+
+    // MARK: Hashes
+
+    @Published private(set) var selectionHashes: SelectionHashes?
+    @Published private(set) var isHashing = false
+    /// The most bytes hashed at once: they are read into memory to be hashed.
+    static let hashLimit: Int64 = 64 << 20
+
     @Published var mode: BytesMode = BytesViewerModel.storedMode() {
         didSet {
             UserDefaults.standard.set(mode.rawValue, forKey: "bytes.mode")
             if mode == .structure { followSelection(scroll: true) }
-            if mode == .map { startMapIfNeeded() }
-            if mode == .files { startEmbeddedIfNeeded() }
+            startPassesForMode()
         }
     }
     /// The base of the cells in the Hex outlook; Bits is always binary.
@@ -254,6 +354,11 @@ final class BytesViewerModel: ObservableObject {
 
     /// The bytes the inspector reads: the start of the selection, and no more than
     /// the longest text it will decode.
+    /// The bytes at `range`, as the dump shows them.
+    func inspectedRange(_ range: Range<Int64>) -> [UInt8] {
+        buffer?.read(range) ?? []
+    }
+
     func inspectedBytes() -> [UInt8] {
         guard let buffer, let selection else { return [] }
         let end = min(selection.upperBound + 1, selection.lowerBound + Int64(ByteInterpreter.maxTextBytes))
@@ -286,10 +391,10 @@ final class BytesViewerModel: ObservableObject {
             reveal = BytesRevealRequest(offset: 0, centered: false)
             startStructure(source)
             openedSource = source
-            resetMap()
-            resetEmbedded()
-            if mode == .map { startMapIfNeeded() }
-            if mode == .files { startEmbeddedIfNeeded() }
+            resetPasses()
+            bookmarks = bookmarkStore.bookmarks(for: ByteBookmarks.fileKey(url))
+            selectionHashes = nil
+            startPassesForMode()
         case .failure(let why):
             refusal = BytesRefusal(name: url.lastPathComponent, why: why)
         }
@@ -299,8 +404,10 @@ final class BytesViewerModel: ObservableObject {
         parseCancellation?.cancel()
         parseCancellation = nil
         openedSource = nil
-        resetMap()
-        resetEmbedded()
+        resetPasses()
+        stopComparing()
+        bookmarks = []
+        selectionHashes = nil
         exportNote = nil
         buffer = nil
         if let extracted = extractedFile {
@@ -457,6 +564,308 @@ final class BytesViewerModel: ObservableObject {
         let end = min(max(offset + max(length, 1) - 1, first), last)
         selection = ByteSelection(anchor: first, head: end)
         reveal = BytesRevealRequest(offset: first, centered: true)
+    }
+
+    // MARK: Passes over the whole file
+
+    /// Forgets what every pass over the file found, and stops any under way: the file, or the edits over it, changed.
+    private func resetPasses() {
+        resetMap()
+        resetEmbedded()
+        resetStrings()
+        resetComparison()
+        resetDigram()
+    }
+
+    /// Begins the pass the outlook shown is made from, if it is not made or being made.
+    private func startPassesForMode() {
+        switch mode {
+        case .map:
+            startMapIfNeeded()
+            if mapShowsPairs { startDigramIfNeeded() }
+        case .files: startEmbeddedIfNeeded()
+        case .strings: startStringsIfNeeded()
+        case .compare: startComparisonIfNeeded()
+        case .hex, .bits, .structure, .bookmarks: break
+        }
+    }
+
+    /// What a pass reads: the edits over the file when there are any; else a source of its own, without a cache,
+    /// so that its reads do not push out of the shared one the pages the dump is showing; else, when the file on
+    /// disk is no longer the one opened, the shared source, which still holds what the dump shows.
+    private static func passSource(shared: FileByteSource, edited: ByteSource?) -> ByteSource {
+        if let edited { return edited }
+        if case .success(let own) = FileByteSource.opening(path: shared.path, caching: false), own.identity == shared.identity {
+            return own
+        }
+        return shared
+    }
+
+    /// A progress callback for a pass that says how far it has got at most every 80 ms.
+    private static func throttled(_ deliver: @escaping (Double) -> Void) -> (Double) -> Void {
+        var last = DispatchTime.now().uptimeNanoseconds
+        return { fraction in
+            let now = DispatchTime.now().uptimeNanoseconds
+            guard now - last > 80_000_000 else { return }
+            last = now
+            DispatchQueue.main.async { deliver(fraction) }
+        }
+    }
+
+    // MARK: Strings
+
+    private func resetStrings() {
+        stringsCancellation?.cancel()
+        stringsCancellation = nil
+        strings = .idle
+    }
+
+    private func startStringsIfNeeded() {
+        guard case .idle = strings, let shared = openedSource else { return }
+        let token = ParseCancellation()
+        stringsCancellation = token
+        strings = .scanning(0)
+        let edited: ByteSource? = buffer.flatMap { $0.isDirty ? EditedBytesSource($0) : nil }
+        let options = StringScanner.Options(minLength: max(2, min(stringsMinLength, 64)))
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let source = BytesViewerModel.passSource(shared: shared, edited: edited)
+            let progress = BytesViewerModel.throttled { fraction in
+                guard let self, !token.isCancelled, case .scanning = self.strings else { return }
+                self.strings = .scanning(fraction)
+            }
+            let scan = StringScanner.scan(source, options: options, isCancelled: { token.isCancelled }, progress: progress)
+            DispatchQueue.main.async {
+                guard let self, !token.isCancelled else { return }
+                self.strings = .ready(scan)
+            }
+        }
+    }
+
+    // MARK: Comparing
+
+    /// Asks for a file to compare the open one with.
+    func chooseCompareFile() {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.message = "Choose a file to compare \(fileName) with"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        compare(with: url)
+    }
+
+    func compare(with url: URL) {
+        switch FileByteSource.opening(path: url.path) {
+        case .success(let source):
+            compareSource = source
+            compareURL = url
+            resetComparison()
+            startComparisonIfNeeded()
+        case .failure(let why):
+            compareSource = nil
+            compareURL = nil
+            resetComparison()
+            comparison = .failed(BytesFilePolicy.message(why, name: url.lastPathComponent))
+        }
+    }
+
+    func stopComparing() {
+        compareSource = nil
+        compareURL = nil
+        resetComparison()
+    }
+
+    private func resetComparison() {
+        compareCancellation?.cancel()
+        compareCancellation = nil
+        comparison = .idle
+    }
+
+    private func startComparisonIfNeeded() {
+        guard case .idle = comparison, let other = compareSource, let buffer else { return }
+        let token = ParseCancellation()
+        compareCancellation = token
+        comparison = .comparing(0)
+        let mine = EditedBytesSource(buffer)
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let progress = BytesViewerModel.throttled { fraction in
+                guard let self, !token.isCancelled, case .comparing = self.comparison else { return }
+                self.comparison = .comparing(fraction)
+            }
+            let result = ByteComparer.compare(mine, other, isCancelled: { token.isCancelled }, progress: progress)
+            DispatchQueue.main.async {
+                guard let self, !token.isCancelled else { return }
+                self.comparison = .ready(result)
+            }
+        }
+    }
+
+    /// The bytes of the other file at `range`, to show beside these.
+    func comparedBytes(_ range: Range<Int64>) -> [UInt8] {
+        compareSource?.read(range) ?? []
+    }
+
+    /// Selects the next run of differences after the cursor, round to the first.
+    func nextDifference() {
+        guard case .ready(let result) = comparison, let run = result.next(after: selection?.lowerBound ?? -1) else { return }
+        selectRange(offset: run.lowerBound, length: run.upperBound - run.lowerBound)
+    }
+
+    func previousDifference() {
+        guard case .ready(let result) = comparison, let run = result.previous(before: selection?.lowerBound ?? 0) else { return }
+        selectRange(offset: run.lowerBound, length: run.upperBound - run.lowerBound)
+    }
+
+    // MARK: Bookmarks
+
+    /// Bookmarks the selection.
+    func addBookmark() {
+        guard let selection, fileURL != nil else { return }
+        bookmarks.append(ByteBookmarks.make(offset: selection.lowerBound, length: selection.count, after: bookmarks))
+        saveBookmarks()
+    }
+
+    func renameBookmark(_ id: UUID, to name: String) {
+        guard let index = bookmarks.firstIndex(where: { $0.id == id }) else { return }
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        bookmarks[index].name = trimmed.isEmpty
+            ? ByteBookmarks.defaultName(offset: bookmarks[index].offset, length: bookmarks[index].length)
+            : String(trimmed.prefix(200))
+        saveBookmarks()
+    }
+
+    func recolorBookmark(_ id: UUID, to color: Int) {
+        guard let index = bookmarks.firstIndex(where: { $0.id == id }), ByteBookmarks.palette.indices.contains(color) else { return }
+        bookmarks[index].color = color
+        saveBookmarks()
+    }
+
+    func removeBookmark(_ id: UUID) {
+        bookmarks.removeAll { $0.id == id }
+        saveBookmarks()
+    }
+
+    func showBookmark(_ bookmark: ByteBookmark) {
+        selectRange(offset: bookmark.offset, length: bookmark.length)
+        if mode == .structure { followSelection(scroll: true) }
+    }
+
+    func nextBookmark() {
+        guard let mark = ByteBookmarks.next(after: selection?.lowerBound ?? -1, in: ByteBookmarks.within(bookmarks, length: length)) else { return }
+        showBookmark(mark)
+    }
+
+    func previousBookmark() {
+        guard let mark = ByteBookmarks.previous(before: selection?.lowerBound ?? 0, in: ByteBookmarks.within(bookmarks, length: length)) else { return }
+        showBookmark(mark)
+    }
+
+    private func saveBookmarks() {
+        guard let url = fileURL else { return }
+        bookmarkStore.set(bookmarks, for: ByteBookmarks.fileKey(url))
+        ByteBookmarks.save(bookmarkStore, to: .standard)
+    }
+
+    /// What the dump colours: the bookmarks, and in the Compare outlook the bytes that differ.
+    var gridMarks: [HexGridMark] {
+        var marks = ByteBookmarks.within(bookmarks, length: length).map {
+            HexGridMark(range: $0.range, color: HexGridMark.color(ByteBookmarks.palette[$0.color % ByteBookmarks.palette.count]))
+        }
+        if mode == .compare, case .ready(let result) = comparison {
+            let differs = HexGridMark.color(0xFF453A)
+            marks += result.runs.map { HexGridMark(range: $0, color: differs) }
+            if let extra = result.extra, extra.lowerBound < length {
+                marks.append(HexGridMark(range: extra, color: HexGridMark.color(0xFF9F0A)))
+            }
+        }
+        return marks
+    }
+
+    // MARK: Byte pairs
+
+    private func resetDigram() {
+        digramCancellation?.cancel()
+        digramCancellation = nil
+        digram = .idle
+    }
+
+    private func startDigramIfNeeded() {
+        guard case .idle = digram, let shared = openedSource else { return }
+        let token = ParseCancellation()
+        digramCancellation = token
+        digram = .counting(0)
+        let edited: ByteSource? = buffer.flatMap { $0.isDirty ? EditedBytesSource($0) : nil }
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let source = BytesViewerModel.passSource(shared: shared, edited: edited)
+            let progress = BytesViewerModel.throttled { fraction in
+                guard let self, !token.isCancelled, case .counting = self.digram else { return }
+                self.digram = .counting(fraction)
+            }
+            let counts = DigramAnalyzer.count(source, isCancelled: { token.isCancelled }, progress: progress)
+            let image = counts.flatMap { BytesViewerModel.image(rgba: DigramAnalyzer.pixels($0), side: 256) }
+            DispatchQueue.main.async {
+                guard let self, !token.isCancelled else { return }
+                if let counts {
+                    self.digram = .ready(counts, image)
+                } else {
+                    self.digram = .idle
+                    self.mapShowsPairs = false
+                }
+            }
+        }
+    }
+
+    private static func image(rgba pixels: [UInt8], side: Int) -> CGImage? {
+        guard pixels.count == side * side * 4, let provider = CGDataProvider(data: Data(pixels) as CFData) else { return nil }
+        return CGImage(width: side, height: side, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: side * 4,
+                       space: CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB(),
+                       bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue),
+                       provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
+    }
+
+    // MARK: Hashing and sending the selection
+
+    /// Hashes the selection in the background: MD5, SHA-1, SHA-256, SHA-512 and CRC-32.
+    func hashSelection() {
+        guard let buffer, let selection, !isHashing else { return }
+        guard selection.count <= BytesViewerModel.hashLimit else {
+            notice = "That is more than can be hashed here at once: \(BytesViewerModel.hashLimit >> 20) MB. Select less."
+            return
+        }
+        isHashing = true
+        let source = EditedBytesSource(buffer)
+        let range = selection.range
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let bytes = source.read(range)
+            let lines = [DigestAlgorithm.md5, .sha1, .sha256, .sha512, .crc32].map { algorithm in
+                SelectionHashes.Line(title: algorithm.title, value: algorithm.digest(bytes).map { String(format: "%02x", $0) }.joined())
+            }
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.isHashing = false
+                self.selectionHashes = SelectionHashes(range: range, lines: lines)
+            }
+        }
+    }
+
+    func dismissHashes() {
+        selectionHashes = nil
+    }
+
+    /// The tools of the Bytes panel the selection is offered to.
+    static let sendTools: [ByteTool] = [.universal, .hashes, .hexdump, .textConverter, .base64, .float, .bitsAndBytes, .asn1, .timestamp, .xorCiphers]
+
+    /// Opens the Bytes panel on `tool`, starting from the selected bytes.
+    func sendSelection(to tool: ByteTool) {
+        guard let buffer, let selection else { return }
+        guard selection.count <= Int64(ByteTool.carryLimit) else {
+            notice = "Bytes takes up to \(ByteTool.carryLimit.formatted()) bytes at a time: select fewer, or save them and open the file."
+            return
+        }
+        let bytes = buffer.read(selection.range)
+        if !WorkspaceStore.shared.sendToByteTools(bytes, tool: tool) {
+            notice = "\(tool.title) cannot start from these \(bytes.count) bytes."
+        }
     }
 
     // MARK: Saving a part of the file
@@ -841,14 +1250,13 @@ final class BytesViewerModel: ObservableObject {
         findStatus = nil
         // The map is of the bytes as they were too. It is made again with the tree, when the typing stops,
         // and not once for every key.
-        resetMap()
-        resetEmbedded()
+        resetPasses()
+        selectionHashes = nil
         reparseWork?.cancel()
         let work = DispatchWorkItem { [weak self] in
             guard let self, let buffer = self.buffer else { return }
             self.startStructure(EditedBytesSource(buffer), keepingView: true)
-            if self.mode == .map { self.startMapIfNeeded() }
-            if self.mode == .files { self.startEmbeddedIfNeeded() }
+            self.startPassesForMode()
         }
         reparseWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: work)
@@ -924,10 +1332,8 @@ final class BytesViewerModel: ObservableObject {
             case .patchedCopy(let changed): savedNote = "Saved: \(FieldText.bytes(changed)) changed"
             case .rewritten: savedNote = "Saved"
             }
-            resetMap()
-            resetEmbedded()
-            if mode == .map { startMapIfNeeded() }
-            if mode == .files { startEmbeddedIfNeeded() }
+            resetPasses()
+            startPassesForMode()
             startStructure(fresh, keepingView: true)
         case .failure:
             notice = "\(fileName) was saved, but could not be opened again."
@@ -971,18 +1377,29 @@ final class BytesViewerModel: ObservableObject {
     /// The file is read in the background a megabyte at a time, so a search of a big file can be stopped by searching again.
     private func find(_ direction: SearchDirection) {
         guard let buffer else { return }
-        let made: Result<SearchPattern, SearchPattern.Failure>
-        switch findKind {
-        case .hex: made = SearchPattern.hex(findText)
-        case .text: made = SearchPattern.text(findText, encoding: findEncoding, ignoresCase: findIgnoresCase)
+        // What is looked for: bytes, or a number in a type.
+        enum Sought {
+            case bytes(SearchPattern)
+            case number(NumberQuery)
         }
-        let pattern: SearchPattern
-        switch made {
-        case .success(let value):
-            pattern = value
-        case .failure(let failure):
-            findStatus = SearchPattern.message(failure)
-            return
+        let sought: Sought
+        if findKind == .number {
+            switch NumberQuery.parse(findText, kind: findNumberKind, bigEndian: findNumberBigEndian, aligned: findNumberAligned) {
+            case .success(let query): sought = .number(query)
+            case .failure(let failure):
+                findStatus = NumberQuery.message(failure, kind: findNumberKind)
+                return
+            }
+        } else {
+            let made = findKind == .hex
+                ? SearchPattern.hex(findText)
+                : SearchPattern.text(findText, encoding: findEncoding, ignoresCase: findIgnoresCase)
+            switch made {
+            case .success(let value): sought = .bytes(value)
+            case .failure(let failure):
+                findStatus = SearchPattern.message(failure)
+                return
+            }
         }
         cancelFind()
         let token = ParseCancellation()
@@ -1001,19 +1418,24 @@ final class BytesViewerModel: ObservableObject {
         let source = EditedBytesSource(buffer)
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             var lastReport = DispatchTime.now().uptimeNanoseconds
-            let outcome = ByteSearcher.find(
-                pattern, in: source, startingAt: start, direction: direction, wraps: true,
-                isCancelled: { token.isCancelled },
-                progress: { fraction in
-                    let now = DispatchTime.now().uptimeNanoseconds
-                    guard now - lastReport > 80_000_000 else { return }
-                    lastReport = now
-                    DispatchQueue.main.async {
-                        guard let self, !token.isCancelled, self.findProgress != nil else { return }
-                        self.findProgress = fraction
-                    }
+            let report: (Double) -> Void = { fraction in
+                let now = DispatchTime.now().uptimeNanoseconds
+                guard now - lastReport > 80_000_000 else { return }
+                lastReport = now
+                DispatchQueue.main.async {
+                    guard let self, !token.isCancelled, self.findProgress != nil else { return }
+                    self.findProgress = fraction
                 }
-            )
+            }
+            let outcome: SearchOutcome
+            switch sought {
+            case .bytes(let pattern):
+                outcome = ByteSearcher.find(pattern, in: source, startingAt: start, direction: direction, wraps: true,
+                                            isCancelled: { token.isCancelled }, progress: report)
+            case .number(let query):
+                outcome = NumberSearcher.find(query, in: source, startingAt: start, direction: direction, wraps: true,
+                                              isCancelled: { token.isCancelled }, progress: report)
+            }
             DispatchQueue.main.async {
                 guard let self, !token.isCancelled else { return }
                 self.findCancellation = nil
@@ -1064,11 +1486,11 @@ final class BytesViewerModel: ObservableObject {
 
     // MARK: What was chosen last time
 
-    private static func storedFlag(_ key: String, default value: Bool) -> Bool {
+    fileprivate static func storedFlag(_ key: String, default value: Bool) -> Bool {
         UserDefaults.standard.object(forKey: key) as? Bool ?? value
     }
 
-    private static func storedInt(_ key: String, default value: Int) -> Int {
+    fileprivate static func storedInt(_ key: String, default value: Int) -> Int {
         UserDefaults.standard.object(forKey: key) as? Int ?? value
     }
 

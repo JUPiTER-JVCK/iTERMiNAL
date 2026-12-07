@@ -11754,6 +11754,213 @@ func checkEmbeddedFilesCost() {
 }
 checkEmbeddedFilesCost()
 
+func checkByteStrings() {
+    // Made by strings_fx.py: bits of text between bytes that are never text, and a small program gcc made.
+    let bytes = structureBytes("8e1897b80648656c6c6f2c20776f726c640ea91161626393af7461620968657265206f6b07a58004109c9a570069006400650020004c00450020007400650078007400088310ab0042004500200077006900640065009b07ad1481b57f454c4602010100000000000000000002003e000100000040014000000000004000000000000000d801000000000000000000004000380004004000060005000100000005000000200100000000000020014000000000002001400000000000540000000000000054000000000000000800000000000000040000000400000020010000000000002001400000000000200140000000000020000000000000002000000000000000080000000000000053e574640400000020010000000000002001400000000000200140000000000020000000000000002000000000000000080000000000000051e5746406000000000000000000000000000000000000000000000000000000000000000000000000000000000000001000000000000000040000001000000005000000474e5500020000c0040000000300000000000000f30f1efaebfe00001400000000000000017a5200017810011b0c070890010000100000001c000000d8ffffff06000000000000004743433a20285562756e74752031332e332e302d367562756e7475327e32342e30342e31292031332e332e3000002e7368737472746162002e6e6f74652e676e752e70726f7065727479002e74657874002e65685f6672616d65002e636f6d6d656e7400000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000b0000000700000002000000000000002001400000000000200100000000000020000000000000000000000000000000080000000000000000000000000000001e00000001000000060000000000000040014000000000004001000000000000060000000000000000000000000000000100000000000000000000000000000024000000010000000200000000000000480140000000000048010000000000002c000000000000000000000000000000080000000000000000000000000000002e000000010000003000000000000000000000000000000074010000000000002d00000000000000000000000000000001000000000000000100000000000000010000000300000000000000000000000000000000000000a1010000000000003700000000000000000000000000000001000000000000000000000000000000b5af07aeaf787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878970681")
+    let scan = StringScanner.scan(DataByteSource(bytes))
+    let narrow = scan.strings.filter { $0.encoding == .ascii || $0.encoding == .utf8 }
+    let wide = scan.strings.filter { $0.encoding == .utf16LittleEndian || $0.encoding == .utf16BigEndian }
+    // What GNU strings -a -n 4 -t d finds.
+    let expected: [(Int64, String)] = [(5, "Hello, world"), (25, "tab\there ok"), (464, "GCC: (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0"), (510, ".shstrtab"), (520, ".note.gnu.property"), (539, ".text"), (545, ".eh_frame"), (555, ".comment"), (953, "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx")]
+    check(narrow.map { $0.offset } == expected.map { $0.0 } && narrow.map { $0.text } == expected.map { String($0.1.prefix(400)) }, "the ASCII runs are the ones strings finds: \(narrow.map { ($0.offset, $0.text.prefix(20)) })")
+    check(narrow.allSatisfy { $0.encoding == .ascii && $0.length == Int64($0.characters) }, "plain ASCII is called ASCII, a byte a character")
+    check(narrow.last?.characters == 3000 && narrow.last?.length == 3000 && narrow.last?.text.count == 400, "a long run keeps its length, and the start of its text")
+    // GNU strings -e l finds "Wide LE text" at 43; -e b finds "BE wide" at 71, and a shorter "ide LE text" inside the first.
+    check(wide.map { $0.offset } == [43, 71] && wide.map { $0.text } == ["Wide LE text", "BE wide"]
+          && wide.map { $0.encoding } == [.utf16LittleEndian, .utf16BigEndian] && wide.map { $0.length } == [24, 14],
+          "UTF-16 in each byte order, without the shadow each casts in the other: \(wide.map { ($0.offset, $0.text, $0.encoding.title) })")
+    check(scan.stoppedEarly == nil && scan.scanned == Int64(bytes.count), "the whole file is looked through")
+
+    // UTF-8 beyond ASCII, and scripts other than Latin in UTF-16.
+    let cyrillic: [UInt8] = "Привет мир".utf16.flatMap { (unit: UInt16) -> [UInt8] in [UInt8(unit & 0xFF), UInt8(unit >> 8)] }
+    let mixed: [UInt8] = Array("\u{1}\u{1}Grüße aus Köln\u{2}\u{3}".utf8) + cyrillic + [0, 0]
+    let mixedScan = StringScanner.scan(DataByteSource(mixed))
+    check(mixedScan.strings.map { $0.text } == ["Grüße aus Köln", "Привет мир"], "UTF-8 and Cyrillic UTF-16: \(mixedScan.strings.map { $0.text })")
+    check(mixedScan.strings.first?.encoding == .utf8 && mixedScan.strings.first?.characters == 14 && mixedScan.strings.first?.length == 17, "a UTF-8 run counts characters, not bytes")
+    // A sequence that is too long for its value, a surrogate, or cut short ends the run; C1 controls are not text.
+    for (bad, words) in [([0xC0, 0xAF], "an overlong slash"), ([0xED, 0xA0, 0x80], "a surrogate"), ([0xE2, 0x82], "a cut sequence"), ([0xC2, 0x85], "a C1 control")] as [([UInt8], String)] {
+        let bytes = Array("abcd".utf8) + bad + Array("efgh".utf8)
+        let found = StringScanner.scan(DataByteSource(bytes)).strings.map { $0.text }
+        check(found == ["abcd", "efgh"], "\(words) splits the text: \(found)")
+    }
+    check(StringScanner.scan(DataByteSource(Array("abc".utf8))).strings.isEmpty
+          && StringScanner.scan(DataByteSource(Array("abc".utf8)), options: StringScanner.Options(minLength: 3)).strings.count == 1, "the shortest run is the one asked for")
+    check(StringScanner.scan(DataByteSource(bytes), options: StringScanner.Options(findsUTF16: false)).strings.allSatisfy { $0.encoding == .ascii }, "UTF-16 can be left out")
+    // Across the join of two megabyte pieces.
+    var joined = [UInt8](repeating: 0, count: (1 << 20) + 64)
+    for (i, c) in "straddling".utf8.enumerated() { joined[(1 << 20) - 5 + i] = c }
+    // The byte before is no character either way round, so the run cannot be read one byte earlier as big-endian.
+    joined[(1 << 20) + 19] = 0xFF
+    for (i, u) in "wide one".utf16.enumerated() { joined[(1 << 20) + 20 + 2 * i] = UInt8(u) }
+    let joinedScan = StringScanner.scan(DataByteSource(joined))
+    check(joinedScan.strings.map { $0.offset } == [Int64(1 << 20) - 5, Int64(1 << 20) + 20] && joinedScan.strings.map { $0.text } == ["straddling", "wide one"], "runs across the join of two pieces: \(joinedScan.strings.map { ($0.offset, $0.text) })")
+    // Stopping, the cap, and bytes that are nothing but noise.
+    var calls = 0
+    let stopped = StringScanner.scan(DataByteSource(joined), isCancelled: { calls += 1; return calls > 1 })
+    check(stopped.stoppedEarly != nil && stopped.scanned == 1 << 20, "a scan can be stopped between pieces")
+    let many = Array(String(repeating: "word\u{0}", count: 50).utf8)
+    let capped = StringScanner.scan(DataByteSource(many), options: StringScanner.Options(maxStrings: 10))
+    check(capped.strings.count == 10 && capped.stoppedEarly?.contains("first 10") == true, "the list stops at its limit and says so")
+    var random = BytesCheckRandom(seed: 99)
+    for round in 0..<40 {
+        let noise = (0..<(200 + random.below(3000))).map { _ in random.byte() }
+        let found = StringScanner.scan(DataByteSource(noise), options: StringScanner.Options(minLength: 1 + random.below(5)))
+        let bad = found.strings.first { $0.offset < 0 || $0.end > Int64(noise.count) || $0.length < 1 }
+        let sorted = zip(found.strings, found.strings.dropFirst()).allSatisfy { $0.offset <= $1.offset }
+        check(bad == nil && sorted, "random bytes \(round): every run lies in the file, in order")
+    }
+    check(StringScanner.filter(mixedScan.strings, query: "koln").map { $0.text } == ["Grüße aus Köln"] && StringScanner.filter(mixedScan.strings, query: " ").count == 2, "the list is filtered ignoring case and accents")
+}
+checkByteStrings()
+
+func checkNumberSearch() {
+    // Made by numbers_fx.py: values put with Python's struct into random bytes, and every offset at which
+    // struct.unpack_from reads a match.
+    let numberData = structureBytes("6d25cf734c49a1dd273efbffffff5bdb8d1099ec05e8fdc7c1d734777648ab73bde201825045e4dafffffffb796b9d3078e6452f2969cccdc2710c83869ecb7901023fa1ed672c9d538800cb2514a92f93791818c6ed537281b4ab4d9caf4c24252f3617c3f548403fdd44cfc0f9efe3272f85b1627f6ba24004000000000000340771fb72bd6a65b85dfaf6aa78f773967767a7539700e68ee7fdffffff6ba667885128a658859f8416d703d065ead4b6fe43878b932b10d3bd3e0f658a20090b7db1308f2b2be1ffffffffffffffff147eb307c01c32c7ae68c47613f68753b8a5c670231e4997ed4da9d7ea940032800000004633d03b4d28eaa374844d4b2922f17f96000000ef4a96a9dfd2c115379213759014a1a71caf3547b2a62268896566ffdae11f8db2a5e5fe")
+    let numberCases: [(String, NumberQuery.Kind, Bool, Bool, [Int64])] = [
+        ("-5", .int32, false, false, [10]),
+        ("-5", .int32, true, false, [40]),
+        ("513", .uint16, false, false, [64]),
+        ("3.14", .float32, false, false, [100]),
+        ("2.5", .float64, true, false, [120]),
+        ("-9000000000", .int64, false, false, [150]),
+        ("0xFFFFFFFFFFFFFFFF", .uint64, false, false, [200]),
+        ("0", .float32, true, false, [122, 123, 124, 240]),
+        ("100..200", .uint32, false, false, [240, 260]),
+        ("100..200", .uint32, false, true, [240, 260]),
+        ("-1 to 1", .int8, false, false, [11, 12, 13, 34, 40, 41, 42, 64, 74, 122, 123, 124, 125, 126, 127, 150, 155, 156, 157, 200, 201, 202, 203, 204, 205, 206, 207, 238, 241, 242, 243, 261, 262, 263, 291]),
+        ("2.4...2.6", .float64, true, false, [120]),
+    ]
+    let source = DataByteSource(numberData)
+    for (text, kind, big, aligned, expected) in numberCases {
+        guard case .success(let query) = NumberQuery.parse(text, kind: kind, bigEndian: big, aligned: aligned) else {
+            check(false, "\(text) as \(kind.title) is understood")
+            continue
+        }
+        // Every match, going forward without going round.
+        var hits: [Int64] = []
+        var from: Int64 = 0
+        while case .found(let range) = NumberSearcher.find(query, in: source, startingAt: from, direction: .forward, wraps: false, chunk: 7) {
+            hits.append(range.lowerBound)
+            check(range.count == kind.width, "a match is as long as the type")
+            from = range.lowerBound + 1
+            if hits.count > 1000 { break }
+        }
+        check(hits == expected, "\(text) as \(big ? "big" : "little")-endian \(kind.title)\(aligned ? ", aligned" : ""): \(hits), not \(expected)")
+        // And going back from the end finds them the other way round.
+        var back: [Int64] = []
+        var to = Int64(numberData.count) - 1
+        while to >= 0, case .found(let range) = NumberSearcher.find(query, in: source, startingAt: to, direction: .backward, wraps: false, chunk: 5) {
+            back.append(range.lowerBound)
+            to = range.lowerBound - 1
+            if back.count > 1000 { break }
+        }
+        check(back == expected.reversed(), "\(text) backwards: \(back)")
+        if let first = expected.first, let last = expected.last {
+            check(NumberSearcher.find(query, in: source, startingAt: last + 1, direction: .forward) == .found(first..<(first + Int64(kind.width))), "\(text): past the last, round to the first")
+        }
+    }
+    check(NumberQuery.parse("3.14", kind: .float32, bigEndian: false, aligned: false).map { $0.describe([0xC3, 0xF5, 0x48, 0x40]) } == .success("3.14"), "a match is read back as its type")
+    check(NumberQuery.parse("-5", kind: .int32, bigEndian: true, aligned: false).map { $0.describe([0xFF, 0xFF, 0xFF, 0xFB]) } == .success("-5"), "a signed value is read back with its sign")
+    // What is refused, and why.
+    let refusals: [(String, NumberQuery.Kind, NumberQuery.Failure)] = [
+        ("", .int32, .empty), ("abc", .int32, .notANumber("abc")), ("256", .uint8, .outOfRange("256")), ("-129", .int8, .outOfRange("-129")),
+        ("-1", .uint16, .outOfRange("-1")), ("5..1", .int32, .backwards), ("1e40", .float32, .outOfRange("1e40")), ("1..", .int32, .notANumber("1..")),
+        ("18446744073709551616", .uint64, .outOfRange("18446744073709551616")), ("9223372036854775808", .int64, .outOfRange("9223372036854775808")),
+    ]
+    for (text, kind, failure) in refusals {
+        let result = NumberQuery.parse(text, kind: kind, bigEndian: false, aligned: false)
+        check(result == .failure(failure), "\"\(text)\" as \(kind.title) is refused as \(failure): \(result)")
+    }
+    check(NumberQuery.parse("-9223372036854775808", kind: .int64, bigEndian: false, aligned: false).map { $0.bounds } == .success(.signed(Int64.min...Int64.min)), "the smallest Int64")
+    check(NumberQuery.parse("0x7F", kind: .int8, bigEndian: false, aligned: false).map { $0.bounds } == .success(.signed(127...127))
+          && NumberQuery.parse("1_000", kind: .uint16, bigEndian: false, aligned: false).map { $0.bounds } == .success(.unsigned(1000...1000)), "hex and underscores")
+    check(NumberSearcher.find(NumberQuery(kind: .uint32, bigEndian: false, aligned: false, bounds: .unsigned(0...0)), in: DataByteSource([0, 0, 0]), startingAt: 0, direction: .forward) == .notFound, "a file shorter than the type has no match")
+    var stops = 0
+    check(NumberSearcher.find(NumberQuery(kind: .uint8, bigEndian: false, aligned: false, bounds: .unsigned(9...9)), in: DataByteSource([UInt8](repeating: 1, count: 100)),
+                              startingAt: 0, direction: .forward, chunk: 10, isCancelled: { stops += 1; return stops > 2 }) == .cancelled, "a search can be stopped")
+}
+checkNumberSearch()
+
+func checkByteCompare() {
+    var random = BytesCheckRandom(seed: 5)
+    let size = (1 << 20) * 2 + 333
+    var a = (0..<size).map { _ in random.byte() }
+    var b = a
+    // Changes: one byte, a run, a run across the first megabyte's end, the first byte and the last shared byte.
+    for offset in [0, 17, 4096, 4097, 4098, (1 << 20) - 2, (1 << 20) - 1, 1 << 20, (1 << 20) + 1, size - 1] { b[offset] ^= 0xFF }
+    b += [1, 2, 3]
+    // A naive comparison to check against.
+    var expected: [Range<Int64>] = []
+    var start: Int64?
+    for index in 0..<size {
+        if a[index] != b[index] { if start == nil { start = Int64(index) } } else if let s = start { expected.append(s..<Int64(index)); start = nil }
+    }
+    if let s = start { expected.append(s..<Int64(size)) }
+    let result = ByteComparer.compare(DataByteSource(a), DataByteSource(b))
+    check(result.runs == expected && result.runs.count == 5, "the runs that differ, one across the join of two pieces: \(result.runs)")
+    check(result.differing == 10 && result.compared == Int64(size) && result.extra == Int64(size)..<Int64(size + 3) && !result.isIdentical, "counted, compared to the shorter end, and what only the longer has")
+    check(result.next(after: 17) == 4096..<4099 && result.next(after: Int64(size)) == 0..<1 && result.previous(before: 4096) == 17..<18 && result.previous(before: 0) == Int64(size)..<Int64(size + 3),
+          "next and previous, round at each end")
+    check(result.stops(in: 4000..<5000) == [4096..<4099] && result.stops(in: 0..<18) == [0..<1, 17..<18] && result.stops(in: 5000..<6000).isEmpty, "the runs in sight, for drawing")
+    check(ByteComparer.compare(DataByteSource(a), DataByteSource(a)).isIdentical, "a file is the same as itself")
+    let capped = ByteComparer.compare(DataByteSource(a), DataByteSource(b), maxRuns: 2)
+    check(capped.runs.count == 2 && capped.runsCapped && capped.differing == 10, "the runs listed stop at a limit, the count does not")
+    var asked = 0
+    let stopped = ByteComparer.compare(DataByteSource(a), DataByteSource(b), isCancelled: { asked += 1; return asked > 1 })
+    check(stopped.stoppedEarly != nil && stopped.compared == 1 << 20 && !stopped.isIdentical, "a comparison can be stopped")
+    a = []
+    check(ByteComparer.compare(DataByteSource(a), DataByteSource([7])).stops == [0..<1], "an empty file against one byte")
+}
+checkByteCompare()
+
+func checkByteBookmarks() {
+    var marks: [ByteBookmark] = []
+    marks.append(ByteBookmarks.make(offset: 0x40, length: 16, after: marks))
+    marks.append(ByteBookmarks.make(offset: 0x10, length: 1, after: marks))
+    marks.append(ByteBookmarks.make(offset: 0x200, length: 4, after: marks))
+    check(marks.map { $0.color } == [0, 1, 2] && marks[0].name == "0x40 · 16 bytes" && marks[1].name == "0x10", "each new bookmark takes the next colour, and is named by where it is")
+    check(ByteBookmarks.next(after: 0x10, in: marks)?.offset == 0x40 && ByteBookmarks.next(after: 0x200, in: marks)?.offset == 0x10
+          && ByteBookmarks.previous(before: 0x40, in: marks)?.offset == 0x10 && ByteBookmarks.previous(before: 0x10, in: marks)?.offset == 0x200, "next and previous, round at each end")
+    check(ByteBookmarks.within(marks, length: 0x100).count == 2, "bookmarks past the end of a shorter file are left out")
+    let suite = "bytes-bookmarks-check-\(UUID().uuidString)"
+    let defaults = UserDefaults(suiteName: suite)!
+    var store = ByteBookmarks.load(from: defaults)
+    check(store.files.isEmpty, "nothing kept to begin with")
+    store.set(marks, for: "/tmp/a.bin")
+    ByteBookmarks.save(store, to: defaults)
+    check(ByteBookmarks.load(from: defaults).bookmarks(for: "/tmp/a.bin") == marks, "kept, and read back the same")
+    for index in 0..<(ByteBookmarks.maxFiles + 5) { store.set([marks[0]], for: "/f\(index)") }
+    check(store.files.count == ByteBookmarks.maxFiles && store.files["/tmp/a.bin"] == nil && store.files["/f\(ByteBookmarks.maxFiles + 4)"] != nil, "the files changed longest ago are let go")
+    store.set([], for: "/f\(ByteBookmarks.maxFiles + 4)")
+    check(store.files["/f\(ByteBookmarks.maxFiles + 4)"] == nil && !store.order.contains("/f\(ByteBookmarks.maxFiles + 4)"), "a file with none left is forgotten")
+    defaults.set(Data("not json".utf8), forKey: ByteBookmarks.defaultsKey)
+    check(ByteBookmarks.load(from: defaults).files.isEmpty, "what cannot be read is taken for none")
+    defaults.removePersistentDomain(forName: suite)
+}
+checkByteBookmarks()
+
+func checkDigrams() {
+    let bytes = Array("abababab".utf8) + [0, 0, 0]
+    guard let digram = DigramAnalyzer.count(DataByteSource(bytes)) else { check(false, "pairs are counted"); return }
+    check(digram.pairs == 10 && digram.count(first: 0x61, second: 0x62) == 4 && digram.count(first: 0x62, second: 0x61) == 3
+          && digram.count(first: 0x62, second: 0) == 1 && digram.count(first: 0, second: 0) == 2 && !digram.sampled, "each pair counted: \(digram.pairs)")
+    // Across the join of two megabyte reads.
+    var long = [UInt8](repeating: 7, count: (1 << 20) + 2)
+    long[(1 << 20) - 1] = 1
+    long[1 << 20] = 2
+    let longCounts = DigramAnalyzer.count(DataByteSource(long))
+    check(longCounts?.pairs == UInt64(long.count - 1) && longCounts?.count(first: 1, second: 2) == 1, "the pair across the join is counted once")
+    check(DigramAnalyzer.count(DataByteSource([1])) == nil && DigramAnalyzer.count(DataByteSource(bytes), isCancelled: { true }) == nil, "one byte has no pairs; a stopped count has none")
+    let pixels = DigramAnalyzer.pixels(digram)
+    let brightest = pixels[(0x61 << 8 | 0x62) * 4 + 1]
+    check(pixels.count == 65_536 * 4 && pixels[0] == pixels[0] && pixels[(1 << 8 | 1) * 4] == 0 && pixels[(1 << 8 | 1) * 4 + 3] == 255
+          && brightest > pixels[(0x62 << 8 | 0) * 4 + 1], "a pair never seen is black, the commonest brightest")
+    check(DigramAnalyzer.describe(first: 0x61, second: 0x62, in: digram) == "0x61 'a' then 0x62 'b': 4 times (40%)"
+          && DigramAnalyzer.describe(first: 1, second: 1, in: digram) == "0x01 then 0x01: never", "the words for a pair: \(DigramAnalyzer.describe(first: 0x61, second: 0x62, in: digram))")
+}
+checkDigrams()
+
 // MARK: GIF, BMP, ICO and WebP
 
 // Files made by Pillow and by hand, read back by Pillow, with the blocks, headers and chunks found by
