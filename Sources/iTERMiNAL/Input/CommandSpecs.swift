@@ -1164,64 +1164,65 @@ enum CommandSpecs {
 
     # --- network and remote --------------------------------------------------
     cmd curl
-    arg | The address (URL)
-    opt | -s, --silent | No progress meter or error messages
-    opt | -S, --show-error | Show errors even with -s
-    opt | -L, --location | Follow redirects
-    opt | -o <file>, --output <file> | Write the response to a file | kind: file
-    opt | -O, --remote-name | Save under the name the server gives
-    opt | -X <method>, --request <method> | Use this HTTP method | kind: text
-    opt | -H <header>, --header <header> | Add a request header | kind: text
-    opt | -d <data>, --data <data> | Send this data in a POST | kind: text
-    opt | -F <name=content>, --form <name=content> | Send a multipart form field | kind: text
-    opt | -T <file>, --upload-file <file> | Upload a file | kind: file
-    opt | -I, --head | Fetch the headers only
-    opt | -i, --include | Include the response headers in the output
-    opt | -v, --verbose | Show the whole exchange
-    opt | -u <user:password>, --user <user:password> | Log in as user:password (shows up in ps) | kind: text
-    opt | -A <name>, --user-agent <name> | Send this User-Agent | kind: text
-    opt | -k, --insecure | Skip certificate checks (unsafe)
-    opt | -f, --fail | Fail on HTTP errors instead of printing them
-    opt | -m <seconds>, --max-time <seconds> | Give up after this many seconds | kind: text
-    opt | --connect-timeout <seconds> | Give up connecting after this many seconds | kind: text
-    opt | --compressed | Ask for a compressed response
-    opt | --retry <n> | Retry this many times on a temporary error | kind: number
-    opt | --data-raw <data> | Send data exactly as given (no @file) | kind: text
-    opt | --data-binary <data> | Send data without changing it | kind: text
-    opt | --data-urlencode <data> | Send data after URL-encoding it | kind: text
-    opt | --json <data> | Send JSON and set the JSON headers | kind: text
-    opt | -b <data>, --cookie <data> | Send cookies (name=value or a file) | kind: text
-    opt | -c <file>, --cookie-jar <file> | Save received cookies here | kind: file
+    does | transfer data
+    arg | The address (URL) | says: from {v}
+    opt | -s, --silent | No progress meter or error messages | says: quietly
+    opt | -S, --show-error | Show errors even with -s | says: showing errors
+    opt | -L, --location | Follow redirects | says: following redirects
+    opt | -o <file>, --output <file> | Write the response to a file | kind: file | says: saving to {v}
+    opt | -O, --remote-name | Save under the name the server gives | says: saving under the server's file name
+    opt | -X <method>, --request <method> | Use this HTTP method | kind: text | says: using the {v} method
+    opt | -H <header>, --header <header> | Add a request header | kind: text | says: with the header {v}
+    opt | -d <data>, --data <data> | Send this data in a POST | kind: text | says: sending the data {v}
+    opt | -F <name=content>, --form <name=content> | Send a multipart form field | kind: text | says: sending the form field {v}
+    opt | -T <file>, --upload-file <file> | Upload a file | kind: file | says: uploading {v}
+    opt | -I, --head | Fetch the headers only | says: fetching only the headers
+    opt | -i, --include | Include the response headers in the output | says: including the response headers
+    opt | -v, --verbose | Show the whole exchange | says: showing the whole exchange
+    opt | -u <user:password>, --user <user:password> | Log in as user:password (shows up in ps) | kind: text | says: logging in as {v}
+    opt | -A <name>, --user-agent <name> | Send this User-Agent | kind: text | says: identifying as {v}
+    opt | -k, --insecure | Skip certificate checks (unsafe) | says: skipping certificate checks
+    opt | -f, --fail | Fail on HTTP errors instead of printing them | says: failing on HTTP errors
+    opt | -m <seconds>, --max-time <seconds> | Give up after this many seconds | kind: text | says: giving up after {v} seconds
+    opt | --connect-timeout <seconds> | Give up connecting after this many seconds | kind: text | says: giving up connecting after {v} seconds
+    opt | --compressed | Ask for a compressed response | says: asking for a compressed response
+    opt | --retry <n> | Retry this many times on a temporary error | kind: number | says: retrying up to {v} times
+    opt | --data-raw <data> | Send data exactly as given (no @file) | kind: text | says: sending the data {v}
+    opt | --data-binary <data> | Send data without changing it | kind: text | says: sending the data {v}
+    opt | --data-urlencode <data> | Send data after URL-encoding it | kind: text | says: sending the data {v}, URL-encoded
+    opt | --json <data> | Send JSON and set the JSON headers | kind: text | says: sending the JSON {v}
+    opt | -b <data>, --cookie <data> | Send cookies (name=value or a file) | kind: text | says: with the cookies {v}
+    opt | -c <file>, --cookie-jar <file> | Save received cookies here | kind: file | says: saving cookies to {v}
     opt | --cacert <file> | Trust this certificate authority file | kind: file
     opt | -E <cert>, --cert <cert> | Client certificate to present | kind: file
     opt | --key <file> | Private key for the client certificate | kind: file
-    opt | -x <proxy>, --proxy <proxy> | Use this proxy | kind: text
-    opt | -e <url>, --referer <url> | Send this Referer | kind: text
-    opt | -w <format>, --write-out <format> | Print this after the transfer (for example %{http_code}) | kind: text
+    opt | -x <proxy>, --proxy <proxy> | Use this proxy | kind: text | says: through the proxy {v}
+    opt | -e <url>, --referer <url> | Send this Referer | kind: text | says: with the referer {v}
+    opt | -w <format>, --write-out <format> | Print this after the transfer (for example %{http_code}) | kind: text | says: then printing {v}
     opt | -C <offset>, --continue-at <offset> | Resume at this byte offset (- to detect) | kind: text
-    opt | -r <range>, --range <range> | Fetch only this byte range | kind: text
-    opt | -D <file>, --dump-header <file> | Save the response headers to a file | kind: file
+    opt | -r <range>, --range <range> | Fetch only this byte range | kind: text | says: fetching the byte range {v}
+    opt | -D <file>, --dump-header <file> | Save the response headers to a file | kind: file | says: saving the headers to {v}
     opt | -g, --globoff | Do not treat [] and {} in the address as ranges
     opt | -n, --netrc | Read login details from ~/.netrc
-    opt | -4, --ipv4 | Use IPv4 only
-    opt | -6, --ipv6 | Use IPv6 only
-    opt | --http1.1 | Use HTTP/1.1
-    opt | --http2 | Use HTTP/2
+    opt | -4, --ipv4 | Use IPv4 only | says: over IPv4
+    opt | -6, --ipv6 | Use IPv6 only | says: over IPv6
+    opt | --http1.1 | Use HTTP/1.1 | says: over HTTP/1.1
+    opt | --http2 | Use HTTP/2 | says: over HTTP/2
     opt | --resolve <host:port:addr> | Pretend a host name has this address | kind: text
-    opt | --max-redirs <n> | Follow at most this many redirects | kind: number
+    opt | --max-redirs <n> | Follow at most this many redirects | kind: number | says: following at most {v} redirects
     opt | -Z, --parallel | Run several transfers at once
     opt | -K <file>, --config <file> | Read options from a file | kind: file
     opt | --progress-bar | Show a simple progress bar
     opt | -N, --no-buffer | Show output as it arrives
     opt | -y <seconds>, --speed-time <seconds> | Time below the speed limit before giving up | kind: number
     opt | -Y <bytes>, --speed-limit <bytes> | Give up below this speed (bytes a second) | kind: number
-    opt | --limit-rate <speed> | Cap the transfer speed (for example 200K) | kind: text
+    opt | --limit-rate <speed> | Cap the transfer speed (for example 200K) | kind: text | says: at no more than {v}
     opt | --retry-delay <seconds> | Wait this long between retries | kind: number
     opt | --oauth2-bearer <token> | Send this bearer token (shows up in ps) | kind: text
     opt | --basic | Use basic authentication
     opt | --digest | Use digest authentication
     opt | --no-keepalive | Do not keep the connection alive
-    opt | -G, --get | Send -d data in the address, as a GET
+    opt | -G, --get | Send -d data in the address, as a GET | says: as a GET with the data in the address
     opt | -J, --remote-header-name | With -O, use the file name the server suggests
     opt | --create-dirs | Create missing folders for -o
     opt | -z <date>, --time-cond <date> | Only fetch if newer than this date or file | kind: text
@@ -1229,53 +1230,54 @@ enum CommandSpecs {
     opt | --trace-ascii <file> | Save a readable trace to a file | kind: file
 
     cmd ssh
-    arg | Where to connect (user@host)
-    arg | A command to run there
-    opt | -p <port> | Port to connect to | kind: text
-    opt | -i <file> | Private key to use | kind: file
-    opt | -l <user> | Log in as this user | kind: text
-    opt | -L <spec> | Forward a local port (port:host:hostport) | kind: text
-    opt | -R <spec> | Forward a remote port (port:host:hostport) | kind: text
-    opt | -D <port> | Forward a local port as a SOCKS proxy | kind: text
-    opt | -J <host> | Connect through a jump host | kind: text
-    opt | -o <option> | Set an option, as in ssh_config (Name=value) | kind: text
-    opt | -F <file> | Use this config file | kind: file
-    opt | -N | Do not run a command (for forwarding only)
-    opt | -f | Go to the background before running the command
-    opt | -t | Force a terminal, even for a command
-    opt | -T | Do not allocate a terminal
-    opt | -A | Forward the authentication agent
-    opt | -a | Do not forward the authentication agent
-    opt | -C | Compress the connection
-    opt | -q | Quiet: hide warnings and messages
-    opt | -v | Verbose: show what is happening (repeat for more)
-    opt | -4 | Use IPv4 only
-    opt | -6 | Use IPv6 only
+    does | connect over ssh
+    arg | Where to connect (user@host) | says: to {v}
+    arg | A command to run there | says: and run {v}
+    opt | -p <port> | Port to connect to | kind: text | says: on port {v}
+    opt | -i <file> | Private key to use | kind: file | says: with the key {v}
+    opt | -l <user> | Log in as this user | kind: text | says: as {v}
+    opt | -L <spec> | Forward a local port (port:host:hostport) | kind: text | says: forwarding the local port {v}
+    opt | -R <spec> | Forward a remote port (port:host:hostport) | kind: text | says: forwarding the remote port {v}
+    opt | -D <port> | Forward a local port as a SOCKS proxy | kind: text | says: as a SOCKS proxy on port {v}
+    opt | -J <host> | Connect through a jump host | kind: text | says: through {v}
+    opt | -o <option> | Set an option, as in ssh_config (Name=value) | kind: text | says: with the option {v}
+    opt | -F <file> | Use this config file | kind: file | says: using the config {v}
+    opt | -N | Do not run a command (for forwarding only) | says: without running a command
+    opt | -f | Go to the background before running the command | says: going to the background
+    opt | -t | Force a terminal, even for a command | says: forcing a terminal
+    opt | -T | Do not allocate a terminal | says: without a terminal
+    opt | -A | Forward the authentication agent | says: forwarding the agent
+    opt | -a | Do not forward the authentication agent | says: without forwarding the agent
+    opt | -C | Compress the connection | says: compressed
+    opt | -q | Quiet: hide warnings and messages | says: quietly
+    opt | -v | Verbose: show what is happening (repeat for more) | says: verbosely
+    opt | -4 | Use IPv4 only | says: over IPv4
+    opt | -6 | Use IPv6 only | says: over IPv6
     opt | -B <interface> | Bind to this interface address | kind: text
-    opt | -E <file> | Write debug logs to a file | kind: file
-    opt | -G | Print the settings that would be used and exit
-    opt | -g | Let remote hosts use forwarded local ports
+    opt | -E <file> | Write debug logs to a file | kind: file | says: logging to {v}
+    opt | -G | Print the settings that would be used and exit | says: printing the settings and exiting
+    opt | -g | Let remote hosts use forwarded local ports | says: letting remote hosts use forwarded ports
     opt | -I <library> | PKCS#11 library for a hardware key | kind: file
     opt | -K | Pass on GSSAPI credentials
     opt | -k | Do not pass on GSSAPI credentials
-    opt | -M | Be the master of a shared connection
+    opt | -M | Be the master of a shared connection | says: as a shared-connection master
     opt | -O <command> | Control the master: check, forward, cancel, exit or stop | kind: text
     opt | -P <tag> | Tag to select config sections | kind: text
     opt | -Q <query> | List supported algorithms (cipher, mac, kex, key) | kind: text
-    opt | -S <path> | Control socket for connection sharing | kind: file
-    opt | -V | Show the version and exit
-    opt | -W <host:port> | Forward standard input and output to this address | kind: text
-    opt | -X | Forward X11 windows
-    opt | -Y | Forward X11 windows (trusted)
-    opt | -x | Do not forward X11 windows
+    opt | -S <path> | Control socket for connection sharing | kind: file | says: using the control socket {v}
+    opt | -V | Show the version and exit | says: showing the version
+    opt | -W <host:port> | Forward standard input and output to this address | kind: text | says: forwarding standard input and output to {v}
+    opt | -X | Forward X11 windows | says: forwarding X11
+    opt | -Y | Forward X11 windows (trusted) | says: forwarding X11 (trusted)
+    opt | -x | Do not forward X11 windows | says: without forwarding X11
     opt | -y | Log to syslog instead of the screen
-    opt | -b <address> | Use this local source address | kind: text
-    opt | -c <ciphers> | Ciphers to use, in order of preference | kind: text
-    opt | -e <char> | Escape character for terminal sessions (none to turn off) | kind: text
-    opt | -m <macs> | Message authentication algorithms, in order | kind: text
-    opt | -n | Read nothing from standard input (for background use)
-    opt | -s | Run a subsystem on the remote end (such as sftp)
-    opt | -w <tun[:tun]> | Forward a tunnel device | kind: text
+    opt | -b <address> | Use this local source address | kind: text | says: from the address {v}
+    opt | -c <ciphers> | Ciphers to use, in order of preference | kind: text | says: with the ciphers {v}
+    opt | -e <char> | Escape character for terminal sessions (none to turn off) | kind: text | says: with the escape character {v}
+    opt | -m <macs> | Message authentication algorithms, in order | kind: text | says: with the MACs {v}
+    opt | -n | Read nothing from standard input (for background use) | says: reading no input
+    opt | -s | Run a subsystem on the remote end (such as sftp) | says: as a subsystem
+    opt | -w <tun[:tun]> | Forward a tunnel device | kind: text | says: with the tunnel {v}
 
     cmd scp
     does | copy files over ssh
@@ -1291,15 +1293,16 @@ enum CommandSpecs {
     opt | -v | Verbose | says: verbosely
 
     cmd ssh-keygen
-    opt | -t <type> | Key type: ed25519, rsa or ecdsa | kind: text
-    opt | -b <bits> | Key size in bits (rsa, ecdsa) | kind: number
-    opt | -C <comment> | Comment stored with the key | kind: text
-    opt | -f <file> | File to write the key to, or read | kind: file
-    opt | -l | Show the fingerprint of a key
-    opt | -y | Print the public key for a private key
-    opt | -p | Change the passphrase of a key
-    opt | -R <host> | Remove a host from known_hosts | kind: text
-    opt | -E <hash> | Hash for fingerprints: sha256 or md5 | kind: text
+    does | work with ssh keys
+    opt | -t <type> | Key type: ed25519, rsa or ecdsa | kind: text | says: of type {v}
+    opt | -b <bits> | Key size in bits (rsa, ecdsa) | kind: number | says: with {v} bits
+    opt | -C <comment> | Comment stored with the key | kind: text | says: with the comment {v}
+    opt | -f <file> | File to write the key to, or read | kind: file | says: using the file {v}
+    opt | -l | Show the fingerprint of a key | says: showing the fingerprint
+    opt | -y | Print the public key for a private key | says: printing the public key
+    opt | -p | Change the passphrase of a key | says: changing the passphrase
+    opt | -R <host> | Remove a host from known_hosts | kind: text | says: removing {v} from known_hosts
+    opt | -E <hash> | Hash for fingerprints: sha256 or md5 | kind: text | says: using the hash {v}
 
     # --- macOS ---------------------------------------------------------------
     cmd open
@@ -1348,14 +1351,15 @@ enum CommandSpecs {
     sub setverbose | Turn verbose agent logging on or off (needs root)
 
     cmd ifconfig
-    opt | -a | Show every interface, including ones that are down
-    opt | -l | List only the names of the interfaces
-    opt | -u | With -a or -l, only interfaces that are up
-    opt | -d | With -a or -l, only interfaces that are down
-    opt | -v | Show more detail
-    opt | -L | Show how long each address is valid
-    opt | -m | Show the media types an interface supports
-    opt | -r | Show routing information for the interface
+    does | show network interfaces
+    opt | -a | Show every interface, including ones that are down | says: including ones that are down
+    opt | -l | List only the names of the interfaces | says: listing only the names
+    opt | -u | With -a or -l, only interfaces that are up | says: only ones that are up
+    opt | -d | With -a or -l, only interfaces that are down | says: only ones that are down
+    opt | -v | Show more detail | says: in more detail
+    opt | -L | Show how long each address is valid | says: with address lifetimes
+    opt | -m | Show the media types an interface supports | says: with supported media
+    opt | -r | Show routing information for the interface | says: with routing information
 
     cmd networksetup
     opt | -listallnetworkservices | List every network service
@@ -1382,82 +1386,86 @@ enum CommandSpecs {
     opt | -detectnewhardware | Look for network hardware that was added
 
     cmd scutil
-    opt | --get <pref> | Print a name: ComputerName, LocalHostName or HostName
-    opt | --set <pref> | Set one of those names
-    opt | --dns | Show the DNS configuration
-    opt | --proxy | Show the proxy configuration
-    opt | --nc | Work with network connections such as VPNs
-    opt | --renew <interface> | Renew the DHCP lease on an interface
-    opt | -r <host> | Check whether a host or address is reachable
-    opt | -W | With -r, keep watching and report changes
-    opt | -w <key> | Wait for a dynamic store key to appear
-    opt | -t <seconds> | How long -w waits
+    does | work with system network settings
+    opt | --get <pref> | Print a name: ComputerName, LocalHostName or HostName | says: reading {v}
+    opt | --set <pref> | Set one of those names | says: setting {v}
+    opt | --dns | Show the DNS configuration | says: showing the DNS configuration
+    opt | --proxy | Show the proxy configuration | says: showing the proxy configuration
+    opt | --nc | Work with network connections such as VPNs | says: for network connections
+    opt | --renew <interface> | Renew the DHCP lease on an interface | says: renewing the lease on {v}
+    opt | -r <host> | Check whether a host or address is reachable | says: checking whether {v} is reachable
+    opt | -W | With -r, keep watching and report changes | says: and watching for changes
+    opt | -w <key> | Wait for a dynamic store key to appear | says: waiting for the key {v}
+    opt | -t <seconds> | How long -w waits | says: for up to {v} seconds
 
     cmd route
-    opt | -n | Show addresses as numbers, without looking up names
-    opt | -v | Print more detail
-    opt | -q | Print nothing
-    opt | -d | Debug: do not change the routing tables
-    opt | -t | Test: do not send the change to the kernel
+    opt | -n | Show addresses as numbers, without looking up names | says: with numeric addresses
+    opt | -v | Print more detail | says: in more detail
+    opt | -q | Print nothing | says: quietly
+    opt | -d | Debug: do not change the routing tables | says: in debug mode, changing nothing
+    opt | -t | Test: do not send the change to the kernel | says: as a test
     sub get | Show the route used to reach a destination
     sub add | Add a route
     sub delete | Delete a route
     sub change | Change a route
     sub flush | Delete all gateway routes
     sub monitor | Watch routing changes as they happen
-    sopt add, delete, change, get | -net | The destination is a network
-    sopt add, delete, change, get | -host | The destination is a host
-    sopt add, delete, change, get | -inet6 | Use IPv6 addresses
-    sopt add, delete, change | -netmask <mask> | The netmask of the destination
-    sopt add, delete, change | -interface | The gateway is an interface of this Mac
+    sopt add, delete, change, get | -net | The destination is a network | says: to a network
+    sopt add, delete, change, get | -host | The destination is a host | says: to a host
+    sopt add, delete, change, get | -inet6 | Use IPv6 addresses | says: using IPv6
+    sopt add, delete, change | -netmask <mask> | The netmask of the destination | says: with the netmask {v}
+    sopt add, delete, change | -interface | The gateway is an interface of this Mac | says: through an interface of this Mac
 
     cmd arp
-    opt | -a | Show every entry in the ARP table
-    opt | -n | Show addresses as numbers, without looking up names
-    opt | -d <host> | Delete an entry (use -a instead of a host for all)
-    opt | -s <host> | Add a static entry: the host, then its Ethernet address
-    opt | -S <host> | Like -s, but replace an entry that is already there
-    opt | -i <interface> | Limit to one interface
-    opt | -l | Show link-layer reachability
-    opt | -x | Show the extended link-layer reachability
-    opt | -f <file> | Add the entries listed in a file
+    does | work with the ARP table
+    opt | -a | Show every entry in the ARP table | says: showing every entry
+    opt | -n | Show addresses as numbers, without looking up names | says: with numeric addresses
+    opt | -d <host> | Delete an entry (use -a instead of a host for all) | says: deleting the entry for {v}
+    opt | -s <host> | Add a static entry: the host, then its Ethernet address | says: adding a static entry for {v}
+    opt | -S <host> | Like -s, but replace an entry that is already there | says: replacing the entry for {v}
+    opt | -i <interface> | Limit to one interface | says: on {v}
+    opt | -l | Show link-layer reachability | says: with link-layer reachability
+    opt | -x | Show the extended link-layer reachability | says: with extended reachability
+    opt | -f <file> | Add the entries listed in a file | says: adding the entries in {v}
 
     cmd netstat
-    opt | -a | Show all sockets, including listening ones
-    opt | -n | Show addresses and ports as numbers
-    opt | -r | Show the routing table
-    opt | -i | Show the network interfaces and their traffic
-    opt | -I <interface> | Limit to one interface | kind: text
-    opt | -s | Show statistics for each protocol
-    opt | -p <protocol> | Show one protocol, such as tcp or udp | kind: text
-    opt | -f <family> | Show one address family: inet, inet6 or unix | kind: text
-    opt | -b | With -i, show the bytes in and out
-    opt | -m | Show memory buffer (mbuf) statistics
-    opt | -L | Show the sizes of the listen queues
-    opt | -w <seconds> | Repeat the interface display at this interval | kind: text
-    opt | -v | Show more detail
+    does | show network status
+    opt | -a | Show all sockets, including listening ones | says: for all sockets
+    opt | -n | Show addresses and ports as numbers | says: with numeric addresses
+    opt | -r | Show the routing table | says: for the routing table
+    opt | -i | Show the network interfaces and their traffic | says: for the interfaces
+    opt | -I <interface> | Limit to one interface | kind: text | says: for {v}
+    opt | -s | Show statistics for each protocol | says: as statistics for each protocol
+    opt | -p <protocol> | Show one protocol, such as tcp or udp | kind: text | says: for {v}
+    opt | -f <family> | Show one address family: inet, inet6 or unix | kind: text | says: for the {v} family
+    opt | -b | With -i, show the bytes in and out | says: with bytes in and out
+    opt | -m | Show memory buffer (mbuf) statistics | says: for memory buffers
+    opt | -L | Show the sizes of the listen queues | says: for listen queues
+    opt | -w <seconds> | Repeat the interface display at this interval | kind: text | says: repeating every {v} seconds
+    opt | -v | Show more detail | says: in more detail
 
     cmd traceroute
-    opt | -n | Print addresses as numbers, without looking up names
-    opt | -m <max_ttl> | The most hops to try | kind: number
-    opt | -q <nqueries> | How many probes to send for each hop | kind: number
-    opt | -w <seconds> | How long to wait for each reply | kind: number
-    opt | -I | Use ICMP echo requests instead of UDP
-    opt | -P <protocol> | Send probes using this protocol | kind: text
-    opt | -p <port> | The port to probe | kind: number
-    opt | -f <first_ttl> | Start at this hop | kind: number
-    opt | -s <address> | Use this source address | kind: text
-    opt | -i <interface> | Send probes from this interface | kind: text
-    opt | -a | Look up the AS number of each hop
-    opt | -S | Summarise how many probes went unanswered for each hop
-    opt | -v | Show every ICMP packet received
+    does | trace the route to a host
+    opt | -n | Print addresses as numbers, without looking up names | says: with numeric addresses
+    opt | -m <max_ttl> | The most hops to try | kind: number | says: up to {v} hops
+    opt | -q <nqueries> | How many probes to send for each hop | kind: number | says: sending {v} probes per hop
+    opt | -w <seconds> | How long to wait for each reply | kind: number | says: waiting {v} seconds for each reply
+    opt | -I | Use ICMP echo requests instead of UDP | says: using ICMP
+    opt | -P <protocol> | Send probes using this protocol | kind: text | says: using {v}
+    opt | -p <port> | The port to probe | kind: number | says: to port {v}
+    opt | -f <first_ttl> | Start at this hop | kind: number | says: starting at hop {v}
+    opt | -s <address> | Use this source address | kind: text | says: from {v}
+    opt | -i <interface> | Send probes from this interface | kind: text | says: from interface {v}
+    opt | -a | Look up the AS number of each hop | says: looking up AS numbers
+    opt | -S | Summarise how many probes went unanswered for each hop | says: summarising unanswered probes
+    opt | -v | Show every ICMP packet received | says: showing every ICMP packet
 
     cmd pmset
-    opt | -g | Show settings and state: try batt, log, assertions or sched
-    opt | -a | Apply settings to every power source
-    opt | -b | Apply settings to battery power
-    opt | -c | Apply settings to the charger
-    opt | -u | Apply settings to the UPS
+    opt | -g | Show settings and state: try batt, log, assertions or sched | says: showing settings and state
+    opt | -a | Apply settings to every power source | says: for every power source
+    opt | -b | Apply settings to battery power | says: on battery power
+    opt | -c | Apply settings to the charger | says: on the charger
+    opt | -u | Apply settings to the UPS | says: on the UPS
     sub sleepnow | Sleep right now
     sub displaysleepnow | Turn the display off right now
     sub schedule | Schedule a one-time sleep, wake or power on
@@ -1482,31 +1490,33 @@ enum CommandSpecs {
     sub remove | Remove a job by its label
     sub blame | Say why a service was started
     sub error | Explain an error code
-    sopt kickstart | -k | Kill the service first if it is running
-    sopt kickstart | -p | Print the process id afterwards
-    sopt load, unload | -w | Also record that the job is enabled or disabled
+    sopt kickstart | -k | Kill the service first if it is running | says: killing it first if it is running
+    sopt kickstart | -p | Print the process id afterwards | says: printing the process id
+    sopt load, unload | -w | Also record that the job is enabled or disabled | says: recording that it is enabled or disabled
 
     cmd mdutil
-    opt | -s | Show the indexing status
-    opt | -a | Apply to every volume
-    opt | -i <on|off> | Turn Spotlight indexing on or off
-    opt | -E | Erase the index and rebuild it
-    opt | -d | Turn Spotlight searches off for the volume
-    opt | -p | Publish the index of a network volume
-    opt | -v | Print more detail
+    does | manage Spotlight indexing
+    opt | -s | Show the indexing status | says: showing the status
+    opt | -a | Apply to every volume | says: for every volume
+    opt | -i <on|off> | Turn Spotlight indexing on or off | says: turning indexing {v}
+    opt | -E | Erase the index and rebuild it | says: erasing and rebuilding the index
+    opt | -d | Turn Spotlight searches off for the volume | says: turning searches off
+    opt | -p | Publish the index of a network volume | says: publishing the index
+    opt | -v | Print more detail | says: in more detail
 
     cmd softwareupdate
-    opt | -l, --list | List the updates that are available
-    opt | -i, --install | Install the updates named, or those chosen by the flags below
-    opt | -d, --download | Download updates without installing them
-    opt | -a, --all | Every update that applies to this Mac
-    opt | -r, --recommended | Only the recommended updates
-    opt | -R, --restart | Restart afterwards if the install needs it
-    opt | --os-only | Only macOS updates
-    opt | --safari-only | Only Safari updates
-    opt | --list-full-installers | List the full macOS installers on offer
-    opt | --install-rosetta | Install Rosetta, for apps built for Intel
-    opt | --agree-to-license | With --install-rosetta, accept the licence
+    does | check for and install macOS updates
+    opt | -l, --list | List the updates that are available | says: listing what is available
+    opt | -i, --install | Install the updates named, or those chosen by the flags below | says: installing them
+    opt | -d, --download | Download updates without installing them | says: downloading without installing
+    opt | -a, --all | Every update that applies to this Mac | says: for every update
+    opt | -r, --recommended | Only the recommended updates | says: recommended ones only
+    opt | -R, --restart | Restart afterwards if the install needs it | says: restarting if needed
+    opt | --os-only | Only macOS updates | says: for macOS only
+    opt | --safari-only | Only Safari updates | says: for Safari only
+    opt | --list-full-installers | List the full macOS installers on offer | says: listing the full installers
+    opt | --install-rosetta | Install Rosetta, for apps built for Intel | says: installing Rosetta
+    opt | --agree-to-license | With --install-rosetta, accept the licence | says: accepting the licence
 
     cmd tmutil
     sub startbackup | Start a backup
@@ -1525,9 +1535,9 @@ enum CommandSpecs {
     sub isexcluded | Say whether a file or folder is excluded
     sub restore | Restore a file or folder from a backup
     sub compare | Compare a backup with the current files
-    sopt startbackup | -a, --auto | Behave like an automatic backup
-    sopt startbackup | -b, --block | Wait until the backup finishes
-    sopt addexclusion | -p | Exclude by path, so it applies wherever the item moves
+    sopt startbackup | -a, --auto | Behave like an automatic backup | says: as an automatic backup
+    sopt startbackup | -b, --block | Wait until the backup finishes | says: waiting until it finishes
+    sopt addexclusion | -p | Exclude by path, so it applies wherever the item moves | says: by path
 
     cmd hdiutil
     sub attach | Mount a disk image
@@ -1596,29 +1606,31 @@ enum CommandSpecs {
     opt | -i, --interactive | Print the text and highlight words as they are spoken | says: highlighting words as they are spoken
 
     cmd screencapture
-    opt | -c | Send the picture to the clipboard
-    opt | -i | Pick an area or a window with the mouse
-    opt | -x | Do not play the shutter sound
-    opt | -T <seconds> | Wait this long before taking it | kind: text
-    opt | -t <format> | The image format, such as png or jpg | kind: text
-    opt | -w | Only allow choosing a window
-    opt | -s | Only allow choosing an area
-    opt | -R <x,y,w,h> | Capture this rectangle | kind: text
-    opt | -l <windowid> | Capture the window with this id | kind: text
-    opt | -m | Only capture the main display
-    opt | -C | Include the pointer
-    opt | -o | Leave the window's shadow out
-    opt | -P | Open the picture in Preview afterwards
+    does | take a screenshot
+    opt | -c | Send the picture to the clipboard | says: to the clipboard
+    opt | -i | Pick an area or a window with the mouse | says: choosing with the mouse
+    opt | -x | Do not play the shutter sound | says: without the shutter sound
+    opt | -T <seconds> | Wait this long before taking it | kind: text | says: after {v} seconds
+    opt | -t <format> | The image format, such as png or jpg | kind: text | says: as {v}
+    opt | -w | Only allow choosing a window | says: choosing a window
+    opt | -s | Only allow choosing an area | says: choosing an area
+    opt | -R <x,y,w,h> | Capture this rectangle | kind: text | says: of the rectangle {v}
+    opt | -l <windowid> | Capture the window with this id | kind: text | says: of window {v}
+    opt | -m | Only capture the main display | says: of the main display only
+    opt | -C | Include the pointer | says: with the pointer
+    opt | -o | Leave the window's shadow out | says: without the window shadow
+    opt | -P | Open the picture in Preview afterwards | says: opening it in Preview
 
     cmd sips
-    opt | -g <key>, --getProperty <key> | Print a property such as pixelWidth or format
-    opt | -s <key> <value>, --setProperty <key> <value> | Set a property
-    opt | -z <height> <width>, --resampleHeightWidth <height> <width> | Resize to a height and width
-    opt | -Z <size>, --resampleHeightWidthMax <size> | Fit within a size, keeping the proportions
-    opt | -r <degrees>, --rotate <degrees> | Rotate clockwise
-    opt | -f <direction>, --flip <direction> | Flip horizontally or vertically
-    opt | -c <height> <width>, --cropToHeightWidth <height> <width> | Crop to a height and width
-    opt | -o <path>, --out <path> | Write the result here and leave the original alone
+    does | change or inspect an image
+    opt | -g <key>, --getProperty <key> | Print a property such as pixelWidth or format | says: reading {v}
+    opt | -s <key> <value>, --setProperty <key> <value> | Set a property | says: setting {v}
+    opt | -z <height> <width>, --resampleHeightWidth <height> <width> | Resize to a height and width | says: resizing to {v}
+    opt | -Z <size>, --resampleHeightWidthMax <size> | Fit within a size, keeping the proportions | says: fitting within {v}
+    opt | -r <degrees>, --rotate <degrees> | Rotate clockwise | says: rotated {v} degrees
+    opt | -f <direction>, --flip <direction> | Flip horizontally or vertically | says: flipped {v}
+    opt | -c <height> <width>, --cropToHeightWidth <height> <width> | Crop to a height and width | says: cropped to {v}
+    opt | -o <path>, --out <path> | Write the result here and leave the original alone | says: writing to {v}
 
     cmd diskutil
     sub list | List the disks and their partitions
@@ -1638,7 +1650,7 @@ enum CommandSpecs {
     sub repairDisk | Repair a disk's partition map
     sub apfs | Work with APFS containers and volumes
     sub listFilesystems | List the formats a disk can be given
-    sopt list, info | -plist | Print as a property list
+    sopt list, info | -plist | Print as a property list | says: as a property list
 
     cmd caffeinate
     does | keep the Mac awake
@@ -1652,13 +1664,14 @@ enum CommandSpecs {
 
     # --- build tools ---------------------------------------------------------
     cmd make
-    opt | -j, --jobs | Run jobs in parallel (give a number, for example -j8)
-    opt | -n, --just-print, --dry-run | Print the commands without running them
-    opt | -k, --keep-going | Keep going after an error
-    opt | -s, --silent, --quiet | Do not echo the commands
-    opt | -B, --always-make | Rebuild everything
-    opt | -C <dir>, --directory=<dir> | Change to this folder first | kind: folder
-    opt | -f <file>, --file=<file> | Use this makefile
+    does | build with a makefile
+    opt | -j, --jobs | Run jobs in parallel (give a number, for example -j8) | says: in parallel
+    opt | -n, --just-print, --dry-run | Print the commands without running them | says: only printing the commands
+    opt | -k, --keep-going | Keep going after an error | says: continuing after errors
+    opt | -s, --silent, --quiet | Do not echo the commands | says: quietly
+    opt | -B, --always-make | Rebuild everything | says: rebuilding everything
+    opt | -C <dir>, --directory=<dir> | Change to this folder first | kind: folder | says: in {v}
+    opt | -f <file>, --file=<file> | Use this makefile | says: using {v}
 
     cmd swift
     opt | --version | Show the Swift version
@@ -1666,15 +1679,15 @@ enum CommandSpecs {
     sub run | Build and run an executable
     sub test | Build and run the tests
     sub package | Manage the package: resolve, update, init
-    sopt build, run, test | -c <configuration>, --configuration <configuration> | debug or release
-    sopt build, run, test | -v, --verbose | Show more detail
-    sopt build, run, test | --build-path <path> | Where to put the build output
-    sopt build | --show-bin-path | Print where the built products go
-    sopt build | --target <name> | Build only this target
-    sopt build | --product <name> | Build only this product
-    sopt build | --build-tests | Build the test targets too
-    sopt test | --filter <regex> | Run only the tests that match
-    sopt test | --parallel | Run tests in parallel
+    sopt build, run, test | -c <configuration>, --configuration <configuration> | debug or release | says: in {v} mode
+    sopt build, run, test | -v, --verbose | Show more detail | says: in more detail
+    sopt build, run, test | --build-path <path> | Where to put the build output | says: putting the output in {v}
+    sopt build | --show-bin-path | Print where the built products go | says: printing where the products go
+    sopt build | --target <name> | Build only this target | says: only for {v}
+    sopt build | --product <name> | Build only this product | says: only for {v}
+    sopt build | --build-tests | Build the test targets too | says: including the tests
+    sopt test | --filter <regex> | Run only the tests that match | says: only the tests matching {v}
+    sopt test | --parallel | Run tests in parallel | says: in parallel
 
     cmd cargo
     sub build, b | Compile the current package
@@ -1695,25 +1708,25 @@ enum CommandSpecs {
     sub install | Install a program from crates.io
     sub search | Search crates.io
     sub tree | Show the dependency tree
-    sopt build, check, run, test, clippy, doc | -r, --release | Build with optimizations
-    sopt build, check, run, test, clippy, doc | -p <spec>, --package <spec> | Only this package
-    sopt build, check, test, clippy, doc | --workspace | Every package in the workspace
-    sopt build, check, run, test, clippy, doc | -F <features>, --features <features> | Features to enable
-    sopt build, check, run, test, clippy, doc | --all-features | Enable every feature
-    sopt build, check, run, test, clippy, doc | --no-default-features | Leave out the default features
-    sopt build, check, run, test, clippy, doc | -q, --quiet | Print less
-    sopt build, check, run, test, clippy, doc | -v, --verbose | Print more
-    sopt build, check, run, test, clippy, doc | --offline | Do not use the network
-    sopt build, check, run, test, clippy, doc | --locked | Require Cargo.lock to be up to date
-    sopt run | --bin <name> | Run this binary
-    sopt run | --example <name> | Run this example
-    sopt test | --no-run | Compile the tests but do not run them
-    sopt test | --doc | Run only the documentation tests
-    sopt doc | --open | Open the documentation in a browser
-    sopt fmt | --check | Report differences instead of changing files
-    sopt add | --dev | Add as a dev dependency
-    sopt add | --build | Add as a build dependency
-    sopt new, init | --lib | Make a library
+    sopt build, check, run, test, clippy, doc | -r, --release | Build with optimizations | says: optimized
+    sopt build, check, run, test, clippy, doc | -p <spec>, --package <spec> | Only this package | says: for the package {v}
+    sopt build, check, test, clippy, doc | --workspace | Every package in the workspace | says: for the whole workspace
+    sopt build, check, run, test, clippy, doc | -F <features>, --features <features> | Features to enable | says: with the features {v}
+    sopt build, check, run, test, clippy, doc | --all-features | Enable every feature | says: with every feature
+    sopt build, check, run, test, clippy, doc | --no-default-features | Leave out the default features | says: without the default features
+    sopt build, check, run, test, clippy, doc | -q, --quiet | Print less | says: quietly
+    sopt build, check, run, test, clippy, doc | -v, --verbose | Print more | says: in more detail
+    sopt build, check, run, test, clippy, doc | --offline | Do not use the network | says: without the network
+    sopt build, check, run, test, clippy, doc | --locked | Require Cargo.lock to be up to date | says: requiring Cargo.lock to be current
+    sopt run | --bin <name> | Run this binary | says: of {v}
+    sopt run | --example <name> | Run this example | says: of {v}
+    sopt test | --no-run | Compile the tests but do not run them | says: compiling only
+    sopt test | --doc | Run only the documentation tests | says: for the documentation tests only
+    sopt doc | --open | Open the documentation in a browser | says: then opening it in a browser
+    sopt fmt | --check | Report differences instead of changing files | says: only reporting differences
+    sopt add | --dev | Add as a dev dependency | says: as a dev dependency
+    sopt add | --build | Add as a build dependency | says: as a build dependency
+    sopt new, init | --lib | Make a library | says: as a library
 
     cmd npm
     opt | -v, --version | Show the npm version
@@ -1738,19 +1751,19 @@ enum CommandSpecs {
     sub search | Search the registry
     sub cache | Manage the cache
     sub config | Manage npm configuration
-    sopt install | -g, --global | Install globally
-    sopt install | -D, --save-dev | Save as a dev dependency
-    sopt install | -E, --save-exact | Save the exact version
-    sopt install | --no-save | Do not change package.json
-    sopt install | --legacy-peer-deps | Ignore peer dependency conflicts
-    sopt uninstall | -g, --global | Remove a global package
-    sopt update | -g, --global | Update global packages
-    sopt list | -g, --global | List global packages
-    sopt list | --depth=<n> | Limit how deep to list
-    sopt outdated | -g, --global | Check global packages
-    sopt publish | --access <level> | public or restricted
-    sopt publish | --tag <tag> | Publish under this tag
-    sopt publish | --dry-run | Show what would be published
+    sopt install | -g, --global | Install globally | says: globally
+    sopt install | -D, --save-dev | Save as a dev dependency | says: as a dev dependency
+    sopt install | -E, --save-exact | Save the exact version | says: with the exact version
+    sopt install | --no-save | Do not change package.json | says: without changing package.json
+    sopt install | --legacy-peer-deps | Ignore peer dependency conflicts | says: ignoring peer dependency conflicts
+    sopt uninstall | -g, --global | Remove a global package | says: globally
+    sopt update | -g, --global | Update global packages | says: globally
+    sopt list | -g, --global | List global packages | says: globally
+    sopt list | --depth=<n> | Limit how deep to list | says: to depth {v}
+    sopt outdated | -g, --global | Check global packages | says: globally
+    sopt publish | --access <level> | public or restricted | says: as {v}
+    sopt publish | --tag <tag> | Publish under this tag | says: under the tag {v}
+    sopt publish | --dry-run | Show what would be published | says: as a dry run
 
     cmd brew
     sub install | Install a formula or cask
@@ -1778,30 +1791,30 @@ enum CommandSpecs {
     sub home | Open a formula's homepage
     sub fetch | Download a formula's files
     sub config | Show Homebrew's configuration
-    sopt install | --cask | Treat the name as a cask
-    sopt install | --formula | Treat the name as a formula
-    sopt install | -v, --verbose | Show more detail
-    sopt install | --HEAD | Install the development version
-    sopt install | -s, --build-from-source | Compile instead of using a bottle
-    sopt uninstall | --cask | Treat the name as a cask
-    sopt uninstall | --zap | Also remove all the files a cask left behind
-    sopt uninstall | -f, --force | Remove every installed version
-    sopt upgrade | --cask | Upgrade casks only
-    sopt upgrade | --formula | Upgrade formulae only
-    sopt upgrade | --greedy | Also upgrade casks that update themselves
-    sopt list | --cask | Show only casks
-    sopt list | --formula | Show only formulae
-    sopt list | --versions | Show the installed versions
-    sopt search | --cask | Search casks only
-    sopt search | --formula | Search formulae only
-    sopt search | --desc | Search descriptions too
-    sopt info | --cask | Treat the name as a cask
-    sopt info | --formula | Treat the name as a formula
-    sopt outdated | --cask | Check casks only
-    sopt outdated | --formula | Check formulae only
-    sopt outdated | --greedy | Include casks that update themselves
-    sopt cleanup | -n, --dry-run | Show what would be removed
-    sopt cleanup | -s | Scrub the cache, including downloads of the latest versions
+    sopt install | --cask | Treat the name as a cask | says: for casks
+    sopt install | --formula | Treat the name as a formula | says: for formulae
+    sopt install | -v, --verbose | Show more detail | says: in more detail
+    sopt install | --HEAD | Install the development version | says: from the development version
+    sopt install | -s, --build-from-source | Compile instead of using a bottle | says: compiled from source
+    sopt uninstall | --cask | Treat the name as a cask | says: for casks
+    sopt uninstall | --zap | Also remove all the files a cask left behind | says: removing every file it left behind
+    sopt uninstall | -f, --force | Remove every installed version | says: removing every installed version
+    sopt upgrade | --cask | Upgrade casks only | says: for casks
+    sopt upgrade | --formula | Upgrade formulae only | says: for formulae
+    sopt upgrade | --greedy | Also upgrade casks that update themselves | says: including casks that update themselves
+    sopt list | --cask | Show only casks | says: for casks
+    sopt list | --formula | Show only formulae | says: for formulae
+    sopt list | --versions | Show the installed versions | says: with the installed versions
+    sopt search | --cask | Search casks only | says: for casks
+    sopt search | --formula | Search formulae only | says: for formulae
+    sopt search | --desc | Search descriptions too | says: in descriptions too
+    sopt info | --cask | Treat the name as a cask | says: for casks
+    sopt info | --formula | Treat the name as a formula | says: for formulae
+    sopt outdated | --cask | Check casks only | says: for casks
+    sopt outdated | --formula | Check formulae only | says: for formulae
+    sopt outdated | --greedy | Include casks that update themselves | says: including casks that update themselves
+    sopt cleanup | -n, --dry-run | Show what would be removed | says: only showing what would be removed
+    sopt cleanup | -s | Scrub the cache, including downloads of the latest versions | says: scrubbing the cache
 
     cmd docker
     opt | -v, --version | Show the Docker version
@@ -1830,41 +1843,41 @@ enum CommandSpecs {
     sub system | Manage Docker itself (info, prune)
     sub container | Manage containers
     sub image | Manage images
-    sopt run | -d, --detach | Run in the background
-    sopt run | -i, --interactive | Keep standard input open
-    sopt run | -t, --tty | Allocate a terminal
-    sopt run | --rm | Remove the container when it exits
-    sopt run | -p <ports>, --publish <ports> | Publish a port (host:container)
-    sopt run | -v <mount>, --volume <mount> | Mount a volume or folder
-    sopt run | -e <name=value>, --env <name=value> | Set an environment variable
-    sopt run | --name <name> | Name the container
-    sopt run | -w <dir>, --workdir <dir> | Working folder inside the container
-    sopt run | --network <network> | Connect to a network
-    sopt run | --platform <platform> | Platform, for example linux/amd64
-    sopt run | --entrypoint <command> | Replace the image's entrypoint
-    sopt exec | -i, --interactive | Keep standard input open
-    sopt exec | -t, --tty | Allocate a terminal
-    sopt exec | -e <name=value>, --env <name=value> | Set an environment variable
-    sopt exec | -w <dir>, --workdir <dir> | Working folder inside the container
-    sopt exec | -u <user>, --user <user> | Run as this user
-    sopt ps | -a, --all | Include stopped containers
-    sopt ps | -q, --quiet | Show only container IDs
-    sopt images | -a, --all | Include intermediate images
-    sopt images | -q, --quiet | Show only image IDs
-    sopt build | -t <name:tag>, --tag <name:tag> | Name and tag the image
-    sopt build | -f <file>, --file <file> | The Dockerfile to use
-    sopt build | --no-cache | Do not use cached layers
-    sopt build | --platform <platform> | Platform, for example linux/amd64
-    sopt build | --build-arg <name=value> | Set a build argument
-    sopt logs | -f, --follow | Keep showing new output
-    sopt logs | --tail <n> | Show only the last n lines
-    sopt logs | -t, --timestamps | Show timestamps
-    sopt logs | --since <time> | Only output after a time or age, such as 10m
-    sopt logs | --until <time> | Only output before a time or age, such as 1h
-    sopt logs | --details | Show extra details given to the container
-    sopt rm | -f, --force | Remove even if running
-    sopt rm | -v, --volumes | Also remove anonymous volumes
-    sopt rmi | -f, --force | Force removal
+    sopt run | -d, --detach | Run in the background | says: in the background
+    sopt run | -i, --interactive | Keep standard input open | says: keeping input open
+    sopt run | -t, --tty | Allocate a terminal | says: with a terminal
+    sopt run | --rm | Remove the container when it exits | says: removing it on exit
+    sopt run | -p <ports>, --publish <ports> | Publish a port (host:container) | says: publishing {v}
+    sopt run | -v <mount>, --volume <mount> | Mount a volume or folder | says: mounting {v}
+    sopt run | -e <name=value>, --env <name=value> | Set an environment variable | says: setting {v}
+    sopt run | --name <name> | Name the container | says: named {v}
+    sopt run | -w <dir>, --workdir <dir> | Working folder inside the container | says: in {v}
+    sopt run | --network <network> | Connect to a network | says: on the network {v}
+    sopt run | --platform <platform> | Platform, for example linux/amd64 | says: for the platform {v}
+    sopt run | --entrypoint <command> | Replace the image's entrypoint | says: with the entrypoint {v}
+    sopt exec | -i, --interactive | Keep standard input open | says: keeping input open
+    sopt exec | -t, --tty | Allocate a terminal | says: with a terminal
+    sopt exec | -e <name=value>, --env <name=value> | Set an environment variable | says: setting {v}
+    sopt exec | -w <dir>, --workdir <dir> | Working folder inside the container | says: in {v}
+    sopt exec | -u <user>, --user <user> | Run as this user | says: as the user {v}
+    sopt ps | -a, --all | Include stopped containers | says: including hidden ones
+    sopt ps | -q, --quiet | Show only container IDs | says: showing only IDs
+    sopt images | -a, --all | Include intermediate images | says: including hidden ones
+    sopt images | -q, --quiet | Show only image IDs | says: showing only IDs
+    sopt build | -t <name:tag>, --tag <name:tag> | Name and tag the image | says: tagged {v}
+    sopt build | -f <file>, --file <file> | The Dockerfile to use | says: using {v}
+    sopt build | --no-cache | Do not use cached layers | says: without cached layers
+    sopt build | --platform <platform> | Platform, for example linux/amd64 | says: for the platform {v}
+    sopt build | --build-arg <name=value> | Set a build argument | says: with the build argument {v}
+    sopt logs | -f, --follow | Keep showing new output | says: following new output
+    sopt logs | --tail <n> | Show only the last n lines | says: showing the last {v} lines
+    sopt logs | -t, --timestamps | Show timestamps | says: with timestamps
+    sopt logs | --since <time> | Only output after a time or age, such as 10m | says: since {v}
+    sopt logs | --until <time> | Only output before a time or age, such as 1h | says: until {v}
+    sopt logs | --details | Show extra details given to the container | says: with extra details
+    sopt rm | -f, --force | Remove even if running | says: even if running
+    sopt rm | -v, --volumes | Also remove anonymous volumes | says: with its volumes
+    sopt rmi | -f, --force | Force removal | says: forcibly
     # Tools whose Cheatsheet page had no flag table. Written from the option lists in
     # the BSD manual pages and kept to flags that are certain; check them against Apple's
     # pages the way the rest of the table was before relying on them.
@@ -1875,11 +1888,12 @@ enum CommandSpecs {
     opt | -v | Print each file as it is changed
     opt | -h | Change a link itself, not what it points to
     cmd chown
-    arg | The new owner
-    arg | A file to change
-    opt | -R | Change folders and everything in them
-    opt | -v | Print each file as it is changed
-    opt | -h | Change a link itself, not what it points to
+    does | change the owner
+    arg | The new owner | says: to {v}
+    arg | A file to change | says: of {v}
+    opt | -R | Change folders and everything in them | says: including everything inside folders
+    opt | -v | Print each file as it is changed | says: printing each file
+    opt | -h | Change a link itself, not what it points to | says: on links themselves
     cmd kill
     does | send a signal
     arg | A process ID | says: to process {v}
@@ -1935,11 +1949,12 @@ enum CommandSpecs {
     opt | -n | Do not look up host names | says: without looking up host names
     opt | -c <name> | Processes whose command starts with this | kind: text | says: for commands starting with {v}
     cmd mdfind
-    arg | What to search for
-    opt | -name <name> | Match file names only | kind: text
-    opt | -onlyin <folder> | Search only inside this folder | kind: folder
-    opt | -count | Print how many matched, not the matches
-    opt | -0 | Separate results with NUL (for xargs -0)
+    does | search with Spotlight
+    arg | What to search for | says: for {v}
+    opt | -name <name> | Match file names only | kind: text | says: by file name {v}
+    opt | -onlyin <folder> | Search only inside this folder | kind: folder | says: inside {v}
+    opt | -count | Print how many matched, not the matches | says: counting the matches
+    opt | -0 | Separate results with NUL (for xargs -0) | says: separated by NUL
     cmd pbcopy
     arg | Unused: pbcopy reads what is piped in
     opt | -pboard <name> | Use this pasteboard instead of the general one
@@ -1972,13 +1987,13 @@ enum CommandSpecs {
     sub kill-session | End a session
     sub kill-server | End every session and the server
     sub split-window | Split the pane
-    sopt new | -s <name> | Name the session
-    sopt new | -d | Start it detached, without attaching
-    sopt attach | -t <name> | Session to attach to
-    sopt attach | -d | Detach other clients first
-    sopt kill-session | -t <name> | Session to end
-    sopt split-window | -h | Split side by side
-    sopt split-window | -v | Split top and bottom
+    sopt new | -s <name> | Name the session | says: named {v}
+    sopt new | -d | Start it detached, without attaching | says: detached
+    sopt attach | -t <name> | Session to attach to | says: to {v}
+    sopt attach | -d | Detach other clients first | says: detaching other clients
+    sopt kill-session | -t <name> | Session to end | says: named {v}
+    sopt split-window | -h | Split side by side | says: side by side
+    sopt split-window | -v | Split top and bottom | says: top and bottom
     cmd xargs
     does | run a command on each input
     arg | The command to run on each input | says: using {v}

@@ -853,10 +853,19 @@ enum CommandExplainer {
 
     /// The sentence a tool's own table gives it: what it does, then its arguments, then its flags in
     /// the order they were typed, each as the table says it reads. Nil for a tool whose table does
-    /// not say what it does, which keeps the plain description. Used only where `phrase` has no
+    /// not say what it does (or, for a tool of subcommands, whose flags say nothing), which keeps the plain description. Used only where `phrase` has no
     /// clause written by hand, since a clause written for one tool can say what a template cannot.
     private static func tableSentence(_ st: Stage) -> String? {
-        guard let spec = st.spec, let verb = spec.verb else { return nil }
+        guard let spec = st.spec else { return nil }
+        // A tool built around subcommands has no one thing it does; the subcommand says it. That reads as
+        // a sentence only when the flags it takes say how they read in one, so a subcommand none of whose
+        // flags do keeps the plain description.
+        var verb = spec.verb
+        if verb == nil, let sub = st.subcommand,
+           (spec.options + (spec.subcommandOptions[sub.names[0]] ?? [])).contains(where: { $0.says != nil }) {
+            verb = lc(sub.detail)
+        }
+        guard let verb else { return nil }
         // Arguments, by slot, in the order the slots come.
         var bySlot: [(slot: ArgSlot, values: [String])] = []
         for (i, w) in st.positional.enumerated() {

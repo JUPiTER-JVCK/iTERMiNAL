@@ -254,8 +254,8 @@ which `api-lists-check.py` checks.
   `HTTPRedaction` masks whole, or a value `SecretRedactor` would mask — and may
   then go back only to the host it came from.
 - **⌘S works only while the HTTP client has focus**, not window-wide as
-  ⌘Return does: the Bytes panel saves with ⌘S too, and a window-wide key would
-  take it from Bytes whenever an HTTP pane was on screen (the logic check's
+  ⌘Return does: the #HEX panel saves with ⌘S too, and a window-wide key would
+  take it from #HEX whenever an HTTP pane was on screen (the logic check's
   shortcut list caught this). **Save** is also in the toolbar, beside the open
   request's name, and in the … menu. With nothing open from a collection it opens
   Save to Collection….

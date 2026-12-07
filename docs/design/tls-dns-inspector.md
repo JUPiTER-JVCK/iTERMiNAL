@@ -105,8 +105,8 @@ Shown in the Connection tab for HTTPS responses, and in Lookup for a probe
 - **System verdict:** "Trusted" or the reason `SecTrustEvaluateWithError`
   gave, word for word.
 - **Fingerprints:** SHA-256 and SHA-1 of each certificate, via `Digests`,
-  with copy buttons. Also **Export PEM**, and **Open in Bytes** to see the raw
-  DER in the Bytes panel's structure view.
+  with copy buttons. Also **Export PEM**, and **Open in #HEX** to see the raw
+  DER in the #HEX panel's structure view.
 - Checked off a Mac with fixtures: a Let's Encrypt leaf, an EC P-256 and an
   RSA-4096 certificate, an IP SAN, a wildcard, a cert with an unknown critical
   extension, and a truncated file (which must be reported, not crash).

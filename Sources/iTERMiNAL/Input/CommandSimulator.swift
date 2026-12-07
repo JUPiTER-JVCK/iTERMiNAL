@@ -3,7 +3,7 @@ import Foundation
 /// Shows what a command line would print, on a made-up folder, without running anything.
 ///
 /// Only read-only text and file commands are modelled (`ls cat head tail wc sort uniq cut grep find echo sed
-/// awk pbcopy tr tee diff basename dirname`), and only the flags listed for each. A command or flag it does not model stops that stage with
+/// awk pbcopy tr tee diff basename dirname du stat xargs`), and only the flags listed for each. A command or flag it does not model stops that stage with
 /// a message, so the preview never guesses. Foundation only. A port of the mock's engine.js.
 enum CommandSimulator {
 
@@ -967,9 +967,123 @@ enum CommandSimulator {
         return r
     }
 
+    // MARK: du, stat, xargs
+
+    /// The blocks (of 512 bytes) a file takes on disk: whole 4 KB pieces, and nothing for a folder itself.
+    private static func blocks(_ n: Node) -> Int { n.isDirectory ? 0 : (n.size + 4095) / 4096 * 8 }
+
+    private static func total(_ n: Node) -> Int { blocks(n) + n.children.reduce(0) { $0 + total($1) } }
+
+    private static func duCmd(_ st: CommandExplainer.Stage) -> StageResult {
+        if let bad = usedOutside(st, ["-h", "-s", "-d", "-a", "-c", "-k", "-x"]) { return notYet(bad, st) }
+        var depth: Int?
+        if let raw = st.value("-d") {
+            guard let d = Int(raw), d >= 0 else { return unsupported("-d needs a number of levels, such as 1.", st) }
+            depth = d
+        }
+        if st.has("-s") { depth = 0 }
+        let paths = st.positional.isEmpty ? ["."] : argVals(st)
+        var out: [String] = []
+        var grand = 0
+        func shown(_ b: Int) -> String {
+            if st.has("-h") { return humanSize(b * 512) }
+            return String(st.has("-k") ? (b + 1) / 2 : b)
+        }
+        func walk(_ n: Node, _ path: String, _ level: Int) {
+            for c in n.children where c.isDirectory || st.has("-a") {
+                if depth == nil || level + 1 <= depth! { walk(c, path + "/" + c.name, level + 1) }
+            }
+            if depth == nil || level <= depth! { out.append(shown(total(n)) + "\t" + path) }
+        }
+        for path in paths {
+            guard let n = node(at: path) else { out.append("du: \(path): No such file or directory"); continue }
+            grand += total(n)
+            if n.isDirectory { walk(n, path.hasSuffix("/") && path.count > 1 ? String(path.dropLast()) : path, 0) }
+            else { out.append(shown(blocks(n)) + "\t" + path) }
+        }
+        if st.has("-c") { out.append(shown(grand) + "\ttotal") }
+        var r = ok(st, out)
+        r.note = "Sizes are worked out from the made-up folder, rounded up to 4 KB pieces as the disk does. Real sizes on your Mac will differ."
+        return r
+    }
+
+    private static func statCmd(_ st: CommandExplainer.Stage) -> StageResult {
+        if let bad = usedOutside(st, ["-f", "-L", "-q", "-n"]) { return notYet(bad, st) }
+        guard let format = st.value("-f") else {
+            return unsupported("Plain stat prints device and inode numbers, which this folder does not have. Try a format, such as stat -f \"%z %N\" notes.txt.", st)
+        }
+        let files = argVals(st)
+        guard !files.isEmpty else { return StageResult(status: .waiting, stage: st, message: "stat needs a file to describe.") }
+        var out: [String] = []
+        for f in files {
+            guard let n = node(at: f) else { out.append("stat: \(f): stat: No such file or directory"); continue }
+            var line = ""
+            let chars = Array(format)
+            var i = 0
+            while i < chars.count {
+                let c = chars[i]
+                if c == "\\", i + 1 < chars.count {
+                    switch chars[i + 1] { case "n": line += "\n"; case "t": line += "\t"; default: line.append(chars[i + 1]) }
+                    i += 2; continue
+                }
+                guard c == "%", i + 1 < chars.count else { line.append(c); i += 1; continue }
+                var code = String(chars[i + 1]); i += 2
+                if code == "S" || code == "H", i < chars.count { code += String(chars[i]); i += 1 }
+                switch code {
+                case "N", "n": line += f
+                case "z": line += String(n.size)
+                case "Sm": line += formatDate(n.mtime) + " " + String(n.mtime.year)
+                case "Sp": line += (n.isDirectory ? "d" : "-") + n.mode
+                case "Su": line += "you"
+                case "Sg": line += "staff"
+                case "HT": line += n.isDirectory ? "Directory" : "Regular File"
+                case "%": line += "%"
+                default: return unsupported("The field %\(code) is not simulated yet, so the preview stops here.", st)
+                }
+            }
+            out.append(contentsOf: line.components(separatedBy: "\n"))
+        }
+        var r = ok(st, out)
+        r.note = "The times, owner and group are made up, like the folder."
+        return r
+    }
+
+    private static func xargsCmd(_ st: CommandExplainer.Stage, _ stdin: [String]?) -> StageResult {
+        if let bad = usedOutside(st, ["-n", "-I", "-0", "-t"]) { return notYet(bad, st) }
+        guard let stdin else {
+            return StageResult(status: .waiting, stage: st, message: "xargs takes its items from what is piped into it. Pipe something in.")
+        }
+        var words = argVals(st)
+        let command = words.isEmpty ? "echo" : words.removeFirst()
+        var items: [String] = []
+        for line in stdin {
+            if st.has("-I") || st.has("-0") { if !line.isEmpty { items.append(line) } }
+            else { items += line.split(whereSeparator: { $0 == " " || $0 == "\t" }).map(String.init) }
+        }
+        var runs: [[String]] = []
+        if let placeholder = st.value("-I") {
+            runs = items.map { item in words.map { $0.replacingOccurrences(of: placeholder, with: item) } }
+        } else if let raw = st.value("-n") {
+            guard let n = Int(raw), n > 0 else { return unsupported("-n needs a number, such as 2.", st) }
+            runs = stride(from: 0, to: items.count, by: n).map { words + Array(items[$0..<min($0 + n, items.count)]) }
+        } else if !items.isEmpty {
+            runs = [words + items]
+        }
+        if command == "echo" {
+            var r = ok(st, runs.map { $0.joined(separator: " ") })
+            r.note = "xargs hands the items to echo, which prints them."
+            return r
+        }
+        let shownRuns = runs.map { ([command] + $0).joined(separator: " ") }
+        let list = shownRuns.prefix(5).joined(separator: "\n")
+        let more = shownRuns.count > 5 ? "\n… and \(shownRuns.count - 5) more" : ""
+        let head = shownRuns.isEmpty ? "xargs would run nothing, since no items arrived." : "xargs would run \(shownRuns.count == 1 ? "this command" : "these \(shownRuns.count) commands"):\n"
+        return StageResult(status: .skipped, stage: st, message: head + list + more + "\nNothing is run in this preview.")
+    }
+
     private static let mutating: Set<String> = ["cp", "mv", "rm", "mkdir", "ln", "chmod", "chown", "tar", "zip", "unzip", "rsync", "scp", "git", "defaults",
                                                 "make", "swift", "cargo", "npm", "brew", "docker", "kill", "diskutil", "caffeinate", "ssh", "ssh-keygen",
-                                                "curl", "open", "tmux", "xargs", "sudo", "nmap", "tshark", "wireshark"]
+                                                "curl", "open", "tmux", "sudo", "nmap", "tshark", "wireshark"]
 
     // MARK: A pipeline
 
@@ -1009,6 +1123,9 @@ enum CommandSimulator {
                 case "basename": r = basenameCmd(st)
                 case "dirname": r = dirnameCmd(st)
                 case "diff": r = diffCmd(st)
+                case "du": r = duCmd(st)
+                case "stat": r = statCmd(st)
+                case "xargs": r = xargsCmd(st, stdin)
                 default:
                     if c == "git" { r = StageResult(status: .skipped, stage: st, message: "git works on a repository, so it is not simulated here. The diagram above shows the effect.") }
                     else if mutating.contains(c) { r = StageResult(status: .skipped, stage: st, message: "\(c) changes things or reaches outside this Mac, so a made-up preview would only be a guess. Nothing is run.") }
