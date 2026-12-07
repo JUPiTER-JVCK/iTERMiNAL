@@ -31,9 +31,10 @@ the command whose text shares none of them.
    no program or command twice, no description over 90 characters or ending in a full
    stop, no `{{` without its `}}`.
 3. **tldr-pages** (CC BY 4.0) — removed. It supplied English `common` and `osx` examples
-   for 1,000 programs (about 10,400 examples), pinned in `scripts/tools.env` and fetched
-   by `scripts/fetch-tldr.sh` at build time. Where both sources had a program, the page
-   written for the app won and tldr's examples followed it under a heading.
+   for 1,000 programs (about 10,400 examples). It was pinned in `scripts/tools.env` and
+   fetched at build time by a script that has since been deleted (recoverable from git
+   history). Where both sources had a program, the page written for the app won and
+   tldr's examples followed it under a heading.
 
 A subcommand's own page (`git-reset`) is filed under its program as a section. The
 page's *title* decides, not its file name: `git-reset` is titled "git reset", while
@@ -139,10 +140,11 @@ csv", `gtop` and `bpytop` for "monitor cpu usage", and `rsync` for "make a backu
 a file". The ones that were wrong were data and vocabulary — no family tying "see" to
 "show", no generic `chmod` recipe — and were fixed there.
 
-CI keeps a floor under this: 20 questions against the pages written for the app, and 16
+CI kept a floor under this: 20 questions against the pages written for the app, and 16
 plain ones against the real tldr-pages data (`--check-cheatsheets`), each requiring the
-right program *first*. Those 16 were chosen from questions that already ranked right;
-they stop a regression, they do not prove quality.
+right program *first*. The tldr half went with the data, and `--check-cheatsheets` no
+longer exists. Those 16 were chosen from questions that already ranked right; they
+stopped a regression, they did not prove quality.
 
 ## Cost
 
