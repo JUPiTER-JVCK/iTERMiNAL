@@ -18057,9 +18057,9 @@ func checkTypingBits() {
 }
 checkTypingBits()
 
-// MARK: - Byte Tools
+// MARK: - Bytes
 
-// The Byte Tools panel's engines: every format converts to every other through bytes, and each tool's own arithmetic
+// The Bytes panel's engines: every format converts to every other through bytes, and each tool's own arithmetic
 // (numbers of any size, bit patterns, IEEE 754 at three widths, varints, URLs, ASN.1, hashes, dates, UUIDs, tokens)
 // is checked against published test vectors and values worked out by hand.
 func checkByteTools() {
@@ -20888,11 +20888,11 @@ checkCommandArguments()
 // MARK: Command sentences: what the explainer says a line does (phase 3)
 
 let goldenSentences: [(String, String)] = [
-    ("arp", "Summary of arp."),
-    ("arp a", "Summary of arp."),
-    ("arp -a", "Summary of arp (show every entry in the ARP table)."),
-    ("arp -a -n a", "Summary of arp (show every entry in the ARP table; show addresses as numbers, without looking up names)."),
-    ("arp -a -n -d x a b", "Summary of arp (show every entry in the ARP table; show addresses as numbers, without looking up names; …)."),
+    ("arp", "Work with the ARP table."),
+    ("arp a", "Work with the ARP table."),
+    ("arp -a", "Work with the ARP table, showing every entry."),
+    ("arp -a -n a", "Work with the ARP table, showing every entry, with numeric addresses."),
+    ("arp -a -n -d x a b", "Work with the ARP table, showing every entry, with numeric addresses, deleting the entry for “x”."),
     ("awk", "Run a small program on every line."),
     ("awk a", "Run a small program on every line."),
     ("awk -F x", "Run a small program on every line."),
@@ -20902,7 +20902,7 @@ let goldenSentences: [(String, String)] = [
     ("brew a", "Summary of brew."),
     ("brew install", "Install a formula or cask."),
     ("brew install a", "Install a formula or cask."),
-    ("brew install --cask", "Install a formula or cask (treat the name as a cask)."),
+    ("brew install --cask", "Install a formula or cask, for casks."),
     ("caffeinate", "Keep the Mac awake."),
     ("caffeinate a", "Keep the Mac awake."),
     ("caffeinate -d", "Keep the Mac awake, keeping the display on."),
@@ -20912,7 +20912,7 @@ let goldenSentences: [(String, String)] = [
     ("cargo a", "Summary of cargo."),
     ("cargo build", "Compile the current package."),
     ("cargo build a", "Compile the current package."),
-    ("cargo build -r", "Compile the current package (build with optimizations)."),
+    ("cargo build -r", "Compile the current package, optimized."),
     ("cat", "Print what it is given."),
     ("cat a", "Print a."),
     ("cat -n", "Print what it is given with line numbers."),
@@ -20923,21 +20923,21 @@ let goldenSentences: [(String, String)] = [
     ("chmod -R", "Change the permissions of the file."),
     ("chmod -R -v a", "Change the permissions of the file."),
     ("chmod -R -v -h a b", "Change the permissions of b."),
-    ("chown", "Summary of chown."),
-    ("chown a", "Summary of chown."),
-    ("chown -R", "Summary of chown (change folders and everything in them)."),
-    ("chown -R -v a", "Summary of chown (change folders and everything in them; print each file as it is changed)."),
-    ("chown -R -v -h a b", "Summary of chown (change folders and everything in them; print each file as it is changed; …)."),
+    ("chown", "Change the owner."),
+    ("chown a", "Change the owner to “a”."),
+    ("chown -R", "Change the owner, including everything inside folders."),
+    ("chown -R -v a", "Change the owner to “a”, including everything inside folders, printing each file."),
+    ("chown -R -v -h a b", "Change the owner to “a” of “b”, including everything inside folders, printing each file, on links themselves."),
     ("cp", "Copy files."),
     ("cp a", "Copy files."),
     ("cp -R", "Copy files."),
     ("cp -R -i a", "Copy files."),
     ("cp -R -i -f a b", "Copy a to b, folders included."),
-    ("curl", "Summary of curl."),
-    ("curl a", "Summary of curl."),
-    ("curl -s", "Summary of curl (no progress meter or error messages)."),
-    ("curl -s -S a", "Summary of curl (no progress meter or error messages; show errors even with -s)."),
-    ("curl -s -S -L a b", "Summary of curl (no progress meter or error messages; show errors even with -s; …)."),
+    ("curl", "Transfer data."),
+    ("curl a", "Transfer data from “a”."),
+    ("curl -s", "Transfer data, quietly."),
+    ("curl -s -S a", "Transfer data from “a”, quietly, showing errors."),
+    ("curl -s -S -L a b", "Transfer data from “a” and “b”, quietly, showing errors, following redirects."),
     ("cut", "Cut pieces out of each line."),
     ("cut a", "Cut pieces out of each line."),
     ("cut -d x", "Cut pieces out of each line."),
@@ -20961,14 +20961,14 @@ let goldenSentences: [(String, String)] = [
     ("diskutil a", "Summary of diskutil."),
     ("diskutil list", "List the disks and their partitions."),
     ("diskutil list a", "List the disks and their partitions."),
-    ("diskutil list -plist", "List the disks and their partitions (print as a property list)."),
+    ("diskutil list -plist", "List the disks and their partitions, as a property list."),
     ("docker", "Summary of docker."),
     ("docker a", "Summary of docker."),
     ("docker -v", "Summary of docker (show the Docker version)."),
     ("docker -v --help a", "Summary of docker (show the Docker version; show help)."),
     ("docker build", "Build an image from a Dockerfile."),
     ("docker build a", "Build an image from a Dockerfile."),
-    ("docker build -t x", "Build an image from a Dockerfile (name and tag the image)."),
+    ("docker build -t x", "Build an image from a Dockerfile, tagged “x”."),
     ("du", "Show how much space is used."),
     ("du a", "Show how much space is used by a."),
     ("du -h", "Show how much space is used, with sizes people can read."),
@@ -21004,11 +21004,11 @@ let goldenSentences: [(String, String)] = [
     ("head a", "Show the first 10 lines of a."),
     ("head -n x", "Keep only the first x lines."),
     ("head -n x -c x a", "Show the first x lines of a."),
-    ("ifconfig", "Summary of ifconfig."),
-    ("ifconfig a", "Summary of ifconfig."),
-    ("ifconfig -a", "Summary of ifconfig (show every interface, including ones that are down)."),
-    ("ifconfig -a -l a", "Summary of ifconfig (show every interface, including ones that are down; list only the names of the interfaces)."),
-    ("ifconfig -a -l -u a b", "Summary of ifconfig (show every interface, including ones that are down; list only the names of the interfaces; …)."),
+    ("ifconfig", "Show network interfaces."),
+    ("ifconfig a", "Show network interfaces."),
+    ("ifconfig -a", "Show network interfaces, including ones that are down."),
+    ("ifconfig -a -l a", "Show network interfaces, including ones that are down, listing only the names."),
+    ("ifconfig -a -l -u a b", "Show network interfaces, including ones that are down, listing only the names, only ones that are up."),
     ("ipconfig", "Summary of ipconfig."),
     ("ipconfig a", "Summary of ipconfig."),
     ("ipconfig getiflist", "List the network interfaces."),
@@ -21042,21 +21042,21 @@ let goldenSentences: [(String, String)] = [
     ("lsof -i x", "List open files, for connections matching “x”."),
     ("lsof -i x -t a", "List open files for “a”, for connections matching “x”, printing only process IDs."),
     ("lsof -i x -t -p x a b", "List open files for “a” and “b”, for connections matching “x”, printing only process IDs, held by process “x”."),
-    ("make", "Summary of make."),
-    ("make a", "Summary of make."),
-    ("make -j", "Summary of make (run jobs in parallel)."),
-    ("make -j -n a", "Summary of make (run jobs in parallel; print the commands without running them)."),
-    ("make -j -n -k a b", "Summary of make (run jobs in parallel; print the commands without running them; …)."),
-    ("mdfind", "Summary of mdfind."),
-    ("mdfind a", "Summary of mdfind."),
-    ("mdfind -name x", "Summary of mdfind (match file names only)."),
-    ("mdfind -name x -onlyin x a", "Summary of mdfind (match file names only; search only inside this folder)."),
-    ("mdfind -name x -onlyin x -count a b", "Summary of mdfind (match file names only; search only inside this folder; …)."),
-    ("mdutil", "Summary of mdutil."),
-    ("mdutil a", "Summary of mdutil."),
-    ("mdutil -s", "Summary of mdutil (show the indexing status)."),
-    ("mdutil -s -a a", "Summary of mdutil (show the indexing status; apply to every volume)."),
-    ("mdutil -s -a -i x a b", "Summary of mdutil (show the indexing status; apply to every volume; …)."),
+    ("make", "Build with a makefile."),
+    ("make a", "Build with a makefile."),
+    ("make -j", "Build with a makefile, in parallel."),
+    ("make -j -n a", "Build with a makefile, in parallel, only printing the commands."),
+    ("make -j -n -k a b", "Build with a makefile, in parallel, only printing the commands, continuing after errors."),
+    ("mdfind", "Search with Spotlight."),
+    ("mdfind a", "Search with Spotlight for “a”."),
+    ("mdfind -name x", "Search with Spotlight, by file name “x”."),
+    ("mdfind -name x -onlyin x a", "Search with Spotlight for “a”, by file name “x”, inside x."),
+    ("mdfind -name x -onlyin x -count a b", "Search with Spotlight for “a” and “b”, by file name “x”, inside x, counting the matches."),
+    ("mdutil", "Manage Spotlight indexing."),
+    ("mdutil a", "Manage Spotlight indexing."),
+    ("mdutil -s", "Manage Spotlight indexing, showing the status."),
+    ("mdutil -s -a a", "Manage Spotlight indexing, showing the status, for every volume."),
+    ("mdutil -s -a -i x a b", "Manage Spotlight indexing, showing the status, for every volume, turning indexing “x”."),
     ("mkdir", "Make the folder you name."),
     ("mkdir a", "Make the folder a."),
     ("mkdir -p", "Make the folder you name and any missing parents."),
@@ -21067,11 +21067,11 @@ let goldenSentences: [(String, String)] = [
     ("mv -i", "Move or rename files."),
     ("mv -i -f a", "Move or rename files."),
     ("mv -i -f -n a b", "Move or rename a to b."),
-    ("netstat", "Summary of netstat."),
-    ("netstat a", "Summary of netstat."),
-    ("netstat -a", "Summary of netstat (show all sockets, including listening ones)."),
-    ("netstat -a -n a", "Summary of netstat (show all sockets, including listening ones; show addresses and ports as numbers)."),
-    ("netstat -a -n -r a b", "Summary of netstat (show all sockets, including listening ones; show addresses and ports as numbers; …)."),
+    ("netstat", "Show network status."),
+    ("netstat a", "Show network status."),
+    ("netstat -a", "Show network status, for all sockets."),
+    ("netstat -a -n a", "Show network status, for all sockets, with numeric addresses."),
+    ("netstat -a -n -r a b", "Show network status, for all sockets, with numeric addresses, for the routing table."),
     ("networksetup", "Summary of networksetup."),
     ("networksetup a", "Summary of networksetup."),
     ("networksetup -listallnetworkservices", "Summary of networksetup (list every network service)."),
@@ -21083,7 +21083,7 @@ let goldenSentences: [(String, String)] = [
     ("npm -v -h a", "Summary of npm (show the npm version; show help)."),
     ("npm install", "Install packages."),
     ("npm install a", "Install packages."),
-    ("npm install -g", "Install packages (install globally)."),
+    ("npm install -g", "Install packages, globally."),
     ("open", "Open."),
     ("open a", "Open a."),
     ("open -a x", "Open, with “x”."),
@@ -21126,7 +21126,7 @@ let goldenSentences: [(String, String)] = [
     ("route -n -v -q a b", "Summary of route (show addresses as numbers, without looking up names; print more detail; …)."),
     ("route get", "Show the route used to reach a destination."),
     ("route get a", "Show the route used to reach a destination."),
-    ("route get -net", "Show the route used to reach a destination (the destination is a network)."),
+    ("route get -net", "Show the route used to reach a destination, to a network."),
     ("rsync", "Copy files with rsync."),
     ("rsync a", "Copy files with rsync."),
     ("rsync -a", "Copy files with rsync, keeping permissions, dates and links."),
@@ -21142,52 +21142,52 @@ let goldenSentences: [(String, String)] = [
     ("scp -r", "Copy files over ssh, including folders."),
     ("scp -r -P x a", "Copy files over ssh, including folders, on port “x”."),
     ("scp -r -P x -i x a b", "Copy files over ssh, including folders, on port “x”, with the key x."),
-    ("screencapture", "Summary of screencapture."),
-    ("screencapture a", "Summary of screencapture."),
-    ("screencapture -c", "Summary of screencapture (send the picture to the clipboard)."),
-    ("screencapture -c -i a", "Summary of screencapture (send the picture to the clipboard; pick an area or a window with the mouse)."),
-    ("screencapture -c -i -x a b", "Summary of screencapture (send the picture to the clipboard; pick an area or a window with the mouse; …)."),
-    ("scutil", "Summary of scutil."),
-    ("scutil a", "Summary of scutil."),
-    ("scutil --get x", "Summary of scutil (print a name: ComputerName, LocalHostName or HostName)."),
-    ("scutil --get x --set x a", "Summary of scutil (print a name: ComputerName, LocalHostName or HostName; set one of those names)."),
-    ("scutil --get x --set x --dns a b", "Summary of scutil (print a name: ComputerName, LocalHostName or HostName; set one of those names; …)."),
+    ("screencapture", "Take a screenshot."),
+    ("screencapture a", "Take a screenshot."),
+    ("screencapture -c", "Take a screenshot, to the clipboard."),
+    ("screencapture -c -i a", "Take a screenshot, to the clipboard, choosing with the mouse."),
+    ("screencapture -c -i -x a b", "Take a screenshot, to the clipboard, choosing with the mouse, without the shutter sound."),
+    ("scutil", "Work with system network settings."),
+    ("scutil a", "Work with system network settings."),
+    ("scutil --get x", "Work with system network settings, reading “x”."),
+    ("scutil --get x --set x a", "Work with system network settings, reading “x”, setting “x”."),
+    ("scutil --get x --set x --dns a b", "Work with system network settings, reading “x”, setting “x”, showing the DNS configuration."),
     ("sed", "Edit the text as it streams through."),
     ("sed a", "Edit the text as it streams through."),
     ("sed -i x", "Edit the text as it streams through."),
     ("sed -i x -E a", "Edit the text as it streams through."),
     ("sed -i x -E -n a b", "Edit the text as it streams through."),
-    ("sips", "Summary of sips."),
-    ("sips a", "Summary of sips."),
-    ("sips -g x", "Summary of sips (print a property such as pixelWidth or format)."),
-    ("sips -g x -s x a", "Summary of sips (print a property such as pixelWidth or format; set a property)."),
-    ("sips -g x -s x -z x a b", "Summary of sips (print a property such as pixelWidth or format; set a property; …)."),
-    ("softwareupdate", "Summary of softwareupdate."),
-    ("softwareupdate a", "Summary of softwareupdate."),
-    ("softwareupdate -l", "Summary of softwareupdate (list the updates that are available)."),
-    ("softwareupdate -l -i a", "Summary of softwareupdate (list the updates that are available; install the updates named, or those chosen by the flags below)."),
-    ("softwareupdate -l -i -d a b", "Summary of softwareupdate (list the updates that are available; install the updates named, or those chosen by the flags below; …)."),
+    ("sips", "Change or inspect an image."),
+    ("sips a", "Change or inspect an image."),
+    ("sips -g x", "Change or inspect an image, reading “x”."),
+    ("sips -g x -s x a", "Change or inspect an image, reading “x”, setting “x”."),
+    ("sips -g x -s x -z x a b", "Change or inspect an image, reading “x”, setting “x”, resizing to “x”."),
+    ("softwareupdate", "Check for and install macOS updates."),
+    ("softwareupdate a", "Check for and install macOS updates."),
+    ("softwareupdate -l", "Check for and install macOS updates, listing what is available."),
+    ("softwareupdate -l -i a", "Check for and install macOS updates, listing what is available, installing them."),
+    ("softwareupdate -l -i -d a b", "Check for and install macOS updates, listing what is available, installing them, downloading without installing."),
     ("sort", "Sort the lines."),
     ("sort a", "Sort the lines of a."),
     ("sort -n", "Sort the lines as numbers, smallest first."),
     ("sort -n -r a", "Sort the lines of a as numbers, largest first."),
     ("sort -n -r -u a b", "Sort the lines of a as numbers, largest first, dropping repeats."),
-    ("ssh", "Summary of ssh."),
-    ("ssh a", "Summary of ssh."),
-    ("ssh -p x", "Summary of ssh (port to connect to)."),
-    ("ssh -p x -i x a", "Summary of ssh (port to connect to; private key to use)."),
-    ("ssh -p x -i x -l x a b", "Summary of ssh (port to connect to; private key to use; …)."),
-    ("ssh-keygen", "Summary of ssh-keygen."),
-    ("ssh-keygen a", "Summary of ssh-keygen."),
-    ("ssh-keygen -t x", "Summary of ssh-keygen (key type: ed25519, rsa or ecdsa)."),
-    ("ssh-keygen -t x -b x a", "Summary of ssh-keygen (key type: ed25519, rsa or ecdsa; key size in bits)."),
-    ("ssh-keygen -t x -b x -C x a b", "Summary of ssh-keygen (key type: ed25519, rsa or ecdsa; key size in bits; …)."),
+    ("ssh", "Connect over ssh."),
+    ("ssh a", "Connect over ssh to “a”."),
+    ("ssh -p x", "Connect over ssh, on port “x”."),
+    ("ssh -p x -i x a", "Connect over ssh to “a”, on port “x”, with the key x."),
+    ("ssh -p x -i x -l x a b", "Connect over ssh to “a” and run “b”, on port “x”, with the key x, as “x”."),
+    ("ssh-keygen", "Work with ssh keys."),
+    ("ssh-keygen a", "Work with ssh keys."),
+    ("ssh-keygen -t x", "Work with ssh keys, of type “x”."),
+    ("ssh-keygen -t x -b x a", "Work with ssh keys, of type “x”, with x bits."),
+    ("ssh-keygen -t x -b x -C x a b", "Work with ssh keys, of type “x”, with x bits, with the comment “x”."),
     ("swift", "Summary of swift."),
     ("swift a", "Summary of swift."),
     ("swift --version", "Summary of swift (show the Swift version)."),
     ("swift build", "Build the package."),
     ("swift build a", "Build the package."),
-    ("swift build -c x", "Build the package (debug or release)."),
+    ("swift build -c x", "Build the package, in “x” mode."),
     ("tail", "Keep only the last 10 lines."),
     ("tail a", "Show the last 10 lines of a."),
     ("tail -n x", "Keep only the last x lines."),
@@ -21202,17 +21202,17 @@ let goldenSentences: [(String, String)] = [
     ("tmutil a", "Summary of tmutil."),
     ("tmutil startbackup", "Start a backup."),
     ("tmutil startbackup a", "Start a backup."),
-    ("tmutil startbackup -a", "Start a backup (behave like an automatic backup)."),
+    ("tmutil startbackup -a", "Start a backup, as an automatic backup."),
     ("tmux", "Summary of tmux."),
     ("tmux a", "Reattach to a session."),
     ("tmux new", "Start a new session."),
     ("tmux new a", "Start a new session."),
-    ("tmux new -s x", "Start a new session (name the session)."),
-    ("traceroute", "Summary of traceroute."),
-    ("traceroute a", "Summary of traceroute."),
-    ("traceroute -n", "Summary of traceroute (print addresses as numbers, without looking up names)."),
-    ("traceroute -n -m x a", "Summary of traceroute (print addresses as numbers, without looking up names; the most hops to try)."),
-    ("traceroute -n -m x -q x a b", "Summary of traceroute (print addresses as numbers, without looking up names; the most hops to try; …)."),
+    ("tmux new -s x", "Start a new session, named “x”."),
+    ("traceroute", "Trace the route to a host."),
+    ("traceroute a", "Trace the route to a host."),
+    ("traceroute -n", "Trace the route to a host, with numeric addresses."),
+    ("traceroute -n -m x a", "Trace the route to a host, with numeric addresses, up to x hops."),
+    ("traceroute -n -m x -q x a b", "Trace the route to a host, with numeric addresses, up to x hops, sending x probes per hop."),
     ("uniq", "Collapse neighbouring repeated lines into one."),
     ("uniq a", "Collapse neighbouring repeated lines into one."),
     ("uniq -c", "Count each run of repeated lines."),
@@ -21303,7 +21303,7 @@ let goldenSentences: [(String, String)] = [
     ("git add .", "Stage changes."),
     ("git checkout -b x", "Switch branches or restore files (create a branch and switch to it)."),
     ("git clone u", "Copy a repository."),
-    ("curl -s url", "Summary of curl (no progress meter or error messages)."),
+    ("curl -s url", "Transfer data from “url”, quietly."),
     ("ps aux", "List processes, including other users' processes, with user, CPU and memory, including ones with no terminal."),
     ("ls | head -3", "List the files in this folder, then keep only the first 3 lines."),
     ("cat a | sort | uniq -c", "Print a, then sort the lines, then count each run of repeated lines."),
@@ -21327,7 +21327,7 @@ func checkCommandSentences() {
     // --- Only the tools whose table says how to phrase them changed, and their lines say what they changed to.
     let phrased = CommandSpecs.toolNames.filter { CommandSpecs.spec(named: $0)?.verb != nil }
     check(CommandSpecs.problems.isEmpty, "the table is sound with its does and says: \(CommandSpecs.problems)")
-    check(phrased == ["basename", "caffeinate", "date", "df", "diff", "dirname", "du", "jq", "kill", "less", "ln", "lsof", "nmap", "open", "ping", "plutil", "ps", "rsync", "say", "scp", "stat", "tar", "tee", "touch", "tr", "tshark", "unzip", "which", "wireshark", "xargs", "xattr", "zip"], "these tools say what they do: \(phrased)")
+    check(phrased == ["arp", "basename", "caffeinate", "chown", "curl", "date", "df", "diff", "dirname", "du", "ifconfig", "jq", "kill", "less", "ln", "lsof", "make", "mdfind", "mdutil", "netstat", "nmap", "open", "ping", "plutil", "ps", "rsync", "say", "scp", "screencapture", "scutil", "sips", "softwareupdate", "ssh", "ssh-keygen", "stat", "tar", "tee", "touch", "tr", "traceroute", "tshark", "unzip", "which", "wireshark", "xargs", "xattr", "zip"], "these tools say what they do: \(phrased)")
     // nmap writes -sS and -Pn as one word, so such a flag is listed whole and reads back as itself; the
     // three network tools' own pages were the source, and these pin what the builder depends on.
     for (tool, flag) in [("nmap", "-sS"), ("nmap", "-sV"), ("nmap", "-Pn"), ("nmap", "-oN"), ("nmap", "-T4"), ("tshark", "-T"), ("tshark", "-Y"), ("wireshark", "-k")] {
@@ -21874,6 +21874,31 @@ func checkCommandSimulator() {
     check(out("sort names.txt | uniq -c | sort -rn") == ["   3 apple", "   2 pear", "   2 mango", "   2 fig", "   1 kiwi"], "count and rank: \(out("sort names.txt | uniq -c | sort -rn"))")
     check(out("grep -i error server.log | wc -l") == ["       3"], "grep into wc: \(out("grep -i error server.log | wc -l"))")
     check(out("grep -c ERROR server.log") == ["3"], "grep -c")
+    // du, stat and xargs: sizes are worked out from the made-up folder; stat reads a format; xargs shows what it would run.
+    func tabs(_ line: String) -> [String] { out(line).map { $0.components(separatedBy: "\t").last ?? $0 } }
+    func firstNumbers(_ line: String) -> [Int] { out(line).compactMap { Int($0.components(separatedBy: "\t")[0]) } }
+    check(tabs("du -d 1 .") == ["./photos", "./src", "."], "du lists a folder's subfolders, then the folder: \(out("du -d 1 ."))")
+    check(out("du -s src").count == 1 && out("du -s src")[0].hasSuffix("\tsrc"), "du -s prints one line: \(out("du -s src"))")
+    let duParts = firstNumbers("du -c -s src notes.txt")
+    check(out("du -c -s src notes.txt").count == 3 && duParts.count == 3 && duParts[2] == duParts[0] + duParts[1],
+          "du -c adds a total: \(out("du -c -s src notes.txt"))")
+    check((firstNumbers("du notes.txt").first ?? 1) % 8 == 0 && (firstNumbers("du notes.txt").first ?? 0) >= 8, "a file takes whole 4 KB pieces: \(out("du notes.txt"))")
+    check(firstNumbers("du -sk src")[0] * 2 == firstNumbers("du -s src")[0], "du -k is half the 512-byte blocks")
+    check(out("du -sh src")[0].contains("K") || out("du -sh src")[0].contains("M"), "du -h uses readable sizes: \(out("du -sh src"))")
+    check(last("du -x -L .").status == .unsupported, "a du flag it does not model stops the preview")
+    check(last("du -s src").note != nil, "and du says its sizes are worked out")
+    let notesSize = S.node(at: "notes.txt")!.size
+    check(out("stat -f '%z %N' notes.txt") == ["\(notesSize) notes.txt"], "stat -f reads size and name: \(out("stat -f '%z %N' notes.txt"))")
+    check(out("stat -f '%Sp %Su %Sg' notes.txt") == ["-rw-r--r-- you staff"], "stat -f reads mode, owner and group: \(out("stat -f '%Sp %Su %Sg' notes.txt"))")
+    check(out("stat -f %HT src") == ["Directory"], "stat -f %HT says what kind: \(out("stat -f %HT src"))")
+    check(last("stat notes.txt").status == .unsupported, "plain stat is not simulated")
+    check(last("stat -f %Q notes.txt").status == .unsupported, "a stat field it does not know stops the preview")
+    check(out("echo a b c | xargs echo") == ["a b c"], "xargs echo prints the items: \(out("echo a b c | xargs echo"))")
+    check(out("echo a b c | xargs -n 2 echo") == ["a b", "c"], "xargs -n groups the items: \(out("echo a b c | xargs -n 2 echo"))")
+    let xr = last("echo a b | xargs rm")
+    check(xr.status == .skipped && (xr.message ?? "").contains("rm a b") && (xr.message ?? "").contains("Nothing is run"), "xargs rm shows the command it would run: \(xr.message ?? "")")
+    check(last("echo a b | xargs -n 1 rm").message?.contains("these 2 commands") == true, "and how many commands: \(last("echo a b | xargs -n 1 rm").message ?? "")")
+    check(last("xargs echo").status == .waiting, "xargs with nothing piped in waits")
     check(out("wc -l server.log") == ["      12 server.log"], "wc on a file: \(out("wc -l server.log"))")
     check(out("cut -d, -f2 data.csv | head -3") == ["name", "ana", "ben"], "cut: \(out("cut -d, -f2 data.csv | head -3"))")
     check(out("awk -F, '{print $2}' data.csv | head -2") == ["name", "ana"], "awk")

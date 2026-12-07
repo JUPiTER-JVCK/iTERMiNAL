@@ -30,6 +30,7 @@ struct CheatsheetView: View {
     private static let flagColumn: CGFloat = 190
     private static let chevronColumn: CGFloat = 16
     private static let blueprintWidth: CGFloat = 380
+    private static let detailTop = "cheatsheet-detail-top"
 
     /// Wide enough for the Blueprint to have a column. When not, the workbench offers it as a mode.
     private var showsBlueprint: Bool { width >= 880 }
@@ -395,21 +396,28 @@ struct CheatsheetView: View {
     @ViewBuilder
     private func detail(theme: Theme) -> some View {
         if let program = cheats.selection {
-            ScrollView {
-                // Lazy, because a page can have hundreds of examples (git has
-                // more than eight hundred) and only the ones on screen need building.
-                LazyVStack(alignment: .leading, spacing: 24) {
-                    programHeader(program, theme: theme)
-                    if let spec = CommandSpecs.spec(named: program.name) {
-                        flags(spec, theme: theme)
+            ScrollViewReader { proxy in
+                ScrollView {
+                    // Lazy, because a page can have hundreds of examples (git has
+                    // more than eight hundred) and only the ones on screen need building.
+                    LazyVStack(alignment: .leading, spacing: 24) {
+                        programHeader(program, theme: theme)
+                            .id(Self.detailTop)
+                        if let spec = CommandSpecs.spec(named: program.name) {
+                            flags(spec, theme: theme)
+                        }
+                        manual(of: program, theme: theme)
+                        examples(of: program, theme: theme)
+                        footer(for: program, theme: theme)
                     }
-                    manual(of: program, theme: theme)
-                    examples(of: program, theme: theme)
-                    footer(for: program, theme: theme)
+                    .padding(.horizontal, 28)
+                    .padding(.vertical, 22)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .padding(.horizontal, 28)
-                .padding(.vertical, 22)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                // Another program's page starts at its top, not wherever the last one was left.
+                .onChange(of: cheats.selectedProgram) { _, _ in
+                    proxy.scrollTo(Self.detailTop, anchor: .top)
+                }
             }
         } else {
             VStack(spacing: 8) {
@@ -523,31 +531,52 @@ struct CheatsheetView: View {
         }
     }
 
+    /// A flag and what it does, side by side. A flag too long for its column (`sips -z <height> <width>,
+    /// --resampleHeightWidth <height> <width>`) has the row to itself, and what it does goes on a second
+    /// row, still in the descriptions' column, rather than being squeezed into several lines of the
+    /// flag's column. Narrow, the two are always stacked.
     private func flagRowBody(_ entry: SpecEntry, theme: Theme) -> some View {
-        let layout = narrowDetail
+        let stacked = narrowDetail || !Self.fitsFlagColumn(entry.display)
+        let layout = stacked
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 1))
             : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
         return layout {
             Text(entry.display)
                 .font(.system(size: 12, design: .monospaced))
                 .foregroundStyle(theme.textPrimary)
-                .textSelection(.enabled)
-                .frame(width: narrowDetail ? nil : Self.flagColumn, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(width: stacked ? nil : Self.flagColumn, alignment: .leading)
             Text(entry.detail)
                 .font(.system(size: 12))
                 .foregroundStyle(theme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.leading, stacked && !narrowDetail ? Self.flagColumn + 8 : 0)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
+    private static let flagFont = NSFont.monospacedSystemFont(ofSize: 12, weight: .regular)
+    private static var flagFits: [String: Bool] = [:]
+
+    /// Whether `display` fits on one line of the flag's column, in the font it is shown in.
+    private static func fitsFlagColumn(_ display: String) -> Bool {
+        if let known = flagFits[display] { return known }
+        let width = (display as NSString).size(withAttributes: [.font: flagFont]).width
+        let fits = width.rounded(.up) <= flagColumn
+        flagFits[display] = fits
+        return fits
+    }
+
     /// A subcommand is one row, all of it a button, like a flag's. One with flags of its own opens
     /// and closes on a click, and is put in the Workbench command as it opens; one without
-    /// is put in, or taken out again, by the click.
+    /// is put in by the click. Either takes the place of any subcommand the command had, and
+    /// the one the command has is lit, as a flag is.
     @ViewBuilder
     private func subcommandRow(_ subcommand: SpecEntry, of spec: CommandSpec, theme: Theme) -> some View {
         let key = subcommand.names[0]
         let options = spec.subcommandOptions[key] ?? []
         let open = expandedSubcommands.contains(key)
+        let active = workbench.isActive(program: spec.name, subcommand: key)
         VStack(alignment: .leading, spacing: 2) {
             Button {
                 if options.isEmpty {
@@ -568,6 +597,8 @@ struct CheatsheetView: View {
                 }
                 .padding(.horizontal, 6).padding(.vertical, 3)
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .background(RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(active ? settings.accentColor.opacity(0.18) : Color.clear))
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
