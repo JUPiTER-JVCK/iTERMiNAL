@@ -1496,6 +1496,14 @@ enum CommandSimulator {
                 case "du": r = duCmd(st)
                 case "stat": r = statCmd(st)
                 case "xargs": r = xargsCmd(st, stdin)
+                case "git": r = gitCmd(st)
+                case "kill": r = killCmd(st)
+                case "diskutil": r = diskutilCmd(st)
+                case "docker": r = dockerCmd(st)
+                case "brew": r = brewCmd(st)
+                case "npm": r = npmCmd(st)
+                case "swift": r = swiftCmd(st)
+                case "cargo": r = cargoCmd(st)
                 default:
                     if c == "git" { r = StageResult(status: .skipped, stage: st, message: "git works on a repository, so it is not simulated here. The diagram above shows the effect.") }
                     else if mutating.contains(c) { r = StageResult(status: .skipped, stage: st, message: "\(c) changes things or reaches outside this Mac, so a made-up preview would only be a guess. Nothing is run.") }

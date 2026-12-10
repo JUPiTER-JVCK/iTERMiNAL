@@ -3,7 +3,7 @@ import Foundation
 // Previews for the system and network commands. Nothing here reads this Mac: every
 // table is made up, the same way the folder is, so the preview is the same each time.
 
-fileprivate struct PreviewProcess {
+struct PreviewProcess {
     var user: String, pid: Int, ppid: Int
     var cpu: Double, mem: Double, vsz: Int, rss: Int
     var tty: String, stat: String, start: String, time: String
@@ -120,7 +120,7 @@ extension CommandSimulator {
 
     // MARK: ps
 
-    private static let processes: [PreviewProcess] = [
+    static let processes: [PreviewProcess] = [
         PreviewProcess(user: "root", pid: 1, ppid: 0, cpu: 0.0, mem: 0.1, vsz: 408_500_000, rss: 11_200, tty: "??", stat: "Ss", start: "8:00AM", time: "0:42.17",
                        short: "launchd", full: "/sbin/launchd"),
         PreviewProcess(user: "_windowserver", pid: 365, ppid: 1, cpu: 3.2, mem: 1.4, vsz: 415_900_000, rss: 233_000, tty: "??", stat: "Ss", start: "8:00AM", time: "9:05.31",
