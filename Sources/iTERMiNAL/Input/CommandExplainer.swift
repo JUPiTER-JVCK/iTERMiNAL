@@ -414,7 +414,8 @@ enum CommandExplainer {
         let ws = stage.words
         var wi = 0
         while wi < ws.count, isAssignment(ws[wi].raw) { stage.assigns.append(ws[wi]); wi += 1 }
-        while wi < ws.count, prefixWords.contains(ws[wi].value) {
+        // A bare `env` is the command that prints the environment, not a prefix for one.
+        while wi < ws.count, prefixWords.contains(ws[wi].value), !(ws[wi].value == "env" && wi + 1 == ws.count) {
             let p = ws[wi]
             stage.prefixes.append(p)
             wi += 1

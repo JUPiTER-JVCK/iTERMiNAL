@@ -223,6 +223,9 @@ subcommands and examples on the page. Nothing is run; the design mock and its no
     and others) really compute over a made-up folder, `~/projects/atlas`. `tcpdump`
     (`CommandSimulatorPackets.swift`) does the same over a few made-up packets, so its flags
     and filters combine.
+    `date` runs on a made-up clock, and `jq`, `git`, `docker`, `brew`, `diskutil`, `rsync` and
+    `scp` (`CommandSimulatorJQ.swift`, `CommandSimulatorTools.swift`, `CommandSimulatorFiles.swift`)
+    run on their own small made-up data, falling back to example output.
   - **Before and after** (`CommandSimulatorChanges.swift`, `CommandSimulatorSystem.swift`):
     `rm mv cp mkdir touch ln chmod chown gzip tar zip unzip`, `sed -i`, `find -delete` and
     redirects change a *copy* of a made-up folder (`~/pictures`, `~/work` or the atlas,

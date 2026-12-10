@@ -23122,6 +23122,49 @@ func checkCommandSimulator() {
     check(out("ls -1t | head -2") == ["readme.md", "notes.txt"], "ls -1t")
     check(Array(out("ls -A1").prefix(3)) == [".env", ".gitignore", "backup.tar.gz"], "ls -A1")
 
+    // date runs on a made-up clock: Monday, January 1, 1990, 08:00:00 PST.
+    check(out("date") == ["Mon Jan  1 08:00:00 PST 1990"], "date: \(out("date"))")
+    check(out("date +%Y-%m-%d") == ["1990-01-01"], "date +format: \(out("date +%Y-%m-%d"))")
+    check(out("date -u +%H:%M") == ["16:00"], "date -u: \(out("date -u +%H:%M"))")
+    check(out("date -v+1d +%Y-%m-%d") == ["1990-01-02"], "date -v+1d: \(out("date -v+1d +%Y-%m-%d"))")
+    check(out("date -v-7d +%Y-%m-%d") == ["1989-12-25"], "date -v-7d: \(out("date -v-7d +%Y-%m-%d"))")
+    check(out("date -v1d -v+1m -v-1d +%Y-%m-%d") == ["1990-01-31"], "date -v steps apply in order: \(out("date -v1d -v+1m -v-1d +%Y-%m-%d"))")
+    check(out(#"date -j -f "%Y-%m-%d" 2024-01-31 +%s"#) == ["1706716800"], "date -j -f: \(out(#"date -j -f "%Y-%m-%d" 2024-01-31 +%s"#))")
+    check(out("date -r 0 -u") == ["Thu Jan  1 00:00:00 UTC 1970"], "date -r: \(out("date -r 0 -u"))")
+    check(out("date -Iseconds") == ["1990-01-01T08:00:00-08:00"], "date -Iseconds: \(out("date -Iseconds"))")
+    check(last("date 0101120090").status == .skipped, "setting the clock is not run")
+
+    // jq, rsync, scp, git, diskutil, docker and brew are worked out too.
+    check(out(#"echo '{"a":[1,2]}' | jq -c .a"#) == ["[1,2]"], "jq reads piped JSON: \(out(#"echo '{"a":[1,2]}' | jq -c .a"#))")
+    check(out("jq length file.json") == ["4"], "jq length: \(out("jq length file.json"))")
+    check(out("jq -r '.[].name' file.json") == ["ana", "ben", "cy", "dee"], "jq -r: \(out("jq -r '.[].name' file.json"))")
+    check(out("jq '.[] | select(.amount > 100) | .name' file.json") == ["\"ana\"", "\"cy\""], "jq select: \(out("jq '.[] | select(.amount > 100) | .name' file.json"))")
+    check(out("jq 'map(.amount) | add' file.json") == ["547"], "jq map and add: \(out("jq 'map(.amount) | add' file.json"))")
+
+    check(out("rsync -av src/ backup/").first == "sending incremental file list" && last("rsync -av src/ backup/").effect.contains { $0.text == "atlas/backup/ — after" },
+          "rsync: \(last("rsync -av src/ backup/").effect.map(\.text))")
+    check(last("scp notes.txt alex@example.com:~/uploads/").effect.contains { $0.text == "alex@example.com:~/uploads/ — after" }, "scp shows the remote folder: \(last("scp notes.txt alex@example.com:~/uploads/").effect.map(\.text))")
+    check(out("git status -s") == ["M  readme.md", " M src/parser.swift", "?? notes.txt"] && out("git branch --show-current") == ["main"], "git status and branch")
+    check(out("git log --oneline").count == 3 && out("git log --oneline -n 1").count == 1, "git log")
+    check(last("git diff --stat").status == .ok && out("git diff --name-only") == ["src/parser.swift"], "git diff")
+    check(!last("git add notes.txt").effect.isEmpty && last("git add notes.txt").effect.contains { $0.text.contains("A  notes.txt") }, "git add stages")
+    check(out("git commit -m hello").first == "[main 5d6e7f8] hello" && !last("git commit -m hello").effect.isEmpty, "git commit")
+    check(out("diskutil list").first == "/dev/disk0 (internal, physical):", "diskutil list")
+    check(out("docker ps").count == 3 && out("docker ps -a").count == 4 && last("docker stop atlas-db").effect.contains { $0.text.contains("Exited") }, "docker ps and stop")
+    check(last("docker rm atlas-db").err.contains { $0.contains("is running") } && last("docker rmi redis:7").effect.contains { $0.kind == .removed }, "docker rm and rmi")
+    check(out("brew list") == ["git", "jq", "node", "wget"] && last("brew install tree").effect.contains { $0.kind == .added } && last("brew uninstall jq").effect.contains { $0.kind == .removed }, "brew")
+    check(last("scp notes.txt you@host:").err.isEmpty, "a server name needs no dot when a user is given: \(last("scp notes.txt you@host:").err)")
+    for line in ["rsync -a", "scp -r", "jq -r", "docker rm {{container}}", "git switch {{branch}}", "pbpaste | jq . | pbcopy"] {
+        let stages = S.simulate(CommandExplainer.explain(line))[0].stages
+        check(stages.allSatisfy { $0.status == .ok && $0.err.isEmpty }, "\(line) has something to show: \(stages.map { "\($0.status) \($0.err)" })")
+    }
+    check(last("git switch nowhere").err == ["fatal: invalid reference: nowhere"], "a name that was typed still gets the real error")
+    check(last("git switch -c feature/x").effect.contains { $0.text.contains("feature/x") }, "git switch -c")
+    // What these cannot work out falls back to an example, never to a blank pane.
+    for line in ["git commit", "git push", "brew upgrade", "git log --stat"] {
+        check(last(line).status == .ok && last(line).sample != nil, "\(line) shows an example: \(last(line).status)")
+    }
+
     // tr, tee, basename, dirname: compared with what macOS's own tools print.
     check(out("cat names.txt | tr a-z A-Z | head -2") == ["MANGO", "APPLE"], "tr translates a range: \(out("cat names.txt | tr a-z A-Z | head -2"))")
     check(out("cat names.txt | tr '[:lower:]' '[:upper:]' | head -1") == ["MANGO"], "tr takes a class")
@@ -23220,9 +23263,9 @@ func checkCommandChanges() {
     check(last("pgrep node").out == ["4213"] && last("pgrep node | xargs echo").out == ["4213"], "pgrep prints numbers a pipe can use")
 
     check(last("seq 3").out == ["1", "2", "3"] && last("echo abc | rev").out == ["cba"], "small tools are worked out")
-    let status = last("git status")
-    check(status.sample == "git status" && !status.out.isEmpty, "what cannot be worked out is an example, and says so")
-    check(last("git log --oneline").sample == "git log --oneline", "the closest example wins")
+    let remotes = last("git remote")
+    check(remotes.sample == "git remote" && !remotes.out.isEmpty, "what cannot be worked out is an example, and says so")
+    check(last("git remote -v").sample == "git remote -v", "the closest example wins")
     check(last("ps aux | grep node").out.count == 1, "an example can be piped on")
     check(CommandSamples.parse("@ a b\n! does\nline\n\n@ c\nx").map(\.title) == ["a b", "c"], "the example table's shape")
     let keys = CommandSamples.parse(CommandSamples.allText).map(\.title)

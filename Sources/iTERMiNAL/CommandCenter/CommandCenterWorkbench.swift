@@ -466,10 +466,12 @@ struct WorkbenchDock: View {
     private func panel(_ r: CommandSimulator.StageResult, number: Int?, last: Bool, next: CommandSimulator.StageResult?, pipeline: CommandSimulator.Pipeline) -> some View {
         let src = r.stage.range
         let lines = r.out.count + r.err.count
+        // `change` draws trees; `effect` is the plainer before and after of git, docker, brew, rsync and scp.
+        let changes = r.change != nil || !r.effect.isEmpty
         let count = r.status != .ok ? "" : r.sample != nil ? "example output"
-            : r.change != nil && lines == 0 ? "before and after" : "\(lines) line\(lines == 1 ? "" : "s")"
+            : changes && lines == 0 ? "before and after" : "\(lines) line\(lines == 1 ? "" : "s")"
         // A command that only changes things prints nothing, so the change stands alone.
-        let showsText = r.change == nil || lines > 0
+        let showsText = !changes || lines > 0
         return VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
                 if let number { numberBadge(number) }
@@ -510,6 +512,20 @@ struct WorkbenchDock: View {
                         .frame(maxHeight: 320)
                         .fixedSize(horizontal: false, vertical: change.before.count <= 14)
                 }
+                if !r.effect.isEmpty {
+                    if showsText { Divider() }
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        VStack(alignment: .leading, spacing: 1) {
+                            ForEach(Array(r.effect.enumerated()), id: \.offset) { _, line in
+                                Text(line.text.isEmpty ? " " : line.text)
+                                    .font(.system(size: 11.5, weight: line.kind == .heading ? .semibold : .regular, design: .monospaced))
+                                    .foregroundStyle(effectColor(line.kind))
+                                    .fixedSize()
+                            }
+                        }
+                        .padding(.horizontal, 10).padding(.vertical, 6)
+                    }
+                }
             } else {
                 Text(r.message ?? "").font(.system(size: 12)).foregroundStyle(theme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -547,6 +563,17 @@ struct WorkbenchDock: View {
             }
         }
         .font(.system(size: 11)).padding(.horizontal, 10).padding(.vertical, 5)
+    }
+
+    /// Colour is only a second signal: every changed line also says so in words.
+    private func effectColor(_ kind: CommandSimulator.EffectLine.Kind) -> Color {
+        switch kind {
+        case .heading: return theme.textSecondary
+        case .plain: return theme.textPrimary
+        case .added: return Color(nsColor: .systemGreen)
+        case .removed: return Color(nsColor: .systemRed)
+        case .changed: return Color(nsColor: .systemOrange)
+        }
     }
 
     private func footer(_ r: CommandSimulator.StageResult, next: CommandSimulator.StageResult?, pipeline: CommandSimulator.Pipeline, last: Bool) -> String? {
