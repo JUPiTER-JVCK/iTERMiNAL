@@ -25,6 +25,15 @@ enum CommandSimulator {
         var sink: String?
         var note: String?
         var message: String?
+        /// For a command that changes files: the made-up folders before and after, as lines to show beneath the output.
+        var effect: [EffectLine] = []
+    }
+
+    /// One line of a before-and-after folder listing.
+    struct EffectLine {
+        enum Kind { case heading, plain, added, removed, changed }
+        var text: String
+        var kind: Kind = .plain
     }
 
     struct Pipeline {
@@ -169,7 +178,7 @@ enum CommandSimulator {
 
     // MARK: Small helpers
 
-    private static func regex(_ pattern: String, ignoreCase: Bool = false) -> NSRegularExpression? {
+    static func regex(_ pattern: String, ignoreCase: Bool = false) -> NSRegularExpression? {
         try? NSRegularExpression(pattern: pattern, options: ignoreCase ? [.caseInsensitive] : [])
     }
 
@@ -177,7 +186,7 @@ enum CommandSimulator {
         re.firstMatch(in: s, range: NSRange(location: 0, length: (s as NSString).length)) != nil
     }
 
-    private static func groups(_ pattern: String, _ s: String) -> [String?]? {
+    static func groups(_ pattern: String, _ s: String) -> [String?]? {
         guard let re = regex(pattern) else { return nil }
         let ns = s as NSString
         guard let m = re.firstMatch(in: s, range: NSRange(location: 0, length: ns.length)) else { return nil }
@@ -187,9 +196,9 @@ enum CommandSimulator {
         }
     }
 
-    private static func isMatch(_ pattern: String, _ s: String) -> Bool { regex(pattern).map { test($0, s) } ?? false }
+    static func isMatch(_ pattern: String, _ s: String) -> Bool { regex(pattern).map { test($0, s) } ?? false }
 
-    private static func plural(_ n: Int, _ w: String) -> String { "\(n) \(w)\(n == 1 ? "" : "s")" }
+    static func plural(_ n: Int, _ w: String) -> String { "\(n) \(w)\(n == 1 ? "" : "s")" }
 
     private static func fields(_ line: String, separator: String?) -> [String] {
         if let separator, !separator.isEmpty { return line.components(separatedBy: separator) }
@@ -198,21 +207,21 @@ enum CommandSimulator {
 
     // MARK: Stage plumbing
 
-    private static func unsupported(_ why: String, _ st: CommandExplainer.Stage) -> StageResult {
+    static func unsupported(_ why: String, _ st: CommandExplainer.Stage) -> StageResult {
         StageResult(status: .unsupported, stage: st, message: why)
     }
 
-    private static func ok(_ st: CommandExplainer.Stage, _ out: [String], from: [Int]? = nil) -> StageResult {
+    static func ok(_ st: CommandExplainer.Stage, _ out: [String], from: [Int]? = nil) -> StageResult {
         StageResult(status: .ok, stage: st, out: out, from: from)
     }
 
     /// The first flag typed that the simulation does not model.
-    private static func usedOutside(_ st: CommandExplainer.Stage, _ allowed: [String]) -> String? {
+    static func usedOutside(_ st: CommandExplainer.Stage, _ allowed: [String]) -> String? {
         for u in st.uses where !u.entry.names.contains(where: { allowed.contains($0) }) { return u.typed }
         return st.unknown.first?.value
     }
 
-    private static func notYet(_ flag: String, _ st: CommandExplainer.Stage) -> StageResult {
+    static func notYet(_ flag: String, _ st: CommandExplainer.Stage) -> StageResult {
         unsupported("\(flag) is not simulated yet, so the preview stops here.", st)
     }
 
@@ -222,11 +231,11 @@ enum CommandSimulator {
         return phText(st, inner)
     }
 
-    private static func phText(_ st: CommandExplainer.Stage, _ inner: String) -> String {
+    static func phText(_ st: CommandExplainer.Stage, _ inner: String) -> String {
         if isMatch("^[0-9]+$", inner) { return inner }
         if isMatch("^[*.\\w-]*[*.][\\w*.-]*$", inner), inner.contains(where: { $0 == "*" || $0 == "." }), !isMatch("^[a-z_]+$", inner.lowercased()) { return inner }
         let byCommand = ["sort": "names.txt", "uniq": "names.txt", "cut": "data.csv", "awk": "data.csv", "grep": "server.log",
-                         "wc": "server.log", "cat": "notes.txt", "head": "server.log", "tail": "server.log"]
+                         "wc": "server.log", "cat": "notes.txt", "head": "server.log", "tail": "server.log", "less": "server.log", "jq": "data.json"]
         if isMatch("^(file|filename|path)$", inner.lowercased()) { return byCommand[st.command ?? ""] ?? "notes.txt" }
         if isMatch("^(folder|dir|directory)$", inner.lowercased()) { return "." }
         if isMatch("^(text|pattern|string|query)$", inner.lowercased()) { return "error" }
@@ -234,7 +243,7 @@ enum CommandSimulator {
         return inner
     }
 
-    private static func argVals(_ st: CommandExplainer.Stage) -> [String] { st.positional.map { phValue(st, $0) } }
+    static func argVals(_ st: CommandExplainer.Stage) -> [String] { st.positional.map { phValue(st, $0) } }
 
     private enum Input {
         case lines([String], source: String, name: String?)
@@ -265,12 +274,12 @@ enum CommandSimulator {
         return .waiting
     }
 
-    private static func waitMessage(_ name: String) -> String {
+    static func waitMessage(_ name: String) -> String {
         "No file was given, so \(name) would wait for you to type input (press ⌃D to finish). Add a file name to preview it."
     }
 
     /// The input of a text command, or the result that ends the stage early.
-    private static func lines(_ st: CommandExplainer.Stage, _ stdin: [String]?, _ files: [String]) -> (lines: [String], source: String, name: String?, early: StageResult?) {
+    static func lines(_ st: CommandExplainer.Stage, _ stdin: [String]?, _ files: [String]) -> (lines: [String], source: String, name: String?, early: StageResult?) {
         switch input(st, stdin, files) {
         case .lines(let l, let s, let n): return (l, s, n, nil)
         case .error(let e): var r = ok(st, [], from: []); r.err = [e]; return ([], "", nil, r)
@@ -597,6 +606,337 @@ enum CommandSimulator {
     private static func echo(_ st: CommandExplainer.Stage) -> StageResult {
         if let bad = usedOutside(st, ["-n"]) { return unsupported("\(bad) is not simulated yet.", st) }
         return ok(st, [argVals(st).joined(separator: " ")])
+    }
+
+    // MARK: date
+
+    private static let dayNames = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
+    private static let monthFull = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+    /// The made-up clock's zone, eight hours behind UTC.
+    private static let clockZone = TimeZone(secondsFromGMT: -8 * 3600) ?? TimeZone(secondsFromGMT: 0)!
+    private static let utcZone = TimeZone(secondsFromGMT: 0)!
+
+    /// The made-up moment `date` shows: Monday, January 1, 1990, 08:00:00. It is not the
+    /// folder's `now`, so the `ls` dates are unaffected.
+    private static var clockDate: Date { stampDate(Stamp(1, 1, 8, 0, year: 1990), seconds: 0) }
+
+    private static func stampDate(_ s: Stamp, seconds: Int = 0) -> Date {
+        Date(timeIntervalSince1970: TimeInterval(s.minutes * 60 + seconds + 8 * 3600))
+    }
+
+    private static func calendar(_ tz: TimeZone) -> Calendar {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = tz
+        return cal
+    }
+
+    private static func zoneLabel(_ tz: TimeZone, _ d: Date) -> String {
+        if tz.secondsFromGMT(for: d) == 0 && (tz.identifier == "GMT" || tz.identifier == "UTC" || tz.abbreviation(for: d) == "GMT") { return "UTC" }
+        if tz.identifier == clockZone.identifier { return "PST" }
+        return tz.abbreviation(for: d) ?? "UTC"
+    }
+
+    private static func offsetText(_ tz: TimeZone, _ d: Date, colon: Bool) -> String {
+        let off = tz.secondsFromGMT(for: d)
+        let a = abs(off)
+        return (off < 0 ? "-" : "+") + String(format: colon ? "%02d:%02d" : "%02d%02d", a / 3600, a % 3600 / 60)
+    }
+
+    /// strftime for the conversions people use; nil when one is not modelled.
+    private static func strftime(_ fmt: String, _ d: Date, _ tz: TimeZone) -> String? {
+        let cal = calendar(tz)
+        let c = cal.dateComponents([.year, .month, .day, .hour, .minute, .second, .weekday], from: d)
+        guard let y = c.year, let mo = c.month, let day = c.day, let h = c.hour, let mi = c.minute, let s = c.second, let wk = c.weekday else { return nil }
+        let wd = wk - 1
+        let doy = cal.ordinality(of: .day, in: .year, for: d) ?? 1
+        let h12 = h % 12 == 0 ? 12 : h % 12
+        func z2(_ n: Int) -> String { String(format: "%02d", n) }
+        func s2(_ n: Int) -> String { String(format: "%2d", n) }
+        var out = ""
+        var it = fmt.makeIterator()
+        while let ch = it.next() {
+            guard ch == "%" else { out.append(ch); continue }
+            guard let f = it.next() else { out.append("%"); break }
+            switch f {
+            case "Y": out += String(y)
+            case "C": out += z2(y / 100)
+            case "y": out += z2(y % 100)
+            case "m": out += z2(mo)
+            case "d": out += z2(day)
+            case "e": out += s2(day)
+            case "j": out += String(format: "%03d", doy)
+            case "H": out += z2(h)
+            case "k": out += s2(h)
+            case "I": out += z2(h12)
+            case "l": out += s2(h12)
+            case "M": out += z2(mi)
+            case "S": out += z2(s)
+            case "p": out += h < 12 ? "AM" : "PM"
+            case "a": out += String(dayNames[wd].prefix(3))
+            case "A": out += dayNames[wd]
+            case "b", "h": out += months[mo - 1]
+            case "B": out += monthFull[mo - 1]
+            case "u": out += String(wd == 0 ? 7 : wd)
+            case "w": out += String(wd)
+            case "U": out += z2((doy - 1 + 7 - wd) / 7)
+            case "W": out += z2((doy - 1 + 7 - (wd + 6) % 7) / 7)
+            case "s": out += String(Int(d.timeIntervalSince1970))
+            case "z": out += offsetText(tz, d, colon: false)
+            case "Z": out += zoneLabel(tz, d)
+            case "n": out += "\n"
+            case "t": out += "\t"
+            case "%": out += "%"
+            case "c": out += strftime("%a %b %e %H:%M:%S %Y", d, tz) ?? ""
+            case "D", "x": out += strftime("%m/%d/%y", d, tz) ?? ""
+            case "F": out += strftime("%Y-%m-%d", d, tz) ?? ""
+            case "T", "X": out += strftime("%H:%M:%S", d, tz) ?? ""
+            case "R": out += strftime("%H:%M", d, tz) ?? ""
+            case "r": out += strftime("%I:%M:%S %p", d, tz) ?? ""
+            default: return nil
+            }
+        }
+        return out
+    }
+
+    /// One `-v` adjustment: `+1d`, `-2H`, `1m` (set), `+fri`, `-fri`, `jan`.
+    private static func adjusted(_ d: Date, _ spec: String, _ tz: TimeZone) -> Date? {
+        let cal = calendar(tz)
+        var c = cal.dateComponents([.year, .month, .day, .hour, .minute, .second, .weekday], from: d)
+        if let g = groups("^([+-]?)([0-9]+)([ymwdHMS])$", spec), let sign = g[1], let digits = g[2], let unit = g[3], let n = Int(digits) {
+            let set = sign.isEmpty
+            let delta = sign == "-" ? -n : n
+            switch unit {
+            case "y": c.year = set ? n : (c.year ?? 0) + delta
+            case "m": c.month = set ? n : (c.month ?? 0) + delta
+            case "d": c.day = set ? n : (c.day ?? 0) + delta
+            case "H": c.hour = set ? n : (c.hour ?? 0) + delta
+            case "M": c.minute = set ? n : (c.minute ?? 0) + delta
+            case "S": c.second = set ? n : (c.second ?? 0) + delta
+            default:
+                if set { return nil }
+                c.day = (c.day ?? 0) + 7 * delta
+            }
+            c.weekday = nil
+            return cal.date(from: c)
+        }
+        if let g = groups("^([+-]?)([A-Za-z]{3,})$", spec), let sign = g[1], let word = g[2]?.lowercased() {
+            if let target = dayNames.firstIndex(where: { $0.lowercased() == word || $0.lowercased().hasPrefix(word) && word.count >= 3 }) {
+                let wd = (c.weekday ?? 1) - 1
+                var step = sign == "-" ? (wd - target + 7) % 7 : (target - wd + 7) % 7
+                if step == 0 { step = 7 }
+                c.day = (c.day ?? 0) + (sign == "-" ? -step : step)
+                c.weekday = nil
+                return cal.date(from: c)
+            }
+            if let m = monthFull.firstIndex(where: { $0.lowercased() == word || $0.lowercased().hasPrefix(word) && word.count >= 3 }) {
+                c.month = m + 1
+                c.weekday = nil
+                return cal.date(from: c)
+            }
+        }
+        return nil
+    }
+
+    /// strptime for the common conversions. Fields left out take the current time, as on a Mac.
+    private static func strptime(_ text: String, _ format: String, base: Date, _ tz: TimeZone) -> Date? {
+        let cal = calendar(tz)
+        let b = cal.dateComponents([.year, .month, .day, .hour, .minute, .second], from: base)
+        var y = b.year ?? 2026, mo = b.month ?? 1, day = b.day ?? 1, h = b.hour ?? 0, mi = b.minute ?? 0, s = b.second ?? 0
+        var pm: Bool?
+        var epoch: Int?
+        let fmt = Array(format.replacingOccurrences(of: "%T", with: "%H:%M:%S").replacingOccurrences(of: "%F", with: "%Y-%m-%d")
+            .replacingOccurrences(of: "%D", with: "%m/%d/%y").replacingOccurrences(of: "%R", with: "%H:%M"))
+        let src = Array(text)
+        var i = 0, k = 0
+        func number(_ maxDigits: Int) -> Int? {
+            var j = i
+            while j < src.count, j - i < maxDigits, src[j].isNumber { j += 1 }
+            guard j > i, let n = Int(String(src[i..<j])) else { return nil }
+            i = j
+            return n
+        }
+        func name(_ list: [String]) -> Int? {
+            let rest = String(src[i...]).lowercased()
+            for (idx, full) in list.enumerated() {
+                for cand in [full.lowercased(), String(full.lowercased().prefix(3))] where rest.hasPrefix(cand) {
+                    i += cand.count
+                    return idx
+                }
+            }
+            return nil
+        }
+        while k < fmt.count {
+            let ch = fmt[k]
+            if ch.isWhitespace {
+                while i < src.count, src[i].isWhitespace { i += 1 }
+                k += 1
+                continue
+            }
+            guard ch == "%", k + 1 < fmt.count else {
+                guard i < src.count, src[i] == ch else { return nil }
+                i += 1; k += 1
+                continue
+            }
+            let f = fmt[k + 1]
+            k += 2
+            switch f {
+            case "Y": guard let n = number(4) else { return nil }; y = n
+            case "y": guard let n = number(2) else { return nil }; y = n < 69 ? 2000 + n : 1900 + n
+            case "m": guard let n = number(2), (1...12).contains(n) else { return nil }; mo = n
+            case "d", "e":
+                while i < src.count, src[i] == " " { i += 1 }
+                guard let n = number(2), (1...31).contains(n) else { return nil }; day = n
+            case "H": guard let n = number(2), n < 24 else { return nil }; h = n
+            case "I": guard let n = number(2), (1...12).contains(n) else { return nil }; h = n % 12
+            case "M": guard let n = number(2), n < 60 else { return nil }; mi = n
+            case "S": guard let n = number(2), n < 61 else { return nil }; s = min(n, 59)
+            case "p":
+                let rest = String(src[i...]).lowercased()
+                if rest.hasPrefix("am") { pm = false } else if rest.hasPrefix("pm") { pm = true } else { return nil }
+                i += 2
+            case "b", "B", "h": guard let n = name(monthFull) else { return nil }; mo = n + 1
+            case "a", "A": guard name(dayNames) != nil else { return nil }
+            case "s": guard let n = number(12) else { return nil }; epoch = n
+            case "z":
+                guard i < src.count, src[i] == "+" || src[i] == "-" else { return nil }
+                i += 1
+                _ = number(4)
+            case "Z": while i < src.count, src[i].isLetter { i += 1 }
+            case "%": guard i < src.count, src[i] == "%" else { return nil }; i += 1
+            default: return nil
+            }
+        }
+        guard i == src.count else { return nil }
+        if let epoch { return Date(timeIntervalSince1970: TimeInterval(epoch)) }
+        if let pm, pm { h = h % 12 + 12 }
+        var c = DateComponents()
+        c.year = y; c.month = mo; c.day = day; c.hour = h; c.minute = mi; c.second = s
+        return cal.date(from: c)
+    }
+
+    /// The set form, `[[[[[cc]yy]mm]dd]HH]MM[.SS]`, read from the right.
+    private static func setForm(_ text: String, base: Date, _ tz: TimeZone) -> Date? {
+        let parts = text.components(separatedBy: ".")
+        guard parts.count <= 2, let digits = parts.first, digits.allSatisfy({ $0.isNumber }), [2, 4, 6, 8, 10, 12].contains(digits.count) else { return nil }
+        let cal = calendar(tz)
+        let b = cal.dateComponents([.year, .month, .day, .hour, .minute], from: base)
+        var rest = Array(digits)
+        func take(_ n: Int) -> Int? {
+            guard rest.count >= n else { return nil }
+            let v = Int(String(rest.suffix(n)))
+            rest.removeLast(n)
+            return v
+        }
+        var c = DateComponents()
+        c.second = parts.count == 2 ? Int(parts[1]) ?? 0 : 0
+        c.minute = take(2)
+        c.hour = take(2) ?? b.hour
+        c.day = take(2) ?? b.day
+        c.month = take(2) ?? b.month
+        if let yy = take(2) {
+            let cc = take(2) ?? (yy < 69 ? 20 : 19)
+            c.year = cc * 100 + yy
+        } else { c.year = b.year }
+        if let m = c.month, !(1...12).contains(m) { return nil }
+        return cal.date(from: c)
+    }
+
+    static func flagVal(_ st: CommandExplainer.Stage, _ v: String) -> String {
+        CommandExplainer.placeholderName(v).map { phText(st, $0) } ?? v
+    }
+
+    private static func dateCmd(_ st: CommandExplainer.Stage) -> StageResult {
+        if st.unknown.contains(where: { $0.value == "-d" || $0.value.hasPrefix("--date") }) {
+            return unsupported("A Mac's date has no -d. Use -v to move a date (-v+1d) or -j -f to read one.", st)
+        }
+        if let bad = usedOutside(st, ["-f", "-I", "-j", "-n", "-R", "-r", "-u", "-v", "-z"]) { return notYet(bad, st) }
+
+        var tz = clockZone
+        if st.has("-u") { tz = utcZone }
+        if let raw = st.value("-z") {
+            let name = flagVal(st, raw)
+            guard let z = TimeZone(identifier: name) ?? TimeZone(abbreviation: name) else { return unsupported("\(name) is not a time zone this preview knows.", st) }
+            tz = z
+        } else if !st.has("-u"), let a = st.assigns.first(where: { $0.value.hasPrefix("TZ=") }) {
+            let name = String(a.value.dropFirst(3))
+            guard let z = TimeZone(identifier: name) ?? TimeZone(abbreviation: name) else { return unsupported("\(name) is not a time zone this preview knows.", st) }
+            tz = z
+        }
+
+        // A placeholder can sit inside a quoted format, as in "+{{%Y-%m-%d}}".
+        let args = argVals(st).map { arg -> String in
+            guard arg.contains("{{"), let re = regex("\\{\\{(.*?)\\}\\}") else { return arg }
+            var out = arg
+            for m in re.matches(in: arg, range: NSRange(location: 0, length: (arg as NSString).length)).reversed() {
+                let inner = (arg as NSString).substring(with: m.range(at: 1))
+                out = (out as NSString).replacingCharacters(in: m.range, with: phText(st, inner))
+            }
+            return out
+        }
+        let format = args.first { $0.hasPrefix("+") }.map { String($0.dropFirst()) }
+        let rest = args.filter { !$0.hasPrefix("+") }
+        var moment = clockDate
+        var failure: String?
+
+        if let r = st.value("-r") {
+            let value = flagVal(st, r)
+            if let secs = Int(value) { moment = Date(timeIntervalSince1970: TimeInterval(secs)) }
+            else if let n = node(at: value) { moment = stampDate(n.mtime) }
+            else {
+                var e = ok(st, [])
+                e.err = ["date: \(value): No such file or directory"]
+                return e
+            }
+        } else if st.has("-f") {
+            guard let fmt = st.value("-f") else { return StageResult(status: .waiting, stage: st, message: "-f needs the format the date is written in, such as \"%Y-%m-%d\".") }
+            guard let text = rest.first else { return StageResult(status: .waiting, stage: st, message: "date -f needs the date to read, such as \"2024-01-31\".") }
+            if let d = strptime(text, flagVal(st, fmt), base: moment, tz) { moment = d } else { failure = "date: illegal time format" }
+        } else if let text = rest.first {
+            if !st.has("-j") {
+                return StageResult(status: .skipped, stage: st, message: "date with a new value sets the clock, which needs root and changes this Mac. Nothing is run. Add -j to see the date without setting it.")
+            }
+            if let d = setForm(text, base: moment, tz) { moment = d } else { failure = "date: illegal time format" }
+        }
+        if let failure {
+            var e = ok(st, [])
+            e.err = [failure, "usage: date [-jnRu] [-I[date|hours|minutes|seconds]] [-f input_fmt] [-r seconds | file] [-v[+|-]val[y|m|w|d|H|M|S]] [-z output_zone] [+output_fmt]"]
+            return e
+        }
+
+        for use in st.uses where use.entry.names.contains("-v") {
+            guard let spec = use.value else { return StageResult(status: .waiting, stage: st, message: "-v needs a change, such as +1d or -2H.") }
+            guard let next = adjusted(moment, flagVal(st, spec), tz) else { return unsupported("-v \(spec) is not simulated yet. Try a form like +1d, -2H, 1m, or fri.", st) }
+            moment = next
+        }
+
+        let text: String?
+        if let format {
+            text = strftime(format, moment, tz)
+        } else if st.has("-R") {
+            text = strftime("%a, %d %b %Y %H:%M:%S ", moment, tz).map { $0 + offsetText(tz, moment, colon: false) }
+        } else if let typed = st.uses.first(where: { $0.entry.names.contains("-I") })?.typed {
+            let unit = String(typed.dropFirst(2))
+            let day = strftime("%Y-%m-%d", moment, tz) ?? ""
+            let off = offsetText(tz, moment, colon: true)
+            switch unit {
+            case "", "date": text = day
+            case "hours": text = day + (strftime("T%H", moment, tz) ?? "") + off
+            case "minutes": text = day + (strftime("T%H:%M", moment, tz) ?? "") + off
+            case "seconds": text = day + (strftime("T%H:%M:%S", moment, tz) ?? "") + off
+            case "ns": text = day + (strftime("T%H:%M:%S", moment, tz) ?? "") + ",000000000" + off
+            default: return notYet(typed, st)
+            }
+        } else {
+            text = strftime("%a %b %e %H:%M:%S %Z %Y", moment, tz)
+        }
+        guard let text else {
+            return unsupported("One of the % codes in that format is not simulated yet, so the preview stops here.", st)
+        }
+        var r = ok(st, text.components(separatedBy: "\n"))
+        if !st.has("-r") && !st.has("-f") {
+            r.note = "The preview uses a made-up clock, Mon Jan 1 1990, 8:00 AM PST. The real command prints the time you run it."
+        }
+        return r
     }
 
     private static func sed(_ st: CommandExplainer.Stage, _ stdin: [String]?) -> StageResult {
@@ -1115,6 +1455,36 @@ enum CommandSimulator {
                 case "grep": r = grep(st, stdin)
                 case "find": r = find(st)
                 case "echo": r = echo(st)
+                case "date": r = dateCmd(st)
+                case "less": r = lessCmd(st, stdin)
+                case "jq": r = jqCmd(st, stdin)
+                case "which": r = whichCmd(st)
+                case "env": r = envCmd(st)
+                case "ps": r = psCmd(st)
+                case "df": r = dfCmd(st)
+                case "touch": r = touchCmd(st)
+                case "cp": r = cpCmd(st)
+                case "mv": r = mvCmd(st)
+                case "rm": r = rmCmd(st)
+                case "mkdir": r = mkdirCmd(st)
+                case "ln": r = lnCmd(st)
+                case "chown": r = chownCmd(st)
+                case "tar": r = tarCmd(st)
+                case "zip": r = zipCmd(st)
+                case "unzip": r = unzipCmd(st)
+                case "rsync": r = rsyncCmd(st)
+                case "scp": r = scpCmd(st)
+                case "ifconfig": r = ifconfigCmd(st)
+                case "ipconfig": r = ipconfigCmd(st)
+                case "arp": r = arpCmd(st)
+                case "route": r = routeCmd(st)
+                case "netstat": r = netstatCmd(st)
+                case "lsof": r = lsofCmd(st)
+                case "ping": r = pingCmd(st)
+                case "traceroute": r = tracerouteCmd(st)
+                case "networksetup": r = networksetupCmd(st)
+                case "scutil": r = scutilCmd(st)
+                case "dscacheutil": r = dscacheutilCmd(st)
                 case "sed": r = sed(st, stdin)
                 case "awk": r = awk(st, stdin)
                 case "pbcopy": r = pbcopy(st, stdin)
@@ -1126,6 +1496,14 @@ enum CommandSimulator {
                 case "du": r = duCmd(st)
                 case "stat": r = statCmd(st)
                 case "xargs": r = xargsCmd(st, stdin)
+                case "git": r = gitCmd(st)
+                case "kill": r = killCmd(st)
+                case "diskutil": r = diskutilCmd(st)
+                case "docker": r = dockerCmd(st)
+                case "brew": r = brewCmd(st)
+                case "npm": r = npmCmd(st)
+                case "swift": r = swiftCmd(st)
+                case "cargo": r = cargoCmd(st)
                 default:
                     if c == "git" { r = StageResult(status: .skipped, stage: st, message: "git works on a repository, so it is not simulated here. The diagram above shows the effect.") }
                     else if mutating.contains(c) { r = StageResult(status: .skipped, stage: st, message: "\(c) changes things or reaches outside this Mac, so a made-up preview would only be a guess. Nothing is run.") }
