@@ -23118,6 +23118,41 @@ func checkCommandSimulator() {
     check(out("ls -1t | head -2") == ["readme.md", "notes.txt"], "ls -1t")
     check(Array(out("ls -A1").prefix(3)) == [".env", ".gitignore", "backup.tar.gz"], "ls -A1")
 
+    // date runs on a made-up clock: Monday, January 1, 1990, 08:00:00 PST.
+    check(out("date") == ["Mon Jan  1 08:00:00 PST 1990"], "date: \(out("date"))")
+    check(out("date +%Y-%m-%d") == ["1990-01-01"], "date +format: \(out("date +%Y-%m-%d"))")
+    check(out("date -u +%H:%M") == ["16:00"], "date -u: \(out("date -u +%H:%M"))")
+    check(out("date -v+1d +%Y-%m-%d") == ["1990-01-02"], "date -v+1d: \(out("date -v+1d +%Y-%m-%d"))")
+    check(out("date -v-7d +%Y-%m-%d") == ["1989-12-25"], "date -v-7d: \(out("date -v-7d +%Y-%m-%d"))")
+    check(out("date -v1d -v+1m -v-1d +%Y-%m-%d") == ["1990-01-31"], "date -v steps apply in order: \(out("date -v1d -v+1m -v-1d +%Y-%m-%d"))")
+    check(out(#"date -j -f "%Y-%m-%d" 2024-01-31 +%s"#) == ["1706716800"], "date -j -f: \(out(#"date -j -f "%Y-%m-%d" 2024-01-31 +%s"#))")
+    check(out("date -r 0 -u") == ["Thu Jan  1 00:00:00 UTC 1970"], "date -r: \(out("date -r 0 -u"))")
+    check(out("date -Iseconds") == ["1990-01-01T08:00:00-08:00"], "date -Iseconds: \(out("date -Iseconds"))")
+    check(last("date 0101120090").status == .skipped, "setting the clock is not run")
+
+    // Read-only system and network commands, on made-up tables.
+    check(out("which sort") == ["/usr/bin/sort"] && out("which nosuchtool") == ["nosuchtool not found"], "which: \(out("which sort"))")
+    check(out("env | grep ^HOME") == ["HOME=/Users/you"], "env: \(out("env | grep ^HOME"))")
+    check(out("ps").count == 3 && out("ps aux")[0].hasPrefix("USER"), "ps: \(out("ps"))")
+    check(out("df -h").count == 6 && out("df -h")[0].hasPrefix("Filesystem"), "df: \(out("df -h"))")
+    check(out("touch notes.txt").isEmpty && (last("touch notes.txt").note ?? "").contains("modified time"), "touch prints nothing and says what it would do")
+    check(out("less -N notes.txt").first == "     1 buy milk", "less -N: \(out("less -N notes.txt"))")
+    check(out("ifconfig en0 | grep 'inet '") == ["\tinet 192.168.1.23 netmask 0xffffff00 broadcast 192.168.1.255"], "ifconfig: \(out("ifconfig en0 | grep 'inet '"))")
+    check(out("ipconfig getifaddr en0") == ["192.168.1.23"], "ipconfig getifaddr: \(out("ipconfig getifaddr en0"))")
+    check(out("route get default | grep gateway") == ["    gateway: 192.168.1.1"], "route get: \(out("route get default | grep gateway"))")
+    check(out("netstat -an | grep LISTEN").count == 3, "netstat -an: \(out("netstat -an"))")
+    check(out("lsof -i :8080").count == 2 && out("lsof -ti :8080") == ["4388"], "lsof -i: \(out("lsof -i :8080")) \(out("lsof -ti :8080"))")
+    check(out("ping -c 2 example.com").count == 7 && out("ping -c 2 example.com").contains("2 packets transmitted, 2 packets received, 0.0% packet loss"),
+          "ping: \(out("ping -c 2 example.com"))")
+    check(out("traceroute -n -m 2 example.com").count == 3, "traceroute: \(out("traceroute -n -m 2 example.com"))")
+    check(out("networksetup -getcomputername") == ["Atlas Mac"] && out("scutil --get ComputerName") == ["Atlas Mac"], "networksetup and scutil names")
+    check(out("dscacheutil -q host -a name example.com").last == "ip_address: 93.184.216.34", "dscacheutil: \(out("dscacheutil -q host -a name example.com"))")
+    check(out(#"echo '{"a":[1,2]}' | jq -c .a"#) == ["[1,2]"], "jq reads piped JSON: \(out(#"echo '{"a":[1,2]}' | jq -c .a"#))")
+    check(out("jq length file.json") == ["4"], "jq length: \(out("jq length file.json"))")
+    check(out("jq -r '.[].name' file.json") == ["ana", "ben", "cy", "dee"], "jq -r: \(out("jq -r '.[].name' file.json"))")
+    check(out("jq '.[] | select(.amount > 100) | .name' file.json") == ["\"ana\"", "\"cy\""], "jq select: \(out("jq '.[] | select(.amount > 100) | .name' file.json"))")
+    check(out("jq 'map(.amount) | add' file.json") == ["547"], "jq map and add: \(out("jq 'map(.amount) | add' file.json"))")
+
     // tr, tee, basename, dirname: compared with what macOS's own tools print.
     check(out("cat names.txt | tr a-z A-Z | head -2") == ["MANGO", "APPLE"], "tr translates a range: \(out("cat names.txt | tr a-z A-Z | head -2"))")
     check(out("cat names.txt | tr '[:lower:]' '[:upper:]' | head -1") == ["MANGO"], "tr takes a class")

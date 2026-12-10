@@ -169,7 +169,7 @@ enum CommandSimulator {
 
     // MARK: Small helpers
 
-    private static func regex(_ pattern: String, ignoreCase: Bool = false) -> NSRegularExpression? {
+    static func regex(_ pattern: String, ignoreCase: Bool = false) -> NSRegularExpression? {
         try? NSRegularExpression(pattern: pattern, options: ignoreCase ? [.caseInsensitive] : [])
     }
 
@@ -177,7 +177,7 @@ enum CommandSimulator {
         re.firstMatch(in: s, range: NSRange(location: 0, length: (s as NSString).length)) != nil
     }
 
-    private static func groups(_ pattern: String, _ s: String) -> [String?]? {
+    static func groups(_ pattern: String, _ s: String) -> [String?]? {
         guard let re = regex(pattern) else { return nil }
         let ns = s as NSString
         guard let m = re.firstMatch(in: s, range: NSRange(location: 0, length: ns.length)) else { return nil }
@@ -187,9 +187,9 @@ enum CommandSimulator {
         }
     }
 
-    private static func isMatch(_ pattern: String, _ s: String) -> Bool { regex(pattern).map { test($0, s) } ?? false }
+    static func isMatch(_ pattern: String, _ s: String) -> Bool { regex(pattern).map { test($0, s) } ?? false }
 
-    private static func plural(_ n: Int, _ w: String) -> String { "\(n) \(w)\(n == 1 ? "" : "s")" }
+    static func plural(_ n: Int, _ w: String) -> String { "\(n) \(w)\(n == 1 ? "" : "s")" }
 
     private static func fields(_ line: String, separator: String?) -> [String] {
         if let separator, !separator.isEmpty { return line.components(separatedBy: separator) }
@@ -198,21 +198,21 @@ enum CommandSimulator {
 
     // MARK: Stage plumbing
 
-    private static func unsupported(_ why: String, _ st: CommandExplainer.Stage) -> StageResult {
+    static func unsupported(_ why: String, _ st: CommandExplainer.Stage) -> StageResult {
         StageResult(status: .unsupported, stage: st, message: why)
     }
 
-    private static func ok(_ st: CommandExplainer.Stage, _ out: [String], from: [Int]? = nil) -> StageResult {
+    static func ok(_ st: CommandExplainer.Stage, _ out: [String], from: [Int]? = nil) -> StageResult {
         StageResult(status: .ok, stage: st, out: out, from: from)
     }
 
     /// The first flag typed that the simulation does not model.
-    private static func usedOutside(_ st: CommandExplainer.Stage, _ allowed: [String]) -> String? {
+    static func usedOutside(_ st: CommandExplainer.Stage, _ allowed: [String]) -> String? {
         for u in st.uses where !u.entry.names.contains(where: { allowed.contains($0) }) { return u.typed }
         return st.unknown.first?.value
     }
 
-    private static func notYet(_ flag: String, _ st: CommandExplainer.Stage) -> StageResult {
+    static func notYet(_ flag: String, _ st: CommandExplainer.Stage) -> StageResult {
         unsupported("\(flag) is not simulated yet, so the preview stops here.", st)
     }
 
@@ -222,11 +222,11 @@ enum CommandSimulator {
         return phText(st, inner)
     }
 
-    private static func phText(_ st: CommandExplainer.Stage, _ inner: String) -> String {
+    static func phText(_ st: CommandExplainer.Stage, _ inner: String) -> String {
         if isMatch("^[0-9]+$", inner) { return inner }
         if isMatch("^[*.\\w-]*[*.][\\w*.-]*$", inner), inner.contains(where: { $0 == "*" || $0 == "." }), !isMatch("^[a-z_]+$", inner.lowercased()) { return inner }
         let byCommand = ["sort": "names.txt", "uniq": "names.txt", "cut": "data.csv", "awk": "data.csv", "grep": "server.log",
-                         "wc": "server.log", "cat": "notes.txt", "head": "server.log", "tail": "server.log"]
+                         "wc": "server.log", "cat": "notes.txt", "head": "server.log", "tail": "server.log", "less": "server.log", "jq": "data.json"]
         if isMatch("^(file|filename|path)$", inner.lowercased()) { return byCommand[st.command ?? ""] ?? "notes.txt" }
         if isMatch("^(folder|dir|directory)$", inner.lowercased()) { return "." }
         if isMatch("^(text|pattern|string|query)$", inner.lowercased()) { return "error" }
@@ -234,7 +234,7 @@ enum CommandSimulator {
         return inner
     }
 
-    private static func argVals(_ st: CommandExplainer.Stage) -> [String] { st.positional.map { phValue(st, $0) } }
+    static func argVals(_ st: CommandExplainer.Stage) -> [String] { st.positional.map { phValue(st, $0) } }
 
     private enum Input {
         case lines([String], source: String, name: String?)
@@ -265,12 +265,12 @@ enum CommandSimulator {
         return .waiting
     }
 
-    private static func waitMessage(_ name: String) -> String {
+    static func waitMessage(_ name: String) -> String {
         "No file was given, so \(name) would wait for you to type input (press ⌃D to finish). Add a file name to preview it."
     }
 
     /// The input of a text command, or the result that ends the stage early.
-    private static func lines(_ st: CommandExplainer.Stage, _ stdin: [String]?, _ files: [String]) -> (lines: [String], source: String, name: String?, early: StageResult?) {
+    static func lines(_ st: CommandExplainer.Stage, _ stdin: [String]?, _ files: [String]) -> (lines: [String], source: String, name: String?, early: StageResult?) {
         switch input(st, stdin, files) {
         case .lines(let l, let s, let n): return (l, s, n, nil)
         case .error(let e): var r = ok(st, [], from: []); r.err = [e]; return ([], "", nil, r)
@@ -832,7 +832,7 @@ enum CommandSimulator {
         return cal.date(from: c)
     }
 
-    private static func flagVal(_ st: CommandExplainer.Stage, _ v: String) -> String {
+    static func flagVal(_ st: CommandExplainer.Stage, _ v: String) -> String {
         CommandExplainer.placeholderName(v).map { phText(st, $0) } ?? v
     }
 
@@ -1447,6 +1447,24 @@ enum CommandSimulator {
                 case "find": r = find(st)
                 case "echo": r = echo(st)
                 case "date": r = dateCmd(st)
+                case "less": r = lessCmd(st, stdin)
+                case "jq": r = jqCmd(st, stdin)
+                case "which": r = whichCmd(st)
+                case "env": r = envCmd(st)
+                case "ps": r = psCmd(st)
+                case "df": r = dfCmd(st)
+                case "touch": r = touchCmd(st)
+                case "ifconfig": r = ifconfigCmd(st)
+                case "ipconfig": r = ipconfigCmd(st)
+                case "arp": r = arpCmd(st)
+                case "route": r = routeCmd(st)
+                case "netstat": r = netstatCmd(st)
+                case "lsof": r = lsofCmd(st)
+                case "ping": r = pingCmd(st)
+                case "traceroute": r = tracerouteCmd(st)
+                case "networksetup": r = networksetupCmd(st)
+                case "scutil": r = scutilCmd(st)
+                case "dscacheutil": r = dscacheutilCmd(st)
                 case "sed": r = sed(st, stdin)
                 case "awk": r = awk(st, stdin)
                 case "pbcopy": r = pbcopy(st, stdin)
