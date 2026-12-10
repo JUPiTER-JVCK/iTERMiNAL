@@ -689,7 +689,7 @@ extension CommandSimulator {
         let args = fsWords(st)
         guard let archive = args.first?.text else { return fsWaiting(st, "zip needs a name for the archive and what to put in it, such as zip -r atlas.zip src.") }
         var s = FSState()
-        let inputs = Array(args.dropFirst())
+        let inputs = args.dropFirst().map { $0.text }
         guard !inputs.isEmpty else { return fsWaiting(st, "zip needs something to put in \(archive).") }
         let exclude = st.value("-x").map { fsValue(st, $0) }
         let target = fsLoc(archive.hasSuffix(".zip") ? archive : archive + ".zip")
