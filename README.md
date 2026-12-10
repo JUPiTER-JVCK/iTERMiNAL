@@ -593,11 +593,11 @@ A tour of the app in thirty-four pictures, in five groups.
 - **Command Center** — a panel on the right, from the rail's `···` menu (pin it to
   the rail, or open it from the panels menu or the command palette): programs on the left and, for the one you
   pick, its flags and the commands people reach for, each with a line on what it
-  does. 85 programs have pages written for this app, for the BSD versions of the
+  does. 224 programs have pages written for this app, for the BSD versions of the
   tools macOS ships; for any other program the **Manual** section shows the manual
   page installed on this Mac. The **Flags** list is the table the composer
   completes from when you press Tab, so a flag is written down once: it covers
-  85 tools, among them the macOS network and system ones (`ipconfig`,
+  223 tools, among them the macOS network and system ones (`ipconfig`,
   `networksetup`, `scutil`, `pmset`, `launchctl`, `diskutil`, `tmutil` and
   others), written from Apple's own manual pages and checked against them, and
   `nmap`, `tshark` and `wireshark`, written from their projects' own manual
@@ -607,7 +607,11 @@ A tour of the app in thirty-four pictures, in five groups.
   this Mac, read when you open the section. It runs `/usr/bin/man`, which only
   reads a file, never the program itself; sends nothing anywhere; and reads
   nothing until opened. A program with no page there says so, and **Open in
-  terminal** puts `man <name>` in the composer's input, unrun. Typing narrows the
+  terminal** puts `man <name>` in the composer's input, unrun. A dock under the
+  page previews a command without running it, on made-up files and processes:
+  `rm *.jpg` shows a folder before and after, `kill 4213` does the same with a
+  process list, and what cannot be worked out is shown as example output,
+  labelled as such. Typing narrows the
   list as fzf does — `gitcm` finds
   `git commit -m` — with the best match already open and its matching letters
   emphasised; ↑ ↓ move down the list, Return inserts the best command, Esc
@@ -620,7 +624,7 @@ A tour of the app in thirty-four pictures, in five groups.
   45 questions it had not been tuned on, before fixing what they showed, the
   offline search put the right program first 78% of the time and in the top
   three 87% (measured while tldr-pages examples were still bundled, so it is
-  not a figure for the 85 hand-written pages alone); the method, and what the
+  not a figure for the hand-written pages alone); the method, and what the
   misses were, are in
   [`docs/design/command-center.md`](docs/design/command-center.md).
   **Ask AI** is optional and never happens by itself: with an assistant set up

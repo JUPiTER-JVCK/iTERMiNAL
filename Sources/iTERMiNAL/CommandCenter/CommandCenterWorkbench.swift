@@ -425,7 +425,7 @@ struct WorkbenchDock: View {
             Spacer(minLength: 0)
             Text(x.lens != nil ? "PREVIEW · DIAGRAM" : "PREVIEW")
                 .foregroundStyle(theme.textSecondary).lineLimit(1)
-                .help("Worked out on a made-up folder, ~/projects/atlas. Nothing is run.")
+                .help("Worked out on made-up files and processes, or shown as example output. Nothing is run.")
                 .accessibilityAddTraits(.isHeader)
         }
         .font(.system(size: 10, weight: .semibold)).tracking(0.6)
@@ -437,6 +437,10 @@ struct WorkbenchDock: View {
         VStack(alignment: .leading, spacing: 10) {
             if let lens = x.lens {
                 lensView(lens)
+                // The diagram says what the mode means; the trees say which files get it.
+                if case .chmod = lens, model.pipelines.contains(where: { $0.stages.contains { $0.change != nil } }) {
+                    ForEach(Array(model.pipelines.enumerated()), id: \.offset) { _, pl in pipelineView(pl) }
+                }
             } else if !model.pipelines.contains(where: { $0.stages.contains { $0.stage.command != nil } }) {
                 EmptyView()
             } else {
@@ -461,7 +465,11 @@ struct WorkbenchDock: View {
 
     private func panel(_ r: CommandSimulator.StageResult, number: Int?, last: Bool, next: CommandSimulator.StageResult?, pipeline: CommandSimulator.Pipeline) -> some View {
         let src = r.stage.range
-        let count = r.status == .ok ? "\(r.out.count + r.err.count) line\(r.out.count + r.err.count == 1 ? "" : "s")" : ""
+        let lines = r.out.count + r.err.count
+        let count = r.status != .ok ? "" : r.sample != nil ? "example output"
+            : r.change != nil && lines == 0 ? "before and after" : "\(lines) line\(lines == 1 ? "" : "s")"
+        // A command that only changes things prints nothing, so the change stands alone.
+        let showsText = r.change == nil || lines > 0
         return VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
                 if let number { numberBadge(number) }
@@ -472,6 +480,7 @@ struct WorkbenchDock: View {
             .padding(.horizontal, 10).padding(.vertical, 6)
             Divider()
             if r.status == .ok {
+                if showsText {
                 ScrollView([.horizontal, .vertical]) {
                     VStack(alignment: .leading, spacing: 0) {
                         ForEach(Array(r.out.enumerated()), id: \.offset) { i, line in
@@ -494,10 +503,21 @@ struct WorkbenchDock: View {
                     .padding(.horizontal, 10).padding(.vertical, 6)
                 }
                 .frame(maxHeight: 190)
+                }
+                if let change = r.change {
+                    if showsText { Divider() }
+                    ScrollView(.vertical) { CommandChangeView(change: change, theme: theme) }
+                        .frame(maxHeight: 320)
+                        .fixedSize(horizontal: false, vertical: change.before.count <= 14)
+                }
             } else {
                 Text(r.message ?? "").font(.system(size: 12)).foregroundStyle(theme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(10)
+            }
+            if r.status == .ok, !r.unshown.isEmpty {
+                Divider()
+                skippedFlags(r)
             }
             if let foot = footer(r, next: next, pipeline: pipeline, last: last) {
                 Divider()
@@ -510,12 +530,34 @@ struct WorkbenchDock: View {
         .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(theme.surfaceBorder))
     }
 
+    /// The flags the output above does not reflect, each with what it would do.
+    private func skippedFlags(_ r: CommandSimulator.StageResult) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 5) {
+                Image(systemName: "exclamationmark.circle.fill").foregroundStyle(Color.orange).accessibilityHidden(true)
+                Text("Not reflected in this output:").foregroundStyle(theme.textPrimary)
+            }
+            ForEach(r.unshown, id: \.self) { flag in
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(flag).font(.system(size: 11, weight: .semibold, design: .monospaced)).foregroundStyle(theme.textPrimary)
+                    Text(r.meanings[flag] ?? "").foregroundStyle(theme.textSecondary).fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(.leading, 17)
+                .accessibilityElement(children: .combine)
+            }
+        }
+        .font(.system(size: 11)).padding(.horizontal, 10).padding(.vertical, 5)
+    }
+
     private func footer(_ r: CommandSimulator.StageResult, next: CommandSimulator.StageResult?, pipeline: CommandSimulator.Pipeline, last: Bool) -> String? {
         guard r.status == .ok else { return nil }
         if last, let red = pipeline.redirect {
             return "Written to \(red.file)" + (red.op.contains(">>") ? " (added to the end)" : " (replacing what is there)") + ". Nothing prints."
         }
-        if let next, next.status == .ok, let nm = next.stage.command {
+        if let sample = r.sample {
+            return [r.note, "Made-up output of “\(sample)”. Yours will differ."].compactMap { $0 }.joined(separator: " ")
+        }
+        if let next, next.status == .ok, next.sample == nil, let nm = next.stage.command {
             let total = r.out.count
             let dropped = r.dropped?.filter { $0 }.count ?? 0
             if next.reorders { return "\(nm) reorders these" + (dropped > 0 ? " and drops \(dropped)" : "") }

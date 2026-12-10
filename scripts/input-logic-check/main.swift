@@ -865,7 +865,7 @@ func checkCompletingFlagsAndSubcommands() {
     check(words("git commit -m \"x\" --am") == ["--amend"], "past a flag's value")
     check(words("git commit -m 'a b' -")?.first == "-m", "and a quoted one with a space in")
     check(head("git -C dir commit -") == ["-m", "-a", "--amend"], "past a flag before the subcommand and its value")
-    check(words("git -") == ["-C", "-c", "--version", "--help", "--no-pager"], "before a subcommand, the tool's own flags")
+    check(words("git -") == ["-C", "-c", "--version", "--help", "--no-pager", "--config-env=", "--exec-path", "--html-path", "--man-path", "--info-path", "--git-dir=", "--work-tree=", "--namespace=", "--no-replace-objects", "--no-lazy-fetch", "--no-optional-locks", "--no-advice", "--literal-pathspecs", "--glob-pathspecs", "--noglob-pathspecs", "--icase-pathspecs", "--list-cmds=", "--attr-source="], "before a subcommand, the tool's own flags")
     check(words("git -C ") == nil && words("git commit -m ") == nil, "after a flag that takes a value, the value comes")
     check(words("git commit -m") == ["-m"] && complete("git commit -m")?.typed == "-m", "the flag typed in full is still offered")
     check(words("git commit -- -") == nil, "after -- nothing is a flag")
@@ -874,9 +874,9 @@ func checkCompletingFlagsAndSubcommands() {
     check(words("ls -")?.first == "-a" && words("ls -")?.contains("-l") == true, "a tool with no subcommands")
     check(words("ls -l") == ["-l"], "typed in full")
     check(words("ls -la") == nil, "bundled short flags are not guessed at")
-    check(words("curl --c") == ["--connect-timeout", "--compressed", "--cookie", "--cookie-jar", "--cacert", "--cert", "--continue-at", "--config", "--create-dirs"] && complete("curl --c")?.sharedInsertion == nil, "curl's --c flags")
+    check(words("curl --c") == ["--connect-timeout", "--compressed", "--cookie", "--cookie-jar", "--cacert", "--cert", "--continue-at", "--config", "--create-dirs", "--ca-native", "--capath", "--cert-status", "--cert-type", "--compressed-ssh", "--connect-to", "--create-file-mode", "--crlfile"] && complete("curl --c")?.sharedInsertion == nil, "curl's --c flags")
     check(words("curl -o ") == nil && head("curl -o x -", 2) == ["-s", "-S"], "its value, then more flags")
-    check(words("find . -n") == ["-name", "-newer", "-not", "-nouser", "-nogroup"], "find's tests")
+    check(words("find . -n") == ["-name", "-newer", "-not", "-nouser", "-nogroup", "-newermt", "-noignore_readdir_race", "-noleaf"], "find's tests")
     check(words("find . -name '*.txt' -")?.first == "-name", "past a quoted pattern")
     check(words("ssh -p") == ["-p"] && head("ssh -p 22 -", 2) == ["-p", "-i"] && head("ssh host -", 2) == ["-p", "-i"], "ssh's, before and after the host")
     check(words("npm ls -") == ["-g", "--depth="] && words("npm i -")?.first == "-g", "an alias finds its subcommand's flags")
@@ -22028,7 +22028,7 @@ func checkCommandArguments() {
     // --- The table
     check(CommandSpecs.problems.isEmpty, "the table is sound with its arg lines: \(CommandSpecs.problems)")
     let withSlots = CommandSpecs.toolNames.filter { !(CommandSpecs.spec(named: $0)?.args.isEmpty ?? true) }
-    check(withSlots.count == 49, "49 tools name their arguments in the table: \(withSlots.count)")
+    check(withSlots.count == 161, "161 tools name their arguments in the table: \(withSlots.count)")
     for tool in ["ls", "scp", "git"] {
         check(CommandSpecs.spec(named: tool)?.args.isEmpty == true, "\(tool) still names its arguments in code, for what slots cannot say")
     }
@@ -22512,7 +22512,7 @@ let goldenSentences: [(String, String)] = [
     ("ps aux", "List processes, including other users' processes, with user, CPU and memory, including ones with no terminal."),
     ("ls | head -3", "List the files in this folder, then keep only the first 3 lines."),
     ("cat a | sort | uniq -c", "Print a, then sort the lines, then count each run of repeated lines."),
-    ("cd x && ls", "Summary of cd, and if that worked, list the files in this folder."),
+    ("cd x && ls", "Change folder to x, and if that worked, list the files in this folder."),
     ("find . -name x | xargs rm", "Find files and folders named x under this folder, then run a command on each input using “rm”."),
 ]
 
@@ -22532,7 +22532,7 @@ func checkCommandSentences() {
     // --- Only the tools whose table says how to phrase them changed, and their lines say what they changed to.
     let phrased = CommandSpecs.toolNames.filter { CommandSpecs.spec(named: $0)?.verb != nil }
     check(CommandSpecs.problems.isEmpty, "the table is sound with its does and says: \(CommandSpecs.problems)")
-    check(phrased == ["arp", "basename", "caffeinate", "chown", "curl", "date", "df", "diff", "dirname", "du", "ifconfig", "jq", "kill", "less", "ln", "lsof", "make", "mdfind", "mdutil", "netstat", "nmap", "open", "ping", "plutil", "ps", "rsync", "say", "scp", "screencapture", "scutil", "sips", "softwareupdate", "ssh", "ssh-keygen", "stat", "tar", "tee", "touch", "tr", "traceroute", "tshark", "unzip", "which", "wireshark", "xargs", "xattr", "zip"], "these tools say what they do: \(phrased)")
+    check(phrased == ["afconvert", "afplay", "alias", "apropos", "arch", "arp", "at", "basename", "bc", "bg", "bzip2", "caffeinate", "cd", "chflags", "chgrp", "chown", "chsh", "clang", "cmp", "codesign", "column", "comm", "cpio", "crontab", "csrutil", "curl", "date", "dd", "df", "diff", "dig", "dirname", "dirs", "disown", "ditto", "dscl", "dseditgroup", "du", "export", "fg", "file", "fold", "fs_usage", "fsck_apfs", "groups", "gunzip", "gzip", "hexdump", "history", "host", "hostname", "iconv", "id", "ifconfig", "installer", "ioreg", "iostat", "jobs", "join", "jq", "kill", "killall", "last", "less", "lldb", "ln", "lsof", "make", "man", "md5", "mdfind", "mdimport", "mdls", "mdutil", "mktemp", "mount", "nano", "nc", "netstat", "nettop", "networkQuality", "nl", "nmap", "nslookup", "nvram", "od", "open", "openssl", "osascript", "passwd", "paste", "patch", "pbpaste", "perl", "pgrep", "ping", "pkgutil", "pkill", "plutil", "popd", "printf", "ps", "pushd", "pwd", "python3", "qlmanage", "read", "readlink", "realpath", "renice", "rev", "rmdir", "rsync", "sample", "say", "scp", "screencapture", "scutil", "security", "seq", "set", "setopt", "sftp", "shasum", "shortcuts", "sips", "sleep", "softwareupdate", "source", "spctl", "split", "sqlite3", "ssh", "ssh-add", "ssh-agent", "ssh-keygen", "stat", "strings", "su", "sw_vers", "sysadminctl", "sysctl", "system_profiler", "tar", "tccutil", "tcpdump", "tee", "test", "textutil", "top", "touch", "tr", "traceroute", "trap", "tshark", "type", "umask", "umount", "unalias", "uname", "unset", "unzip", "uptime", "vim", "vm_stat", "w", "wait", "whence", "which", "who", "whois", "wireshark", "xargs", "xattr", "xcode-select", "xcodebuild", "xcrun", "xxd", "xz", "zcat", "zip"], "these tools say what they do: \(phrased)")
     // nmap writes -sS and -Pn as one word, so such a flag is listed whole and reads back as itself; the
     // three network tools' own pages were the source, and these pin what the builder depends on.
     for (tool, flag) in [("nmap", "-sS"), ("nmap", "-sV"), ("nmap", "-Pn"), ("nmap", "-oN"), ("nmap", "-T4"), ("tshark", "-T"), ("tshark", "-Y"), ("wireshark", "-k")] {
@@ -23090,19 +23090,23 @@ func checkCommandSimulator() {
     check((firstNumbers("du notes.txt").first ?? 1) % 8 == 0 && (firstNumbers("du notes.txt").first ?? 0) >= 8, "a file takes whole 4 KB pieces: \(out("du notes.txt"))")
     check(firstNumbers("du -sk src")[0] * 2 == firstNumbers("du -s src")[0], "du -k is half the 512-byte blocks")
     check(out("du -sh src")[0].contains("K") || out("du -sh src")[0].contains("M"), "du -h uses readable sizes: \(out("du -sh src"))")
-    check(last("du -x -L .").status == .unsupported, "a du flag it does not model stops the preview")
+    check(last("du -x -L .").status == .ok && last("du -x -L .").unshown == ["-L"], "a du flag it does not model is left out and named")
     check(last("du -s src").note != nil, "and du says its sizes are worked out")
     let notesSize = S.node(at: "notes.txt")!.size
     check(out("stat -f '%z %N' notes.txt") == ["\(notesSize) notes.txt"], "stat -f reads size and name: \(out("stat -f '%z %N' notes.txt"))")
     check(out("stat -f '%Sp %Su %Sg' notes.txt") == ["-rw-r--r-- you staff"], "stat -f reads mode, owner and group: \(out("stat -f '%Sp %Su %Sg' notes.txt"))")
     check(out("stat -f %HT src") == ["Directory"], "stat -f %HT says what kind: \(out("stat -f %HT src"))")
-    check(last("stat notes.txt").status == .unsupported, "plain stat is not simulated")
+    check(out("stat -f %Lp notes.txt") == ["644"], "stat -f %Lp gives the mode as a number: \(out("stat -f %Lp notes.txt"))")
+    check(out("stat -f %m notes.txt").first.map { Int($0) != nil } == true, "stat -f %m gives seconds: \(out("stat -f %m notes.txt"))")
+    check(last("stat notes.txt").sample == "stat", "plain stat is not worked out: it shows an example, and says so")
     check(last("stat -f %Q notes.txt").status == .unsupported, "a stat field it does not know stops the preview")
     check(out("echo a b c | xargs echo") == ["a b c"], "xargs echo prints the items: \(out("echo a b c | xargs echo"))")
     check(out("echo a b c | xargs -n 2 echo") == ["a b", "c"], "xargs -n groups the items: \(out("echo a b c | xargs -n 2 echo"))")
-    let xr = last("echo a b | xargs rm")
-    check(xr.status == .skipped && (xr.message ?? "").contains("rm a b") && (xr.message ?? "").contains("Nothing is run"), "xargs rm shows the command it would run: \(xr.message ?? "")")
-    check(last("echo a b | xargs -n 1 rm").message?.contains("these 2 commands") == true, "and how many commands: \(last("echo a b | xargs -n 1 rm").message ?? "")")
+    let xr = last("echo notes.txt todo.txt | xargs rm")
+    check(xr.status == .ok && xr.note?.contains("rm notes.txt todo.txt") == true && xr.change?.summary == "2 removed", "xargs rm says what it runs and shows the change: \(xr.note ?? "")")
+    check(last("echo notes.txt todo.txt | xargs -n 1 rm").note?.contains("rm notes.txt; rm todo.txt") == true, "and each command: \(last("echo notes.txt todo.txt | xargs -n 1 rm").note ?? "")")
+    let other = last("echo a b | xargs open")
+    check(other.status == .skipped && (other.message ?? "").contains("open a b") && (other.message ?? "").contains("Nothing is run"), "xargs with a command it cannot show says what it would run: \(other.message ?? "")")
     check(last("xargs echo").status == .waiting, "xargs with nothing piped in waits")
     check(out("wc -l server.log") == ["      12 server.log"], "wc on a file: \(out("wc -l server.log"))")
     check(out("cut -d, -f2 data.csv | head -3") == ["name", "ana", "ben"], "cut: \(out("cut -d, -f2 data.csv | head -3"))")
@@ -23150,11 +23154,10 @@ func checkCommandSimulator() {
     check(out("diff -i names.txt names.txt").isEmpty, "diff -i of equal files")
 
     // What it will not do.
-    check(last("ls -Z").status == .unsupported, "a flag it does not model stops the stage")
-    let blocked = S.simulate(CommandExplainer.explain("ls -Z | head -2"))[0].stages
-    check(blocked.map(\.status) == [.unsupported, .blocked], "and the next stage waits on it: \(blocked.map(\.status))")
-    check(last("rm notes.txt").status == .skipped && last("git status").status == .skipped, "commands that change things are skipped")
-    check(last("sed -i '' 's/a/b/' notes.txt").status == .skipped, "sed -i is skipped")
+    check(last("ls -Z").status == .ok && last("ls -Z").unshown == ["-Z"], "a flag it does not model is left out and named")
+    let carried = S.simulate(CommandExplainer.explain("ls -Z | head -2"))[0].stages
+    check(carried.map(\.status) == [.ok, .ok] && carried[1].out.count == 2, "and the next stage carries on: \(carried.map(\.status))")
+    check(last("sudo rm notes.txt").status == .skipped, "a command under sudo that changes things is not previewed")
     check(last("cat").status == .waiting, "no input means it would wait")
     check(S.simulate(CommandExplainer.explain("ls && echo hi")).count == 2 && S.simulate(CommandExplainer.explain("ls && echo hi"))[1].linkBefore == "&&", "&& starts a second pipeline")
     check(S.simulate(CommandExplainer.explain("sort names.txt > out.txt"))[0].redirect?.file == "out.txt", "a redirect is noted")
@@ -23163,6 +23166,122 @@ func checkCommandSimulator() {
     check(S.humanSize(512) == "512B" && S.humanSize(48 * 1024) == "48K" && S.humanSize(2_411_724) == "2.3M" && S.humanSize(24 * 1_048_576) == "24M", "sizes")
 }
 checkCommandSimulator()
+
+func checkCommandChanges() {
+    typealias S = CommandSimulator
+    func last(_ line: String) -> S.StageResult {
+        S.simulate(CommandExplainer.explain(line, context: .init(file: S.fileFacts))).last!.stages.last!
+    }
+    func names(_ rows: [S.Change.Row]?, _ mark: S.Change.Row.Mark? = nil) -> [String] {
+        (rows ?? []).filter { mark == nil || $0.mark == mark }.map(\.name)
+    }
+
+    // The example the previews are built around: a wildcard, a folder before, and the folder after.
+    let rm = last("rm *.jpg")
+    check(rm.status == .ok && rm.change?.title == "~/pictures", "rm *.jpg is shown in the folder of pictures: \(rm.change?.title ?? "nil")")
+    check(names(rm.change?.before) == ["1.jpg", "2.jpg", "3.jpg", "1.gif", "2.gif", "3.gif"], "before holds all six: \(names(rm.change?.before))")
+    check(names(rm.change?.after) == ["1.gif", "2.gif", "3.gif"], "after holds only the gifs: \(names(rm.change?.after))")
+    check(names(rm.change?.before, .removed) == ["1.jpg", "2.jpg", "3.jpg"] && rm.change?.summary == "3 removed", "and the jpgs are marked removed")
+    check(rm.note?.contains("zsh turns *.jpg into 1.jpg 2.jpg 3.jpg") == true, "the shell's part is said: \(rm.note ?? "")")
+    check(last("rm *.zzz").err == ["zsh: no matches found: *.zzz"], "a wildcard nothing matches is zsh's own error")
+    check(last("rm '*.jpg'").err.first?.contains("No such file") == true, "a quoted wildcard is a file name")
+
+    check(last("rm drafts").err == ["rm: drafts: is a directory"] && last("rm drafts").change == nil, "rm will not take a folder")
+    check(names(last("rm -r drafts").change?.before, .removed) == ["drafts/", "idea.txt", "plan.txt"], "-r takes it and what is in it: \(names(last("rm -r drafts").change?.before, .removed))")
+    check(last("rmdir drafts").err == ["rmdir: drafts: Directory not empty"] && last("rmdir empty").change?.summary == "1 removed", "rmdir takes only an empty one")
+    check(names(last("mkdir projects").change?.after, .added) == ["projects/"], "mkdir adds a folder")
+    check(names(last("mkdir -p site/{src,docs}").change?.after, .added) == ["site/", "src/", "docs/"], "braces make one each: \(names(last("mkdir -p site/{src,docs}").change?.after, .added))")
+    check(names(last("touch file{1..3}.txt").change?.after, .added) == ["file1.txt", "file2.txt", "file3.txt"], "and so does a range")
+    check(names(last("mv notes.txt ideas.txt").change?.after, .added) == ["ideas.txt"], "mv renames")
+    check(names(last("cp *.log drafts/").change?.after, .added) == ["app.log", "error.log"], "cp copies into a folder")
+    check(last("cp drafts copy").err == ["cp: drafts is a directory (not copied)."], "cp needs -R for a folder")
+    check(names(last("ln -s notes.txt link.txt").change?.after, .added) == ["link.txt -> notes.txt"], "a symbolic link shows where it points")
+    check(last("chmod +x script.sh").change?.after.first { $0.mark == .changed }?.note == "rwxr-xr-x", "chmod shows the new mode")
+    check(S.modeString("go-rwx", from: "rwxr-xr-x", isDirectory: false) == "rwx------" && S.modeString("640", from: "rwxr-xr-x", isDirectory: false) == "rw-r-----"
+            && S.modeString("u=r", from: "rwxr-xr-x", isDirectory: false) == "r--r-xr-x" && S.modeString("bogus", from: "rwxr-xr-x", isDirectory: false) == nil, "modes, in numbers and letters")
+    check(last("chown ana notes.txt").change?.after.first { $0.mark == .changed }?.note == "ana:staff", "chown shows the new owner")
+    check(names(last("gzip notes.txt").change?.after, .added) == ["notes.txt.gz"], "gzip swaps the file for a .gz")
+    check(names(last("tar -czf new.tar.gz drafts").change?.after, .added) == ["new.tar.gz"], "tar makes an archive")
+    check(last("tar -tzf backup.tar.gz").change == nil && last("tar -tzf backup.tar.gz").out.count == 3, "listing one changes nothing")
+    check(last("unzip archive.zip").change?.summary.contains("added") == true, "unzip adds what was inside")
+    check(last("sed -i '' 's/milk/tea/' notes.txt").change?.after.first?.name == "buy tea", "sed -i shows the file after")
+    check(last("find . -name '*.log' -delete").change?.summary == "1 removed", "find -delete shows what goes")
+    check(last("find . -name '*.log' -print0 | xargs -0 rm").change?.summary == "1 removed", "and so does a pipe into xargs rm")
+    check(last("echo hi > hello.txt").change?.summary == "1 added", "a redirect to a new file adds it")
+    check(last("echo *.gif").out == ["1.gif 2.gif 3.gif"], "echo shows what a wildcard becomes")
+    check(last("ls *.jpg").out.joined(separator: " ").contains("3.jpg"), "and so does ls")
+
+    let kill = last("kill 4213")
+    check(kill.change?.title == "Processes" && names(kill.change?.before, .removed).count == 1 && kill.change?.after.count == S.processes.count - 1, "kill ends one process")
+    check(last("kill -STOP 4213").change?.after.first { $0.mark == .changed }?.note == "paused", "SIGSTOP pauses it")
+    check(last("kill 99999").err == ["kill: kill 99999 failed: no such process"], "a number nothing has is an error")
+    check(last("kill 6001").err == ["kill: kill 6001 failed: operation not permitted"], "someone else's process is not yours to end")
+    check(last("killall Dock").change?.after.contains { $0.mark == .added } == true, "the Dock comes back")
+    check(last("pgrep node").out == ["4213"] && last("pgrep node | xargs echo").out == ["4213"], "pgrep prints numbers a pipe can use")
+
+    check(last("seq 3").out == ["1", "2", "3"] && last("echo abc | rev").out == ["cba"], "small tools are worked out")
+    let status = last("git status")
+    check(status.sample == "git status" && !status.out.isEmpty, "what cannot be worked out is an example, and says so")
+    check(last("git log --oneline").sample == "git log --oneline", "the closest example wins")
+    check(last("ps aux | grep node").out.count == 1, "an example can be piped on")
+    check(CommandSamples.parse("@ a b\n! does\nline\n\n@ c\nx").map(\.title) == ["a b", "c"], "the example table's shape")
+    let keys = CommandSamples.parse(CommandSamples.allText).map(\.title)
+    check(Set(keys).count == keys.count, "no example is given twice: \(Dictionary(grouping: keys, by: { $0 }).filter { $0.value.count > 1 }.keys.sorted())")
+
+    // An example says which of the typed flags it was not written for.
+    check(last("nmap -6 192.168.1.1").unshown == ["-6"], "a flag the example ignores is named: \(last("nmap -6 192.168.1.1").unshown)")
+    check(last("nmap -sV -6 192.168.1.1").unshown == ["-6"], "but not the one it shows: \(last("nmap -sV -6 192.168.1.1").unshown)")
+    check(last("nmap -sV 192.168.1.1").unshown.isEmpty && last("nmap 192.168.1.1").unshown.isEmpty, "nothing to name when the example fits")
+    check(last("nmap -q -6 192.168.1.1").unshown == ["-q", "-6"], "unknown flags too, in the order typed: \(last("nmap -q -6 192.168.1.1").unshown)")
+    check(last("nmap -q 192.168.1.1").meanings["-q"] == "Not a flag nmap lists", "and what each one means")
+    check(last("netstat -an").unshown.isEmpty && last("ps aux").unshown.isEmpty, "flags typed together are matched as typed")
+    check(last("sort -r names.txt").unshown.isEmpty, "worked-out output follows its flags, so there is nothing to say")
+    check(last("make -j{{8}}").unshown == ["-j8"], "a blank is named without its braces: \(last("make -j{{8}}").unshown)")
+
+    check(last("env -0").unshown == ["-0"] && last("sudo nice -n -10 {{command}}").unshown.isEmpty, "a number is a flag only where the table says so")
+
+    // A flag that is not modelled leaves the rest of the preview standing.
+    let inode = last("ls -l -i")
+    check(inode.status == .ok && inode.unshown == ["-i"] && inode.out.first?.hasPrefix("total") == true, "ls still lists without the flag it cannot show: \(inode.unshown)")
+    check(inode.meanings["-i"] == "Show inode numbers", "and says what that flag does: \(inode.meanings)")
+    check(last("ls -i -s -l").unshown == ["-i", "-s"], "only the flags that have to go are left out: \(last("ls -i -s -l").unshown)")
+    let undelete = last("rm -W notes.txt")
+    check(undelete.status == .ok && undelete.change == nil && undelete.unshown == ["-W"], "undeleting is not drawn as deleting")
+    check(last("unzip -t archive.zip").change == nil && last("gzip -c server.log").change == nil, "testing and printing change no files")
+
+    // tcpdump is worked out, so its flags combine.
+    let two = last("sudo tcpdump -n -c 2 port 443")
+    check(two.out.count == 2 && two.out.allSatisfy { $0.contains("192.168.1.20") && $0.contains(".443") }, "numbers, a count and a filter together: \(two.out)")
+    check(last("sudo tcpdump -c 1").out.first?.contains("Atlas-Mac.local") == true, "names without -n")
+    check(last("sudo tcpdump -t -n -c 1").out.first?.hasPrefix("IP ") == true, "-t drops the time")
+    check(!last("sudo tcpdump -n udp").out.isEmpty && last("sudo tcpdump -n udp").out.allSatisfy { $0.contains(".53") }, "a protocol filters")
+    check(last("sudo tcpdump -n -c 1 -X").out.contains { $0.contains("0x0000:") }, "-X shows the bytes")
+    check(last("sudo tcpdump -p -c 1").unshown == ["-p"], "a flag with nothing to show is listed")
+
+    // What an example names is there to be read or acted on.
+    check(last("cut -d : -f 1 /etc/passwd").err.isEmpty && last("cut -d : -f 1 /etc/passwd").out.contains("ana"), "the system's user list can be read")
+    check(last("diff {{file1}} {{file2}}").err.isEmpty && !last("diff {{file1}} {{file2}}").out.isEmpty, "two placeholder files differ")
+    check(last("rmdir {{folder1}} {{folder2}}").err.isEmpty && last("rmdir {{folder1}} {{folder2}}").change?.summary == "2 removed", "placeholder folders are there to remove: \(last("rmdir {{folder1}} {{folder2}}").err)")
+    check(last("rmdir nosuch").err.isEmpty == false, "but a name that was typed is not invented")
+    check(last("echo $?").out == ["0"], "$? is the last status, not a wildcard: \(last("echo $?").out)")
+    check(last("killall SystemUIServer").err.isEmpty && last("kill %1").err.isEmpty, "the menu bar and the first job can be ended")
+
+    // One command's changes are there for the next one.
+    let chain = S.simulate(CommandExplainer.explain("mkdir sorted && mv *.gif sorted/", context: .init(file: S.fileFacts))).flatMap(\.stages)
+    check(chain.count == 2 && chain[1].err.isEmpty && chain[1].change?.title == "~/pictures", "mv finds the folder mkdir made, among the pictures: \(chain.last?.err ?? [])")
+    let gone = S.simulate(CommandExplainer.explain("touch new.txt && rm new.txt", context: .init(file: S.fileFacts))).flatMap(\.stages)
+    check(gone.count == 2 && gone[1].err.isEmpty && gone[1].change?.summary == "1 removed", "rm finds the file touch made: \(gone.last?.err ?? [])")
+
+    // Wrapper words take their own flags first; with nothing left to run, the wrapper is the command.
+    func stage(_ line: String) -> CommandExplainer.Stage? { CommandExplainer.explain(line).stages.first }
+    check(stage("nice -n 10 tar -czf a.tar.gz src")?.command == "tar", "nice's number is not taken for the command: \(stage("nice -n 10 tar -czf a.tar.gz src")?.command ?? "nil")")
+    check(stage("sudo -u ana ls")?.command == "ls", "sudo with a command still runs it")
+    check(stage("sudo -k")?.command == "sudo" && stage("sudo -k")?.uses.map(\.typed) == ["-k"], "sudo with only a flag is the command")
+    check(stage("sudo")?.command == nil, "and sudo on its own is still waiting for one")
+    check(stage("clang -std=c11 main.c")?.uses.first?.value == "c11" && stage("clang -std=c11 main.c")?.unknown.isEmpty == true, "a one-dash flag written with =")
+    check(stage("find . -size=3")?.uses.isEmpty == true, "but only where the table writes it that way")
+}
+checkCommandChanges()
 
 // A tool that runs a command given as its arguments (`runs` in the table): from that command on, every
 // word is the command's, so `rm -rf` after `xargs` is never read as xargs's own -r and -f.

@@ -21,9 +21,9 @@ the command whose text shares none of them.
 ## Content: three layers, one page per program
 
 1. **Flags** are not written here. The composer already keeps flags and subcommands for
-   85 tools in `CommandSpecs` for Tab completion; the page reads that table, so a flag is
+   223 tools in `CommandSpecs` for Tab completion; the page reads that table, so a flag is
    written down once.
-2. **Recipes written for the app** (`CommandCenterCuratedData.swift`): 85 programs and 872
+2. **Recipes written for the app** (`CommandCenterCuratedData.swift`): 224 programs and 1,626
    recipes, for the BSD versions of the tools macOS ships (`sed -i ''`, `du -d 1`,
    `tail -r`). One line per field — `?` what it does, `$` the command, `~` other words to
    find it by — because a command can contain ` | ` and so cannot sit in a pipe-separated
@@ -151,7 +151,7 @@ stopped a regression, they did not prove quality.
 Release build, Linux x86_64, Swift 6.0.3, the full 22,951-example library — not measured
 on a Mac. Reading and decoding `tldr.json` takes about 70 ms, merging 30–50 ms, and
 building both indices about 450 ms; all of it runs off the main thread on first use, and
-the page works with the 85 programs written for the app until it is done. A search by
+the page works with the programs written for the app until it is done. A search by
 meaning takes 0–3 ms. A search by letters takes about 4 ms for one letter (names only),
 25–90 ms for longer queries and 180–220 ms for two to four letters, which most examples
 pass the plain scan for; a newer keystroke cancels it.
@@ -218,9 +218,25 @@ subcommands and examples on the page. Nothing is run; the design mock and its no
   `CommandSpecs`, and returns rows, a one-line sentence, notes, and a diagram lens for
   `chmod` and `git reset`. It also edits the line: `toggleFlag`, `useSubcommand`,
   `fillPlaceholder`.
-- `CommandSimulator` (Foundation-only) runs `ls cat head tail wc sort uniq cut grep find
-  echo sed awk pbcopy` over a made-up folder, `~/projects/atlas`. Anything else is shown as
-  not simulated, and mutating commands are skipped, never faked.
+- `CommandSimulator` (Foundation-only) previews a line without running anything, in three ways:
+  - **Worked out**: text tools (`ls cat head tail wc sort uniq cut grep find echo sed awk tr`
+    and others) really compute over a made-up folder, `~/projects/atlas`. `tcpdump`
+    (`CommandSimulatorPackets.swift`) does the same over a few made-up packets, so its flags
+    and filters combine.
+  - **Before and after** (`CommandSimulatorChanges.swift`, `CommandSimulatorSystem.swift`):
+    `rm mv cp mkdir touch ln chmod chown gzip tar zip unzip`, `sed -i`, `find -delete` and
+    redirects change a *copy* of a made-up folder (`~/pictures`, `~/work` or the atlas,
+    whichever holds the names on the line), and the two trees are drawn side by side.
+    `kill`, `pkill` and `killall` do the same to a made-up process list.
+  - **Example output** (`CommandSamples.swift` and its data files): for what cannot be
+    worked out, text written by hand and labelled in the pane as made up. Each is written for
+    particular flags; `CommandSamplesDataFlags.swift` covers the ones the curated examples use.
+
+  A flag the output does not reflect never blanks the preview and is never dropped quietly: the
+  rest of the line is previewed, and the pane lists the flag with its description. Where the
+  flag turns the command into something else (`unzip -t` only tests), no before and after is
+  drawn. This replaces the earlier rule that commands which change things were never
+  previewed.
 - The SwiftUI views over both are kept thin: `CommandCenterWorkbench.swift` (the model, the dock, the
   preview and the Blueprint), `CommandStudioBuild.swift` and `CommandStudioForm.swift` (the builder),
   and `CommandStudio.swift`, which holds
@@ -239,9 +255,14 @@ subcommands and examples on the page. Nothing is run; the design mock and its no
   becomes the dock's Explain mode; under 720 points of dock width, Build, Explain and Preview share
   one pane behind a picker and the option sections start closed. Escape shrinks an expanded dock.
 - Both logic files are compiled and checked in CI by `scripts/input-logic-check`.
-- The flag tables added for the Essentials (chmod, chown, kill, ps, lsof, mdfind, pbcopy,
-  ping, rsync, tmux, xargs, zip, awk) were drafted from memory and still need checking
-  against Apple's man pages.
+- Flag tables were compared with the manual pages and built-in help on macOS 26. Left out
+  on purpose: switches that only work on other systems (in `zip`, `unzip`, `lsof`, `vim`,
+  `clang`); manual entries that are placeholders (`kill -signal_number`); flags that belong
+  to a sister command sharing the page (`readlink` and `stat`, `pgrep` and `pkill`,
+  `apropos` and `man`); and `lldb` flags its own help no longer lists. `openssl` has
+  tables for its common subcommands only. cargo, docker, nmap, npm, tmux, tshark,
+  wireshark and xz have no manual on that Mac and were not checked.
+- On macOS `nano` is a link to `pico`, so its table is pico's.
 
 ## Not done
 

@@ -142,6 +142,13 @@ jobs:
             Sources/iTERMiNAL/Input/CommandExplainer.swift \
             Sources/iTERMiNAL/Input/CommandDraft.swift \
             Sources/iTERMiNAL/Input/CommandSimulator.swift \
+            Sources/iTERMiNAL/Input/CommandSimulatorChanges.swift \
+            Sources/iTERMiNAL/Input/CommandSimulatorSystem.swift \
+            Sources/iTERMiNAL/Input/CommandSimulatorPackets.swift \
+            Sources/iTERMiNAL/Input/CommandSamples.swift \
+            Sources/iTERMiNAL/Input/CommandSamplesDataExisting.swift \
+            Sources/iTERMiNAL/Input/CommandSamplesDataNew.swift \
+            Sources/iTERMiNAL/Input/CommandSamplesDataFlags.swift \
             Sources/iTERMiNAL/Input/OptionCompleter.swift \
             Sources/iTERMiNAL/Input/Skill.swift \
             Sources/iTERMiNAL/Automations/AutomationRule.swift \

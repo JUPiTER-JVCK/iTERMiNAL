@@ -2,9 +2,12 @@ import Foundation
 
 /// Shows what a command line would print, on a made-up folder, without running anything.
 ///
-/// Only read-only text and file commands are modelled (`ls cat head tail wc sort uniq cut grep find echo sed
-/// awk pbcopy tr tee diff basename dirname du stat xargs`), and only the flags listed for each. A command or flag it does not model stops that stage with
-/// a message, so the preview never guesses. Foundation only. A port of the mock's engine.js.
+/// Three kinds of preview. Text and file commands (`ls cat grep sort sed awk` and more) are worked out from
+/// the made-up folder, and only for the flags listed for each. Commands that change things (`rm mv cp chmod
+/// kill` and more) are carried out on a copy and shown before and after (`CommandSimulatorChanges`,
+/// `CommandSimulatorSystem`). Commands that would have to read the real machine or the network show example
+/// output, marked as such (`CommandSamples`). A flag that is not modelled stops that stage with a message.
+/// Foundation only. Began as a port of the mock's engine.js.
 enum CommandSimulator {
 
     // MARK: Results
@@ -25,6 +28,16 @@ enum CommandSimulator {
         var sink: String?
         var note: String?
         var message: String?
+        /// The message is about a mistake in what was typed, which an example of the output would hide.
+        var rejected = false
+        /// Before and after, for a command that changes something.
+        var change: Change?
+        /// The command the output is an example of; nil when the output was worked out.
+        var sample: String?
+        /// Flags on the line that the output does not reflect, in the order typed.
+        var unshown: [String] = []
+        /// What each of those flags does, from its table.
+        var meanings: [String: String] = [:]
     }
 
     struct Pipeline {
@@ -44,7 +57,11 @@ enum CommandSimulator {
             }
             groups[groups.count - 1].stages.append(st)
         }
-        return groups.map { run($0.stages, linkBefore: $0.link) }
+        // What one command changes, the next one on the line finds: `mkdir x && mv *.gif x/`.
+        var folder = startingScene(explanation.stages)
+        var pipelines: [Pipeline] = []
+        for group in groups { pipelines.append(run(group.stages, linkBefore: group.link, folder: &folder)) }
+        return pipelines
     }
 
     // MARK: The made-up folder
@@ -76,17 +93,21 @@ enum CommandSimulator {
         /// A text file's lines; nil for a binary file or a folder.
         var content: String?
         var children: [Node] = []
+        var owner = "you"
+        var group = "staff"
+        /// Where a symbolic link points.
+        var linkTarget: String?
     }
 
     static let now = Stamp(12, 3, 9, 30)
 
-    private static func utf8Size(_ s: String) -> Int { s.isEmpty ? 0 : s.utf8.count + 1 }
+    static func utf8Size(_ s: String) -> Int { s.isEmpty ? 0 : s.utf8.count + 1 }
 
-    private static func file(_ name: String, _ mtime: Stamp, size: Int = 0, mode: String = "rw-r--r--", content: String? = nil) -> Node {
+    static func file(_ name: String, _ mtime: Stamp, size: Int = 0, mode: String = "rw-r--r--", content: String? = nil) -> Node {
         Node(name: name, isDirectory: false, mode: mode, links: 1, size: content.map(utf8Size) ?? size, mtime: mtime, content: content)
     }
 
-    private static func dir(_ name: String, _ mtime: Stamp, size: Int = 96, links: Int = 3, _ children: [Node]) -> Node {
+    static func dir(_ name: String, _ mtime: Stamp, size: Int = 96, links: Int = 3, _ children: [Node]) -> Node {
         Node(name: name, isDirectory: true, mode: "rwxr-xr-x", links: links, size: size, mtime: mtime, content: nil, children: children)
     }
 
@@ -126,6 +147,21 @@ enum CommandSimulator {
         ]),
     ])
 
+    /// Files that examples name but the made-up folder does not list. Reading one works.
+    private static let elsewhere: [String: String] = [
+        "/etc/passwd": "##\n# User Database\n##\nroot:*:0:0:System Administrator:/var/root:/bin/sh\nyou:*:501:20:You:/Users/you:/bin/zsh\nana:*:502:20:Ana:/Users/ana:/bin/zsh",
+        "/etc/shells": "/bin/bash\n/bin/csh\n/bin/dash\n/bin/ksh\n/bin/sh\n/bin/tcsh\n/bin/zsh",
+        "file.csv": "id,name,city\n1,ana,oslo\n2,ben,lima\n3,cy,lisbon",
+        "file1": "apple\nbanana\ncherry",
+        "file2": "apple\nblueberry\ncherry\ndate",
+        "old": "name = atlas\nport = 3000\ndebug = true",
+        "new": "name = atlas\nport = 8080\ndebug = false",
+        "access.log": "10.0.0.5 GET /index.html 200\n10.0.0.9 GET /about.html 200\n10.0.0.5 GET /missing 404\n10.0.0.7 POST /login 200",
+        "urls.txt": "https://example.com/a.zip\nhttps://example.com/b.zip",
+        "packages.txt": "git\njq\nwget",
+        "nohup.out": "started\nworking\ndone",
+    ]
+
     static func node(at path: String) -> Node? {
         if path == "." || path == "./" { return tree }
         var p = path
@@ -133,7 +169,9 @@ enum CommandSimulator {
         while p.hasSuffix("/") { p.removeLast() }
         var current = tree
         for part in p.components(separatedBy: "/") {
-            guard let next = current.children.first(where: { $0.name == part }) else { return nil }
+            guard let next = current.children.first(where: { $0.name == part }) else {
+                return elsewhere[p].map { file((p as NSString).lastPathComponent, Stamp(12, 1, 9, 0), content: $0) }
+            }
             current = next
         }
         return current
@@ -165,19 +203,30 @@ enum CommandSimulator {
         return shown + units[i]
     }
 
-    private static func pad(_ s: String, _ width: Int) -> String { String(repeating: " ", count: max(0, width - s.count)) + s }
+    static func pad(_ s: String, _ width: Int) -> String { String(repeating: " ", count: max(0, width - s.count)) + s }
 
     // MARK: Small helpers
 
-    private static func regex(_ pattern: String, ignoreCase: Bool = false) -> NSRegularExpression? {
+    static func regex(_ pattern: String, ignoreCase: Bool = false) -> NSRegularExpression? {
         try? NSRegularExpression(pattern: pattern, options: ignoreCase ? [.caseInsensitive] : [])
     }
 
-    private static func test(_ re: NSRegularExpression, _ s: String) -> Bool {
+    static func test(_ re: NSRegularExpression, _ s: String) -> Bool {
         re.firstMatch(in: s, range: NSRange(location: 0, length: (s as NSString).length)) != nil
     }
 
-    private static func groups(_ pattern: String, _ s: String) -> [String?]? {
+    /// Whether `re` matches, or nil if it is still looking at `deadline`: a pattern such as `(a+)+x`
+    /// can take for ever, and the preview runs as you type.
+    static func search(_ re: NSRegularExpression, _ s: String, until deadline: Date) -> Bool? {
+        var found = false, late = false
+        re.enumerateMatches(in: s, options: .reportProgress, range: NSRange(location: 0, length: (s as NSString).length)) { match, _, stop in
+            if match != nil { found = true; stop.pointee = true }
+            else if Date() > deadline { late = true; stop.pointee = true }
+        }
+        return late ? nil : found
+    }
+
+    static func groups(_ pattern: String, _ s: String) -> [String?]? {
         guard let re = regex(pattern) else { return nil }
         let ns = s as NSString
         guard let m = re.firstMatch(in: s, range: NSRange(location: 0, length: ns.length)) else { return nil }
@@ -187,27 +236,32 @@ enum CommandSimulator {
         }
     }
 
-    private static func isMatch(_ pattern: String, _ s: String) -> Bool { regex(pattern).map { test($0, s) } ?? false }
+    static func isMatch(_ pattern: String, _ s: String) -> Bool { regex(pattern).map { test($0, s) } ?? false }
 
-    private static func plural(_ n: Int, _ w: String) -> String { "\(n) \(w)\(n == 1 ? "" : "s")" }
+    static func plural(_ n: Int, _ w: String) -> String { "\(n) \(w)\(n == 1 ? "" : "s")" }
 
-    private static func fields(_ line: String, separator: String?) -> [String] {
+    static func fields(_ line: String, separator: String?) -> [String] {
         if let separator, !separator.isEmpty { return line.components(separatedBy: separator) }
         return line.split(whereSeparator: { $0 == " " || $0 == "\t" || $0 == "\n" }).map(String.init)
     }
 
     // MARK: Stage plumbing
 
-    private static func unsupported(_ why: String, _ st: CommandExplainer.Stage) -> StageResult {
+    static func unsupported(_ why: String, _ st: CommandExplainer.Stage) -> StageResult {
         StageResult(status: .unsupported, stage: st, message: why)
     }
 
-    private static func ok(_ st: CommandExplainer.Stage, _ out: [String], from: [Int]? = nil) -> StageResult {
+    /// Like `unsupported`, for input the command itself would turn down, or that the preview cannot read.
+    static func invalid(_ why: String, _ st: CommandExplainer.Stage) -> StageResult {
+        StageResult(status: .unsupported, stage: st, message: why, rejected: true)
+    }
+
+    static func ok(_ st: CommandExplainer.Stage, _ out: [String], from: [Int]? = nil) -> StageResult {
         StageResult(status: .ok, stage: st, out: out, from: from)
     }
 
     /// The first flag typed that the simulation does not model.
-    private static func usedOutside(_ st: CommandExplainer.Stage, _ allowed: [String]) -> String? {
+    static func usedOutside(_ st: CommandExplainer.Stage, _ allowed: [String]) -> String? {
         for u in st.uses where !u.entry.names.contains(where: { allowed.contains($0) }) { return u.typed }
         return st.unknown.first?.value
     }
@@ -229,12 +283,24 @@ enum CommandSimulator {
                          "wc": "server.log", "cat": "notes.txt", "head": "server.log", "tail": "server.log"]
         if isMatch("^(file|filename|path)$", inner.lowercased()) { return byCommand[st.command ?? ""] ?? "notes.txt" }
         if isMatch("^(folder|dir|directory)$", inner.lowercased()) { return "." }
-        if isMatch("^(text|pattern|string|query)$", inner.lowercased()) { return "error" }
+        if isMatch("^(text|pattern|string|query|word)$", inner.lowercased()) { return st.command == "grep" ? "ERROR" : "error" }
+        if inner == "one|two" { return "ERROR|WARN" }
+        if inner.lowercased() == "name" && st.command == "grep" { return "node" }
+        if inner.lowercased() == "ext" { return "swift" }
         if isMatch("^(count|number|n|lines)$", inner.lowercased()) { return "5" }
         return inner
     }
 
-    private static func argVals(_ st: CommandExplainer.Stage) -> [String] { st.positional.map { phValue(st, $0) } }
+    /// Fills the placeholders inside a longer word, such as `1-{{10}}` or `/{{pattern}}/`.
+    private static func within(_ st: CommandExplainer.Stage, _ text: String) -> String {
+        var result = text
+        while let open = result.range(of: "{{"), let close = result.range(of: "}}", range: open.upperBound..<result.endIndex) {
+            result.replaceSubrange(open.lowerBound..<close.upperBound, with: phText(st, String(result[open.upperBound..<close.lowerBound])))
+        }
+        return result
+    }
+
+    static func argVals(_ st: CommandExplainer.Stage) -> [String] { st.positional.map { phValue(st, $0) } }
 
     private enum Input {
         case lines([String], source: String, name: String?)
@@ -251,7 +317,13 @@ enum CommandSimulator {
     }
 
     private static func input(_ st: CommandExplainer.Stage, _ stdin: [String]?, _ files: [String]) -> Input {
-        func fromFile(_ name: String) -> Input {
+        func fromFile(_ typed: String) -> Input {
+            var name = typed
+            if isWildcard(typed) {
+                let found = matches(typed, in: tree)
+                if found.count > 1 { return .unsupported("Several files at once are not simulated yet.") }
+                name = found.first ?? typed
+            }
             let r = read(name)
             if let e = r.error { return .error("\(st.command ?? ""): \(e)") }
             return .lines(r.lines ?? [], source: "file", name: name)
@@ -270,7 +342,7 @@ enum CommandSimulator {
     }
 
     /// The input of a text command, or the result that ends the stage early.
-    private static func lines(_ st: CommandExplainer.Stage, _ stdin: [String]?, _ files: [String]) -> (lines: [String], source: String, name: String?, early: StageResult?) {
+    static func lines(_ st: CommandExplainer.Stage, _ stdin: [String]?, _ files: [String]) -> (lines: [String], source: String, name: String?, early: StageResult?) {
         switch input(st, stdin, files) {
         case .lines(let l, let s, let n): return (l, s, n, nil)
         case .error(let e): var r = ok(st, [], from: []); r.err = [e]; return ([], "", nil, r)
@@ -310,9 +382,22 @@ enum CommandSimulator {
         let args = argVals(st)
         var entries: [Node]
         var isDir = true
-        if args.isEmpty || (args.count == 1 && (args[0] == "." || args[0] == "./")) { entries = tree.children }
+        var expanded: String?
+        if st.positional.contains(where: { !$0.quoted && isWildcard($0.value) }) {
+            let words = st.positional.map { ShellWord(value: phValue(st, $0), quoted: $0.quoted) }
+            let place = scene(reading: words)
+            let expansion = expand(words, command: "ls", in: place.root)
+            if let error = expansion.error { var r = ok(st, [], from: []); r.err = [error]; return r }
+            entries = expansion.words.compactMap { name in
+                lookUp(parts(name), in: place.root).map { found in var n = found; n.name = name; return n }
+            }
+            isDir = false
+            expanded = (expansion.notes + ["Shown from \(place.path)."]).joined(separator: " ")
+        }
+        else if args.isEmpty || (args.count == 1 && (args[0] == "." || args[0] == "./")) { entries = tree.children }
         else if args.count == 1 {
             guard let n = node(at: args[0]) else {
+                if isOutside(args[0]) { return invalid("The preview only has its made-up folder, so it cannot list \(args[0]).", st) }
                 var r = ok(st, [], from: []); r.err = ["ls: \(args[0]): No such file or directory"]; return r
             }
             if n.isDirectory { entries = n.children } else { entries = [n]; isDir = false }
@@ -343,7 +428,7 @@ enum CommandSimulator {
             let lw = max(entries.map { String($0.links).count }.max() ?? 1, 1)
             let sw = max(sizes.map(\.count).max() ?? 1, 1)
             out = entries.enumerated().map { i, e in
-                "\(e.isDirectory ? "d" : "-")\(e.mode)  \(pad(String(e.links), lw)) you  staff  \(pad(sizes[i], sw)) \(formatDate(e.mtime)) \(label(e))"
+                "\(e.isDirectory ? "d" : "-")\(e.mode)  \(pad(String(e.links), lw)) \(e.owner)  \(e.group)  \(pad(sizes[i], sw)) \(formatDate(e.mtime)) \(label(e))"
             }
             if isDir {
                 let total = entries.reduce(0) { $0 + ($1.isDirectory ? 0 : ($1.size + 4095) / 4096 * 8) }
@@ -367,7 +452,9 @@ enum CommandSimulator {
                 out.append(line)
             }
         }
-        return ok(st, out)
+        var r = ok(st, out)
+        r.note = expanded
+        return r
     }
 
     private static func cat(_ st: CommandExplainer.Stage, _ stdin: [String]?) -> StageResult {
@@ -386,14 +473,16 @@ enum CommandSimulator {
         if let early = i.early { return early }
         var nraw = st.value("-n")
         if let n = nraw, let inner = CommandExplainer.placeholderName(n) { nraw = inner }
+        // To `tail`, `-n -3` is the last three, the same as `-n 3`.
+        if !head, let n = nraw, isMatch("^-[0-9]+$", n) { nraw = String(n.dropFirst()) }
         var idx = Array(i.lines.indices)
         if head {
-            if let n = nraw, !isMatch("^[0-9]+$", n) { return unsupported("The count “\(n)” is not a number.", st) }
+            if let n = nraw, !isMatch("^[0-9]+$", n) { return invalid("The count “\(n)” is not a number.", st) }
             idx = Array(idx.prefix(nraw.flatMap { Int($0) } ?? 10))
         } else {
             let rev = st.has("-r")
             if let n = nraw, isMatch("^\\+[0-9]+$", n) { idx = Array(idx.dropFirst(max(0, (Int(n.dropFirst()) ?? 1) - 1))) }
-            else if let n = nraw, !isMatch("^[0-9]+$", n) { return unsupported("The count “\(n)” is not a number.", st) }
+            else if let n = nraw, !isMatch("^[0-9]+$", n) { return invalid("The count “\(n)” is not a number.", st) }
             else if !(rev && nraw == nil) {
                 let n = nraw.flatMap { Int($0) } ?? 10
                 idx = n == 0 ? [] : Array(idx.suffix(n))
@@ -401,6 +490,22 @@ enum CommandSimulator {
             if rev { idx.reverse() }
         }
         return ok(st, idx.map { i.lines[$0] }, from: idx)
+    }
+
+    private static func firstBytes(_ st: CommandExplainer.Stage, _ stdin: [String]?) -> StageResult {
+        if let bad = usedOutside(st, ["-c"]) { return notYet(bad, st) }
+        guard let count = st.value("-c").flatMap({ Int(within(st, $0)) }), count >= 0 else { return invalid("-c needs a number.", st) }
+        let i = lines(st, stdin, argVals(st))
+        if let early = i.early { var e = early; e.from = nil; return e }
+        return ok(st, String(i.lines.joined(separator: "\n").prefix(count)).components(separatedBy: "\n"))
+    }
+
+    private static func follow(_ st: CommandExplainer.Stage, _ stdin: [String]?) -> StageResult {
+        var plain = st
+        plain.uses.removeAll { $0.entry.names.contains("-f") || $0.entry.names.contains("-F") }
+        var r = headTail(plain, stdin, head: false)
+        if r.status == .ok { r.note = "It then keeps running, printing new lines as they are added, until ⌃C." }
+        return r
     }
 
     private static func wc(_ st: CommandExplainer.Stage, _ stdin: [String]?) -> StageResult {
@@ -504,9 +609,10 @@ enum CommandSimulator {
     }
 
     private static func cut(_ st: CommandExplainer.Stage, _ stdin: [String]?) -> StageResult {
-        if let bad = usedOutside(st, ["-d", "-f", "-c"]) { return notYet(bad, st) }
+        if let bad = usedOutside(st, ["-d", "-f", "-c", "-s"]) { return notYet(bad, st) }
         let f = st.value("-f"), c = st.value("-c")
-        guard let spec = f ?? c else { return unsupported("Give -f (fields) or -c (characters) to preview cut.", st) }
+        guard let typed = f ?? c else { return unsupported("Give -f (fields) or -c (characters) to preview cut.", st) }
+        let spec = within(st, typed)
         let i = lines(st, stdin, argVals(st))
         if let early = i.early { var e = early; e.from = nil; return e }
         var parts: [(Int, Int)] = []
@@ -518,7 +624,9 @@ enum CommandSimulator {
         }
         func inList(_ n: Int) -> Bool { parts.contains { n >= $0.0 && n <= $0.1 } }
         let d = st.value("-d") ?? "\t"
-        let out = i.lines.map { line -> String in
+        // -s drops the lines that have no separator, instead of passing them through whole.
+        let rows = st.has("-s") && c == nil ? i.lines.filter { $0.contains(d) } : i.lines
+        let out = rows.map { line -> String in
             if c != nil { return String(line.enumerated().filter { inList($0.offset + 1) }.map(\.element)) }
             if !line.contains(d) { return line }
             return line.components(separatedBy: d).enumerated().filter { inList($0.offset + 1) }.map(\.element).joined(separator: d)
@@ -527,23 +635,35 @@ enum CommandSimulator {
     }
 
     private static func grep(_ st: CommandExplainer.Stage, _ stdin: [String]?) -> StageResult {
-        if let bad = usedOutside(st, ["-i", "-v", "-n", "-c", "-w", "-o", "-E", "-F", "-e", "-l", "-h", "-H"]) { return notYet(bad, st) }
+        if let bad = usedOutside(st, ["-i", "-v", "-n", "-c", "-w", "-o", "-E", "-F", "-e", "-l", "-h", "-H", "-r", "-R", "-A", "-B", "-C", "--include=", "--line-buffered"]) { return notYet(bad, st) }
         let args = argVals(st)
         var pattern = st.value("-e")
         var files = args
         if pattern == nil { pattern = args.first; files = Array(args.dropFirst()) }
         guard var p = pattern else { return StageResult(status: .waiting, stage: st, message: "grep needs a pattern to look for.") }
-        if let inner = CommandExplainer.placeholderName(p) { p = phText(st, inner) }
+        p = within(st, p)
+        if st.has("-r", "-R") {
+            guard let re = patternRegex(p, extended: st.has("-E"), fixed: st.has("-F"), ignoreCase: st.has("-i"), word: st.has("-w")) else {
+                return invalid("“\(p)” is not a pattern this preview can read.", st)
+            }
+            return grepTree(st, re, start: files.first ?? ".")
+        }
         let i = lines(st, stdin, files)
         if var early = i.early {
             if let e = early.err.first { early.err = ["grep: " + (e.hasPrefix("grep: ") ? String(e.dropFirst(6)) : e)] }
             return early
         }
         guard let re = patternRegex(p, extended: st.has("-E"), fixed: st.has("-F"), ignoreCase: st.has("-i"), word: st.has("-w")) else {
-            return unsupported("“\(p)” is not a pattern this preview can read.", st)
+            return invalid("“\(p)” is not a pattern this preview can read.", st)
         }
         let inv = st.has("-v")
-        let hits = i.lines.indices.filter { test(re, i.lines[$0]) != inv }
+        let deadline = Date(timeIntervalSinceNow: 0.2)
+        var found: [Bool] = []
+        for line in i.lines {
+            guard let match = search(re, line, until: deadline) else { return invalid("That pattern takes too long to preview.", st) }
+            found.append(match)
+        }
+        let hits = i.lines.indices.filter { found[$0] != inv }
         if st.has("-c") { var r = ok(st, [String(hits.count)]); r.consumesAll = true; return r }
         if st.has("-l") { var r = ok(st, hits.isEmpty ? [] : [i.name ?? "(standard input)"]); r.consumesAll = true; return r }
         if st.has("-o") && !inv {
@@ -554,103 +674,296 @@ enum CommandSimulator {
             }
             return ok(st, out, from: from)
         }
+        let after = Int(st.value("-A") ?? st.value("-C").map { within(st, $0) } ?? "") ?? 0
+        let before = Int(st.value("-B") ?? st.value("-C").map { within(st, $0) } ?? "") ?? 0
+        if after > 0 || before > 0 {
+            let a = min(max(after, 0), i.lines.count), b = min(max(before, 0), i.lines.count)
+            let shown = i.lines.indices.filter { n in hits.contains { n >= $0 - b && n <= $0 + a } }
+            return ok(st, shown.map { (st.has("-n") ? "\($0 + 1)\(hits.contains($0) ? ":" : "-")" : "") + i.lines[$0] }, from: shown)
+        }
         return ok(st, hits.map { (st.has("-n") ? "\($0 + 1):" : "") + i.lines[$0] }, from: hits)
     }
 
-    private static func find(_ st: CommandExplainer.Stage) -> StageResult {
-        if let bad = usedOutside(st, ["-name", "-iname", "-type", "-maxdepth", "-mindepth"]) { return notYet(bad, st) }
-        let start = argVals(st).first ?? "."
-        guard let root = node(at: start) else { var r = ok(st, [], from: []); r.err = ["find: \(start): No such file or directory"]; return r }
-        let glob = st.value("-name") ?? st.value("-iname")
-        let ic = st.value("-iname") != nil && st.value("-name") == nil
-        var re: NSRegularExpression?
-        if let glob {
-            var src = "^"
-            for ch in glob {
-                if ch == "*" { src += ".*" } else if ch == "?" { src += "." }
-                else { if ".+^${}()|\\[]".contains(ch) { src += "\\" }; src.append(ch) }
+    /// `grep -r`: every text file under a folder.
+    private static func grepTree(_ st: CommandExplainer.Stage, _ re: NSRegularExpression, start: String) -> StageResult {
+        guard let root = node(at: start) else { var r = ok(st, [], from: []); r.err = ["grep: \(start): No such file or directory"]; return r }
+        let only = st.value("--include=").map { within(st, $0).replacingOccurrences(of: "*", with: "") }
+        var out: [String] = []
+        func walk(_ n: Node, _ path: String) {
+            if n.isDirectory {
+                var base = path
+                if base.hasSuffix("/") { base.removeLast() }
+                for child in n.children.sorted(by: { $0.name < $1.name }) { walk(child, "\(base)/\(child.name)") }
+                return
             }
-            re = regex(src + "$", ignoreCase: ic)
-            if re == nil { return unsupported("That name pattern is not simulated yet.", st) }
+            if let only, !n.name.hasSuffix(only) { return }
+            guard let content = n.content else { return }
+            let found = content.components(separatedBy: "\n").enumerated().filter { test(re, $0.element) != st.has("-v") }
+            if found.isEmpty { return }
+            if st.has("-l") { out.append(path); return }
+            out += found.map { "\(path):" + (st.has("-n") ? "\($0.offset + 1):" : "") + $0.element }
         }
-        let type = st.value("-type")
-        if let type, !["f", "d"].contains(type) { return unsupported("-type \(type) is not simulated yet.", st) }
+        walk(root, start)
+        var r = ok(st, out)
+        if out.isEmpty { r.note = "Nothing in the made-up folder matches." }
+        return r
+    }
+
+    /// The tests the preview works out, and the flags that change nothing about which files match.
+    private static let findTests = ["-name", "-iname", "-type", "-size", "-mtime", "-mmin", "-empty", "-newer"]
+    private static let findHarmless = ["-maxdepth", "-mindepth", "-print", "-print0", "-delete", "-depth", "-d", "-x", "-xdev", "-s", "-L", "-H", "-P", "-E", "-X"]
+
+    private static func find(_ st: CommandExplainer.Stage) -> StageResult {
+        if let run = findExec(st) { return run }
+        // Dropping a test would make -delete take more than the real command does.
+        if st.has("-delete") {
+            let allowed = findTests + findHarmless
+            let odd = st.uses.first { !$0.entry.names.contains(where: allowed.contains) }?.typed
+                ?? st.unknown.first?.value ?? st.positional.first { ["!", "(", ")", "\\(", "\\)"].contains($0.value) }?.value
+            if let odd { return invalid("Nothing is drawn: which files -delete removes depends on \(odd), which the preview does not work out.", st) }
+        }
+        if let bad = usedOutside(st, findTests + ["-maxdepth", "-mindepth", "-print", "-print0", "-delete"]) { return notYet(bad, st) }
+        // Every folder named before the first test is searched.
+        let expression = (st.uses.filter { $0.entry.names.contains { findTests.contains($0) || ["-maxdepth", "-mindepth", "-print", "-print0", "-delete"].contains($0) } }.map(\.start)).min() ?? Int.max
+        var starts = st.positional.filter { $0.start < expression }.map { phValue(st, $0) }
+        if starts.isEmpty { starts = ["."] }
+        func compare(_ value: Int, _ test: String, _ number: String) -> Bool {
+            guard let n = Int(number) else { return true }
+            return test.hasPrefix("+") ? value > n : test.hasPrefix("-") ? value < n : value == n
+        }
+        // Every test must pass, repeated ones included.
+        var tests: [(Node) -> Bool] = []
+        var lastTest = (name: "", start: -1)
+        for use in st.uses {
+            guard let test = use.entry.names.first(where: findTests.contains) else { continue }
+            lastTest = (test, use.start)
+            let value = use.value.map { within(st, $0) } ?? ""
+            switch test {
+            case "-name", "-iname":
+                var src = "^"
+                for ch in value.replacingOccurrences(of: "\\*{2,}", with: "*", options: .regularExpression) {
+                    if ch == "*" { src += ".*" } else if ch == "?" { src += "." }
+                    else { if ".+^${}()|\\[]".contains(ch) { src += "\\" }; src.append(ch) }
+                }
+                guard let re = regex(src + "$", ignoreCase: test == "-iname") else { return unsupported("That name pattern is not simulated yet.", st) }
+                tests.append { self.test(re, $0.name) }
+            case "-type":
+                if !["f", "d"].contains(value) { return invalid("-type \(value) is not simulated yet.", st) }
+                tests.append { (value == "d") == $0.isDirectory }
+            case "-size":
+                let units = ["c": 1, "k": 1024, "M": 1_048_576, "G": 1_073_741_824]
+                let unit = units[String(value.suffix(1))] ?? 512
+                tests.append { compare($0.size / unit, value, value.filter(\.isNumber)) }
+            case "-mtime":
+                tests.append { compare((now.minutes - $0.mtime.minutes) / (24 * 60), value, value.filter(\.isNumber)) }
+            case "-mmin":
+                tests.append { compare(now.minutes - $0.mtime.minutes, value, value.filter(\.isNumber)) }
+            case "-newer":
+                if isOutside(value) { return invalid("The preview only has its made-up folder, so it cannot look at \(value).", st) }
+                guard let other = node(at: value) else {
+                    var r = ok(st, [], from: []); r.err = ["find: \(value): No such file or directory"]; return r
+                }
+                tests.append { $0.mtime.minutes > other.mtime.minutes }
+            default:
+                tests.append { $0.isDirectory ? $0.children.isEmpty : $0.size == 0 }
+            }
+        }
+        if let delete = st.uses.first(where: { $0.entry.names.contains("-delete") }), delete.start < lastTest.start {
+            return invalid("Nothing is drawn: -delete comes before \(lastTest.name), so it deletes what it reaches before that test is looked at. Put -delete last.", st)
+        }
         let maxDepth = st.value("-maxdepth").flatMap { Int($0) } ?? Int.max
         let minDepth = st.value("-mindepth").flatMap { Int($0) } ?? 0
-        var out: [String] = []
+        var out: [String] = [], missing: [String] = []
         func walk(_ n: Node, _ path: String, _ depth: Int) {
-            let okType = type == nil || (type == "d") == n.isDirectory
-            let okName = re.map { test($0, n.name) } ?? true
-            if depth >= minDepth && okType && okName { out.append(path) }
+            if depth >= minDepth && tests.allSatisfy({ $0(n) }) { out.append(path) }
             if depth < maxDepth {
                 var base = path
                 if base.hasSuffix("/") { base.removeLast() }
                 for c in n.children.sorted(by: { $0.name < $1.name }) { walk(c, "\(base)/\(c.name)", depth + 1) }
             }
         }
-        walk(root, start, 0)
+        for start in starts {
+            if let root = node(at: start) { walk(root, start, 0) }
+            else { missing.append("find: \(start): No such file or directory") }
+        }
+        if st.has("-delete") {
+            var r = ok(st, [])
+            r.err = missing
+            r.change = deletion(of: out)
+            r.note = out.isEmpty ? "Nothing matches, so nothing is deleted." : "-delete removes every match without asking."
+            return r
+        }
         var r = ok(st, out)
-        r.note = "Real find lists in the folder’s own order, which can differ from this."
+        r.err = missing
+        r.note = st.has("-print0") ? "-print0 ends each name with a NUL byte; they are shown one to a line."
+            : "Real find lists in the folder’s own order, which can differ from this."
+        return r
+    }
+
+    /// `find … -exec cmd {} ;`: the search, and what would be done to each match. Nil without -exec.
+    private static func findExec(_ st: CommandExplainer.Stage) -> StageResult? {
+        let words = arguments(st)
+        guard let at = words.firstIndex(where: { ["-exec", "-execdir", "-ok", "-okdir"].contains($0.value) }) else { return nil }
+        let end = words[(at + 1)...].firstIndex { [";", "\\;", "+"].contains($0.value) } ?? words.count
+        let command = words[(at + 1)..<end].map(\.value)
+        let inside = words[at].start...words[min(end, words.count - 1)].end
+        var search = st
+        search.uses.removeAll { inside.contains($0.start) }
+        search.unknown.removeAll { inside.contains($0.start) }
+        search.positional.removeAll { inside.contains($0.start) }
+        search.words.removeAll { inside.contains($0.start) }
+        let found = find(search)
+        guard found.status == .ok, found.err.isEmpty, let program = command.first else { return found }
+        let asks = words[at].value.hasPrefix("-ok")
+        if program == "rm" {
+            let recursive = command.dropFirst().contains { $0.hasPrefix("-") && ($0.contains("r") || $0.contains("R")) }
+            var r = ok(st, [])
+            r.change = deletion(of: found.out, recursive: recursive)
+            r.note = "find runs rm on every match." + (asks ? " It asks first; this shows what happens if you answer y." : "")
+            return r
+        }
+        if let example = sample(st) { return example }
+        var r = ok(st, [])
+        r.sink = "(find would run `\(command.joined(separator: " "))` on each of \(plural(found.out.count, "match")); nothing is run here)"
+            .replacingOccurrences(of: "matchs", with: "matches")
         return r
     }
 
     private static func echo(_ st: CommandExplainer.Stage) -> StageResult {
         if let bad = usedOutside(st, ["-n"]) { return unsupported("\(bad) is not simulated yet.", st) }
-        return ok(st, [argVals(st).joined(separator: " ")])
+        // `$?` is a variable, not a wildcard.
+        if st.positional.contains(where: { !$0.quoted && !$0.value.contains("$") && (isWildcard($0.value) || braces($0.value).count > 1) }) {
+            let words = st.positional.map { ShellWord(value: phValue(st, $0), quoted: $0.quoted) }
+            let place = scene(reading: words.filter { isWildcard($0.value) })
+            let expansion = expand(words, command: "echo", in: place.root)
+            if let error = expansion.error { var r = ok(st, [], from: []); r.err = [error]; return r }
+            var r = ok(st, [expansion.words.joined(separator: " ")])
+            r.note = expansion.notes.joined(separator: " ")
+            return r
+        }
+        // Nothing on the line has failed, so the last command's status is 0.
+        return ok(st, [argVals(st).map { $0.replacingOccurrences(of: "$?", with: "0") }.joined(separator: " ")])
     }
 
     private static func sed(_ st: CommandExplainer.Stage, _ stdin: [String]?) -> StageResult {
-        let bad = usedOutside(st, ["-n", "-E", "-e"])
-        if st.has("-i") { return StageResult(status: .skipped, stage: st, message: "sed -i rewrites the file, so it is not simulated. Drop -i to see what it would print.") }
+        let bad = usedOutside(st, ["-n", "-E", "-r", "-e"])
+        if st.has("-i", "-I") { return sedInPlace(st) }
         if let bad { return notYet(bad, st) }
         let args = argVals(st)
-        let script = st.value("-e") ?? args.first
-        let files = st.value("-e") != nil ? args : Array(args.dropFirst())
-        guard let script else { return StageResult(status: .waiting, stage: st, message: "sed needs an edit to apply, such as 's/old/new/g'.") }
+        var scripts = st.uses.filter { $0.entry.names.contains("-e") }.compactMap(\.value)
+        var files = args
+        if scripts.isEmpty {
+            guard let first = st.positional.first?.value else { return StageResult(status: .waiting, stage: st, message: "sed needs an edit to apply, such as 's/old/new/g'.") }
+            scripts = [first]
+            files = Array(args.dropFirst())
+        }
+        let quiet = st.has("-n")
+        // With -n, what each edit prints cannot be fed to the next.
+        if quiet && scripts.count > 1 { return invalid("-n with several edits is not simulated yet.", st) }
         let i = lines(st, stdin, files)
         if let early = i.early { var e = early; e.from = nil; return e }
-        if let sub = groups("^s(.)(.*?)\\1(.*?)\\1([gi]*)$", script) {
-            let flags = sub[4] ?? ""
-            guard let re = patternRegex(sub[2] ?? "", extended: st.has("-E"), fixed: false, ignoreCase: flags.contains("i"), word: false) else {
-                return unsupported("That pattern is not simulated yet.", st)
+        var out = i.lines
+        var from = Array(out.indices)
+        for typed in scripts {
+            let script = within(st, typed)
+            guard let edited = sedEdit(script, out, quiet: quiet, extended: st.has("-E", "-r")) else {
+                return unsupported("The edit “\(script)” is not simulated yet. Substitutions, -n 'N,Mp' and deleting lines are.", st)
             }
-            if st.has("-n") { return unsupported("-n with s///p is not simulated yet.", st) }
-            var template = ""
-            let rep = Array(sub[3] ?? "")
-            var k = 0
-            while k < rep.count {
-                let ch = rep[k]
-                if ch == "\\", k + 1 < rep.count, rep[k + 1].isNumber { template += "$" + String(rep[k + 1]); k += 2; continue }
-                if ch == "&" { template += "$0" } else if ch == "$" || ch == "\\" { template += "\\" + String(ch) } else { template.append(ch) }
-                k += 1
-            }
-            let out = i.lines.map { line -> String in
-                let ns = line as NSString
-                let range = NSRange(location: 0, length: ns.length)
-                if flags.contains("g") { return re.stringByReplacingMatches(in: line, range: range, withTemplate: template) }
-                guard let m = re.firstMatch(in: line, range: range) else { return line }
-                return ns.replacingCharacters(in: m.range, with: re.replacementString(for: m, in: line, offset: 0, template: template))
-            }
-            return ok(st, out, from: Array(out.indices))
+            from = edited.map { from[$0.from] }
+            out = edited.map(\.text)
         }
-        if st.has("-n"), let p = groups("^([0-9]+)(?:,([0-9]+))?p$", script), let a = p[1].flatMap({ Int($0) }) {
-            let b = p[2].flatMap { Int($0) } ?? a
-            let idx = i.lines.indices.filter { $0 + 1 >= a && $0 + 1 <= b }
-            return ok(st, idx.map { i.lines[$0] }, from: idx)
+        return ok(st, out, from: from)
+    }
+
+    /// One edit over the lines: each line printed, with the line it came from. Nil when not simulated.
+    private static func sedEdit(_ script: String, _ lines: [String], quiet: Bool, extended: Bool) -> [(text: String, from: Int)]? {
+        let all = lines.enumerated().map { (text: $0.element, from: $0.offset) }
+        func pattern(_ source: String, ignoreCase: Bool = false) -> NSRegularExpression? {
+            patternRegex(source, extended: extended, fixed: false, ignoreCase: ignoreCase, word: false)
         }
-        return unsupported("The edit “\(script)” is not simulated yet. Only s/old/new/ and -n 'N,Mp' are.", st)
+        if let d = groups("^/(.*)/([dp])$", script), let source = d[1], let re = pattern(source) {
+            if d[2] == "d" { return quiet ? [] : all.filter { !test(re, $0.text) } }
+            return quiet ? all.filter { test(re, $0.text) } : nil
+        }
+        if let d = groups("^([0-9]+)(?:,([0-9]+))?([dp])$", script), let a = d[1].flatMap({ Int($0) }) {
+            let b = d[2].flatMap { Int($0) } ?? a
+            func inRange(_ i: Int) -> Bool { i + 1 >= a && i + 1 <= max(a, b) }
+            if d[3] == "d" { return quiet ? [] : all.filter { !inRange($0.from) } }
+            return quiet ? all.filter { inRange($0.from) } : nil
+        }
+        guard let sub = groups("^s(.)(.*?)\\1(.*?)\\1([gip]*)$", script) else { return nil }
+        let flags = sub[4] ?? ""
+        guard let re = pattern(sub[2] ?? "", ignoreCase: flags.contains("i")) else { return nil }
+        var template = ""
+        let rep = Array(sub[3] ?? "")
+        var k = 0
+        while k < rep.count {
+            let ch = rep[k]
+            if ch == "\\", k + 1 < rep.count, rep[k + 1].isNumber { template += "$" + String(rep[k + 1]); k += 2; continue }
+            if ch == "&" { template += "$0" } else if ch == "$" || ch == "\\" { template += "\\" + String(ch) } else { template.append(ch) }
+            k += 1
+        }
+        var out: [(text: String, from: Int)] = []
+        for line in all {
+            let ns = line.text as NSString
+            let range = NSRange(location: 0, length: ns.length)
+            var text = line.text
+            let match = re.firstMatch(in: line.text, range: range)
+            if let match {
+                text = flags.contains("g") ? re.stringByReplacingMatches(in: line.text, range: range, withTemplate: template)
+                    : ns.replacingCharacters(in: match.range, with: re.replacementString(for: match, in: line.text, offset: 0, template: template))
+            }
+            if !quiet { out.append((text, line.from)) }
+            if flags.contains("p") && match != nil { out.append((text, line.from)) }
+        }
+        return out
+    }
+
+    /// `sed -i`: the file before and after, line by line.
+    private static func sedInPlace(_ st: CommandExplainer.Stage) -> StageResult {
+        var plain = st
+        plain.uses.removeAll { $0.entry.names.contains("-i") || $0.entry.names.contains("-I") }
+        let edited = sed(plain, nil)
+        guard edited.status == .ok, edited.err.isEmpty, let name = argVals(plain).last,
+              let original = node(at: name)?.content else {
+            var r = edited
+            if r.status == .waiting { r.message = "Name a file for sed -i to rewrite." }
+            return r
+        }
+        let old = original.components(separatedBy: "\n")
+        func rows(_ lines: [String], against other: [String], mark: Change.Row.Mark) -> [Change.Row] {
+            lines.enumerated().map { i, line in
+                let differs = i >= other.count || other[i] != line
+                return Change.Row(branch: "", name: line, mark: differs ? mark : .same, note: nil)
+            }
+        }
+        let count = zip(old, edited.out).filter { $0 != $1 }.count + abs(old.count - edited.out.count)
+        let suffix = (st.value("-i", "-I") ?? "").trimmingCharacters(in: CharacterSet(charactersIn: "'\""))
+        var summary = count == 0 ? "Nothing changes"
+            : edited.out.isEmpty ? "the file is left empty"
+            : edited.out.count < old.count ? "\(plural(old.count - edited.out.count, "line")) removed"
+            : "\(plural(count, "line")) changed"
+        if !suffix.isEmpty { summary += ", \(name)\(suffix) added" }
+        var r = ok(st, [])
+        r.change = Change(title: name, before: rows(old, against: edited.out, mark: .changed), after: rows(edited.out, against: old, mark: .changed),
+                          summary: summary)
+        r.note = suffix.isEmpty ? "-i rewrites the file itself. With '' as the suffix, no backup is kept."
+            : "-i rewrites the file itself. The old contents are kept in \(name)\(suffix)."
+        return r
     }
 
     private static func awk(_ st: CommandExplainer.Stage, _ stdin: [String]?) -> StageResult {
         if let bad = usedOutside(st, ["-F"]) { return notYet(bad, st) }
         let args = argVals(st)
-        guard let prog = args.first else { return StageResult(status: .waiting, stage: st, message: "awk needs a program, such as '{print $1}'.") }
+        guard let typed = st.positional.first?.value else { return StageResult(status: .waiting, stage: st, message: "awk needs a program, such as '{print $1}'.") }
+        let prog = within(st, typed).trimmingCharacters(in: .whitespaces)
+        if let special = awkShape(st, stdin, prog, Array(args.dropFirst())) { return special }
         guard let m = groups("^\\s*(?:/(.*)/\\s*)?\\{\\s*print\\s*([^}]*)\\}\\s*$", prog) else {
             return unsupported("Only  { print $1, $3 }  (optionally after /pattern/) is simulated.", st)
         }
         let list = (m[2] ?? "").trimmingCharacters(in: .whitespaces)
         let cols = list.isEmpty ? ["$0"] : list.components(separatedBy: ",").map { $0.trimmingCharacters(in: .whitespaces) }
-        if cols.contains(where: { !isMatch("^\\$[0-9]+$", $0) }) { return unsupported("Only plain column references like $1 are simulated.", st) }
+        if cols.contains(where: { !isMatch("^\\$([0-9]+|NF)$", $0) }) { return unsupported("Only plain column references like $1 are simulated.", st) }
         let i = lines(st, stdin, Array(args.dropFirst()))
         if let early = i.early { var e = early; e.from = nil; return e }
         var filter: NSRegularExpression?
@@ -660,10 +973,53 @@ enum CommandSimulator {
         for (idx, l) in i.lines.enumerated() {
             if let filter, !test(filter, l) { continue }
             let f = fields(l, separator: sep)
-            rows.append(cols.map { c in c == "$0" ? l : ((Int(c.dropFirst()).map { $0 >= 1 && $0 <= f.count ? f[$0 - 1] : "" }) ?? "") }.joined(separator: " "))
+            rows.append(cols.map { c in c == "$0" ? l : c == "$NF" ? f.last ?? "" : ((Int(c.dropFirst()).map { $0 >= 1 && $0 <= f.count ? f[$0 - 1] : "" }) ?? "") }.joined(separator: " "))
             from.append(idx)
         }
         return ok(st, rows, from: from)
+    }
+
+    /// The one-liners that are not `{ print … }`. Nil when `prog` is none of them.
+    private static func awkShape(_ st: CommandExplainer.Stage, _ stdin: [String]?, _ prog: String, _ files: [String]) -> StageResult? {
+        // `NR==2 {print $5}`: pick the row, then print from it.
+        if let picked = groups("^NR\\s*==\\s*([0-9]+)\\s*\\{\\s*print\\s+\\$([0-9]+)\\s*\\}$", prog),
+           let row = picked[1].flatMap({ Int($0) }), let column = picked[2].flatMap({ Int($0) }) {
+            let i = lines(st, stdin, files)
+            if let early = i.early { var e = early; e.from = nil; return e }
+            guard row >= 1, row <= i.lines.count else { return ok(st, [], from: []) }
+            let f = fields(i.lines[row - 1], separator: st.value("-F"))
+            return ok(st, [column >= 1 && column <= f.count ? f[column - 1] : ""], from: [row - 1])
+        }
+        let matching = groups("^/(.*)/$", prog)?[1]
+        let row = groups("^NR\\s*(==|>|<)\\s*([0-9]+)$", prog)
+        let longer = groups("^length\\s*>\\s*([0-9]+)$", prog)?[1].flatMap { Int($0) }
+        let summed = groups("^\\{\\s*\\w+\\s*\\+=\\s*\\$([0-9]+)\\s*\\}\\s*END", prog)?[1].flatMap { Int($0) }
+        let unique = prog == "!seen[$0]++"
+        let counting = prog == "{print NF}"
+        guard matching != nil || row != nil || longer != nil || summed != nil || unique || counting else { return nil }
+        let i = lines(st, stdin, files)
+        if let early = i.early { var e = early; e.from = nil; return e }
+        let sep = st.value("-F")
+        if let summed {
+            let total = i.lines.reduce(0.0) { sum, line in
+                let f = fields(line, separator: sep)
+                return sum + (summed >= 1 && summed <= f.count ? numKey(f[summed - 1]) : 0)
+            }
+            var r = ok(st, [total == total.rounded() && abs(total) < 1e15 ? String(Int(total)) : String(total)])
+            r.consumesAll = true
+            return r
+        }
+        if counting { return ok(st, i.lines.map { String(fields($0, separator: sep).count) }, from: Array(i.lines.indices)) }
+        var seen = Set<String>()
+        let re = matching.flatMap { regex($0) }
+        let kept = i.lines.indices.filter { n in
+            let line = i.lines[n]
+            if unique { return seen.insert(line).inserted }
+            if let longer { return line.count > longer }
+            if let row, let value = row[2].flatMap({ Int($0) }) { return row[1] == "==" ? n + 1 == value : row[1] == ">" ? n + 1 > value : n + 1 < value }
+            return re.map { test($0, line) } ?? false
+        }
+        return ok(st, kept.map { i.lines[$0] }, from: kept)
     }
 
     private static func pbcopy(_ st: CommandExplainer.Stage, _ stdin: [String]?) -> StageResult {
@@ -710,7 +1066,7 @@ enum CommandSimulator {
         while k < chars.count {
             if chars[k] == "[", k + 1 < chars.count, chars[k + 1] == ":" {
                 let rest = String(chars[k...])
-                if let close = rest.range(of: ":]") {
+                if let close = rest.dropFirst(2).range(of: ":]") {
                     let name = String(rest[rest.index(rest.startIndex, offsetBy: 2)..<close.lowerBound])
                     guard let set = trClasses[name] else { return nil }
                     out += set
@@ -741,15 +1097,15 @@ enum CommandSimulator {
         let args = argVals(st)
         let del = st.has("-d"), squeeze = st.has("-s")
         guard let first = args.first else { return StageResult(status: .waiting, stage: st, message: "tr needs the characters to change, such as 'a-z' 'A-Z'.") }
-        if args.count > 2 { return unsupported("tr takes at most two lists of characters.", st) }
-        guard let set1 = trSet(first) else { return unsupported("“\(first)” is not a list of characters this preview can read.", st) }
+        if args.count > 2 { return invalid("tr takes at most two lists of characters.", st) }
+        guard let set1 = trSet(first) else { return invalid("“\(first)” is not a list of characters this preview can read.", st) }
         var set2: [Character] = []
         if args.count == 2 {
-            guard let s = trSet(args[1]) else { return unsupported("“\(args[1])” is not a list of characters this preview can read.", st) }
+            guard let s = trSet(args[1]) else { return invalid("“\(args[1])” is not a list of characters this preview can read.", st) }
             set2 = s
         }
-        if del && !squeeze && !set2.isEmpty { return unsupported("With -d, give one list: the characters to delete.", st) }
-        if del && squeeze && set2.isEmpty { return unsupported("With -d and -s, give two lists: what to delete, then what to squeeze.", st) }
+        if del && !squeeze && !set2.isEmpty { return invalid("With -d, give one list: the characters to delete.", st) }
+        if del && squeeze && set2.isEmpty { return invalid("With -d and -s, give two lists: what to delete, then what to squeeze.", st) }
         if !del && !squeeze && set2.isEmpty { return StageResult(status: .waiting, stage: st, message: "tr needs a second list to change the first into, such as 'a-z' 'A-Z'.") }
 
         // The first list becomes the second; a shorter second list repeats its last character.
@@ -807,7 +1163,7 @@ enum CommandSimulator {
         var suffix = st.value("-s")
         let many = st.has("-a") || suffix != nil
         if !many {
-            if args.count > 2 { return unsupported("Without -a, basename takes one path and an optional suffix.", st) }
+            if args.count > 2 { return invalid("Without -a, basename takes one path and an optional suffix.", st) }
             if args.count == 2 { suffix = args.removeLast() }
         }
         let out = args.map { a -> String in
@@ -877,7 +1233,7 @@ enum CommandSimulator {
         if let bad = usedOutside(st, ["-u", "-q", "-i", "-w", "-b"]) { return notYet(bad, st) }
         let args = argVals(st)
         guard args.count >= 2 else { return StageResult(status: .waiting, stage: st, message: "diff compares two files, such as diff names.txt notes.txt.") }
-        if args.count > 2 { return unsupported("diff takes two files.", st) }
+        if args.count > 2 { return invalid("diff takes two files.", st) }
         if args.contains("-") { return unsupported("Reading from the pipe is not simulated yet, so name two files.", st) }
         var missing = ok(st, [], from: [])
         for name in args where node(at: name) == nil { missing.err.append("diff: \(name): No such file or directory") }
@@ -978,7 +1334,7 @@ enum CommandSimulator {
         if let bad = usedOutside(st, ["-h", "-s", "-d", "-a", "-c", "-k", "-x"]) { return notYet(bad, st) }
         var depth: Int?
         if let raw = st.value("-d") {
-            guard let d = Int(raw), d >= 0 else { return unsupported("-d needs a number of levels, such as 1.", st) }
+            guard let d = Int(raw), d >= 0 else { return invalid("-d needs a number of levels, such as 1.", st) }
             depth = d
         }
         if st.has("-s") { depth = 0 }
@@ -1028,17 +1384,19 @@ enum CommandSimulator {
                 }
                 guard c == "%", i + 1 < chars.count else { line.append(c); i += 1; continue }
                 var code = String(chars[i + 1]); i += 2
-                if code == "S" || code == "H", i < chars.count { code += String(chars[i]); i += 1 }
+                if code == "S" || code == "H" || code == "L", i < chars.count { code += String(chars[i]); i += 1 }
                 switch code {
                 case "N", "n": line += f
                 case "z": line += String(n.size)
+                case "m": line += String(n.mtime.minutes * 60)
+                case "Lp": line += String(zip(n.mode, [256, 128, 64, 32, 16, 8, 4, 2, 1]).reduce(0) { $0 + ($1.0 == "-" ? 0 : $1.1) }, radix: 8)
                 case "Sm": line += formatDate(n.mtime) + " " + String(n.mtime.year)
                 case "Sp": line += (n.isDirectory ? "d" : "-") + n.mode
                 case "Su": line += "you"
                 case "Sg": line += "staff"
                 case "HT": line += n.isDirectory ? "Directory" : "Regular File"
                 case "%": line += "%"
-                default: return unsupported("The field %\(code) is not simulated yet, so the preview stops here.", st)
+                default: return invalid("The field %\(code) is not simulated yet, so the preview stops here.", st)
                 }
             }
             out.append(contentsOf: line.components(separatedBy: "\n"))
@@ -1049,7 +1407,7 @@ enum CommandSimulator {
     }
 
     private static func xargsCmd(_ st: CommandExplainer.Stage, _ stdin: [String]?) -> StageResult {
-        if let bad = usedOutside(st, ["-n", "-I", "-0", "-t"]) { return notYet(bad, st) }
+        if let bad = usedOutside(st, ["-n", "-I", "-0", "-t", "-P", "-p", "-E", "-J"]) { return notYet(bad, st) }
         guard let stdin else {
             return StageResult(status: .waiting, stage: st, message: "xargs takes its items from what is piped into it. Pipe something in.")
         }
@@ -1060,19 +1418,39 @@ enum CommandSimulator {
             if st.has("-I") || st.has("-0") { if !line.isEmpty { items.append(line) } }
             else { items += line.split(whereSeparator: { $0 == " " || $0 == "\t" }).map(String.init) }
         }
+        if let last = st.value("-E"), let cut = items.firstIndex(of: last) { items.removeSubrange(cut...) }
+        // `-J %` puts a whole batch where the % is, not at the end.
+        func with(_ batch: [String]) -> [String] {
+            guard let mark = st.value("-J"), let at = words.firstIndex(of: mark) else { return words + batch }
+            return Array(words[..<at]) + batch + Array(words[(at + 1)...])
+        }
         var runs: [[String]] = []
         if let placeholder = st.value("-I") {
             runs = items.map { item in words.map { $0.replacingOccurrences(of: placeholder, with: item) } }
         } else if let raw = st.value("-n") {
-            guard let n = Int(raw), n > 0 else { return unsupported("-n needs a number, such as 2.", st) }
-            runs = stride(from: 0, to: items.count, by: n).map { words + Array(items[$0..<min($0 + n, items.count)]) }
+            guard let n = Int(raw), n > 0 else { return invalid("-n needs a number, such as 2.", st) }
+            runs = stride(from: 0, to: items.count, by: n).map { with(Array(items[$0..<$0 + min(n, items.count - $0)])) }
         } else if !items.isEmpty {
-            runs = [words + items]
+            runs = [with(items)]
         }
+        let asking = "xargs asks before running each command; this shows what happens if you answer y."
         if command == "echo" {
             var r = ok(st, runs.map { $0.joined(separator: " ") })
             r.note = "xargs hands the items to echo, which prints them."
             return r
+        }
+        if var changed = xargsChange(st, command: command, runs: runs) {
+            if st.has("-p") { changed.note = [changed.note, asking].compactMap { $0 }.joined(separator: " ") }
+            return changed
+        }
+        if ["kill", "killall", "pkill"].contains(command), !runs.isEmpty {
+            let marks = [st.value("-I"), st.value("-J")].compactMap { $0 }
+            let line = ([command] + words.filter { !marks.contains($0) } + items).joined(separator: " ")
+            if let stage = CommandExplainer.explain(line).stages.first, var ended = changeProcesses(stage) {
+                ended.stage = st
+                ended.note = ["xargs runs: \(line)", st.has("-p") ? asking : nil].compactMap { $0 }.joined(separator: " ")
+                return ended
+            }
         }
         let shownRuns = runs.map { ([command] + $0).joined(separator: " ") }
         let list = shownRuns.prefix(5).joined(separator: "\n")
@@ -1081,13 +1459,9 @@ enum CommandSimulator {
         return StageResult(status: .skipped, stage: st, message: head + list + more + "\nNothing is run in this preview.")
     }
 
-    private static let mutating: Set<String> = ["cp", "mv", "rm", "mkdir", "ln", "chmod", "chown", "tar", "zip", "unzip", "rsync", "scp", "git", "defaults",
-                                                "make", "swift", "cargo", "npm", "brew", "docker", "kill", "diskutil", "caffeinate", "ssh", "ssh-keygen",
-                                                "curl", "open", "tmux", "sudo", "nmap", "tshark", "wireshark"]
-
     // MARK: A pipeline
 
-    private static func run(_ stages: [CommandExplainer.Stage], linkBefore: String?) -> Pipeline {
+    private static func run(_ stages: [CommandExplainer.Stage], linkBefore: String?, folder: inout Scene?) -> Pipeline {
         var results: [StageResult] = []
         var stdin: [String]?
         var blocked: Int?
@@ -1095,42 +1469,17 @@ enum CommandSimulator {
             let isLast = k == stages.count - 1
             let toTerminal = isLast && !st.redirects.contains { [">", ">>", "&>", "&>>"].contains($0.op) }
             var r: StageResult
-            if st.command == nil { r = StageResult(status: .waiting, stage: st, message: "Nothing to run here yet.") }
-            else if let b = blocked { r = StageResult(status: .blocked, stage: st, message: "Waiting on step \(b + 1), which cannot be previewed.") }
-            else if st.prefixes.contains(where: { $0.value == "sudo" }) {
-                r = StageResult(status: .skipped, stage: st, message: "sudo changes how a command runs with the system, so it is not simulated.")
-            } else if st.commandIsPlaceholder {
-                r = ok(st, ["line one", "line two", "line three", "line four", "line five", "line six"])
-            } else {
-                let c = st.command ?? ""
-                switch c {
-                case "ls": r = ls(st, toTerminal: toTerminal)
-                case "cat": r = cat(st, stdin)
-                case "head": r = headTail(st, stdin, head: true)
-                case "tail": r = headTail(st, stdin, head: false)
-                case "wc": r = wc(st, stdin)
-                case "sort": r = sort(st, stdin)
-                case "uniq": r = uniq(st, stdin)
-                case "cut": r = cut(st, stdin)
-                case "grep": r = grep(st, stdin)
-                case "find": r = find(st)
-                case "echo": r = echo(st)
-                case "sed": r = sed(st, stdin)
-                case "awk": r = awk(st, stdin)
-                case "pbcopy": r = pbcopy(st, stdin)
-                case "tr": r = trCmd(st, stdin)
-                case "tee": r = teeCmd(st, stdin)
-                case "basename": r = basenameCmd(st)
-                case "dirname": r = dirnameCmd(st)
-                case "diff": r = diffCmd(st)
-                case "du": r = duCmd(st)
-                case "stat": r = statCmd(st)
-                case "xargs": r = xargsCmd(st, stdin)
-                default:
-                    if c == "git" { r = StageResult(status: .skipped, stage: st, message: "git works on a repository, so it is not simulated here. The diagram above shows the effect.") }
-                    else if mutating.contains(c) { r = StageResult(status: .skipped, stage: st, message: "\(c) changes things or reaches outside this Mac, so a made-up preview would only be a guess. Nothing is run.") }
-                    else { r = StageResult(status: .skipped, stage: st, message: "\(c) is not simulated in this preview.") }
-                }
+            // `tr a-z A-Z < file` reads the file as if it had been piped in.
+            if stdin == nil, ["tr", "pbcopy"].contains(st.command ?? ""),
+               let word = st.redirects.first(where: { $0.op == "<" })?.word {
+                let name = phValue(st, word)
+                stdin = read(name).lines ?? ["(what is in \(name))"]
+            }
+            let before = folder
+            r = preview(st, stdin: stdin, blocked: blocked, toTerminal: toTerminal, folder: &folder)
+            if blocked == nil, let (fuller, after) = skippingUnmodelled(st, instead: r, stdin: stdin, toTerminal: toTerminal, folder: before) {
+                r = fuller
+                folder = after
             }
             if r.status != .ok && blocked == nil { blocked = k }
             stdin = r.status == .ok ? r.out : nil
@@ -1147,6 +1496,117 @@ enum CommandSimulator {
         if let last = stages.last, let r = last.redirects.first(where: { [">", ">>", "&>", "&>>"].contains($0.op) && $0.word != nil }), let w = r.word {
             redirect = (r.op, w.value)
         }
+        if let redirect, redirect.op != "2>", let i = results.indices.last, results[i].status == .ok, results[i].change == nil {
+            if !parts(redirect.file).isEmpty, lookUp(parts(redirect.file), in: (folder ?? atlas).root)?.isDirectory == true {
+                results[i].out = []
+                results[i].err = ["zsh: is a directory: \(redirect.file)"]
+            } else {
+                results[i].change = redirectChange(op: redirect.op, file: redirect.file, in: &folder)
+            }
+        }
         return Pipeline(stages: results, linkBefore: linkBefore, redirect: redirect)
+    }
+
+    /// `env`'s own flags and `NAME=value` settings, without the command it runs or that command's flags.
+    private static func envWords(_ st: CommandExplainer.Stage) -> [String] {
+        let all = st.words.map(\.value)
+        guard let at = all.firstIndex(of: "env") else { return [] }
+        var own: [String] = []
+        var i = at + 1
+        while i < all.count {
+            let word = all[i]
+            if word == "--" { break }
+            if word.hasPrefix("-") {
+                own.append(word)
+                if ["-u", "-C", "-P", "-S"].contains(word), i + 1 < all.count { i += 1; own.append(all[i]) }
+            } else if word.contains("=") {
+                own.append(word)
+            } else {
+                break
+            }
+            i += 1
+        }
+        return own
+    }
+
+    /// What one stage shows, given what the stage before it printed.
+    static func preview(_ st: CommandExplainer.Stage, stdin: [String]?, blocked: Int?, toTerminal: Bool, folder: inout Scene?) -> StageResult {
+        var r: StageResult
+        let isEnv = st.prefixes.contains { $0.value == "env" }
+        // `env` alone and `sudo -l` have nothing after them, and `sudo {{command}}` could be anything:
+        // what there is to show is what the first word itself does.
+        if st.command == nil || (st.commandIsPlaceholder && !st.prefixes.isEmpty),
+           let own = isEnv ? "env" : st.prefixes.first?.value,
+           let found = CommandSamples.match(own, st.prefixes.dropFirst().map(\.value)) {
+            r = ok(st, found.lines)
+            r.sample = found.title
+            r.note = found.effect
+            leaveOut(wrapperFlags(own, st.prefixes.dropFirst().map(\.value).filter { !found.key.contains($0) }), on: &r)
+            if found.lines.isEmpty { r.sink = "(prints nothing)" }
+        }
+        else if st.command == nil { r = StageResult(status: .waiting, stage: st, message: "Nothing to run here yet.") }
+        else if let b = blocked { r = StageResult(status: .blocked, stage: st, message: "Waiting on step \(b + 1), which cannot be previewed.") }
+        else if st.prefixes.contains(where: { $0.value == "sudo" }) {
+            if st.command == "tcpdump" {
+                r = tcpdump(st, toTerminal: toTerminal)
+                r.note = ["Shown as if run with sudo.", r.note].compactMap { $0 }.joined(separator: " ")
+            } else if var shown = sample(st) {
+                shown.note = ["Shown as if run with sudo.", shown.note].compactMap { $0 }.joined(separator: " ")
+                r = shown
+            } else {
+                r = StageResult(status: .skipped, stage: st, message: "sudo runs this with full rights over the system, so it is not previewed.")
+            }
+        } else if st.positional.contains(where: { $0.value.contains("$(") }) {
+            r = StageResult(status: .skipped, stage: st, message: "What is inside $( ) would run first, and the preview runs nothing.")
+        } else if st.commandIsPlaceholder {
+            r = ok(st, ["line one", "line two", "line three", "line four", "line five", "line six"])
+        } else {
+            let c = st.command ?? ""
+            switch c {
+            case "ls": r = ls(st, toTerminal: toTerminal)
+            case "cat": r = cat(st, stdin)
+            case "head": r = st.has("-c") ? firstBytes(st, stdin) : headTail(st, stdin, head: true)
+            case "tail": r = st.has("-f", "-F") ? follow(st, stdin) : headTail(st, stdin, head: false)
+            case "wc": r = wc(st, stdin)
+            case "sort": r = sort(st, stdin)
+            case "uniq": r = uniq(st, stdin)
+            case "cut": r = cut(st, stdin)
+            case "grep": r = grep(st, stdin)
+            case "find": r = find(st)
+            case "echo": r = echo(st)
+            case "sed": r = sed(st, stdin)
+            case "awk": r = awk(st, stdin)
+            case "pbcopy": r = pbcopy(st, stdin)
+            case "tr": r = trCmd(st, stdin)
+            case "tee": r = teeCmd(st, stdin)
+            case "basename": r = basenameCmd(st)
+            case "dirname": r = dirnameCmd(st)
+            case "diff": r = diffCmd(st)
+            case "du": r = duCmd(st)
+            case "stat": r = statCmd(st)
+            case "xargs": r = xargsCmd(st, stdin)
+            case "tcpdump": r = tcpdump(st, toTerminal: toTerminal)
+            default:
+                if let worked = changeFiles(st, in: &folder) ?? changeProcesses(st) ?? smallTool(st, stdin) ?? sample(st) { r = worked }
+                else { r = StageResult(status: .skipped, stage: st, message: "There is no preview for this use of \(c) yet. Nothing is run.") }
+            }
+        }
+        // Where it cannot be worked out, an example of the output is better than nothing.
+        if r.status == .unsupported && !r.rejected || r.status == .skipped && st.command != "xargs", var shown = sample(st) {
+            if st.prefixes.contains(where: { $0.value == "sudo" }) {
+                shown.note = ["Shown as if run with sudo.", shown.note].compactMap { $0 }.joined(separator: " ")
+            }
+            r = shown
+        }
+        let own = isEnv ? envWords(st) : []
+        if isEnv && r.status == .skipped, let found = CommandSamples.match("env", own) {
+            var shown = ok(st, [])
+            shown.sample = found.title
+            shown.note = found.key.count > 1 ? found.effect : "env sets up the environment, then runs the command in it."
+            shown.sink = "(whatever the command prints)"
+            leaveOut(wrapperFlags("env", own.filter { !found.key.contains($0) }), on: &shown)
+            r = shown
+        }
+        return r
     }
 }
