@@ -39,7 +39,7 @@ it describes the pane you are typing into.
   chevron, at the status bar's size, and is the button that opens the rest in a
   popover; ⌥⌘/ (Help → Keys for the Program in Front) does the same. At the
   start, in a capsule, it took room the hints needed and stood out more than a
-  label should. For a program with no keys listed that the Cheatsheet has a
+  label should. For a program with no keys listed that the Command Center has a
   page for, it opens that page instead.
 - The popover opens upward, over the terminal. AppKit shows it
   (`AnchoredPopover`), on the edge it is given: SwiftUI's `.popover` takes its

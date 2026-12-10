@@ -6,7 +6,7 @@ import Foundation
 /// It never runs anything and never fails on a half-typed line. It reads the flag
 /// tables in `CommandSpecs` for what a flag means, and takes a program's one-line
 /// summary and what it knows about files from the caller, so it has no view of the
-/// Cheatsheet's data or the disk. A port of the mock in docs/design/cheatsheet-workbench-mock
+/// Command Center's data or the disk. A port of the mock in docs/design/command-center-workbench-mock
 /// (engine.js), which is the reference for the wording.
 enum CommandExplainer {
 
@@ -28,7 +28,7 @@ enum CommandExplainer {
         var missingValue = false
         /// `-3` standing for `-n 3`.
         var shorthand = false
-        /// A command word that is on no cheatsheet page and has no flag table.
+        /// A command word that is on no Command Center page and has no flag table.
         var unknownTool = false
         /// The name inside `{{name}}`, for an argument still to be filled in.
         var placeholder: String?
@@ -148,7 +148,7 @@ enum CommandExplainer {
     /// What the caller knows about the world the line would run in.
     struct Context {
         var spec: (String) -> CommandSpec?
-        /// A program's one-line summary from its cheatsheet page.
+        /// A program's one-line summary from its Command Center page.
         var summary: (String) -> String?
         /// Mode string (`rw-r--r--`) and whether it is a folder, for a file the caller knows about.
         var file: (String) -> (mode: String, isDirectory: Bool)?
@@ -331,6 +331,8 @@ enum CommandExplainer {
     // MARK: Parse into stages
 
     private static let prefixWords: Set<String> = ["sudo", "time", "nohup", "nice", "env", "command", "exec"]
+    /// The wrapper words that take flags of their own before the command they run.
+    private static let wrappersWithFlags: Set<String> = ["sudo", "time", "nice"]
 
     private static func parse(_ text: String, context: Context) -> Parsed {
         let (words, unterminated) = lex(text)
@@ -417,14 +419,24 @@ enum CommandExplainer {
             let p = ws[wi]
             stage.prefixes.append(p)
             wi += 1
-            if p.value == "sudo" {
+            if wrappersWithFlags.contains(p.value) {
+                // The table says which of those flags take a value: `nice -n 10 tar` runs tar, not 10.
+                let own = context.spec(p.value)?.options ?? []
                 while wi < ws.count, ws[wi].value.hasPrefix("-") {
                     let f = ws[wi]
                     stage.prefixes.append(f)
                     wi += 1
-                    if ["-u", "-g", "-C"].contains(f.value), wi < ws.count { stage.prefixes.append(ws[wi]); wi += 1 }
+                    if own.contains(where: { $0.takesSeparateValue && $0.names.contains(f.value) }), wi < ws.count {
+                        stage.prefixes.append(ws[wi])
+                        wi += 1
+                    }
                 }
             }
+        }
+        // `sudo -k` runs nothing else, so sudo is the command there and the flags are its own.
+        if wi == ws.count, stage.prefixes.count > 1, wrappersWithFlags.contains(stage.prefixes[0].value) {
+            wi -= stage.prefixes.count
+            stage.prefixes = []
         }
         guard wi < ws.count else { return }
         let command = ws[wi]
@@ -494,11 +506,14 @@ enum CommandExplainer {
             Use(entry: e, typed: typed, start: s, end: e2, value: value, valueWord: vw)
         }
 
-        if v.hasPrefix("--"), let eq = v.firstIndex(of: "=") {
+        if v.hasPrefix("-"), let eq = v.firstIndex(of: "=") {
+            let long = v.hasPrefix("--")
             let name = String(v[v.startIndex..<eq])
             let rest = String(v[v.index(after: eq)...])
-            if let e = find(name + "=") ?? find(name) { return .uses([use(e, name, w.start, w.end, rest)], 1) }
-            return .unknown(1)
+            // A long flag takes `=value` however the table writes it; a one-dash flag only
+            // when the table writes it that way (`clang -std=c11`).
+            if let e = find(name + "=") ?? (long ? find(name) : nil) { return .uses([use(e, name, w.start, w.end, rest)], 1) }
+            if long { return .unknown(1) }
         }
         if !bare {
             var e = find(v)
@@ -525,6 +540,8 @@ enum CommandExplainer {
                 }
             }
             if stage.command == "chmod", matches("^-[rwxXst]+$", v) { return .positional(1) }
+            // `seq 5 -1 1` counts down: a negative number is not a flag.
+            if stage.command == "seq", matches("^-[0-9]*\\.?[0-9]+$", v) { return .positional(1) }
             if v == "-" { return .positional(1) }
         }
         // A cluster of one-letter flags: -lth, or BSD ps's aux.
@@ -641,7 +658,7 @@ enum CommandExplainer {
             if stage.commandIsPlaceholder { label = "Your command goes here" }
             else if let summary { label = summary }
             else if stage.spec != nil { label = "A tool with a flag table" }
-            else { label = "Not on a cheatsheet page yet" }
+            else { label = "Not on a Command Center page yet" }
             let i = add(.command, cw.start, cw.end, cw.raw, label)
             rows[i].unknownTool = summary == nil && stage.spec == nil && !stage.commandIsPlaceholder
         }
@@ -650,7 +667,7 @@ enum CommandExplainer {
             let text: String
             if let vw = u.valueWord { text = "\(u.typed) \(vw.raw)" }
             else if u.attached { text = u.typed + (u.value ?? "") }
-            else if let v = u.value, !u.shorthand, u.typed.hasPrefix("--") { text = "\(u.typed)=\(v)" }
+            else if let v = u.value, !u.shorthand, writtenWithEquals(u) { text = "\(u.typed)=\(v)" }
             else { text = u.typed }
             let i = add(.flag, u.start, u.end, text, u.entry.detail)
             rows[i].value = u.value
@@ -1193,7 +1210,7 @@ enum CommandExplainer {
                 if row.kind == .unknown && row.text.hasPrefix("-") {
                     add(.warn, "\(row.text) is not a flag \(st.command ?? "this program") lists.")
                 }
-                if row.unknownTool { add(.info, "\(row.text) is not in the cheatsheet, so its flags cannot be checked.") }
+                if row.unknownTool { add(.info, "\(row.text) is not in the Command Center, so its flags cannot be checked.") }
                 if let name = row.placeholder { add(.warn, "Fill in {{\(name)}} before running.") }
             }
             for u in st.uses where !u.synthetic && !u.missingValue {
@@ -1292,10 +1309,15 @@ enum CommandExplainer {
         "The shell may turn \(value) into file names before \(command ?? "the program") sees it. Quote it: \(shellQuote(value))."
     }
 
+    /// Whether this flag's value is joined to it by `=`.
+    private static func writtenWithEquals(_ u: Use) -> Bool {
+        u.typed.hasPrefix("--") || u.entry.names.contains(u.typed + "=")
+    }
+
     /// Whether the value was typed with no quote or backslash around it, from the text as typed.
     private static func isBare(_ u: Use, text: String) -> Bool {
         if let w = u.valueWord { return !w.quoted && !w.raw.contains("\\") }
-        guard !u.attached, u.typed.hasPrefix("--") else { return false }
+        guard !u.attached, writtenWithEquals(u) else { return false }
         let ns = text as NSString
         guard u.start >= 0, u.end <= ns.length, u.start < u.end else { return false }
         let raw = ns.substring(with: NSRange(location: u.start, length: u.end - u.start))

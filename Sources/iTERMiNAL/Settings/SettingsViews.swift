@@ -141,6 +141,7 @@ struct SettingsRootView: View {
                 case .composer: ComposerSettingsView()
                 case .terminal: TerminalSettingsView()
                 case .browser: BrowserSettingsView()
+                case .commandCenter: CommandCenterSettingsView()
                 case .files: FilesSettingsView()
                 case .http: HTTPClientSettingsView()
                 case .connections: ConnectionsSettingsView()

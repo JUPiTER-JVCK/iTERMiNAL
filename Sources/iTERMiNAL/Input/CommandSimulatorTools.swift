@@ -1,11 +1,14 @@
 import Foundation
 
-// Previews for git, kill, diskutil, docker, brew, npm, swift and cargo. Like the
-// rest of the simulator they run on made-up data: a small repository, a few
-// processes, two containers, four packages. They give the general idea of what
+// Previews for git, diskutil, docker and brew. Like the
+// rest of the simulator they run on made-up data: a small repository, two
+// containers, four packages. They give the general idea of what
 // a command shows or changes, and nothing is ever run.
 
 extension CommandSimulator {
+    static func lpad(_ s: String, _ n: Int) -> String { String(repeating: " ", count: max(0, n - s.count)) + s }
+    static func rpad(_ s: String, _ n: Int) -> String { s + String(repeating: " ", count: max(0, n - s.count)) }
+
     private static func line(_ text: String, _ kind: EffectLine.Kind = .plain) -> EffectLine { EffectLine(text: text, kind: kind) }
 
     private static func held(_ st: Stage, _ text: String) -> StageResult {
@@ -222,67 +225,10 @@ extension CommandSimulator {
         return c
     }
 
-    // MARK: kill
-
-    static func killCmd(_ st: Stage) -> StageResult {
-        if st.has("-l") {
-            return ok(st, ["HUP INT QUIT ILL TRAP ABRT EMT FPE KILL BUS SEGV SYS PIPE ALRM TERM URG STOP TSTP CONT CHLD TTIN TTOU IO XCPU XFSZ VTALRM PROF WINCH INFO USR1 USR2"])
-        }
-        var signal = "TERM"
-        for u in st.uses {
-            switch u.entry.names.first ?? "" {
-            case "-9", "-KILL": signal = "KILL"
-            case "-15", "-TERM": signal = "TERM"
-            case "-1", "-HUP": signal = "HUP"
-            case "-2", "-INT": signal = "INT"
-            case "-3": signal = "QUIT"
-            case "-STOP": signal = "STOP"
-            case "-CONT": signal = "CONT"
-            case "-s": signal = (u.value.map { toolValue(st, $0) } ?? "TERM").uppercased().replacingOccurrences(of: "SIG", with: "")
-            default: break
-            }
-        }
-        let args = toolArgs(st)
-        guard !args.isEmpty else { return missing(st, "kill needs a process number, such as kill 4388. ps shows the numbers.") }
-        let mine = processes.filter { $0.user == "you" }
-        var gone: [Int: String] = [:]
-        var changed: [Int: String] = [:]
-        var err: [String] = []
-        for a in args {
-            guard let pid = Int(a) else { err.append("kill: illegal process id: \(a)"); continue }
-            guard let p = processes.first(where: { $0.pid == pid }) else { err.append("kill: \(pid): No such process"); continue }
-            guard p.user == "you" else { err.append("kill: \(pid): Operation not permitted"); continue }
-            switch signal {
-            case "STOP": changed[pid] = "← paused until it gets CONT"
-            case "CONT": changed[pid] = "← resumes"
-            case "HUP": changed[pid] = "← told to reload its settings, keeps running"
-            default: gone[pid] = "← stopped (\(signal))"
-            }
-        }
-        func row(_ p: PreviewProcess) -> String { "  " + lpad(String(p.pid), 5) + "  " + p.short }
-        var r = ok(st, [])
-        r.err = err
-        let before = mine.map { p -> EffectLine in
-            if let g = gone[p.pid] { return line(row(p) + "   " + g, .removed) }
-            if let c = changed[p.pid] { return line(row(p) + "   " + c, .changed) }
-            return line(row(p))
-        }
-        let after = mine.filter { gone[$0.pid] == nil }.map { p -> EffectLine in
-            if let c = changed[p.pid] { return line(row(p) + "   " + c, .changed) }
-            return line(row(p))
-        }
-        if !gone.isEmpty || !changed.isEmpty { r.effect = sideBySide("Your processes", before: before, after: after) }
-        switch signal {
-        case "KILL": r.note = "-9 cannot be caught or ignored: the program gets no chance to save or clean up."
-        case "TERM": r.note = "TERM asks politely, so the program can save and exit. One that ignores it needs -9."
-        default: r.note = "The process list is made up. Nothing is run in this preview."
-        }
-        return r
-    }
-
     // MARK: diskutil
 
     static func diskutilCmd(_ st: Stage) -> StageResult {
+        if st.subcommand?.names[0] == "list", let bad = usedOutside(st, []) { return notYet(bad, st) }
         guard st.subcommand?.names[0] == "list" else {
             return StageResult(status: .skipped, stage: st, message: "diskutil changes things or reaches outside this Mac, so a made-up preview would only be a guess. Nothing is run.")
         }
@@ -373,6 +319,7 @@ extension CommandSimulator {
             r.note = sub == "stop" ? "stop asks the program to exit, then kills it after 10 seconds. The containers are made up." : "The containers are made up. Nothing is run in this preview."
             return r
         case "rmi":
+            if let bad = usedOutside(st, []) { return notYet(bad, st) }
             guard let name = args.first else { return missing(st, "docker rmi needs an image, such as docker rmi redis:7.") }
             guard let img = dockerImages.first(where: { "\($0.repo):\($0.tag)" == name || $0.repo == name || $0.id.hasPrefix(name) }) else {
                 var r = ok(st, []); r.err = ["Error response from daemon: No such image: \(name)"]; return r
@@ -400,8 +347,10 @@ extension CommandSimulator {
             if let bad = usedOutside(st, ["--versions", "--formula"]) { return notYet(bad, st) }
             return note(ok(st, formulae.map { st.has("--versions") ? "\($0.name) \($0.version)" : $0.name }), "Four made-up packages.")
         case "leaves":
+            if let bad = usedOutside(st, []) { return notYet(bad, st) }
             return note(ok(st, formulae.map { $0.name }), "Four made-up packages.")
         case "outdated":
+            if let bad = usedOutside(st, []) { return notYet(bad, st) }
             return note(ok(st, ["node (20.10.0) < 21.5.0", "wget (1.21.4) < 1.24.5"]), "Two made-up packages are behind.")
         case "install", "uninstall":
             if let bad = usedOutside(st, []) { return notYet(bad, st) }
@@ -446,58 +395,4 @@ extension CommandSimulator {
         }
     }
 
-    // MARK: Build tools
-
-    /// atlas/ as it is, then with some entries added (each as name and note).
-    private static func folderEffect(_ adds: [(name: String, note: String, kind: EffectLine.Kind)]) -> [EffectLine] {
-        let names = tree.children.filter { !$0.name.hasPrefix(".") }.map { ($0.name + ($0.isDirectory ? "/" : ""), $0.name) }
-        let before = names.map { line("  " + $0.0) }
-        var after = names.map { n -> EffectLine in
-            if let a = adds.first(where: { $0.name == n.1 || $0.name + "/" == n.0 }) { return line("  " + n.0 + "   " + a.note, a.kind) }
-            return line("  " + n.0)
-        }
-        for a in adds where !names.contains(where: { $0.1 == a.name || $0.0 == a.name + "/" }) { after.append(line("  " + a.name + "   " + a.note, a.kind)) }
-        after.sort { $0.text.lowercased() < $1.text.lowercased() }
-        return sideBySide("atlas/", before: before, after: after)
-    }
-
-    static func npmCmd(_ st: Stage) -> StageResult {
-        let names = st.subcommand?.names ?? []
-        let sub = names.contains("install") || names.contains("i") || names.contains("add") ? "install" : (names.first ?? "")
-        guard sub == "install" || sub == "ci" else {
-            return held(st, "npm \(sub.isEmpty ? "" : sub + " ")runs scripts or reaches the network, so a made-up preview would only be a guess.")
-        }
-        if let bad = usedOutside(st, ["--save-dev", "-D", "-g"]) { return notYet(bad, st) }
-        let pkgs = toolArgs(st)
-        var r: StageResult
-        if pkgs.isEmpty || sub == "ci" {
-            r = ok(st, ["", "added 142 packages, and audited 143 packages in 4s", "", "27 packages are looking for funding", "  run `npm fund` for details", "", "found 0 vulnerabilities"])
-            r.effect = folderEffect([("node_modules", "← new (142 packages)", .added), ("package-lock.json", "← new", .added)])
-        } else {
-            r = ok(st, ["", "added 58 packages, and audited 59 packages in 2s", "", "found 0 vulnerabilities"])
-            r.effect = folderEffect([("node_modules", "← new (58 packages)", .added), ("package.json", "← \(pkgs.joined(separator: ", ")) added to dependencies", .changed), ("package-lock.json", "← new", .added)])
-        }
-        r.note = "Package counts are made up. npm downloads what package.json lists into node_modules."
-        return r
-    }
-
-    static func swiftCmd(_ st: Stage) -> StageResult {
-        guard st.subcommand?.names[0] == "build" else {
-            return held(st, "swift \(st.subcommand?.names[0] ?? "")builds or runs code, so a made-up preview would only be a guess.")
-        }
-        var r = ok(st, ["Building for debugging...", "[5/5] Linking atlas", "Build complete! (2.31s)"])
-        r.effect = [line("atlas/ — after", .heading), line("  .build/   ← new, holds the compiled program (hidden: starts with a dot)", .added)]
-        r.note = "The build log is made up. The compiled program ends up in .build/debug/."
-        return r
-    }
-
-    static func cargoCmd(_ st: Stage) -> StageResult {
-        guard st.subcommand?.names.contains("build") == true || st.subcommand?.names.contains("b") == true else {
-            return held(st, "cargo \(st.subcommand?.names[0] ?? "")builds or runs code, so a made-up preview would only be a guess.")
-        }
-        var r = ok(st, ["   Compiling atlas v0.1.0 (~/projects/atlas)", "    Finished dev [unoptimized + debuginfo] target(s) in 1.84s"])
-        r.effect = folderEffect([("target", "← new, holds the compiled program", .added), ("Cargo.lock", "← new, records the exact versions used", .added)])
-        r.note = "The build log is made up. The compiled program ends up in target/debug/."
-        return r
-    }
 }

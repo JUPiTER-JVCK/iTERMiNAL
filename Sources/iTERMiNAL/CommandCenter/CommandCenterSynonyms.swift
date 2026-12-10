@@ -7,7 +7,7 @@ import Foundation
 /// earns its place when people ask one way and commands answer another, and a
 /// word in two families joins them, which is how "undo" ends up near "restore".
 /// A match through a synonym counts for less than a match on the word itself.
-enum CheatSynonyms {
+enum CommandCenterSynonyms {
     private static let groups = """
     delete remove erase unlink trash discard destroy wipe uninstall rm
     undo revert rollback uncommit reset restore
@@ -64,7 +64,7 @@ enum CheatSynonyms {
     private static let related: [String: Set<String>] = {
         var map: [String: Set<String>] = [:]
         for line in groups.split(separator: "\n") {
-            let stems = Set(line.split(separator: " ").map { CheatText.stem(String($0)) })
+            let stems = Set(line.split(separator: " ").map { CommandCenterText.stem(String($0)) })
             for stem in stems { map[stem, default: []].formUnion(stems.subtracting([stem])) }
         }
         return map

@@ -655,7 +655,7 @@
   async function boot() {
     let data;
     try { const res = await fetch('data.json'); if (!res.ok) throw new Error(res.status); data = await res.json(); }
-    catch (err) { $('#page').innerHTML = '<p class="loading">The cheatsheet data could not be loaded. Reload the page to try again.</p>'; return; }
+    catch (err) { $('#page').innerHTML = '<p class="loading">The Command Center data could not be loaded. Reload the page to try again.</p>'; return; }
     DATA = data; Engine.init(DATA);
     PROGS = DATA.programs.map(p => ({ name: p.name, summary: p.summary, syntax: p.syntax, tags: p.tags, examples: p.examples }));
     PROGS.sort((a, b) => a.name.localeCompare(b.name)); PROGS.forEach(p => { BY[p.name] = p; });

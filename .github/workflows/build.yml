@@ -115,7 +115,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # The app's pure logic — the composer, the Cheatsheet, the assistant's
+      # The app's pure logic — the composer, the Command Center, the assistant's
       # helpers, the HTTP parsers, SSH and terminal rules and more (the header
       # of scripts/input-logic-check/main.swift says what) — compiled and run on
       # its own. It takes seconds, so a mistake in any of it fails here rather
@@ -142,24 +142,30 @@ jobs:
             Sources/iTERMiNAL/Input/CommandExplainer.swift \
             Sources/iTERMiNAL/Input/CommandDraft.swift \
             Sources/iTERMiNAL/Input/CommandSimulator.swift \
+            Sources/iTERMiNAL/Input/CommandSimulatorChanges.swift \
+            Sources/iTERMiNAL/Input/CommandSimulatorSystem.swift \
+            Sources/iTERMiNAL/Input/CommandSimulatorPackets.swift \
+            Sources/iTERMiNAL/Input/CommandSamples.swift \
+            Sources/iTERMiNAL/Input/CommandSamplesDataExisting.swift \
+            Sources/iTERMiNAL/Input/CommandSamplesDataNew.swift \
+            Sources/iTERMiNAL/Input/CommandSamplesDataFlags.swift \
             Sources/iTERMiNAL/Input/CommandSimulatorFiles.swift \
             Sources/iTERMiNAL/Input/CommandSimulatorJQ.swift \
-            Sources/iTERMiNAL/Input/CommandSimulatorSystem.swift \
             Sources/iTERMiNAL/Input/CommandSimulatorTools.swift \
             Sources/iTERMiNAL/Input/OptionCompleter.swift \
             Sources/iTERMiNAL/Input/Skill.swift \
             Sources/iTERMiNAL/Automations/AutomationRule.swift \
             Sources/iTERMiNAL/Automations/AutomationMatching.swift \
-            Sources/iTERMiNAL/Cheatsheet/CheatsheetModel.swift \
-            Sources/iTERMiNAL/Cheatsheet/CheatsheetCurated.swift \
-            Sources/iTERMiNAL/Cheatsheet/CheatsheetCuratedData.swift \
-            Sources/iTERMiNAL/Cheatsheet/CheatsheetIndex.swift \
-            Sources/iTERMiNAL/Cheatsheet/CheatsheetQuery.swift \
-            Sources/iTERMiNAL/Cheatsheet/CheatsheetSynonyms.swift \
-            Sources/iTERMiNAL/Cheatsheet/CheatsheetNatural.swift \
-            Sources/iTERMiNAL/Cheatsheet/CheatsheetAsk.swift \
-            Sources/iTERMiNAL/Cheatsheet/ManPage.swift \
-            Sources/iTERMiNAL/Cheatsheet/ManPageReader.swift \
+            Sources/iTERMiNAL/CommandCenter/CommandCenterModel.swift \
+            Sources/iTERMiNAL/CommandCenter/CommandCenterCurated.swift \
+            Sources/iTERMiNAL/CommandCenter/CommandCenterCuratedData.swift \
+            Sources/iTERMiNAL/CommandCenter/CommandCenterIndex.swift \
+            Sources/iTERMiNAL/CommandCenter/CommandCenterQuery.swift \
+            Sources/iTERMiNAL/CommandCenter/CommandCenterSynonyms.swift \
+            Sources/iTERMiNAL/CommandCenter/CommandCenterNatural.swift \
+            Sources/iTERMiNAL/CommandCenter/CommandCenterAsk.swift \
+            Sources/iTERMiNAL/CommandCenter/ManPage.swift \
+            Sources/iTERMiNAL/CommandCenter/ManPageReader.swift \
             Sources/iTERMiNAL/Chrome/ShellHistory.swift \
             Sources/iTERMiNAL/AI/SecretRedactor.swift \
             Sources/iTERMiNAL/AI/ContextSanitizer.swift \

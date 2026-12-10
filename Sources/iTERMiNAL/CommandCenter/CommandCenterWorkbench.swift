@@ -1,7 +1,7 @@
 import SwiftUI
 import AppKit
 
-/// The Workbench under the Cheatsheet page: type or build a command and see it explained, piece by
+/// The Workbench under the Command Center page: type or build a command and see it explained, piece by
 /// piece, with what it would print on a made-up folder. Nothing is run.
 @MainActor
 final class WorkbenchModel: ObservableObject {
@@ -15,7 +15,7 @@ final class WorkbenchModel: ObservableObject {
     @Published private(set) var pipelines: [CommandSimulator.Pipeline]
     /// The line as structured data, read from the same explanation.
     @Published private(set) var draft: CommandDraft
-    /// The dock fills the Cheatsheet's content area.
+    /// The dock fills the Command Center's content area.
     @Published var expanded = false
     /// The blueprint row under the pointer, to light up its words in the command.
     @Published var hotRow: String?
@@ -24,7 +24,7 @@ final class WorkbenchModel: ObservableObject {
 
     private static func context() -> CommandExplainer.Context {
         CommandExplainer.Context(
-            summary: { CheatsheetCurated.library.program(named: $0)?.summary },
+            summary: { CommandCenterCurated.library.program(named: $0)?.summary },
             file: { CommandSimulator.fileFacts($0) })
     }
 
@@ -44,9 +44,12 @@ final class WorkbenchModel: ObservableObject {
         if let i = fillIndex, i >= e.placeholders.count { fillIndex = nil }
     }
 
+    /// Named for the panel's old name, and kept so the saved choice survives.
+    static let collapsedKey = "cheatsheet.workbench.collapsed"
+
     func set(_ newText: String) {
         // Opens the dock if it was folded away; it reads this same stored setting.
-        UserDefaults.standard.set(false, forKey: "cheatsheet.workbench.collapsed")
+        UserDefaults.standard.set(false, forKey: Self.collapsedKey)
         fillIndex = nil
         text = newText
     }
@@ -197,13 +200,15 @@ struct WorkbenchDock: View {
     let width: CGFloat
     /// The Blueprint has a column of its own. When not, it is one of the dock's modes.
     let showsBlueprint: Bool
+    /// False while the panel is still sliding in: the panes' room is kept, but left empty.
+    let settled: Bool
     let onInsert: (String) -> Void
 
     private enum Mode: Hashable { case build, explain, preview }
 
     @State private var mode = Mode.build
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @AppStorage("cheatsheet.workbench.collapsed") private var collapsed = false
+    @AppStorage(WorkbenchModel.collapsedKey) private var collapsed = false
     @AppStorage("cheatsheet.workbench.height") private var height = 380.0
     @State private var dragStart: Double?
     @State private var fillValue = ""
@@ -239,7 +244,9 @@ struct WorkbenchDock: View {
             if !collapsed {
                 fills
                 FadedDivider()
-                panes
+                ZStack(alignment: .topLeading) {
+                    if settled { panes } else { Color.clear }
+                }
                     .frame(height: model.expanded ? nil : CGFloat(height))
                     .frame(maxHeight: model.expanded ? .infinity : nil)
             }
@@ -418,7 +425,7 @@ struct WorkbenchDock: View {
             Spacer(minLength: 0)
             Text(x.lens != nil ? "PREVIEW · DIAGRAM" : "PREVIEW")
                 .foregroundStyle(theme.textSecondary).lineLimit(1)
-                .help("Worked out on a made-up folder, ~/projects/atlas. Nothing is run.")
+                .help("Worked out on made-up files and processes, or shown as example output. Nothing is run.")
                 .accessibilityAddTraits(.isHeader)
         }
         .font(.system(size: 10, weight: .semibold)).tracking(0.6)
@@ -430,6 +437,10 @@ struct WorkbenchDock: View {
         VStack(alignment: .leading, spacing: 10) {
             if let lens = x.lens {
                 lensView(lens)
+                // The diagram says what the mode means; the trees say which files get it.
+                if case .chmod = lens, model.pipelines.contains(where: { $0.stages.contains { $0.change != nil } }) {
+                    ForEach(Array(model.pipelines.enumerated()), id: \.offset) { _, pl in pipelineView(pl) }
+                }
             } else if !model.pipelines.contains(where: { $0.stages.contains { $0.stage.command != nil } }) {
                 EmptyView()
             } else {
@@ -454,9 +465,13 @@ struct WorkbenchDock: View {
 
     private func panel(_ r: CommandSimulator.StageResult, number: Int?, last: Bool, next: CommandSimulator.StageResult?, pipeline: CommandSimulator.Pipeline) -> some View {
         let src = r.stage.range
-        let count = r.status == .ok
-            ? (r.out.isEmpty && r.err.isEmpty && !r.effect.isEmpty ? "before and after" : "\(r.out.count + r.err.count) line\(r.out.count + r.err.count == 1 ? "" : "s")")
-            : ""
+        let lines = r.out.count + r.err.count
+        // `change` draws trees; `effect` is the plainer before and after of git, docker, brew, rsync and scp.
+        let changes = r.change != nil || !r.effect.isEmpty
+        let count = r.status != .ok ? "" : r.sample != nil ? "example output"
+            : changes && lines == 0 ? "before and after" : "\(lines) line\(lines == 1 ? "" : "s")"
+        // A command that only changes things prints nothing, so the change stands alone.
+        let showsText = !changes || lines > 0
         return VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
                 if let number { numberBadge(number) }
@@ -467,6 +482,7 @@ struct WorkbenchDock: View {
             .padding(.horizontal, 10).padding(.vertical, 6)
             Divider()
             if r.status == .ok {
+                if showsText {
                 ScrollView([.horizontal, .vertical]) {
                     VStack(alignment: .leading, spacing: 0) {
                         ForEach(Array(r.out.enumerated()), id: \.offset) { i, line in
@@ -489,8 +505,15 @@ struct WorkbenchDock: View {
                     .padding(.horizontal, 10).padding(.vertical, 6)
                 }
                 .frame(maxHeight: 190)
+                }
+                if let change = r.change {
+                    if showsText { Divider() }
+                    ScrollView(.vertical) { CommandChangeView(change: change, theme: theme) }
+                        .frame(maxHeight: 320)
+                        .fixedSize(horizontal: false, vertical: change.before.count <= 14)
+                }
                 if !r.effect.isEmpty {
-                    Divider()
+                    if showsText { Divider() }
                     ScrollView(.horizontal, showsIndicators: false) {
                         VStack(alignment: .leading, spacing: 1) {
                             ForEach(Array(r.effect.enumerated()), id: \.offset) { _, line in
@@ -508,6 +531,10 @@ struct WorkbenchDock: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(10)
             }
+            if r.status == .ok, !r.unshown.isEmpty {
+                Divider()
+                skippedFlags(r)
+            }
             if let foot = footer(r, next: next, pipeline: pipeline, last: last) {
                 Divider()
                 Text(foot).font(.system(size: 11)).foregroundStyle(theme.textSecondary).padding(.horizontal, 10).padding(.vertical, 5)
@@ -517,6 +544,25 @@ struct WorkbenchDock: View {
         .background(last ? theme.surface : theme.background)
         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(theme.surfaceBorder))
+    }
+
+    /// The flags the output above does not reflect, each with what it would do.
+    private func skippedFlags(_ r: CommandSimulator.StageResult) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 5) {
+                Image(systemName: "exclamationmark.circle.fill").foregroundStyle(Color.orange).accessibilityHidden(true)
+                Text("Not reflected in this output:").foregroundStyle(theme.textPrimary)
+            }
+            ForEach(r.unshown, id: \.self) { flag in
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(flag).font(.system(size: 11, weight: .semibold, design: .monospaced)).foregroundStyle(theme.textPrimary)
+                    Text(r.meanings[flag] ?? "").foregroundStyle(theme.textSecondary).fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(.leading, 17)
+                .accessibilityElement(children: .combine)
+            }
+        }
+        .font(.system(size: 11)).padding(.horizontal, 10).padding(.vertical, 5)
     }
 
     /// Colour is only a second signal: every changed line also says so in words.
@@ -535,7 +581,10 @@ struct WorkbenchDock: View {
         if last, let red = pipeline.redirect {
             return "Written to \(red.file)" + (red.op.contains(">>") ? " (added to the end)" : " (replacing what is there)") + ". Nothing prints."
         }
-        if let next, next.status == .ok, let nm = next.stage.command {
+        if let sample = r.sample {
+            return [r.note, "Made-up output of “\(sample)”. Yours will differ."].compactMap { $0 }.joined(separator: " ")
+        }
+        if let next, next.status == .ok, next.sample == nil, let nm = next.stage.command {
             let total = r.out.count
             let dropped = r.dropped?.filter { $0 }.count ?? 0
             if next.reorders { return "\(nm) reorders these" + (dropped > 0 ? " and drops \(dropped)" : "") }
@@ -666,7 +715,7 @@ struct WorkbenchDock: View {
     }
 }
 
-/// The Blueprint: the command taken apart, one piece to a row, in the Cheatsheet's right-hand column.
+/// The Blueprint: the command taken apart, one piece to a row, in the Command Center's right-hand column.
 /// A flag's row ends in an X that takes the flag out of the command.
 struct BlueprintPanel: View {
     @ObservedObject var model: WorkbenchModel

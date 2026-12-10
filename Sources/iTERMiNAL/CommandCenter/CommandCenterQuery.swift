@@ -1,7 +1,7 @@
 import Foundation
 
 /// How the search field's text is read.
-enum CheatSearchMode: String, CaseIterable, Identifiable {
+enum CommandCenterSearchMode: String, CaseIterable, Identifiable {
     /// Decided from the text: letters for a short or symbolic query, meaning
     /// for a sentence.
     case auto
@@ -22,14 +22,14 @@ enum CheatSearchMode: String, CaseIterable, Identifiable {
     }
 }
 
-enum CheatQuery {
+enum CommandCenterQuery {
     /// What a query is searched as, once `auto` has been decided.
     enum Resolved: Equatable {
         case fuzzy
         case natural
     }
 
-    static func resolve(_ text: String, mode: CheatSearchMode) -> Resolved {
+    static func resolve(_ text: String, mode: CommandCenterSearchMode) -> Resolved {
         switch mode {
         case .fuzzy: return .fuzzy
         case .natural: return .natural
@@ -53,13 +53,13 @@ enum CheatQuery {
         if words.count >= 3 { return true }
         return words.contains { word in
             let lower = word.lowercased()
-            return CheatText.stopwords.contains(lower) || (lower.count > 3 && CheatSynonyms.knows(CheatText.stem(lower)))
+            return CommandCenterText.stopwords.contains(lower) || (lower.count > 3 && CommandCenterSynonyms.knows(CommandCenterText.stem(lower)))
         }
     }
 }
 
 /// Words, for matching by meaning.
-enum CheatText {
+enum CommandCenterText {
     /// A word in a text, where it is: `Character` offsets, end not included.
     struct Token: Equatable {
         var text: String

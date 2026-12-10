@@ -55,7 +55,7 @@ struct StudioOptions: View {
                     get: { opened[group] ?? (!compact && on > 0) },
                     set: { opened[group] = $0 }
                 )) {
-                    VStack(alignment: .leading, spacing: 6) {
+                    LazyVStack(alignment: .leading, spacing: 6) {
                         ForEach(fields) { field in row(field) }
                     }
                     .padding(.top, 4)

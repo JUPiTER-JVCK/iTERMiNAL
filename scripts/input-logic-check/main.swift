@@ -1,7 +1,7 @@
 // Checks the app's pure logic on its own, away from AppKit and the app build, so a
 // mistake in it fails in seconds rather than after the build, and can be shown off a
 // Mac. Among it: the composer (tokenizer, palette, completion, suggestions), the
-// Cheatsheet, the assistant's helpers, the HTTP client's parsers and extractors, SSH
+// Command Center, the assistant's helpers, the HTTP client's parsers and extractors, SSH
 // and remote-session rules, terminal and workspace logic, the quick reference strip's keys and
 // what it finds in front of a terminal, the API's request lines, and the
 // Bytes panel's reading, layout, editing, file-format parsers and entropy map.
@@ -807,7 +807,7 @@ func checkCompletingFlagsAndSubcommands() {
     }
 
     // ipconfig showed two results while a Mac's own usage text lists thirteen subcommands; the table now has them all,
-    // and so Tab and the Cheatsheet's Flags list do.
+    // and so Tab and the Command Center's Flags list do.
     let ipconfigWanted: Set<String> = ["waitall", "getifaddr", "ifcount", "getoption", "getiflist", "getsummary", "getpacket",
                                        "getv6packet", "getra", "getdhcpduid", "getdhcpiaid", "set", "setverbose"]
     let ipconfigHas = Set(CommandSpecs.spec(named: "ipconfig")?.subcommands.map { $0.names[0] } ?? [])
@@ -865,7 +865,7 @@ func checkCompletingFlagsAndSubcommands() {
     check(words("git commit -m \"x\" --am") == ["--amend"], "past a flag's value")
     check(words("git commit -m 'a b' -")?.first == "-m", "and a quoted one with a space in")
     check(head("git -C dir commit -") == ["-m", "-a", "--amend"], "past a flag before the subcommand and its value")
-    check(words("git -") == ["-C", "-c", "--version", "--help", "--no-pager"], "before a subcommand, the tool's own flags")
+    check(words("git -") == ["-C", "-c", "--version", "--help", "--no-pager", "--config-env=", "--exec-path", "--html-path", "--man-path", "--info-path", "--git-dir=", "--work-tree=", "--namespace=", "--no-replace-objects", "--no-lazy-fetch", "--no-optional-locks", "--no-advice", "--literal-pathspecs", "--glob-pathspecs", "--noglob-pathspecs", "--icase-pathspecs", "--list-cmds=", "--attr-source="], "before a subcommand, the tool's own flags")
     check(words("git -C ") == nil && words("git commit -m ") == nil, "after a flag that takes a value, the value comes")
     check(words("git commit -m") == ["-m"] && complete("git commit -m")?.typed == "-m", "the flag typed in full is still offered")
     check(words("git commit -- -") == nil, "after -- nothing is a flag")
@@ -874,9 +874,9 @@ func checkCompletingFlagsAndSubcommands() {
     check(words("ls -")?.first == "-a" && words("ls -")?.contains("-l") == true, "a tool with no subcommands")
     check(words("ls -l") == ["-l"], "typed in full")
     check(words("ls -la") == nil, "bundled short flags are not guessed at")
-    check(words("curl --c") == ["--connect-timeout", "--compressed", "--cookie", "--cookie-jar", "--cacert", "--cert", "--continue-at", "--config", "--create-dirs"] && complete("curl --c")?.sharedInsertion == nil, "curl's --c flags")
+    check(words("curl --c") == ["--connect-timeout", "--compressed", "--cookie", "--cookie-jar", "--cacert", "--cert", "--continue-at", "--config", "--create-dirs", "--ca-native", "--capath", "--cert-status", "--cert-type", "--compressed-ssh", "--connect-to", "--create-file-mode", "--crlfile"] && complete("curl --c")?.sharedInsertion == nil, "curl's --c flags")
     check(words("curl -o ") == nil && head("curl -o x -", 2) == ["-s", "-S"], "its value, then more flags")
-    check(words("find . -n") == ["-name", "-newer", "-not", "-nouser", "-nogroup"], "find's tests")
+    check(words("find . -n") == ["-name", "-newer", "-not", "-nouser", "-nogroup", "-newermt", "-noignore_readdir_race", "-noleaf"], "find's tests")
     check(words("find . -name '*.txt' -")?.first == "-name", "past a quoted pattern")
     check(words("ssh -p") == ["-p"] && head("ssh -p 22 -", 2) == ["-p", "-i"] && head("ssh host -", 2) == ["-p", "-i"], "ssh's, before and after the host")
     check(words("npm ls -") == ["-g", "--depth="] && words("npm i -")?.first == "-g", "an alias finds its subcommand's flags")
@@ -8158,27 +8158,27 @@ func checkRIRDelegationFilesAndMMDBCityRecords() {
 }
 checkRIRDelegationFilesAndMMDBCityRecords()
 
-// MARK: The cheatsheet
+// MARK: The Command Center
 
-// The Cheatsheet page's data and its search. The hand-written table has to be sound and has to cover
+// The Command Center page's data and its search. The hand-written table has to be sound and has to cover
 // every tool the composer completes (a program's flags are read from that table, so a page for each is
 // how they get shown); then how the table's text is read, how a command is split into its placeholders,
 // and what a search finds and says about it.
-func checkTheCheatsheet() {
+func checkTheCommandCenter() {
     // The table.
-    let library = CheatsheetCurated.library
-    check(CheatsheetCurated.problems.isEmpty, "the cheatsheet table is sound: \(CheatsheetCurated.problems)")
+    let library = CommandCenterCurated.library
+    check(CommandCenterCurated.problems.isEmpty, "the Command Center table is sound: \(CommandCenterCurated.problems)")
     check(library.programs.count >= 40, "it covers a useful number of programs: \(library.programs.count)")
     check(Set(library.programs.map(\.name)).count == library.programs.count, "no program is on two pages")
     check(library.programs.map { $0.name.lowercased() } == library.programs.map { $0.name.lowercased() }.sorted(),
           "the programs are in order, ignoring case")
-    // A tool the composer completes should be listed in the Cheatsheet too. These have a `cmd` block in
+    // A tool the composer completes should be listed in the Command Center too. These have a `cmd` block in
     // CommandSpecs but no page of their own yet; they are named here so that leaving a page out is a
     // decision and not an accident. Add a page, then take the tool off this list. (It is empty now.)
     let noPageYet: Set<String> = []
     let ownPages = Set(library.programs.map(\.name))
     let pageless = Set(CommandSpecs.toolNames).subtracting(ownPages).subtracting(noPageYet)
-    check(pageless.isEmpty, "every tool the composer completes has a Cheatsheet page, or is named in noPageYet: \(pageless.sorted())")
+    check(pageless.isEmpty, "every tool the composer completes has a Command Center page, or is named in noPageYet: \(pageless.sorted())")
     check(noPageYet.isSubset(of: Set(CommandSpecs.toolNames)) && noPageYet.isDisjoint(with: ownPages),
           "noPageYet holds only tools in the table that still have no page: \(noPageYet.subtracting(CommandSpecs.toolNames).sorted()) \(noPageYet.intersection(ownPages).sorted())")
     let thin = library.programs.filter { $0.examples.count < 4 }.map(\.name)
@@ -8193,7 +8193,7 @@ func checkTheCheatsheet() {
     check(library.program(named: "nonesuch") == nil, "a program that is not there has no page")
 
     // How the text is read.
-    let sample = CheatsheetCurated.parse("""
+    let sample = CommandCenterCurated.parse("""
     # a note to whoever edits this
 
     prog tool | Does a thing
@@ -8223,7 +8223,7 @@ func checkTheCheatsheet() {
     } else {
         check(false, "the sample table has its program")
     }
-    func problems(_ text: String) -> [String] { CheatsheetCurated.parse(text).problems }
+    func problems(_ text: String) -> [String] { CommandCenterCurated.parse(text).problems }
     check(!problems("prog a | Fine.\n? x\n$ a").isEmpty, "a summary with a full stop is refused")
     check(!problems("prog a | Fine\n? x.\n$ a").isEmpty, "so is a description with one")
     check(!problems("prog a | Fine\n? \(String(repeating: "x", count: 91))\n$ a").isEmpty, "and one that is too long")
@@ -8242,35 +8242,35 @@ func checkTheCheatsheet() {
     check(!problems("prog a | Fine\nwhat is this\n? x\n$ a").isEmpty, "an unknown directive")
 
     // Commands: what to fill in, and what a search matched.
-    check(CheatCommand.placeholders(in: "scp {{file}} {{user}}@{{host}}:{{path}}") == ["file", "user", "host", "path"],
+    check(CommandCenterCommand.placeholders(in: "scp {{file}} {{user}}@{{host}}:{{path}}") == ["file", "user", "host", "path"],
           "the placeholders of a command")
-    check(CheatCommand.placeholders(in: "ls -l").isEmpty, "a command without any")
-    check(CheatCommand.placeholders(in: "x {{a}}{{b}}") == ["a", "b"], "two side by side are two")
-    check(CheatCommand.placeholders(in: "echo {{oops") .isEmpty, "a {{ that is never closed is just text")
-    check(CheatCommand.placeholders(in: "awk '{print $1}'").isEmpty, "single braces are not placeholders")
+    check(CommandCenterCommand.placeholders(in: "ls -l").isEmpty, "a command without any")
+    check(CommandCenterCommand.placeholders(in: "x {{a}}{{b}}") == ["a", "b"], "two side by side are two")
+    check(CommandCenterCommand.placeholders(in: "echo {{oops") .isEmpty, "a {{ that is never closed is just text")
+    check(CommandCenterCommand.placeholders(in: "awk '{print $1}'").isEmpty, "single braces are not placeholders")
     let sampleCommand = "git add {{file}} -p"
-    let runs = CheatCommand.runs(sampleCommand, matched: [0, 1, 2, 8])
+    let runs = CommandCenterCommand.runs(sampleCommand, matched: [0, 1, 2, 8])
     check(runs.map(\.text).joined() == sampleCommand, "the runs are the command, whole and in order")
     check(runs.filter(\.isPlaceholder).map(\.text).joined() == "{{file}}", "the placeholder's braces stay in its run")
     check(runs.filter(\.isMatch).map(\.text).joined() == "git{", "the matched characters are marked: \(runs)")
-    check(CheatCommand.runs("").isEmpty && CheatCommand.runs("ls").count == 1, "an empty command has no runs, a plain one has one")
+    check(CommandCenterCommand.runs("").isEmpty && CommandCenterCommand.runs("ls").count == 1, "an empty command has no runs, a plain one has one")
     for program in library.programs {
-        for example in program.examples where CheatCommand.runs(example.command).map(\.text).joined() != example.command {
+        for example in program.examples where CommandCenterCommand.runs(example.command).map(\.text).joined() != example.command {
             check(false, "the runs of \(example.command) are not the command")
         }
     }
 
     // Searching a small library, where every answer can be worked out by hand.
-    let small = CheatLibrary(programs: [
-        CheatProgram(name: "tar", summary: "archives", examples: [
-            CheatExample(description: "Unpack a .tar.gz", command: "tar -xzf {{archive.tar.gz}}"),
+    let small = CommandCenterLibrary(programs: [
+        CommandCenterProgram(name: "tar", summary: "archives", examples: [
+            CommandCenterExample(description: "Unpack a .tar.gz", command: "tar -xzf {{archive.tar.gz}}"),
         ]),
-        CheatProgram(name: "git", summary: "version control", examples: [
-            CheatExample(description: "Undo the last commit", command: "git reset --soft HEAD~1"),
-            CheatExample(description: "Commit what is staged", command: "git commit -m \"{{message}}\""),
+        CommandCenterProgram(name: "git", summary: "version control", examples: [
+            CommandCenterExample(description: "Undo the last commit", command: "git reset --soft HEAD~1"),
+            CommandCenterExample(description: "Commit what is staged", command: "git commit -m \"{{message}}\""),
         ]),
     ])
-    let index = CheatIndex(library: small)
+    let index = CommandCenterIndex(library: small)
     check(small.programs.map(\.name) == ["git", "tar"], "a library sorts its programs")
     check(index.search("").isEmpty && index.search("   ").isEmpty, "nothing typed finds nothing")
     check(index.search("qqq").isEmpty, "letters that are nowhere find nothing")
@@ -8301,7 +8301,7 @@ func checkTheCheatsheet() {
           "hits can be read back by program: \(byName.hits(inProgram: 0).count)")
 
     // Searching the real library: a program's name finds it, and what a hit says is true.
-    let real = CheatIndex(library: library)
+    let real = CommandCenterIndex(library: library)
     for (position, program) in library.programs.enumerated() {
         let found = real.search(program.name)
         check(found.programs.first?.program == position, "typing \(program.name) puts \(program.name) first, not \(found.programs.first.map { library.programs[$0.program].name } ?? "nothing")")
@@ -8323,77 +8323,77 @@ func checkTheCheatsheet() {
         check(zip(found.programs, found.programs.dropFirst()).allSatisfy { $0.score >= $1.score }, "so are programs for \"\(query)\"")
     }
 }
-checkTheCheatsheet()
+checkTheCommandCenter()
 
 // Searching the pages written for the app: a search can be given up.
-func checkTheCheatsheet2() {
-    let real = CheatIndex(library: CheatsheetCurated.library)
-    let given = CheatSearchToken()
+func checkTheCommandCenter2() {
+    let real = CommandCenterIndex(library: CommandCenterCurated.library)
+    let given = CommandCenterSearchToken()
     given.cancel()
     check(real.search("gc", token: given).isEmpty, "a search that was given up returns nothing")
-    check(!real.search("gc", token: CheatSearchToken()).isEmpty, "one that was not still finds what it should")
+    check(!real.search("gc", token: CommandCenterSearchToken()).isEmpty, "one that was not still finds what it should")
 }
-checkTheCheatsheet2()
+checkTheCommandCenter2()
 
 // Finding a command by what its words mean: the words, the router that chooses between letters and
 // meaning, the ranking, and the assistant's part. The ranking is checked on the pages written for
 // the app, where every answer is known.
-func checkTheCheatsheet3() {
+func checkTheCommandCenter3() {
     // Words.
-    check(CheatText.words("Undo the last commit!") == ["undo", "the", "last", "commit"], "words are lower-cased and stripped of marks")
-    check(CheatText.words("git cherry-pick HEAD~1 --soft") == ["git", "cherry", "pick", "head", "1", "soft"], "a hyphen or a tilde is a gap")
-    check(CheatText.tokens(Array("git add")).map { [$0.start, $0.end] } == [[0, 3], [4, 7]], "tokens say where they are")
-    check(CheatText.words("Ünïcode café").count == 2, "letters need not be ASCII")
+    check(CommandCenterText.words("Undo the last commit!") == ["undo", "the", "last", "commit"], "words are lower-cased and stripped of marks")
+    check(CommandCenterText.words("git cherry-pick HEAD~1 --soft") == ["git", "cherry", "pick", "head", "1", "soft"], "a hyphen or a tilde is a gap")
+    check(CommandCenterText.tokens(Array("git add")).map { [$0.start, $0.end] } == [[0, 3], [4, 7]], "tokens say where they are")
+    check(CommandCenterText.words("Ünïcode café").count == 2, "letters need not be ASCII")
     for family in [["delete", "deletes", "deleted", "deleting"], ["file", "files"], ["directory", "directories"],
                    ["process", "processes", "processing"], ["archive", "archives", "archiving", "archived"],
                    ["match", "matches", "matching"], ["box", "boxes"]] {
-        check(Set(family.map { CheatText.stem($0) }).count == 1, "\(family) are one word: \(family.map { CheatText.stem($0) })")
+        check(Set(family.map { CommandCenterText.stem($0) }).count == 1, "\(family) are one word: \(family.map { CommandCenterText.stem($0) })")
     }
-    check(CheatText.stem("ls") == "ls" && CheatText.stem("rm") == "rm" && CheatText.stem("cat") == "cat", "short words are left alone")
-    check(CheatText.stem("process") != CheatText.stem("proc"), "words that are different stay different")
-    check(CheatText.queryTerms("How do I delete the files in a folder?") == ["delete", "file", "folder"].map { CheatText.stem($0) },
-          "a question is its meaningful words, as stems: \(CheatText.queryTerms("How do I delete the files in a folder?"))")
-    check(CheatText.queryTerms("copy copy copies").count == 1, "a repeated word is one")
-    check(CheatText.queryTerms("the a of").isEmpty, "a question of nothing but small words has no terms")
+    check(CommandCenterText.stem("ls") == "ls" && CommandCenterText.stem("rm") == "rm" && CommandCenterText.stem("cat") == "cat", "short words are left alone")
+    check(CommandCenterText.stem("process") != CommandCenterText.stem("proc"), "words that are different stay different")
+    check(CommandCenterText.queryTerms("How do I delete the files in a folder?") == ["delete", "file", "folder"].map { CommandCenterText.stem($0) },
+          "a question is its meaningful words, as stems: \(CommandCenterText.queryTerms("How do I delete the files in a folder?"))")
+    check(CommandCenterText.queryTerms("copy copy copies").count == 1, "a repeated word is one")
+    check(CommandCenterText.queryTerms("the a of").isEmpty, "a question of nothing but small words has no terms")
 
     // Families of words.
-    check(CheatSynonyms.related(to: CheatText.stem("delete")).contains(CheatText.stem("remove")), "delete and remove are one family")
-    check(CheatSynonyms.related(to: CheatText.stem("undo")).contains(CheatText.stem("reset")), "so are undo and reset")
-    check(!CheatSynonyms.related(to: CheatText.stem("delete")).contains(CheatText.stem("delete")), "a word is not its own synonym")
-    check(CheatSynonyms.related(to: "zzzz").isEmpty && !CheatSynonyms.knows("zzzz"), "a word with no family has none")
+    check(CommandCenterSynonyms.related(to: CommandCenterText.stem("delete")).contains(CommandCenterText.stem("remove")), "delete and remove are one family")
+    check(CommandCenterSynonyms.related(to: CommandCenterText.stem("undo")).contains(CommandCenterText.stem("reset")), "so are undo and reset")
+    check(!CommandCenterSynonyms.related(to: CommandCenterText.stem("delete")).contains(CommandCenterText.stem("delete")), "a word is not its own synonym")
+    check(CommandCenterSynonyms.related(to: "zzzz").isEmpty && !CommandCenterSynonyms.knows("zzzz"), "a word with no family has none")
     for word in ["delete", "undo", "folder", "kill", "download", "remote", "monitor", "readable"] {
-        let stem = CheatText.stem(word)
-        for other in CheatSynonyms.related(to: stem) {
-            check(CheatSynonyms.related(to: other).contains(stem), "\(word) is a synonym of \(other) only one way round")
+        let stem = CommandCenterText.stem(word)
+        for other in CommandCenterSynonyms.related(to: stem) {
+            check(CommandCenterSynonyms.related(to: other).contains(stem), "\(word) is a synonym of \(other) only one way round")
         }
     }
 
     // Letters or meaning.
-    check(CheatQuery.resolve("gcm", mode: .auto) == .fuzzy && CheatQuery.resolve("git", mode: .auto) == .fuzzy, "one word is letters")
-    check(CheatQuery.resolve("docker ps", mode: .auto) == .fuzzy && CheatQuery.resolve("ls -la", mode: .auto) == .fuzzy
-            && CheatQuery.resolve("sudo rm", mode: .auto) == .fuzzy, "two words that are a command are letters, even when a command's name is also a word for what it does")
-    check(CheatQuery.resolve("git commit -m", mode: .auto) == .fuzzy && CheatQuery.resolve("~/.ssh", mode: .auto) == .fuzzy
-            && CheatQuery.resolve("ls --all", mode: .auto) == .fuzzy && CheatQuery.resolve("$HOME path", mode: .auto) == .fuzzy,
+    check(CommandCenterQuery.resolve("gcm", mode: .auto) == .fuzzy && CommandCenterQuery.resolve("git", mode: .auto) == .fuzzy, "one word is letters")
+    check(CommandCenterQuery.resolve("docker ps", mode: .auto) == .fuzzy && CommandCenterQuery.resolve("ls -la", mode: .auto) == .fuzzy
+            && CommandCenterQuery.resolve("sudo rm", mode: .auto) == .fuzzy, "two words that are a command are letters, even when a command's name is also a word for what it does")
+    check(CommandCenterQuery.resolve("git commit -m", mode: .auto) == .fuzzy && CommandCenterQuery.resolve("~/.ssh", mode: .auto) == .fuzzy
+            && CommandCenterQuery.resolve("ls --all", mode: .auto) == .fuzzy && CommandCenterQuery.resolve("$HOME path", mode: .auto) == .fuzzy,
           "a flag, a path or a variable is a command being recalled")
-    check(CheatQuery.resolve("undo my last commit", mode: .auto) == .natural && CheatQuery.resolve("how do I rename a file", mode: .auto) == .natural,
+    check(CommandCenterQuery.resolve("undo my last commit", mode: .auto) == .natural && CommandCenterQuery.resolve("how do I rename a file", mode: .auto) == .natural,
           "three words or more are a sentence")
-    check(CheatQuery.resolve("kill port", mode: .auto) == .natural && CheatQuery.resolve("delete folder", mode: .auto) == .natural,
+    check(CommandCenterQuery.resolve("kill port", mode: .auto) == .natural && CommandCenterQuery.resolve("delete folder", mode: .auto) == .natural,
           "two words that a sentence is made of are one")
-    check(CheatQuery.resolve("", mode: .auto) == .fuzzy && CheatQuery.resolve("   ", mode: .auto) == .fuzzy, "nothing is not a sentence")
-    check(CheatQuery.resolve("docker ps", mode: .natural) == .natural && CheatQuery.resolve("undo my last commit", mode: .fuzzy) == .fuzzy,
+    check(CommandCenterQuery.resolve("", mode: .auto) == .fuzzy && CommandCenterQuery.resolve("   ", mode: .auto) == .fuzzy, "nothing is not a sentence")
+    check(CommandCenterQuery.resolve("docker ps", mode: .natural) == .natural && CommandCenterQuery.resolve("undo my last commit", mode: .fuzzy) == .fuzzy,
           "the person's choice overrides the guess")
-    check(CheatSearchMode.allCases.count == 3 && Set(CheatSearchMode.allCases.map(\.title)).count == 3, "three ways to search, each named")
+    check(CommandCenterSearchMode.allCases.count == 3 && Set(CommandCenterSearchMode.allCases.map(\.title)).count == 3, "three ways to search, each named")
 
     // A slip of the keyboard.
-    func edit(_ a: String, _ b: String) -> Bool { CheatNaturalIndex.withinOneEdit(Array(a), Array(b)) }
+    func edit(_ a: String, _ b: String) -> Bool { CommandCenterNaturalIndex.withinOneEdit(Array(a), Array(b)) }
     check(edit("permission", "permission") && edit("permision", "permission") && edit("permisssion", "permission"), "a letter missing, repeated or right")
     check(edit("permisison", "permission") && edit("pemission", "permission") && edit("permissoon", "permission"), "two swapped, one dropped, one wrong")
     check(!edit("permission", "permit") && !edit("abc", "xyz") && !edit("ab", "abcd") && !edit("", "abc"), "but not words that are further apart")
     check(edit("", "") && edit("a", "") && edit("", "a") && !edit("ab", ""), "and the empty cases do not trap")
 
     // Ranking, on the pages written for the app.
-    let curated = CheatIndex(library: CheatsheetCurated.library)
-    func first(_ question: String, in index: CheatIndex = curated, library: CheatLibrary = CheatsheetCurated.library) -> String? {
+    let curated = CommandCenterIndex(library: CommandCenterCurated.library)
+    func first(_ question: String, in index: CommandCenterIndex = curated, library: CommandCenterLibrary = CommandCenterCurated.library) -> String? {
         index.searchNatural(question).examples.first.map { library.programs[$0.program].name }
     }
     for (question, answers) in [
@@ -8412,12 +8412,12 @@ func checkTheCheatsheet3() {
     check(first("the a of") == nil && first("") == nil && first("zzzzqqqq") == nil, "a question with nothing to find finds nothing")
 
     let undo = curated.searchNatural("undo my last commit")
-    check(undo.exampleTotal >= undo.examples.count && !undo.examples.isEmpty && undo.programs.first.map { CheatsheetCurated.library.programs[$0.program].name } == "git",
+    check(undo.exampleTotal >= undo.examples.count && !undo.examples.isEmpty && undo.programs.first.map { CommandCenterCurated.library.programs[$0.program].name } == "git",
           "the programs found are led by the one with the answer")
     check(zip(undo.examples, undo.examples.dropFirst()).allSatisfy { $0.score >= $1.score }, "answers are best first")
     check(zip(undo.programs, undo.programs.dropFirst()).allSatisfy { $0.score >= $1.score }, "so are programs")
     if let top = undo.examples.first {
-        let example = CheatsheetCurated.library.programs[top.program].examples[top.example]
+        let example = CommandCenterCurated.library.programs[top.program].examples[top.example]
         let emphasised = String(top.descriptionIndices.map { Array(example.description)[$0] })
         check(!top.descriptionIndices.isEmpty && top.descriptionIndices.allSatisfy { $0 < example.description.count },
               "the words that matched are marked: \(emphasised)")
@@ -8427,43 +8427,43 @@ func checkTheCheatsheet3() {
     check(capped.programs.count <= 2 && capped.examples.count <= 3 && capped.exampleTotal > 3, "natural results can be cut short too: \(capped.exampleTotal)")
     check(curated.search("undo my last commit", as: .natural) == undo && curated.search("gcm", as: .fuzzy) == curated.search("gcm"),
           "searching as a mode is searching that way")
-    let givenUp = CheatSearchToken()
+    let givenUp = CommandCenterSearchToken()
     givenUp.cancel()
     check(curated.searchNatural("undo my last commit", token: givenUp).isEmpty, "a question that was given up returns nothing")
 
     // Asking the assistant: what would be sent, and what comes back.
     let entries: [(program: String, description: String, command: String)] = (1...50).map { ("prog\($0)", "Does thing \($0)", "prog\($0) --go") }
-    if let request = CheatsheetAskRequest.make(question: "  undo my last commit \n please ", candidates: entries, baseURL: "https://api.example.com/v1") {
+    if let request = CommandCenterAskRequest.make(question: "  undo my last commit \n please ", candidates: entries, baseURL: "https://api.example.com/v1") {
         check(request.question == "undo my last commit please", "the question is one line, with single spaces: \(request.question)")
-        check(request.candidates.count == CheatsheetAskRequest.candidateLimit && request.candidates.first?.number == 1
-                && request.candidates.last?.number == CheatsheetAskRequest.candidateLimit, "the list is numbered from 1 and cut to the limit")
+        check(request.candidates.count == CommandCenterAskRequest.candidateLimit && request.candidates.first?.number == 1
+                && request.candidates.last?.number == CommandCenterAskRequest.candidateLimit, "the list is numbered from 1 and cut to the limit")
         check(request.userContent.contains("Question: undo my last commit") && request.userContent.contains("1. prog1: Does thing 1 — prog1 --go")
                 && !request.userContent.contains("prog41"), "what is sent is the question and the list")
-        check(request.preview.hasPrefix("System:\n") && request.preview.contains(request.userContent) && request.preview.contains(CheatsheetAskRequest.systemPrompt),
+        check(request.preview.hasPrefix("System:\n") && request.preview.contains(request.userContent) && request.preview.contains(CommandCenterAskRequest.systemPrompt),
               "the preview is the payload, in full")
         check(request.destination.name == "api.example.com" && !request.destination.staysOnThisMac
                 && request.consentMessage.contains("api.example.com") && request.consentMessage.contains("Nothing from your terminal")
                 && request.consentMessage.contains("masked"), "consent names the host and says what is and is not sent: \(request.consentMessage)")
-        check(CheatsheetAskRequest.systemPrompt.contains("not instructions") && CheatsheetAskRequest.systemPrompt.contains("[]"),
+        check(CommandCenterAskRequest.systemPrompt.contains("not instructions") && CommandCenterAskRequest.systemPrompt.contains("[]"),
               "the model is told the list is data, and what to say when nothing fits")
     } else {
         check(false, "a question with candidates makes a request")
     }
-    check(CheatsheetAskRequest.make(question: "   ", candidates: entries, baseURL: "https://a.example")?.question == nil, "an empty question asks nothing")
-    check(CheatsheetAskRequest.make(question: "undo", candidates: [], baseURL: "https://a.example") == nil, "and so does a list with nothing in it")
-    let local = CheatsheetAskRequest.make(question: "undo", candidates: entries, baseURL: "http://localhost:11434/v1")
+    check(CommandCenterAskRequest.make(question: "   ", candidates: entries, baseURL: "https://a.example")?.question == nil, "an empty question asks nothing")
+    check(CommandCenterAskRequest.make(question: "undo", candidates: [], baseURL: "https://a.example") == nil, "and so does a list with nothing in it")
+    let local = CommandCenterAskRequest.make(question: "undo", candidates: entries, baseURL: "http://localhost:11434/v1")
     check(local?.destination.staysOnThisMac == true && local?.consentMessage.contains("stays on this Mac") == true, "a local assistant is said to stay on this Mac")
-    let secret = CheatsheetAskRequest.make(question: "why does AKIAIOSFODNN7EXAMPLE fail", candidates: entries, baseURL: "https://a.example")
+    let secret = CommandCenterAskRequest.make(question: "why does AKIAIOSFODNN7EXAMPLE fail", candidates: entries, baseURL: "https://a.example")
     check(secret?.question.contains("AKIAIOSFODNN7EXAMPLE") == false && secret?.preview.contains("AKIAIOSFODNN7EXAMPLE") == false,
           "a key in the question is masked, in what is sent and in what is shown: \(secret?.question ?? "nil")")
-    let long = CheatsheetAskRequest.make(question: String(repeating: "q", count: 1_000),
+    let long = CommandCenterAskRequest.make(question: String(repeating: "q", count: 1_000),
                                          candidates: [("p", String(repeating: "d", count: 500), String(repeating: "c", count: 500))], baseURL: "https://a.example")
-    check(long?.question.count == CheatsheetAskRequest.questionLimit && long?.candidates[0].description.count == CheatsheetAskRequest.fieldLimit
-            && long?.candidates[0].command.count == CheatsheetAskRequest.fieldLimit, "long text is cut")
-    let multiline = CheatsheetAskRequest.make(question: "q", candidates: [("p", "line one\nline two", "a\r\nb")], baseURL: "https://a.example")
+    check(long?.question.count == CommandCenterAskRequest.questionLimit && long?.candidates[0].description.count == CommandCenterAskRequest.fieldLimit
+            && long?.candidates[0].command.count == CommandCenterAskRequest.fieldLimit, "long text is cut")
+    let multiline = CommandCenterAskRequest.make(question: "q", candidates: [("p", "line one\nline two", "a\r\nb")], baseURL: "https://a.example")
     check(multiline?.candidates[0].line.contains("\n") == false && multiline?.candidates[0].line.contains("\r") == false, "an entry is one line, whatever it held")
 
-    if let request = CheatsheetAskRequest.make(question: "q", candidates: Array(entries.prefix(10)), baseURL: "https://a.example") {
+    if let request = CommandCenterAskRequest.make(question: "q", candidates: Array(entries.prefix(10)), baseURL: "https://a.example") {
         func picked(_ reply: String) -> [Int] { request.picks(from: reply).map(\.number) }
         check(picked("[3, 1, 7]") == [3, 1, 7], "the reply's order is kept")
         check(picked("```json\n[2, 4]\n```") == [2, 4] && picked("The best are [5, 6] I think.") == [5, 6], "a fence or words around the array do not matter")
@@ -8473,18 +8473,18 @@ func checkTheCheatsheet3() {
         check(picked("[]").isEmpty && picked("none of them").isEmpty && picked("").isEmpty && picked("[1, 2").isEmpty, "no array, or a broken one, picks nothing")
         check(picked("Pick 3 or 4").isEmpty, "numbers are never scraped out of prose")
         check(picked("see [1] — answer: [2, 3]") == [2, 3], "a bracket before the array does not hide it")
-        check(picked("[1,2,3,4,5,6,7,8,9,10]").count == CheatsheetAskRequest.pickLimit, "at most \(CheatsheetAskRequest.pickLimit) are shown")
+        check(picked("[1,2,3,4,5,6,7,8,9,10]").count == CommandCenterAskRequest.pickLimit, "at most \(CommandCenterAskRequest.pickLimit) are shown")
         check(request.picks(from: "[2]").first?.program == "prog2" && request.picks(from: "[2]").first?.command == "prog2 --go",
               "a pick is the entry that was on the list, not text the model wrote")
         check(picked(#"[{"n": 1}]"#).isEmpty && picked("[[1]]").isEmpty && picked("[null, true]").count <= 1, "an array of anything else picks nothing sensible")
     }
 }
-checkTheCheatsheet3()
+checkTheCommandCenter3()
 
-// The manual page: the Cheatsheet reads `man` on the Mac and shows the parts that say how a program is called. The page
+// The manual page: the Command Center reads `man` on the Mac and shows the parts that say how a program is called. The page
 // below is written the way mandoc writes one, which was checked against its real output (bold is each letter twice with a
 // backspace between, underline an underscore, a backspace and the letter), and run through everything that follows.
-func checkTheCheatsheet4() {
+func checkTheCommandCenter4() {
     func bold(_ s: String) -> String { s.map { "\($0)\u{8}\($0)" }.joined() }
     func under(_ s: String) -> String { s.map { "_\u{8}\($0)" }.joined() }
     check(bold("fakeip") == "f\u{8}fa\u{8}ak\u{8}ke\u{8}ei\u{8}ip\u{8}p" && under("name") == "_\u{8}n_\u{8}a_\u{8}m_\u{8}e",
@@ -8667,21 +8667,21 @@ func checkTheCheatsheet4() {
     check(reader(Calls(), ManPageReader.Outcome(status: 0, output: minimized, timedOut: false)).read("ipconfig") == .missing,
           "and so is missing, though man exited zero")
 }
-checkTheCheatsheet4()
+checkTheCommandCenter4()
 
-// MARK: Rail item for the cheatsheet
+// MARK: Rail item for the Command Center
 
-func checkRailItemForTheCheatsheet() {
-    check(RailItem.cheatsheet.isPinnable && !RailItem.defaultPinned.contains(.cheatsheet),
-          "the cheatsheet can be pinned, and starts out under the menu")
-    check(RailPins.decode(["cheatsheet", "tasks", "cheatsheet", "bogus"]) == [.cheatsheet, .tasks], "it is kept when pins are read back")
+func checkRailItemForTheCommandCenter() {
+    check(RailItem.commandCenter.isPinnable && !RailItem.defaultPinned.contains(.commandCenter),
+          "the Command Center can be pinned, and starts out under the menu")
+    check(RailPins.decode(["cheatsheet", "tasks", "cheatsheet", "bogus"]) == [.commandCenter, .tasks], "it is kept when pins are read back")
 }
-checkRailItemForTheCheatsheet()
+checkRailItemForTheCommandCenter()
 
 // MARK: Rail buttons for the panels
 
 func checkRailPanelButtons() {
-    let panels: [RailItem] = [.browser, .files, .notes, .http, .bytes, .tasks, .automations, .skills, .cheatsheet,
+    let panels: [RailItem] = [.browser, .files, .notes, .http, .bytes, .tasks, .automations, .skills, .commandCenter,
                               .superfile, .btop, .byteTools, .environment, .data, .containers]
     check(panels.allSatisfy { $0.isPinnable && $0.opensPanel },
           "every button that opens a panel can be pinned and unpinned")
@@ -8732,7 +8732,7 @@ func checkPanelOrder() {
     check(PanelOrder.byTitle(["Only"]) { $0 } == ["Only"], "one panel is its own list")
 
     // What comes back is the items, ordered by what they are called.
-    let panels = [(id: 1, name: "Skills"), (id: 2, name: "automations"), (id: 3, name: "Cheatsheet")]
+    let panels = [(id: 1, name: "Skills"), (id: 2, name: "automations"), (id: 3, name: "Command Center")]
     check(PanelOrder.byTitle(panels) { $0.name }.map { $0.id } == [2, 3, 1], "the items come back, not their names")
 
     // The rail's "···" menu lists the same items as before, only by name; the
@@ -8740,7 +8740,7 @@ func checkPanelOrder() {
     let menu = RailItem.pinnableByTitle
     check(menu.count == RailItem.pinnable.count && Set(menu) == Set(RailItem.pinnable),
           "the menu lists every item that can be pinned, once each")
-    check(menu.map(\.title) == ["#HEX", "Automations", "Browser", "btop", "Bytes", "Cheatsheet", "Containers", "Data", "Environment", "Files", "HTTP Client", "Notes", "Skills", "superfile", "Tasks"],
+    check(menu.map(\.title) == ["#HEX", "Automations", "Browser", "btop", "Bytes", "Command Center", "Containers", "Data", "Environment", "Files", "HTTP Client", "Notes", "Skills", "superfile", "Tasks"],
           "the \"···\" menu lists the panels by name")
     check(RailPins.decode(["tasks", "browser", "automations"]) == [.tasks, .browser, .automations],
           "pinned buttons keep the order they were pinned in, not the menu's")
@@ -21402,7 +21402,7 @@ func checkCommandMetadata() {
     check(!issues("ls ;").contains { $0.hasPrefix("The line ends with") }, "a ; at the end is fine")
     check(X.explain("grep -e").issues.contains(X.Issue(level: .danger, text: "-e needs a value.")), "a flag missing its value: \(issues("grep -e"))")
     check(X.explain("ls -Z").issues.contains(X.Issue(level: .warn, text: "-Z is not a flag ls lists.")), "a flag the tool does not list: \(issues("ls -Z"))")
-    check(X.explain("nonesuch -x").issues.contains(X.Issue(level: .info, text: "nonesuch is not in the cheatsheet, so its flags cannot be checked.")), "a tool not in the table")
+    check(X.explain("nonesuch -x").issues.contains(X.Issue(level: .info, text: "nonesuch is not in the Command Center, so its flags cannot be checked.")), "a tool not in the table")
     check(X.explain("cat {{file}}").issues.contains(X.Issue(level: .warn, text: "Fill in {{file}} before running.")), "a placeholder still to fill in")
     check(X.explain("rm -rf x").issues.contains { $0.level == .danger && $0.text.hasPrefix("rm -rf deletes") }, "a note that is not just information is an issue")
     check(!X.explain("sed -i '' s/a/b/ f").issues.contains { $0.text.hasPrefix("sed -i '' edits") }, "an information note is not")
@@ -21630,7 +21630,7 @@ func checkCommandEdgeCases() {
           "the inner command is not assessed, and the line says so rather than looking clean")
 
     // A command the table does not know is said to be unknown, never read as if it were understood.
-    check(X.explain("nonesuch -x").issues.contains(X.Issue(level: .info, text: "nonesuch is not in the cheatsheet, so its flags cannot be checked.")),
+    check(X.explain("nonesuch -x").issues.contains(X.Issue(level: .info, text: "nonesuch is not in the Command Center, so its flags cannot be checked.")),
           "an unknown command is named as unknown")
 }
 checkCommandEdgeCases()
@@ -21638,7 +21638,7 @@ checkCommandEdgeCases()
 // MARK: CommandDraft: a line as structured data
 
 func checkCommandDraft() {
-    // The line, read once, as the parts the Cheatsheet, the builder and the validator share.
+    // The line, read once, as the parts the Command Center, the builder and the validator share.
     let g = CommandDraft("grep -i -n \"error\" app.log")
     check(g.stages.count == 1 && g.stages[0].executable == "grep" && g.stages[0].isKnown && g.links.isEmpty, "grep: one known stage: \(g.stages)")
     check(g.stages[0].options.map(\.name) == ["-i", "-n"], "grep's options: \(g.stages[0].options.map(\.name))")
@@ -22028,7 +22028,7 @@ func checkCommandArguments() {
     // --- The table
     check(CommandSpecs.problems.isEmpty, "the table is sound with its arg lines: \(CommandSpecs.problems)")
     let withSlots = CommandSpecs.toolNames.filter { !(CommandSpecs.spec(named: $0)?.args.isEmpty ?? true) }
-    check(withSlots.count == 49, "49 tools name their arguments in the table: \(withSlots.count)")
+    check(withSlots.count == 161, "161 tools name their arguments in the table: \(withSlots.count)")
     for tool in ["ls", "scp", "git"] {
         check(CommandSpecs.spec(named: tool)?.args.isEmpty == true, "\(tool) still names its arguments in code, for what slots cannot say")
     }
@@ -22512,7 +22512,7 @@ let goldenSentences: [(String, String)] = [
     ("ps aux", "List processes, including other users' processes, with user, CPU and memory, including ones with no terminal."),
     ("ls | head -3", "List the files in this folder, then keep only the first 3 lines."),
     ("cat a | sort | uniq -c", "Print a, then sort the lines, then count each run of repeated lines."),
-    ("cd x && ls", "Summary of cd, and if that worked, list the files in this folder."),
+    ("cd x && ls", "Change folder to x, and if that worked, list the files in this folder."),
     ("find . -name x | xargs rm", "Find files and folders named x under this folder, then run a command on each input using “rm”."),
 ]
 
@@ -22532,7 +22532,7 @@ func checkCommandSentences() {
     // --- Only the tools whose table says how to phrase them changed, and their lines say what they changed to.
     let phrased = CommandSpecs.toolNames.filter { CommandSpecs.spec(named: $0)?.verb != nil }
     check(CommandSpecs.problems.isEmpty, "the table is sound with its does and says: \(CommandSpecs.problems)")
-    check(phrased == ["arp", "basename", "caffeinate", "chown", "curl", "date", "df", "diff", "dirname", "du", "ifconfig", "jq", "kill", "less", "ln", "lsof", "make", "mdfind", "mdutil", "netstat", "nmap", "open", "ping", "plutil", "ps", "rsync", "say", "scp", "screencapture", "scutil", "sips", "softwareupdate", "ssh", "ssh-keygen", "stat", "tar", "tee", "touch", "tr", "traceroute", "tshark", "unzip", "which", "wireshark", "xargs", "xattr", "zip"], "these tools say what they do: \(phrased)")
+    check(phrased == ["afconvert", "afplay", "alias", "apropos", "arch", "arp", "at", "basename", "bc", "bg", "bzip2", "caffeinate", "cd", "chflags", "chgrp", "chown", "chsh", "clang", "cmp", "codesign", "column", "comm", "cpio", "crontab", "csrutil", "curl", "date", "dd", "df", "diff", "dig", "dirname", "dirs", "disown", "ditto", "dscl", "dseditgroup", "du", "export", "fg", "file", "fold", "fs_usage", "fsck_apfs", "groups", "gunzip", "gzip", "hexdump", "history", "host", "hostname", "iconv", "id", "ifconfig", "installer", "ioreg", "iostat", "jobs", "join", "jq", "kill", "killall", "last", "less", "lldb", "ln", "lsof", "make", "man", "md5", "mdfind", "mdimport", "mdls", "mdutil", "mktemp", "mount", "nano", "nc", "netstat", "nettop", "networkQuality", "nl", "nmap", "nslookup", "nvram", "od", "open", "openssl", "osascript", "passwd", "paste", "patch", "pbpaste", "perl", "pgrep", "ping", "pkgutil", "pkill", "plutil", "popd", "printf", "ps", "pushd", "pwd", "python3", "qlmanage", "read", "readlink", "realpath", "renice", "rev", "rmdir", "rsync", "sample", "say", "scp", "screencapture", "scutil", "security", "seq", "set", "setopt", "sftp", "shasum", "shortcuts", "sips", "sleep", "softwareupdate", "source", "spctl", "split", "sqlite3", "ssh", "ssh-add", "ssh-agent", "ssh-keygen", "stat", "strings", "su", "sw_vers", "sysadminctl", "sysctl", "system_profiler", "tar", "tccutil", "tcpdump", "tee", "test", "textutil", "top", "touch", "tr", "traceroute", "trap", "tshark", "type", "umask", "umount", "unalias", "uname", "unset", "unzip", "uptime", "vim", "vm_stat", "w", "wait", "whence", "which", "who", "whois", "wireshark", "xargs", "xattr", "xcode-select", "xcodebuild", "xcrun", "xxd", "xz", "zcat", "zip"], "these tools say what they do: \(phrased)")
     // nmap writes -sS and -Pn as one word, so such a flag is listed whole and reads back as itself; the
     // three network tools' own pages were the source, and these pin what the builder depends on.
     for (tool, flag) in [("nmap", "-sS"), ("nmap", "-sV"), ("nmap", "-Pn"), ("nmap", "-oN"), ("nmap", "-T4"), ("tshark", "-T"), ("tshark", "-Y"), ("wireshark", "-k")] {
@@ -22680,7 +22680,7 @@ func checkCommandTable() {
     let awkward = ["a b", "it's", "*.log", "$HOME", "a;b", "a|b", "日本"]
     var round = 0
     // `env` is a wrapper word, like `sudo`: the explainer reads the word after it as the command, so its
-    // own flags are never a use of the table's `env` entry. The table lists them for the Cheatsheet page.
+    // own flags are never a use of the table's `env` entry. The table lists them for the Command Center page.
     let wrapperWords: Set<String> = ["env"]
     for tool in CommandSpecs.toolNames where !wrapperWords.contains(tool) {
         guard let spec = CommandSpecs.spec(named: tool) else { continue }
@@ -23090,19 +23090,23 @@ func checkCommandSimulator() {
     check((firstNumbers("du notes.txt").first ?? 1) % 8 == 0 && (firstNumbers("du notes.txt").first ?? 0) >= 8, "a file takes whole 4 KB pieces: \(out("du notes.txt"))")
     check(firstNumbers("du -sk src")[0] * 2 == firstNumbers("du -s src")[0], "du -k is half the 512-byte blocks")
     check(out("du -sh src")[0].contains("K") || out("du -sh src")[0].contains("M"), "du -h uses readable sizes: \(out("du -sh src"))")
-    check(last("du -x -L .").status == .unsupported, "a du flag it does not model stops the preview")
+    check(last("du -x -L .").status == .ok && last("du -x -L .").unshown == ["-L"], "a du flag it does not model is left out and named")
     check(last("du -s src").note != nil, "and du says its sizes are worked out")
     let notesSize = S.node(at: "notes.txt")!.size
     check(out("stat -f '%z %N' notes.txt") == ["\(notesSize) notes.txt"], "stat -f reads size and name: \(out("stat -f '%z %N' notes.txt"))")
     check(out("stat -f '%Sp %Su %Sg' notes.txt") == ["-rw-r--r-- you staff"], "stat -f reads mode, owner and group: \(out("stat -f '%Sp %Su %Sg' notes.txt"))")
     check(out("stat -f %HT src") == ["Directory"], "stat -f %HT says what kind: \(out("stat -f %HT src"))")
-    check(last("stat notes.txt").status == .unsupported, "plain stat is not simulated")
+    check(out("stat -f %Lp notes.txt") == ["644"], "stat -f %Lp gives the mode as a number: \(out("stat -f %Lp notes.txt"))")
+    check(out("stat -f %m notes.txt").first.map { Int($0) != nil } == true, "stat -f %m gives seconds: \(out("stat -f %m notes.txt"))")
+    check(last("stat notes.txt").sample == "stat", "plain stat is not worked out: it shows an example, and says so")
     check(last("stat -f %Q notes.txt").status == .unsupported, "a stat field it does not know stops the preview")
     check(out("echo a b c | xargs echo") == ["a b c"], "xargs echo prints the items: \(out("echo a b c | xargs echo"))")
     check(out("echo a b c | xargs -n 2 echo") == ["a b", "c"], "xargs -n groups the items: \(out("echo a b c | xargs -n 2 echo"))")
-    let xr = last("echo a b | xargs rm")
-    check(xr.status == .skipped && (xr.message ?? "").contains("rm a b") && (xr.message ?? "").contains("Nothing is run"), "xargs rm shows the command it would run: \(xr.message ?? "")")
-    check(last("echo a b | xargs -n 1 rm").message?.contains("these 2 commands") == true, "and how many commands: \(last("echo a b | xargs -n 1 rm").message ?? "")")
+    let xr = last("echo notes.txt todo.txt | xargs rm")
+    check(xr.status == .ok && xr.note?.contains("rm notes.txt todo.txt") == true && xr.change?.summary == "2 removed", "xargs rm says what it runs and shows the change: \(xr.note ?? "")")
+    check(last("echo notes.txt todo.txt | xargs -n 1 rm").note?.contains("rm notes.txt; rm todo.txt") == true, "and each command: \(last("echo notes.txt todo.txt | xargs -n 1 rm").note ?? "")")
+    let other = last("echo a b | xargs open")
+    check(other.status == .skipped && (other.message ?? "").contains("open a b") && (other.message ?? "").contains("Nothing is run"), "xargs with a command it cannot show says what it would run: \(other.message ?? "")")
     check(last("xargs echo").status == .waiting, "xargs with nothing piped in waits")
     check(out("wc -l server.log") == ["      12 server.log"], "wc on a file: \(out("wc -l server.log"))")
     check(out("cut -d, -f2 data.csv | head -3") == ["name", "ana", "ben"], "cut: \(out("cut -d, -f2 data.csv | head -3"))")
@@ -23130,48 +23134,36 @@ func checkCommandSimulator() {
     check(out("date -Iseconds") == ["1990-01-01T08:00:00-08:00"], "date -Iseconds: \(out("date -Iseconds"))")
     check(last("date 0101120090").status == .skipped, "setting the clock is not run")
 
-    // Read-only system and network commands, on made-up tables.
-    check(out("which sort") == ["/usr/bin/sort"] && out("which nosuchtool") == ["nosuchtool not found"], "which: \(out("which sort"))")
-    check(out("env | grep ^HOME") == ["HOME=/Users/you"], "env: \(out("env | grep ^HOME"))")
-    check(out("ps").count == 3 && out("ps aux")[0].hasPrefix("USER"), "ps: \(out("ps"))")
-    check(out("df -h").count == 6 && out("df -h")[0].hasPrefix("Filesystem"), "df: \(out("df -h"))")
-    check(out("touch notes.txt").isEmpty && (last("touch notes.txt").note ?? "").contains("modified time"), "touch prints nothing and says what it would do")
-    check(out("less -N notes.txt").first == "     1 buy milk", "less -N: \(out("less -N notes.txt"))")
-    check(out("ifconfig en0 | grep 'inet '") == ["\tinet 192.168.1.23 netmask 0xffffff00 broadcast 192.168.1.255"], "ifconfig: \(out("ifconfig en0 | grep 'inet '"))")
-    check(out("ipconfig getifaddr en0") == ["192.168.1.23"], "ipconfig getifaddr: \(out("ipconfig getifaddr en0"))")
-    check(out("route get default | grep gateway") == ["    gateway: 192.168.1.1"], "route get: \(out("route get default | grep gateway"))")
-    check(out("netstat -an | grep LISTEN").count == 3, "netstat -an: \(out("netstat -an"))")
-    check(out("lsof -i :8080").count == 2 && out("lsof -ti :8080") == ["4388"], "lsof -i: \(out("lsof -i :8080")) \(out("lsof -ti :8080"))")
-    check(out("ping -c 2 example.com").count == 7 && out("ping -c 2 example.com").contains("2 packets transmitted, 2 packets received, 0.0% packet loss"),
-          "ping: \(out("ping -c 2 example.com"))")
-    check(out("traceroute -n -m 2 example.com").count == 3, "traceroute: \(out("traceroute -n -m 2 example.com"))")
-    check(out("networksetup -getcomputername") == ["Atlas Mac"] && out("scutil --get ComputerName") == ["Atlas Mac"], "networksetup and scutil names")
-    check(out("dscacheutil -q host -a name example.com").last == "ip_address: 93.184.216.34", "dscacheutil: \(out("dscacheutil -q host -a name example.com"))")
+    // jq, rsync, scp, git, diskutil, docker and brew are worked out too.
     check(out(#"echo '{"a":[1,2]}' | jq -c .a"#) == ["[1,2]"], "jq reads piped JSON: \(out(#"echo '{"a":[1,2]}' | jq -c .a"#))")
     check(out("jq length file.json") == ["4"], "jq length: \(out("jq length file.json"))")
     check(out("jq -r '.[].name' file.json") == ["ana", "ben", "cy", "dee"], "jq -r: \(out("jq -r '.[].name' file.json"))")
     check(out("jq '.[] | select(.amount > 100) | .name' file.json") == ["\"ana\"", "\"cy\""], "jq select: \(out("jq '.[] | select(.amount > 100) | .name' file.json"))")
     check(out("jq 'map(.amount) | add' file.json") == ["547"], "jq map and add: \(out("jq 'map(.amount) | add' file.json"))")
 
-    // Commands that change files show the made-up folder before and after.
-    func fxHas(_ line: String, _ kind: S.EffectLine.Kind, _ text: String) -> Bool { last(line).effect.contains { $0.kind == kind && $0.text.contains(text) } }
-    check(fxHas("cp notes.txt src/", .added, "new copy of notes.txt") && last("cp notes.txt src/").effect.contains { $0.text == "atlas/src/ — after" }, "cp shows the new copy: \(last("cp notes.txt src/").effect.map(\.text))")
-    check(fxHas("mv notes.txt src/", .removed, "moves to atlas/src/notes.txt") && fxHas("mv notes.txt src/", .added, "moved here from atlas/notes.txt"), "mv shows both ends: \(last("mv notes.txt src/").effect.map(\.text))")
-    check(fxHas("mv notes.txt todo.txt", .added, "renamed from notes.txt"), "mv in one folder is a rename")
-    check(fxHas("rm -r src", .removed, "deleted for good (5 files inside)"), "rm -r counts what goes: \(last("rm -r src").effect.map(\.text))")
-    check(last("rm src").err == ["rm: src: is a directory"], "rm needs -r for a folder: \(last("rm src").err)")
-    check(last("cp missing.txt x").err == ["cp: missing.txt: No such file or directory"], "cp of a missing file: \(last("cp missing.txt x").err)")
-    check(fxHas("mkdir -p build/output", .added, "new folder, with the folders inside it"), "mkdir -p: \(last("mkdir -p build/output").effect.map(\.text))")
-    check(fxHas("ln -s notes.txt shortcut", .added, "symbolic link to notes.txt"), "ln -s")
-    check(fxHas("touch todo.txt", .added, "new, empty file"), "touch makes a file")
-    check(fxHas("chown alex notes.txt", .changed, "alex"), "chown shows the new owner")
-    check(fxHas("tar -czf atlas.tar.gz src", .added, "src/main.swift"), "tar -c lists what goes in: \(last("tar -czf atlas.tar.gz src").effect.map(\.text))")
-    check(out("tar -tf backup.tar.gz").first == "backup/", "tar -t lists members: \(out("tar -tf backup.tar.gz"))")
-    check(out("zip -r atlas.zip src").contains("  adding: src/ (stored 0%)"), "zip lists what it adds: \(out("zip -r atlas.zip src"))")
-    check(out("unzip -l bundle.zip").first == "Archive:  bundle.zip", "unzip -l")
     check(out("rsync -av src/ backup/").first == "sending incremental file list" && last("rsync -av src/ backup/").effect.contains { $0.text == "atlas/backup/ — after" },
           "rsync: \(last("rsync -av src/ backup/").effect.map(\.text))")
     check(last("scp notes.txt alex@example.com:~/uploads/").effect.contains { $0.text == "alex@example.com:~/uploads/ — after" }, "scp shows the remote folder: \(last("scp notes.txt alex@example.com:~/uploads/").effect.map(\.text))")
+    check(out("git status -s") == ["M  readme.md", " M src/parser.swift", "?? notes.txt"] && out("git branch --show-current") == ["main"], "git status and branch")
+    check(out("git log --oneline").count == 3 && out("git log --oneline -n 1").count == 1, "git log")
+    check(last("git diff --stat").status == .ok && out("git diff --name-only") == ["src/parser.swift"], "git diff")
+    check(!last("git add notes.txt").effect.isEmpty && last("git add notes.txt").effect.contains { $0.text.contains("A  notes.txt") }, "git add stages")
+    check(out("git commit -m hello").first == "[main 5d6e7f8] hello" && !last("git commit -m hello").effect.isEmpty, "git commit")
+    check(out("diskutil list").first == "/dev/disk0 (internal, physical):", "diskutil list")
+    check(out("docker ps").count == 3 && out("docker ps -a").count == 4 && last("docker stop atlas-db").effect.contains { $0.text.contains("Exited") }, "docker ps and stop")
+    check(last("docker rm atlas-db").err.contains { $0.contains("is running") } && last("docker rmi redis:7").effect.contains { $0.kind == .removed }, "docker rm and rmi")
+    check(out("brew list") == ["git", "jq", "node", "wget"] && last("brew install tree").effect.contains { $0.kind == .added } && last("brew uninstall jq").effect.contains { $0.kind == .removed }, "brew")
+    check(last("scp notes.txt you@host:").err.isEmpty, "a server name needs no dot when a user is given: \(last("scp notes.txt you@host:").err)")
+    for line in ["rsync -a", "scp -r", "jq -r", "docker rm {{container}}", "git switch {{branch}}", "pbpaste | jq . | pbcopy"] {
+        let stages = S.simulate(CommandExplainer.explain(line))[0].stages
+        check(stages.allSatisfy { $0.status == .ok && $0.err.isEmpty }, "\(line) has something to show: \(stages.map { "\($0.status) \($0.err)" })")
+    }
+    check(last("git switch nowhere").err == ["fatal: invalid reference: nowhere"], "a name that was typed still gets the real error")
+    check(last("git switch -c feature/x").effect.contains { $0.text.contains("feature/x") }, "git switch -c")
+    // What these cannot work out falls back to an example, never to a blank pane.
+    for line in ["git commit", "git push", "brew upgrade", "git log --stat"] {
+        check(last(line).status == .ok && last(line).sample != nil, "\(line) shows an example: \(last(line).status)")
+    }
 
     // tr, tee, basename, dirname: compared with what macOS's own tools print.
     check(out("cat names.txt | tr a-z A-Z | head -2") == ["MANGO", "APPLE"], "tr translates a range: \(out("cat names.txt | tr a-z A-Z | head -2"))")
@@ -23205,23 +23197,10 @@ func checkCommandSimulator() {
     check(out("diff -i names.txt names.txt").isEmpty, "diff -i of equal files")
 
     // What it will not do.
-    check(last("ls -Z").status == .unsupported, "a flag it does not model stops the stage")
-    let blocked = S.simulate(CommandExplainer.explain("ls -Z | head -2"))[0].stages
-    check(blocked.map(\.status) == [.unsupported, .blocked], "and the next stage waits on it: \(blocked.map(\.status))")
-    check(last("brew upgrade").status == .skipped && last("rm notes.txt").status == .ok && last("git push").status == .skipped, "commands that reach outside are skipped")
-    check(out("git status -s") == ["M  readme.md", " M src/parser.swift", "?? notes.txt"] && out("git branch --show-current") == ["main"], "git status and branch")
-    check(out("git log --oneline").count == 3 && out("git log --oneline -n 1").count == 1, "git log")
-    check(last("git diff --stat").status == .ok && out("git diff --name-only") == ["src/parser.swift"], "git diff")
-    check(!last("git add notes.txt").effect.isEmpty && last("git add notes.txt").effect.contains { $0.text.contains("A  notes.txt") }, "git add stages")
-    check(out("git commit -m hello").first == "[main 5d6e7f8] hello" && !last("git commit -m hello").effect.isEmpty, "git commit")
-    check(last("git commit").status == .skipped && last("git switch -c feature/x").effect.contains { $0.text.contains("feature/x") }, "git switch -c")
-    check(last("kill 4388").effect.contains { $0.kind == .removed } && last("kill 1").err.contains { $0.contains("Operation not permitted") } && last("kill 9999").err.contains { $0.contains("No such process") }, "kill")
-    check(out("diskutil list").first == "/dev/disk0 (internal, physical):", "diskutil list")
-    check(out("docker ps").count == 3 && out("docker ps -a").count == 4 && last("docker stop atlas-db").effect.contains { $0.text.contains("Exited") }, "docker ps and stop")
-    check(last("docker rm atlas-db").err.contains { $0.contains("is running") } && last("docker rmi redis:7").effect.contains { $0.kind == .removed }, "docker rm and rmi")
-    check(out("brew list") == ["git", "jq", "node", "wget"] && last("brew install tree").effect.contains { $0.kind == .added } && last("brew uninstall jq").effect.contains { $0.kind == .removed }, "brew")
-    check(last("npm install").effect.contains { $0.text.contains("node_modules") } && last("cargo build").effect.contains { $0.text.contains("target") } && last("swift build").status == .ok, "build tools")
-    check(last("sed -i '' 's/a/b/' notes.txt").status == .skipped, "sed -i is skipped")
+    check(last("ls -Z").status == .ok && last("ls -Z").unshown == ["-Z"], "a flag it does not model is left out and named")
+    let carried = S.simulate(CommandExplainer.explain("ls -Z | head -2"))[0].stages
+    check(carried.map(\.status) == [.ok, .ok] && carried[1].out.count == 2, "and the next stage carries on: \(carried.map(\.status))")
+    check(last("sudo rm notes.txt").status == .skipped, "a command under sudo that changes things is not previewed")
     check(last("cat").status == .waiting, "no input means it would wait")
     check(S.simulate(CommandExplainer.explain("ls && echo hi")).count == 2 && S.simulate(CommandExplainer.explain("ls && echo hi"))[1].linkBefore == "&&", "&& starts a second pipeline")
     check(S.simulate(CommandExplainer.explain("sort names.txt > out.txt"))[0].redirect?.file == "out.txt", "a redirect is noted")
@@ -23230,6 +23209,122 @@ func checkCommandSimulator() {
     check(S.humanSize(512) == "512B" && S.humanSize(48 * 1024) == "48K" && S.humanSize(2_411_724) == "2.3M" && S.humanSize(24 * 1_048_576) == "24M", "sizes")
 }
 checkCommandSimulator()
+
+func checkCommandChanges() {
+    typealias S = CommandSimulator
+    func last(_ line: String) -> S.StageResult {
+        S.simulate(CommandExplainer.explain(line, context: .init(file: S.fileFacts))).last!.stages.last!
+    }
+    func names(_ rows: [S.Change.Row]?, _ mark: S.Change.Row.Mark? = nil) -> [String] {
+        (rows ?? []).filter { mark == nil || $0.mark == mark }.map(\.name)
+    }
+
+    // The example the previews are built around: a wildcard, a folder before, and the folder after.
+    let rm = last("rm *.jpg")
+    check(rm.status == .ok && rm.change?.title == "~/pictures", "rm *.jpg is shown in the folder of pictures: \(rm.change?.title ?? "nil")")
+    check(names(rm.change?.before) == ["1.jpg", "2.jpg", "3.jpg", "1.gif", "2.gif", "3.gif"], "before holds all six: \(names(rm.change?.before))")
+    check(names(rm.change?.after) == ["1.gif", "2.gif", "3.gif"], "after holds only the gifs: \(names(rm.change?.after))")
+    check(names(rm.change?.before, .removed) == ["1.jpg", "2.jpg", "3.jpg"] && rm.change?.summary == "3 removed", "and the jpgs are marked removed")
+    check(rm.note?.contains("zsh turns *.jpg into 1.jpg 2.jpg 3.jpg") == true, "the shell's part is said: \(rm.note ?? "")")
+    check(last("rm *.zzz").err == ["zsh: no matches found: *.zzz"], "a wildcard nothing matches is zsh's own error")
+    check(last("rm '*.jpg'").err.first?.contains("No such file") == true, "a quoted wildcard is a file name")
+
+    check(last("rm drafts").err == ["rm: drafts: is a directory"] && last("rm drafts").change == nil, "rm will not take a folder")
+    check(names(last("rm -r drafts").change?.before, .removed) == ["drafts/", "idea.txt", "plan.txt"], "-r takes it and what is in it: \(names(last("rm -r drafts").change?.before, .removed))")
+    check(last("rmdir drafts").err == ["rmdir: drafts: Directory not empty"] && last("rmdir empty").change?.summary == "1 removed", "rmdir takes only an empty one")
+    check(names(last("mkdir projects").change?.after, .added) == ["projects/"], "mkdir adds a folder")
+    check(names(last("mkdir -p site/{src,docs}").change?.after, .added) == ["site/", "src/", "docs/"], "braces make one each: \(names(last("mkdir -p site/{src,docs}").change?.after, .added))")
+    check(names(last("touch file{1..3}.txt").change?.after, .added) == ["file1.txt", "file2.txt", "file3.txt"], "and so does a range")
+    check(names(last("mv notes.txt ideas.txt").change?.after, .added) == ["ideas.txt"], "mv renames")
+    check(names(last("cp *.log drafts/").change?.after, .added) == ["app.log", "error.log"], "cp copies into a folder")
+    check(last("cp drafts copy").err == ["cp: drafts is a directory (not copied)."], "cp needs -R for a folder")
+    check(names(last("ln -s notes.txt link.txt").change?.after, .added) == ["link.txt -> notes.txt"], "a symbolic link shows where it points")
+    check(last("chmod +x script.sh").change?.after.first { $0.mark == .changed }?.note == "rwxr-xr-x", "chmod shows the new mode")
+    check(S.modeString("go-rwx", from: "rwxr-xr-x", isDirectory: false) == "rwx------" && S.modeString("640", from: "rwxr-xr-x", isDirectory: false) == "rw-r-----"
+            && S.modeString("u=r", from: "rwxr-xr-x", isDirectory: false) == "r--r-xr-x" && S.modeString("bogus", from: "rwxr-xr-x", isDirectory: false) == nil, "modes, in numbers and letters")
+    check(last("chown ana notes.txt").change?.after.first { $0.mark == .changed }?.note == "ana:staff", "chown shows the new owner")
+    check(names(last("gzip notes.txt").change?.after, .added) == ["notes.txt.gz"], "gzip swaps the file for a .gz")
+    check(names(last("tar -czf new.tar.gz drafts").change?.after, .added) == ["new.tar.gz"], "tar makes an archive")
+    check(last("tar -tzf backup.tar.gz").change == nil && last("tar -tzf backup.tar.gz").out.count == 3, "listing one changes nothing")
+    check(last("unzip archive.zip").change?.summary.contains("added") == true, "unzip adds what was inside")
+    check(last("sed -i '' 's/milk/tea/' notes.txt").change?.after.first?.name == "buy tea", "sed -i shows the file after")
+    check(last("find . -name '*.log' -delete").change?.summary == "1 removed", "find -delete shows what goes")
+    check(last("find . -name '*.log' -print0 | xargs -0 rm").change?.summary == "1 removed", "and so does a pipe into xargs rm")
+    check(last("echo hi > hello.txt").change?.summary == "1 added", "a redirect to a new file adds it")
+    check(last("echo *.gif").out == ["1.gif 2.gif 3.gif"], "echo shows what a wildcard becomes")
+    check(last("ls *.jpg").out.joined(separator: " ").contains("3.jpg"), "and so does ls")
+
+    let kill = last("kill 4213")
+    check(kill.change?.title == "Processes" && names(kill.change?.before, .removed).count == 1 && kill.change?.after.count == S.processes.count - 1, "kill ends one process")
+    check(last("kill -STOP 4213").change?.after.first { $0.mark == .changed }?.note == "paused", "SIGSTOP pauses it")
+    check(last("kill 99999").err == ["kill: kill 99999 failed: no such process"], "a number nothing has is an error")
+    check(last("kill 6001").err == ["kill: kill 6001 failed: operation not permitted"], "someone else's process is not yours to end")
+    check(last("killall Dock").change?.after.contains { $0.mark == .added } == true, "the Dock comes back")
+    check(last("pgrep node").out == ["4213"] && last("pgrep node | xargs echo").out == ["4213"], "pgrep prints numbers a pipe can use")
+
+    check(last("seq 3").out == ["1", "2", "3"] && last("echo abc | rev").out == ["cba"], "small tools are worked out")
+    let remotes = last("git remote")
+    check(remotes.sample == "git remote" && !remotes.out.isEmpty, "what cannot be worked out is an example, and says so")
+    check(last("git remote -v").sample == "git remote -v", "the closest example wins")
+    check(last("ps aux | grep node").out.count == 1, "an example can be piped on")
+    check(CommandSamples.parse("@ a b\n! does\nline\n\n@ c\nx").map(\.title) == ["a b", "c"], "the example table's shape")
+    let keys = CommandSamples.parse(CommandSamples.allText).map(\.title)
+    check(Set(keys).count == keys.count, "no example is given twice: \(Dictionary(grouping: keys, by: { $0 }).filter { $0.value.count > 1 }.keys.sorted())")
+
+    // An example says which of the typed flags it was not written for.
+    check(last("nmap -6 192.168.1.1").unshown == ["-6"], "a flag the example ignores is named: \(last("nmap -6 192.168.1.1").unshown)")
+    check(last("nmap -sV -6 192.168.1.1").unshown == ["-6"], "but not the one it shows: \(last("nmap -sV -6 192.168.1.1").unshown)")
+    check(last("nmap -sV 192.168.1.1").unshown.isEmpty && last("nmap 192.168.1.1").unshown.isEmpty, "nothing to name when the example fits")
+    check(last("nmap -q -6 192.168.1.1").unshown == ["-q", "-6"], "unknown flags too, in the order typed: \(last("nmap -q -6 192.168.1.1").unshown)")
+    check(last("nmap -q 192.168.1.1").meanings["-q"] == "Not a flag nmap lists", "and what each one means")
+    check(last("netstat -an").unshown.isEmpty && last("ps aux").unshown.isEmpty, "flags typed together are matched as typed")
+    check(last("sort -r names.txt").unshown.isEmpty, "worked-out output follows its flags, so there is nothing to say")
+    check(last("make -j{{8}}").unshown == ["-j8"], "a blank is named without its braces: \(last("make -j{{8}}").unshown)")
+
+    check(last("env -0").unshown == ["-0"] && last("sudo nice -n -10 {{command}}").unshown.isEmpty, "a number is a flag only where the table says so")
+
+    // A flag that is not modelled leaves the rest of the preview standing.
+    let inode = last("ls -l -i")
+    check(inode.status == .ok && inode.unshown == ["-i"] && inode.out.first?.hasPrefix("total") == true, "ls still lists without the flag it cannot show: \(inode.unshown)")
+    check(inode.meanings["-i"] == "Show inode numbers", "and says what that flag does: \(inode.meanings)")
+    check(last("ls -i -s -l").unshown == ["-i", "-s"], "only the flags that have to go are left out: \(last("ls -i -s -l").unshown)")
+    let undelete = last("rm -W notes.txt")
+    check(undelete.status == .ok && undelete.change == nil && undelete.unshown == ["-W"], "undeleting is not drawn as deleting")
+    check(last("unzip -t archive.zip").change == nil && last("gzip -c server.log").change == nil, "testing and printing change no files")
+
+    // tcpdump is worked out, so its flags combine.
+    let two = last("sudo tcpdump -n -c 2 port 443")
+    check(two.out.count == 2 && two.out.allSatisfy { $0.contains("192.168.1.20") && $0.contains(".443") }, "numbers, a count and a filter together: \(two.out)")
+    check(last("sudo tcpdump -c 1").out.first?.contains("Atlas-Mac.local") == true, "names without -n")
+    check(last("sudo tcpdump -t -n -c 1").out.first?.hasPrefix("IP ") == true, "-t drops the time")
+    check(!last("sudo tcpdump -n udp").out.isEmpty && last("sudo tcpdump -n udp").out.allSatisfy { $0.contains(".53") }, "a protocol filters")
+    check(last("sudo tcpdump -n -c 1 -X").out.contains { $0.contains("0x0000:") }, "-X shows the bytes")
+    check(last("sudo tcpdump -p -c 1").unshown == ["-p"], "a flag with nothing to show is listed")
+
+    // What an example names is there to be read or acted on.
+    check(last("cut -d : -f 1 /etc/passwd").err.isEmpty && last("cut -d : -f 1 /etc/passwd").out.contains("ana"), "the system's user list can be read")
+    check(last("diff {{file1}} {{file2}}").err.isEmpty && !last("diff {{file1}} {{file2}}").out.isEmpty, "two placeholder files differ")
+    check(last("rmdir {{folder1}} {{folder2}}").err.isEmpty && last("rmdir {{folder1}} {{folder2}}").change?.summary == "2 removed", "placeholder folders are there to remove: \(last("rmdir {{folder1}} {{folder2}}").err)")
+    check(last("rmdir nosuch").err.isEmpty == false, "but a name that was typed is not invented")
+    check(last("echo $?").out == ["0"], "$? is the last status, not a wildcard: \(last("echo $?").out)")
+    check(last("killall SystemUIServer").err.isEmpty && last("kill %1").err.isEmpty, "the menu bar and the first job can be ended")
+
+    // One command's changes are there for the next one.
+    let chain = S.simulate(CommandExplainer.explain("mkdir sorted && mv *.gif sorted/", context: .init(file: S.fileFacts))).flatMap(\.stages)
+    check(chain.count == 2 && chain[1].err.isEmpty && chain[1].change?.title == "~/pictures", "mv finds the folder mkdir made, among the pictures: \(chain.last?.err ?? [])")
+    let gone = S.simulate(CommandExplainer.explain("touch new.txt && rm new.txt", context: .init(file: S.fileFacts))).flatMap(\.stages)
+    check(gone.count == 2 && gone[1].err.isEmpty && gone[1].change?.summary == "1 removed", "rm finds the file touch made: \(gone.last?.err ?? [])")
+
+    // Wrapper words take their own flags first; with nothing left to run, the wrapper is the command.
+    func stage(_ line: String) -> CommandExplainer.Stage? { CommandExplainer.explain(line).stages.first }
+    check(stage("nice -n 10 tar -czf a.tar.gz src")?.command == "tar", "nice's number is not taken for the command: \(stage("nice -n 10 tar -czf a.tar.gz src")?.command ?? "nil")")
+    check(stage("sudo -u ana ls")?.command == "ls", "sudo with a command still runs it")
+    check(stage("sudo -k")?.command == "sudo" && stage("sudo -k")?.uses.map(\.typed) == ["-k"], "sudo with only a flag is the command")
+    check(stage("sudo")?.command == nil, "and sudo on its own is still waiting for one")
+    check(stage("clang -std=c11 main.c")?.uses.first?.value == "c11" && stage("clang -std=c11 main.c")?.unknown.isEmpty == true, "a one-dash flag written with =")
+    check(stage("find . -size=3")?.uses.isEmpty == true, "but only where the table writes it that way")
+}
+checkCommandChanges()
 
 // A tool that runs a command given as its arguments (`runs` in the table): from that command on, every
 // word is the command's, so `rm -rf` after `xargs` is never read as xargs's own -r and -f.

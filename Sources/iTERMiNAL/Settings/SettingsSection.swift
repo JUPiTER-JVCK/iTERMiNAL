@@ -2,7 +2,7 @@ import SwiftUI
 
 enum SettingsSection: String, CaseIterable, Identifiable {
     case general, appearance, terminal, composer
-    case browser, files, http
+    case browser, commandCenter, files, http
     case connections, security, ai, backup, shortcuts, advanced
 
     var id: String { rawValue }
@@ -16,6 +16,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         // A panel's page goes by the panel's own name and icon, so the two
         // cannot drift apart.
         case .browser: return RailItem.browser.title
+        case .commandCenter: return RailItem.commandCenter.title
         case .files: return RailItem.files.title
         case .http: return RailItem.http.title
         case .connections: return "Connections"
@@ -37,6 +38,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         case .composer: return "The floating command box: size, fill, and which shell it runs."
         case .terminal: return "Colors, font, cursor, scrollback, and rendering."
         case .browser: return "The browser panel's homepage."
+        case .commandCenter: return "Search mode, the Workbench, Ask AI, and the rail button for the Command Center panel."
         case .files: return "What the file browser shows, and the folder it opens on."
         case .http: return "Requests, IP lookup, the site explorer, and downloads for the HTTP client panel."
         case .connections: return "Saved SSH hosts, SSH keys, tunnels, and the machines on your network."
@@ -55,6 +57,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         case .composer: return "text.cursor"
         case .terminal: return "terminal"
         case .browser: return RailItem.browser.icon
+        case .commandCenter: return RailItem.commandCenter.icon
         case .files: return RailItem.files.icon
         case .http: return RailItem.http.icon
         case .connections: return "network"
@@ -81,7 +84,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         var sections: [SettingsSection] {
             switch self {
             case .workspace: return [.general, .appearance, .terminal, .composer]
-            case .panels: return [.browser, .files, .http]
+            case .panels: return [.browser, .commandCenter, .files, .http]
             case .system: return [.connections, .security, .ai, .backup, .shortcuts, .advanced]
             }
         }

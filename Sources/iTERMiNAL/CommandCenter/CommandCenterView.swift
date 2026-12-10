@@ -1,7 +1,7 @@
 import SwiftUI
 import AppKit
 
-/// The Cheatsheet page: programs on the left, and for the one chosen its flags
+/// The Command Center page: programs on the left, and for the one chosen its flags
 /// and the commands people reach for.
 ///
 /// Typing in the search field narrows the list to the programs that match, best
@@ -9,10 +9,10 @@ import AppKit
 /// with their matching letters emphasised. Insert takes a command back to the
 /// terminal and puts it in the composer's input, no further — it is not run, and
 /// any `{{placeholder}}` in it is left for you to fill in.
-struct CheatsheetView: View {
+struct CommandCenterView: View {
     @EnvironmentObject private var settings: AppSettings
     @EnvironmentObject private var workspace: WorkspaceStore
-    @ObservedObject private var cheats = CheatsheetStore.shared
+    @ObservedObject private var commandCenter = CommandCenterStore.shared
     @StateObject private var workbench = WorkbenchModel()
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.appThemeID) private var appThemeID
@@ -24,13 +24,17 @@ struct CheatsheetView: View {
     @State private var expandedSubcommands: Set<String> = []
     @State private var manualOpen: Set<String> = []
     /// The width the page has: a side panel can be much narrower than a window.
-    @State private var width: CGFloat = 1200
+    /// Zero until measured, so the page is not built once for a guess and again for the truth.
+    @State private var width: CGFloat = 0
+    /// Whether the panel has finished sliding in. The Workbench and the Blueprint are the
+    /// costliest parts to build, so they wait for that rather than stall the animation.
+    @State private var settled = false
 
     /// The flag's own column, and the arrow's: the descriptions and the subcommands line up on them.
     private static let flagColumn: CGFloat = 190
     private static let chevronColumn: CGFloat = 16
     private static let blueprintWidth: CGFloat = 380
-    private static let detailTop = "cheatsheet-detail-top"
+    private static let detailTop = "command-center-detail-top"
 
     /// Wide enough for the Blueprint to have a column. When not, the workbench offers it as a mode.
     private var showsBlueprint: Bool { width >= 880 }
@@ -40,7 +44,9 @@ struct CheatsheetView: View {
 
     var body: some View {
         GeometryReader { space in
-            page
+            ZStack(alignment: .topLeading) {
+                if width > 0 { page }
+            }
                 .frame(width: space.size.width, height: space.size.height, alignment: .topLeading)
                 .onAppear { width = space.size.width }
                 .onChange(of: space.size.width) { _, new in width = new }
@@ -71,7 +77,7 @@ struct CheatsheetView: View {
             HStack(alignment: .top, spacing: 0) {
                 WorkbenchDock(model: workbench, theme: theme, accent: settings.accentColor,
                               width: width - (workbench.expanded && showsBlueprint ? Self.blueprintWidth + 1 : 0),
-                              showsBlueprint: showsBlueprint) { text in
+                              showsBlueprint: showsBlueprint, settled: settled) { text in
                     workspace.insertIntoComposer(text)
                 }
                 // The Blueprint stays beside the workbench when the page above it is put away.
@@ -87,7 +93,12 @@ struct CheatsheetView: View {
         .onAppear {
             searchFocused = true
         }
-        .onChange(of: cheats.selectedProgram) { _, _ in
+        .task {
+            // A little longer than `Motion.panel`'s spring.
+            try? await Task.sleep(for: .milliseconds(350))
+            settled = true
+        }
+        .onChange(of: commandCenter.selectedProgram) { _, _ in
             showAllExamples = false
             expandedSubcommands = []
         }
@@ -95,25 +106,27 @@ struct CheatsheetView: View {
         .sheet(isPresented: Binding(
             get: { isConfirming },
             set: { shown in
-                if !shown && isConfirming { cheats.cancelAsk() }
+                if !shown && isConfirming { commandCenter.cancelAsk() }
             }
         )) {
-            CheatsheetAskSheet(cheats: cheats)
+            CommandCenterAskSheet(commandCenter: commandCenter)
         }
     }
 
     private func blueprintColumn(theme: Theme) -> some View {
         ScrollView {
-            BlueprintPanel(model: workbench, theme: theme, accent: settings.accentColor)
-                .padding(16)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            if settled {
+                BlueprintPanel(model: workbench, theme: theme, accent: settings.accentColor)
+                    .padding(16)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
         }
         .frame(width: Self.blueprintWidth)
         .focusSection()
     }
 
     private var isConfirming: Bool {
-        if case .confirming = cheats.ask { return true }
+        if case .confirming = commandCenter.ask { return true }
         return false
     }
 
@@ -124,17 +137,17 @@ struct CheatsheetView: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 6) {
                 StudioSegments(title: "Search by",
-                               options: CheatSearchMode.allCases.map { (value: $0, label: $0.title) },
-                               selection: $cheats.mode,
+                               options: CommandCenterSearchMode.allCases.map { (value: $0, label: $0.title) },
+                               selection: $commandCenter.mode,
                                theme: theme)
                 .help("Letters finds what contains them in order, as fzf does: gitcm finds git commit -m. Words finds what a sentence means: undo my last commit. Auto decides from what you typed.")
                 Button {
-                    cheats.beginAsk(baseURL: settings.assistantBaseURL)
+                    commandCenter.beginAsk(baseURL: settings.assistantBaseURL)
                 } label: {
                     Image(systemName: "sparkles")
                 }
                 .controlSize(.small)
-                .disabled(!cheats.isSearching)
+                .disabled(!commandCenter.isSearching)
                 .accessibilityLabel("Ask AI")
                 .help("Ask the AI assistant to pick from the commands closest to what you typed. You see exactly what would be sent, and where, before anything is.")
             }
@@ -148,8 +161,8 @@ struct CheatsheetView: View {
 
     /// Which way an Auto search went, so it is never a mystery why a result is there.
     private var modeCaption: String? {
-        guard cheats.mode == .auto, cheats.isSearching else { return nil }
-        return cheats.resolvedMode == .natural ? "Matching by meaning" : "Matching letters"
+        guard commandCenter.mode == .auto, commandCenter.isSearching else { return nil }
+        return commandCenter.resolvedMode == .natural ? "Matching by meaning" : "Matching letters"
     }
 
     private func searchField(theme: Theme) -> some View {
@@ -157,7 +170,7 @@ struct CheatsheetView: View {
             Image(systemName: "magnifyingglass")
                 .font(.system(size: 12))
                 .foregroundStyle(theme.textSecondary)
-            TextField("Search or describe a task", text: $cheats.query)
+            TextField("Search or describe a task", text: $commandCenter.query)
                 .textFieldStyle(.plain)
                 .font(.system(size: 13))
                 .focused($searchFocused)
@@ -165,24 +178,24 @@ struct CheatsheetView: View {
                 // Return takes the best match, as in fzf; ↑ ↓ move down the list
                 // of programs, and Esc clears what is typed.
                 .onSubmit {
-                    if let example = cheats.bestExampleInSelection { insert(example) }
+                    if let example = commandCenter.bestExampleInSelection { insert(example) }
                 }
                 .onKeyPress(.upArrow) {
-                    cheats.moveSelection(by: -1)
+                    commandCenter.moveSelection(by: -1)
                     return .handled
                 }
                 .onKeyPress(.downArrow) {
-                    cheats.moveSelection(by: 1)
+                    commandCenter.moveSelection(by: 1)
                     return .handled
                 }
                 .onKeyPress(.escape) {
-                    if cheats.query.isEmpty { return .ignored }
-                    cheats.query = ""
+                    if commandCenter.query.isEmpty { return .ignored }
+                    commandCenter.query = ""
                     return .handled
                 }
-            if !cheats.query.isEmpty {
+            if !commandCenter.query.isEmpty {
                 Button {
-                    cheats.query = ""
+                    commandCenter.query = ""
                 } label: {
                     Image(systemName: "xmark.circle.fill")
                         .font(.system(size: 12))
@@ -206,7 +219,7 @@ struct CheatsheetView: View {
     /// there are none. It is about the words typed, so it goes when they change.
     @ViewBuilder
     private func askPanel(theme: Theme) -> some View {
-        switch cheats.ask {
+        switch commandCenter.ask {
         case .idle, .confirming:
             EmptyView()
         case .preparing:
@@ -219,7 +232,7 @@ struct CheatsheetView: View {
                 ProgressView().controlSize(.small)
                 Text("Asking \(AssistantDestination.describe(baseURL: settings.assistantBaseURL).name)…")
                 Spacer(minLength: 0)
-                Button("Cancel") { cheats.cancelAsk() }
+                Button("Cancel") { commandCenter.cancelAsk() }
                     .controlSize(.small)
             }
         case .notConfigured:
@@ -247,7 +260,7 @@ struct CheatsheetView: View {
                 HStack(spacing: 8) {
                     Image(systemName: "sparkles")
                         .foregroundStyle(theme.textSecondary)
-                    Text(picks.isEmpty ? "The assistant found nothing in the cheatsheet that answers that." : "Picked by the assistant")
+                    Text(picks.isEmpty ? "The assistant found nothing in the Command Center that answers that." : "Picked by the assistant")
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(theme.textPrimary)
                     Spacer(minLength: 0)
@@ -265,12 +278,12 @@ struct CheatsheetView: View {
                         VStack(alignment: .leading, spacing: 10) {
                             ForEach(picks, id: \.number) { pick in
                                 VStack(alignment: .leading, spacing: 4) {
-                                    Button(pick.program) { cheats.selectedProgram = pick.program }
+                                    Button(pick.program) { commandCenter.selectedProgram = pick.program }
                                         .buttonStyle(.link)
                                         .font(.system(size: 11, design: .monospaced))
                                         .help("Open this program")
                                     exampleCard(
-                                        CheatExample(description: pick.description, command: pick.command),
+                                        CommandCenterExample(description: pick.description, command: pick.command),
                                         key: "pick#\(pick.number)",
                                         hit: nil,
                                         theme: theme
@@ -307,7 +320,7 @@ struct CheatsheetView: View {
 
     private var dismissButton: some View {
         Button {
-            cheats.cancelAsk()
+            commandCenter.cancelAsk()
         } label: {
             Image(systemName: "xmark")
         }
@@ -333,7 +346,7 @@ struct CheatsheetView: View {
 
     private func programList(theme: Theme) -> some View {
         Group {
-            if cheats.rows.isEmpty {
+            if commandCenter.rows.isEmpty {
                 VStack(spacing: 6) {
                     Spacer()
                     Text("No program matches")
@@ -346,7 +359,7 @@ struct CheatsheetView: View {
                 ScrollViewReader { proxy in
                     ScrollView {
                         LazyVStack(spacing: 2) {
-                            ForEach(cheats.rows) { row in
+                            ForEach(commandCenter.rows) { row in
                                 programRow(row, theme: theme)
                                     .id(row.name)
                             }
@@ -354,7 +367,7 @@ struct CheatsheetView: View {
                         .padding(.horizontal, 10)
                         .padding(.vertical, 8)
                     }
-                    .onChange(of: cheats.selectedProgram) { _, name in
+                    .onChange(of: commandCenter.selectedProgram) { _, name in
                         if let name { proxy.scrollTo(name) }
                     }
                 }
@@ -362,10 +375,10 @@ struct CheatsheetView: View {
         }
     }
 
-    private func programRow(_ row: CheatsheetStore.Row, theme: Theme) -> some View {
-        let selected = cheats.selectedProgram == row.name
+    private func programRow(_ row: CommandCenterStore.Row, theme: Theme) -> some View {
+        let selected = commandCenter.selectedProgram == row.name
         return Button {
-            cheats.selectedProgram = row.name
+            commandCenter.selectedProgram = row.name
         } label: {
             HStack(spacing: 8) {
                 styled(row.name, matched: row.nameIndices, placeholders: false, base: theme.textPrimary)
@@ -395,7 +408,7 @@ struct CheatsheetView: View {
 
     @ViewBuilder
     private func detail(theme: Theme) -> some View {
-        if let program = cheats.selection {
+        if let program = commandCenter.selection {
             ScrollViewReader { proxy in
                 ScrollView {
                     // Lazy, because a page can have hundreds of examples (git has
@@ -415,7 +428,7 @@ struct CheatsheetView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 // Another program's page starts at its top, not wherever the last one was left.
-                .onChange(of: cheats.selectedProgram) { _, _ in
+                .onChange(of: commandCenter.selectedProgram) { _, _ in
                     proxy.scrollTo(Self.detailTop, anchor: .top)
                 }
             }
@@ -425,8 +438,8 @@ struct CheatsheetView: View {
                 Image(systemName: "text.book.closed")
                     .font(.system(size: 26, weight: .light))
                     .foregroundStyle(theme.textSecondary)
-                if cheats.isSearching {
-                    Text("Nothing matches “\(cheats.trimmedQuery)”")
+                if commandCenter.isSearching {
+                    Text("Nothing matches “\(commandCenter.trimmedQuery)”")
                         .font(.system(size: 14, weight: .medium))
                         .foregroundStyle(theme.textPrimary)
                     Text("Try fewer letters, or part of a program's name.")
@@ -443,7 +456,7 @@ struct CheatsheetView: View {
         }
     }
 
-    private func programHeader(_ program: CheatProgram, theme: Theme) -> some View {
+    private func programHeader(_ program: CommandCenterProgram, theme: Theme) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(program.name)
                 .font(.system(size: 22, weight: .semibold, design: .monospaced))
@@ -490,15 +503,17 @@ struct CheatsheetView: View {
             Text("The same table the composer completes from when you press Tab.")
                 .font(.system(size: 11))
                 .foregroundStyle(theme.textSecondary)
+            // Lazy: some programs have a hundred flags, and building them all holds up
+            // the panel as it opens.
             if !spec.options.isEmpty {
-                VStack(alignment: .leading, spacing: 2) {
+                LazyVStack(alignment: .leading, spacing: 2) {
                     ForEach(spec.options, id: \.display) { entry in
                         flagRow(entry, theme: theme, program: spec.name, inset: spec.hasSubcommands ? Self.chevronColumn : 0)
                     }
                 }
             }
             if spec.hasSubcommands {
-                VStack(alignment: .leading, spacing: 2) {
+                LazyVStack(alignment: .leading, spacing: 2) {
                     ForEach(spec.subcommands, id: \.display) { subcommand in
                         subcommandRow(subcommand, of: spec, theme: theme)
                     }
@@ -623,7 +638,7 @@ struct CheatsheetView: View {
     /// of it. Closed until opened, and only then is it read, so moving down the list of
     /// programs reads nothing.
     @ViewBuilder
-    private func manual(of program: CheatProgram, theme: Theme) -> some View {
+    private func manual(of program: CommandCenterProgram, theme: Theme) -> some View {
         let name = program.name
         VStack(alignment: .leading, spacing: 10) {
             DisclosureGroup(isExpanded: Binding(
@@ -636,15 +651,15 @@ struct CheatsheetView: View {
                 sectionTitle("Manual (from this Mac)", theme: theme)
             }
         }
-        .onChange(of: cheats.selectedProgram) { _, _ in
+        .onChange(of: commandCenter.selectedProgram) { _, _ in
             // A program already opened shows its page at once when it is chosen again.
-            if manualOpen.contains(name) { cheats.loadManual(name) }
+            if manualOpen.contains(name) { commandCenter.loadManual(name) }
         }
     }
 
     @ViewBuilder
     private func manualBody(name: String, theme: Theme) -> some View {
-        switch cheats.manuals[name] {
+        switch commandCenter.manuals[name] {
         case nil, .loading?:
             HStack(spacing: 8) {
                 ProgressView().controlSize(.small)
@@ -697,7 +712,7 @@ struct CheatsheetView: View {
                     .font(.system(size: 12))
                     .foregroundStyle(theme.textSecondary)
                 HStack(spacing: 8) {
-                    Button("Try again") { cheats.loadManual(name) }
+                    Button("Try again") { commandCenter.loadManual(name) }
                         .controlSize(.small)
                     openInTerminalButton(name: name)
                 }
@@ -719,7 +734,7 @@ struct CheatsheetView: View {
     private func setManualOpen(_ name: String, _ open: Bool) {
         if open {
             manualOpen.insert(name)
-            cheats.loadManual(name)
+            commandCenter.loadManual(name)
         } else {
             manualOpen.remove(name)
         }
@@ -733,14 +748,14 @@ struct CheatsheetView: View {
         enum Kind {
             case title(String)
             case heading(String)
-            case card(index: Int, hit: CheatHit?)
+            case card(index: Int, hit: CommandCenterHit?)
         }
 
         let id: String
         let kind: Kind
     }
 
-    private func exampleItems(of program: CheatProgram) -> [ExampleItem] {
+    private func exampleItems(of program: CommandCenterProgram) -> [ExampleItem] {
         var items: [ExampleItem] = []
         func addAll(title: String) {
             items.append(ExampleItem(id: "title:\(title)", kind: .title(title)))
@@ -754,7 +769,7 @@ struct CheatsheetView: View {
             }
         }
 
-        let hits = cheats.hitsInSelection
+        let hits = commandCenter.hitsInSelection
         if hits.isEmpty {
             addAll(title: "Examples")
         } else {
@@ -768,8 +783,8 @@ struct CheatsheetView: View {
     }
 
     @ViewBuilder
-    private func examples(of program: CheatProgram, theme: Theme) -> some View {
-        let hits = cheats.hitsInSelection
+    private func examples(of program: CommandCenterProgram, theme: Theme) -> some View {
+        let hits = commandCenter.hitsInSelection
         LazyVStack(alignment: .leading, spacing: 12) {
             ForEach(exampleItems(of: program)) { item in
                 switch item.kind {
@@ -790,7 +805,7 @@ struct CheatsheetView: View {
         }
     }
 
-    private func exampleCard(_ example: CheatExample, key: String, hit: CheatHit?, theme: Theme) -> some View {
+    private func exampleCard(_ example: CommandCenterExample, key: String, hit: CommandCenterHit?, theme: Theme) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 styled(example.description, matched: hit?.descriptionIndices ?? [], placeholders: false, base: theme.textPrimary)
@@ -826,7 +841,7 @@ struct CheatsheetView: View {
     // MARK: Footer
 
     @ViewBuilder
-    private func footer(for program: CheatProgram, theme: Theme) -> some View {
+    private func footer(for program: CommandCenterProgram, theme: Theme) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text("Written by hand for the versions of these tools that macOS ships. Other systems' versions can differ. The lists of flags and subcommands were written from Apple's manual pages; the Manual section shows the page installed on this Mac.")
         }
@@ -845,11 +860,11 @@ struct CheatsheetView: View {
         }
     }
 
-    private func insert(_ example: CheatExample) {
+    private func insert(_ example: CommandCenterExample) {
         workspace.insertIntoComposer(example.command)
     }
 
-    private func copy(_ example: CheatExample, key: String) {
+    private func copy(_ example: CommandCenterExample, key: String) {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(example.command, forType: .string)
         copiedKey = key
@@ -864,7 +879,7 @@ struct CheatsheetView: View {
     /// bold, and — in a command — each `{{placeholder}}` in italics, in orange,
     /// so what is yours to fill in stands out.
     private func styled(_ text: String, matched: [Int], placeholders: Bool, base: Color) -> Text {
-        CheatCommand.runs(text, matched: matched).reduce(Text("")) { partial, run in
+        CommandCenterCommand.runs(text, matched: matched).reduce(Text("")) { partial, run in
             var piece = Text(run.text)
             if placeholders && run.isPlaceholder {
                 piece = piece.italic().foregroundStyle(Color.orange)
@@ -879,8 +894,8 @@ struct CheatsheetView: View {
 
 /// Shown before a question goes to the assistant: what is asked, where it goes, and
 /// — one click away — every character of it.
-private struct CheatsheetAskSheet: View {
-    @ObservedObject var cheats: CheatsheetStore
+private struct CommandCenterAskSheet: View {
+    @ObservedObject var commandCenter: CommandCenterStore
     @EnvironmentObject private var settings: AppSettings
     @State private var showing = false
 
@@ -889,12 +904,12 @@ private struct CheatsheetAskSheet: View {
             Text("Ask the assistant")
                 .font(.headline)
 
-            Text("It is given your question and the commands this cheatsheet found closest, and chooses among them. It is not asked to write a command. Nothing is sent until you press Ask.")
+            Text("It is given your question and the commands this Command Center found closest, and chooses among them. It is not asked to write a command. Nothing is sent until you press Ask.")
                 .font(.system(size: 11))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
 
-            if case .confirming(let request) = cheats.ask {
+            if case .confirming(let request) = commandCenter.ask {
                 Text(request.consentMessage)
                     .font(.system(size: 12))
                     .fixedSize(horizontal: false, vertical: true)
@@ -920,9 +935,9 @@ private struct CheatsheetAskSheet: View {
 
             HStack {
                 Spacer()
-                Button("Cancel") { cheats.cancelAsk() }
+                Button("Cancel") { commandCenter.cancelAsk() }
                     .keyboardShortcut(.cancelAction)
-                Button("Ask") { cheats.confirmAsk() }
+                Button("Ask") { commandCenter.confirmAsk() }
                     .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)
             }

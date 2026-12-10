@@ -1,6 +1,6 @@
 import Foundation
 
-/// A manual page as the Cheatsheet shows it: read from `man` on this Mac, cleaned of
+/// A manual page as the Command Center shows it: read from `man` on this Mac, cleaned of
 /// the control characters a terminal would have drawn as bold and underline, and cut
 /// down to the parts that tell you how a program is called.
 ///

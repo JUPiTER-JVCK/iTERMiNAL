@@ -814,6 +814,24 @@ enum CommandSpecs {
     sopt config | --local | Use this repository's configuration
     sopt config | -l, --list | Show all settings
     sopt config | -e, --edit | Open the configuration file in an editor
+    opt | --config-env=<name=variable> | Set a configuration value from a variable | kind: text
+    opt | --exec-path | Show or set where git's programs are
+    opt | --html-path | Show where the web documentation is
+    opt | --man-path | Show where the manual pages are
+    opt | --info-path | Show where the Info files are
+    opt | --git-dir=<folder> | Use this .git folder | kind: folder
+    opt | --work-tree=<folder> | Use this folder for the working files | kind: folder
+    opt | --namespace=<name> | Use this namespace | kind: text
+    opt | --no-replace-objects | Ignore replacement refs
+    opt | --no-lazy-fetch | Never fetch missing objects on demand
+    opt | --no-optional-locks | Skip work that needs a lock
+    opt | --no-advice | Hide hints
+    opt | --literal-pathspecs | Treat paths exactly as written
+    opt | --glob-pathspecs | Treat paths as wildcards
+    opt | --noglob-pathspecs | Do not treat paths as wildcards
+    opt | --icase-pathspecs | Match paths ignoring capitals
+    opt | --list-cmds=<groups> | List commands in these groups | kind: text
+    opt | --attr-source=<tree> | Read attributes from this commit | kind: text
 
     # --- files and text ------------------------------------------------------
     cmd ls
@@ -861,6 +879,8 @@ enum CommandSpecs {
     opt | -y | With -t, sort equal times by name in the same order
     opt | -D <format> | Date format for -l (strftime style) | kind: text
     opt | --color=<when> | Colorize: always, auto or never | kind: choice always=colorize-always auto=colorize-on-terminal never=no-colour
+    opt | -% | Mark files that are stored only in the cloud
+    opt | -, | With -l, group digits in file sizes
 
     cmd cp
     arg | What to copy
@@ -877,6 +897,11 @@ enum CommandSpecs {
     opt | -L | With -R, follow every link to a folder
     opt | -P | With -R, copy links as links (the default)
     opt | -x | Stay on the same volume
+    opt | -l | Make hard links instead of copying
+    opt | -N | With -p, do not copy file flags
+    opt | -S | Do not keep the holes in sparse files
+    opt | -s | Make symbolic links instead of copying
+    opt | -X | Leave out extended attributes and resource forks
 
     cmd mv
     arg | What to move
@@ -897,6 +922,7 @@ enum CommandSpecs {
     opt | -I | Ask once before removing more than three files
     opt | -P | Has no effect; kept for compatibility
     opt | -x | Stay on the same volume when removing folders
+    opt | -W | Try to bring back a deleted file (rarely supported)
 
     cmd mkdir
     arg | The folder to make
@@ -912,6 +938,12 @@ enum CommandSpecs {
     opt | -f | Replace an existing destination | says: replacing anything already there
     opt | -i | Ask before replacing | says: asking before replacing
     opt | -v | Show each link as it is made | says: showing each link
+    opt | -F | Replace an existing folder when making the link | risk: careful
+    opt | -L | Hard link to the file a symbolic link points at
+    opt | -P | Hard link to the symbolic link itself
+    opt | -h | Do not follow the target if it is a symbolic link
+    opt | -n | Same as -h
+    opt | -w | Warn if the link will point at nothing
 
     cmd cat
     arg | A file to read
@@ -946,6 +978,8 @@ enum CommandSpecs {
     opt | -w | Count words
     opt | -c | Count bytes
     opt | -m | Count characters
+    opt | --libxo | Print as JSON, XML or HTML
+    opt | -L | Show the length of the longest line
 
     cmd sort
     arg | A file to read
@@ -971,6 +1005,19 @@ enum CommandSpecs {
     opt | -S <size>, --buffer-size=<size> | Use this much memory (for example 1G) | kind: text
     opt | -T <dir>, --temporary-directory=<dir> | Folder for temporary files | kind: folder
     opt | -z, --zero-terminated | Lines end in a zero byte, not a newline
+    opt | --version | Show the version
+    opt | --help | Show help
+    opt | --batch-size=<num> | Merge at most this many files at once
+    opt | --compress-program=<program> | Compress temporary files with this program
+    opt | --random-source=<file> | Take randomness for -R from this file
+    opt | --debug | Show how the keys are being read
+    opt | --parallel=<num> | Use this many threads
+    opt | --files0-from=<file> | Read file names, separated by NUL, from this file
+    opt | --radixsort | Sort with radix sort where possible
+    opt | --mergesort | Sort with merge sort
+    opt | --qsort | Sort with quicksort
+    opt | --heapsort | Sort with heapsort
+    opt | --mmap | Read files by mapping them into memory
 
     cmd diff
     does | compare two files or folders
@@ -982,6 +1029,35 @@ enum CommandSpecs {
     opt | -w | Ignore all white space | says: ignoring all white space
     opt | -b | Ignore changes in the amount of white space | says: ignoring changes in white space
     opt | -i | Ignore upper and lower case | says: ignoring upper and lower case
+    opt | -c | Show changes with three lines of context
+    opt | -e, --ed | Print the changes as an ed script
+    opt | -f, --forward-ed | Like -e, in forward order
+    opt | --help | Show help
+    opt | -n | Print the changes in RCS format
+    opt | --version | Show the version
+    opt | -y, --side-by-side | Show the two files in columns
+    opt | -A <algorithm>, --algorithm=<algorithm> | Choose how differences are found | kind: text
+    opt | -a, --text | Treat every file as text
+    opt | -B, --ignore-blank-lines | Ignore changes that are only blank lines
+    opt | --color=<when> | Colour added and removed lines | kind: text
+    opt | -d, --minimal | Look harder for the smallest difference
+    opt | -F <pattern>, --show-function-line=<pattern> | Show the last line matching this above changes | kind: regex
+    opt | -l, --paginate | Send the output through pr to make pages
+    opt | -p, --show-c-function | Show which function each change is in
+    opt | -T, --initial-tab | Line up text with a tab
+    opt | -t, --expand-tabs | Turn tabs into spaces in the output
+    opt | --changed-group-format=<format> | Format for groups of changed lines | kind: text
+    opt | --ignore-file-name-case | Ignore capitals in file names
+    opt | --no-dereference | Compare links themselves, not their targets
+    opt | --no-ignore-file-name-case | Treat capitals in file names as different
+    opt | --normal | Print the plain diff format
+    opt | --speed-large-files | Does nothing; kept for compatibility
+    opt | --strip-trailing-cr | Ignore Windows line endings
+    opt | --suppress-common-lines | With -y, hide lines that match
+    opt | --tabsize=<number> | How many spaces a tab stands for | kind: number
+    opt | -N, --new-file | Treat a missing file as empty
+    opt | -P, --unidirectional-new-file | Treat a file missing from the first folder as empty
+    opt | -s, --report-identical-files | Also say when files are the same
 
     cmd grep
     arg | The pattern to look for | kind: regex | unless: -e, -f, --regexp=, --file=
@@ -1031,6 +1107,12 @@ enum CommandSpecs {
     opt | -O | With -R, follow links named on the command line | group: Files
     opt | -p | With -R, never follow links | group: Files
     opt | --include-dir=<glob> | Search only folders whose name matches | kind: glob | group: Files
+    opt | --help | Show help
+    opt | -J, --bz2decompress | Search inside bzip2 files
+    opt | --mmap | Read files by mapping them into memory
+    opt | -M, --lzma | Search inside LZMA files
+    opt | -u | Does nothing; kept for compatibility
+    opt | -X, --xz | Search inside xz files
 
     cmd sed
     arg | The edit to apply | unless: -e, -f
@@ -1093,6 +1175,31 @@ enum CommandSpecs {
     opt | -prune | Do not go into a matching folder | place: after-args | group: Act
     opt | -print | Print each match (the default) | place: after-args | group: Act
     opt | -ls | List matches in long format | place: after-args | group: Act
+    opt | -f <folder> | Also search this folder | kind: folder
+    opt | -Bmin <minutes> | Created this many minutes ago | kind: signed-number
+    opt | -Bnewer <file> | Created after this file | kind: file
+    opt | -Btime <days> | Created this many days ago | kind: text
+    opt | -acl | Has an access control list
+    opt | -flags <flags> | Has these file flags | kind: text
+    opt | -gid <group> | Belongs to this group | kind: text
+    opt | -ignore_readdir_race | Do not complain about files that vanish mid-search
+    opt | -ilname <pattern> | Link target matches, ignoring capitals | kind: glob
+    opt | -iwholename <pattern> | Path matches, ignoring capitals | kind: glob
+    opt | -lname <pattern> | Link target matches | kind: glob
+    opt | -mnewer <file> | Modified after this file | kind: file
+    opt | -mount | Stay on the same volume
+    opt | -newermt <date> | Modified after this date | kind: text
+    opt | -noignore_readdir_race | Complain about files that vanish (the default)
+    opt | -noleaf | Ignored; kept for compatibility
+    opt | -quit | Stop searching at once
+    opt | -samefile <file> | Is a hard link to this file | kind: file
+    opt | -sparse | Is a sparse file
+    opt | -uid <user> | Belongs to this user | kind: text
+    opt | -wholename <pattern> | Path matches | kind: glob
+    opt | -xattr | Has extended attributes
+    opt | -xattrname <name> | Has this extended attribute | kind: text
+    opt | -false | Never matches
+    opt | -true | Always matches
 
     cmd tar
     does | work with an archive
@@ -1136,6 +1243,57 @@ enum CommandSpecs {
     opt | -b <blocks>, --block-size=<blocks> | Block size in 512-byte records | kind: number
     opt | --numeric-owner | Use user and group numbers, not names
     opt | --version | Show the version and exit
+    opt | --acls | Keep access control lists
+    opt | -B, --read-full-blocks | Ignored; kept for compatibility
+    opt | --chroot | When extracting, confine tar to this folder
+    opt | --clear-nochange-fflags | Unlock protected files before replacing them
+    opt | --exclude-vcs | Leave out version control folders such as .git
+    opt | --fflags | Keep file flags
+    opt | --format <format> | Archive format, such as ustar or pax | kind: text
+    opt | --gid <id> | Record or apply this group number | kind: number
+    opt | --gname <name> | Record or apply this group name | kind: text
+    opt | --group <name> | Record this group for every file | kind: text
+    opt | -I <file> | Same as -T: read names from this file | kind: file
+    opt | --help | Show help
+    opt | --hfsCompression | Compress extracted files on disk
+    opt | --ignore-zeros | Read joined archives to the end
+    opt | -l, --check-links | Warn if hard links are missing from the archive
+    opt | --lrzip | Compress with lrzip
+    opt | --lzma | Compress with LZMA
+    opt | --lzop | Compress with lzop
+    opt | --mac-metadata | Keep Mac metadata such as ACLs and attributes
+    opt | --newer-mtime <date> | Only files modified after this date | kind: text
+    opt | --newer-than <file> | Only files created after this one | kind: file
+    opt | --newer-mtime-than <file> | Only files modified after this one | kind: file
+    opt | --nodump | Skip files flagged not to be backed up
+    opt | --nopreserveHFSCompression | Do not keep disk compression when extracting
+    opt | --no-acls | Leave out access control lists
+    opt | --no-fflags | Leave out file flags
+    opt | --no-mac-metadata | Leave out Mac metadata
+    opt | --no-read-sparse | Do not look for holes in sparse files
+    opt | --no-safe-writes | Overwrite files directly when extracting
+    opt | --no-same-permissions | Apply your umask to extracted files
+    opt | --no-xattrs | Leave out extended attributes
+    opt | -o | Extracted files belong to you
+    opt | --older <date> | Only files created before this date | kind: text
+    opt | --older-mtime <date> | Only files modified before this date | kind: text
+    opt | --older-than <file> | Only files created before this one | kind: file
+    opt | --older-mtime-than <file> | Only files modified before this one | kind: file
+    opt | --options <options> | Settings for the archive format | kind: text
+    opt | --passphrase <passphrase> | Password for an encrypted archive | kind: text
+    opt | --posix | Same as --format pax
+    opt | -q, --fast-read | Stop after the first match for each name
+    opt | --read-sparse | Record holes in sparse files
+    opt | -S | Extract files as sparse files
+    opt | -s <pattern> | Rename files with a substitution pattern | kind: regex
+    opt | --safe-writes | Replace files in one step when extracting
+    opt | --same-owner | Keep the original owner and group
+    opt | --uid <id> | Record or apply this user number | kind: number
+    opt | --uname <name> | Record or apply this user name | kind: text
+    opt | --owner <name> | Record this owner for every file | kind: text
+    opt | --xattrs | Keep extended attributes
+    opt | -y | Compress with bzip2
+    opt | -Z, --compress, --uncompress | Compress with the old compress format
 
     cmd unzip
     does | unpack a zip archive
@@ -1146,6 +1304,17 @@ enum CommandSpecs {
     opt | -o | Overwrite without asking | says: overwriting without asking
     opt | -n | Never overwrite existing files | says: never overwriting existing files
     opt | -q | Quiet | says: quietly
+    opt | -x <member> | Leave these files out | kind: text
+    opt | -P <password> | Password for encrypted files (others can see it) | kind: text | risk: careful
+    opt | -Z | Behave as zipinfo and describe the archive
+    opt | -c | Print the files to the screen, with their names
+    opt | -f | Update only files that already exist | risk: careful
+    opt | -p | Print the file contents only, for piping
+    opt | -t | Test that the archive is not damaged
+    opt | -T | Date the archive like its newest file
+    opt | -u | Update older files and add new ones | risk: careful
+    opt | -v | List the contents in detail
+    opt | -z | Show only the archive's comment
 
     cmd du
     does | show how much space is used
@@ -1169,6 +1338,7 @@ enum CommandSpecs {
     opt | -n | Skip files marked nodump | says: skipping nodump files
     opt | -r | Report unreadable folders (the default) | says: reporting unreadable folders
     opt | -t <threshold> | Hide entries below this size (negative: above) | kind: text | says: hiding entries below {v}
+    opt | --si | Readable sizes in powers of 1000
 
     cmd df
     does | show free space on disks
@@ -1185,16 +1355,48 @@ enum CommandSpecs {
     opt | -m | Sizes in megabytes | says: in megabytes
     opt | -l | Only local volumes | says: for local volumes only
     opt | -n | Use figures from the last read (do not ask again) | says: using the figures from the last read
+    opt | --libxo | Print as JSON, XML or HTML
+    opt | -c | Add a grand total
+    opt | -I | Leave out the inode counts
+    opt | -t <type> | Only file systems of this type | kind: text
+    opt | -Y | Show each file system's type
+    opt | -, | Group digits with thousands separators
 
     cmd jq
     does | filter JSON
     arg | The jq filter | says: with {v}
     arg | A JSON file | says: from {v}
-    opt | -r | Print strings without quotes | says: printing strings without quotes
-    opt | -c | Compact output, one value per line | says: in compact form
-    opt | -s | Read all the input into one array | says: reading all the input as one array
-    opt | -n | Use null as the input | says: with no input
-    opt | -S | Sort the keys of objects | says: with the keys sorted
+    opt | -r, --raw-output | Print strings without quotes | says: printing strings without quotes
+    opt | -c, --compact-output | Compact output, one value per line | says: in compact form
+    opt | -s, --slurp | Read all the input into one array | says: reading all the input as one array
+    opt | -n, --null-input | Use null as the input | says: with no input
+    opt | -S, --sort-keys | Sort the keys of objects | says: with the keys sorted
+    opt | -R, --raw-input | Read each line as text rather than JSON
+    opt | --raw-output0 | Like -r, ending each result with NUL
+    opt | -j, --join-output | Like -r, with no newline between results
+    opt | -a, --ascii-output | Write non-ASCII characters as escapes
+    opt | -C, --color-output | Colour the output even when piped
+    opt | -M, --monochrome-output | Do not colour the output
+    opt | --tab | Indent with tabs
+    opt | --indent <spaces> | Indent with this many spaces | kind: number
+    opt | --unbuffered | Print each result immediately
+    opt | --stream | Read huge input piece by piece
+    opt | --stream-errors | Report input errors as part of the stream
+    opt | --seq | Use the JSON sequence format
+    opt | -f <file>, --from-file <file> | Read the filter from a file | kind: file
+    opt | -L <folder> | Look for modules in this folder | kind: folder
+    opt | --arg <name> | Make a text variable; the value follows | kind: text
+    opt | --argjson <name> | Make a JSON variable; the value follows | kind: text
+    opt | --slurpfile <name> | Load a JSON file into a variable | kind: text
+    opt | --rawfile <name> | Load a text file into a variable | kind: text
+    opt | --args | The remaining words are text values
+    opt | --jsonargs | The remaining words are JSON values
+    opt | -e, --exit-status | Fail if the last result is false or null
+    opt | -b, --binary | Do not convert line endings
+    opt | -V, --version | Show the version
+    opt | --build-configuration | Show how jq was built
+    opt | -h, --help | Show help
+    opt | --run-tests | Run tests from a file
 
     # --- network and remote --------------------------------------------------
     cmd curl
@@ -1262,6 +1464,184 @@ enum CommandSpecs {
     opt | -z <date>, --time-cond <date> | Only fetch if newer than this date or file | kind: text
     opt | --trace <file> | Save a full trace to a file | kind: file
     opt | --trace-ascii <file> | Save a readable trace to a file | kind: file
+    opt | --abstract-unix-socket <path> | Connect through an abstract Unix socket | kind: text
+    opt | --anyauth | Let curl pick the sign-in method
+    opt | -a, --append | Add to the remote file instead of replacing it
+    opt | --ca-native | Trust the certificates the system trusts
+    opt | --capath <folder> | Trust the certificates in this folder | kind: folder
+    opt | --cert-status | Ask the server to prove its certificate is current
+    opt | --cert-type <type> | Format of your certificate, such as PEM | kind: text
+    opt | --compressed-ssh | Compress data sent over SSH
+    opt | --connect-to <mapping> | Send requests for one host and port to another | kind: text
+    opt | --create-file-mode <mode> | Permissions for files created remotely | kind: text
+    opt | --crlfile <file> | List of revoked certificates | kind: file
+    opt | --data-ascii <data> | Same as -d: send this data | kind: text
+    opt | --delegation <level> | How far the server may act as you | kind: text
+    opt | --disable-eprt | Do not use the newer FTP active commands
+    opt | --disable-epsv | Do not use the newer FTP passive command
+    opt | -q, --disable | Ignore your .curlrc (must be the first flag)
+    opt | --disallow-username-in-url | Fail if the address contains a user name
+    opt | --dns-interface <interface> | Send name lookups through this interface | kind: text
+    opt | --dns-ipv4-addr <address> | Local IPv4 address for name lookups | kind: text
+    opt | --dns-ipv6-addr <address> | Local IPv6 address for name lookups | kind: text
+    opt | --dns-servers <addresses> | Use these name servers | kind: text
+    opt | --doh-cert-status | Check the certificate of the DNS-over-HTTPS server
+    opt | --doh-insecure | Do not verify the DNS-over-HTTPS server | risk: careful
+    opt | --doh-url <url> | Look up names over HTTPS using this server | kind: text
+    opt | --egd-file <file> | Old option with no effect | kind: file
+    opt | --engine <name> | Use this crypto engine | kind: text
+    opt | --etag-compare <file> | Download only if the tag in this file changed | kind: file
+    opt | --etag-save <file> | Save the response's tag to this file | kind: file
+    opt | --expect100-timeout <seconds> | How long to wait before sending the body | kind: number
+    opt | --fail-early | Stop at the first transfer that fails
+    opt | --fail-with-body | Fail on server errors but still show the reply
+    opt | --false-start | Start sending before the secure handshake ends
+    opt | --form-escape | Escape form field names with backslashes
+    opt | --form-string <name=text> | Send a form field exactly as written | kind: text
+    opt | --ftp-account <data> | Account details an FTP server asks for | kind: text
+    opt | --ftp-alternative-to-user <command> | Command to try if FTP sign-in fails | kind: text
+    opt | --ftp-create-dirs | Create missing folders on the server
+    opt | --ftp-method <method> | How to move between FTP folders | kind: text
+    opt | --ftp-pasv | Use passive mode (the default)
+    opt | -P <address>, --ftp-port <address> | Use active FTP, listening on this address | kind: text
+    opt | --ftp-pret | Send PRET before asking for passive mode
+    opt | --ftp-skip-pasv-ip | Ignore the address the FTP server suggests
+    opt | --ftp-ssl-ccc-mode <mode> | How to switch the control channel to plain | kind: text
+    opt | --ftp-ssl-ccc | Drop encryption on commands after signing in
+    opt | --ftp-ssl-control | Encrypt the sign-in but not the files
+    opt | --happy-eyeballs-timeout-ms <ms> | Head start given to IPv6 before trying IPv4 | kind: number
+    opt | --haproxy-protocol | Send a HAProxy header first
+    opt | -h, --help | Show help
+    opt | --hostpubmd5 <hash> | Expected MD5 of the server's key | kind: text
+    opt | --hostpubsha256 <hash> | Expected SHA256 of the server's key | kind: text
+    opt | -0, --http1.0 | Use HTTP 1.0
+    opt | --http2-prior-knowledge | Assume the server speaks HTTP/2
+    opt | --http3-only | Use HTTP/3 or fail
+    opt | --http3 | Try HTTP/3 first
+    opt | --ignore-content-length | Ignore the size the server announces
+    opt | --interface <name> | Send through this network interface | kind: text
+    opt | --ipfs-gateway <url> | Gateway for IPFS addresses | kind: text
+    opt | -j, --junk-session-cookies | Forget session cookies read from a file
+    opt | --keepalive-time <seconds> | Idle time before checking the connection | kind: number
+    opt | --key-type <type> | Format of your private key | kind: text
+    opt | --krb <level> | Use Kerberos for FTP | kind: text
+    opt | --libcurl <file> | Write C code that does the same request | kind: file
+    opt | -l, --list-only | List names only
+    opt | --local-port <port> | Use this local port or range | kind: text
+    opt | --location-trusted | Follow redirects and keep sending your password | risk: careful
+    opt | --login-options <options> | Extra sign-in options for mail protocols | kind: text
+    opt | --mail-auth <address> | Original sender of a relayed email | kind: text
+    opt | --mail-from <address> | Sender of an email | kind: text
+    opt | --mail-rcpt-allowfails | Send even if some recipients are refused
+    opt | --mail-rcpt <address> | Recipient of an email | kind: text
+    opt | -M, --manual | Show the full manual
+    opt | --max-filesize <bytes> | Refuse to download anything larger | kind: text
+    opt | --metalink | Old option that is no longer supported
+    opt | --negotiate | Sign in with Negotiate (SPNEGO)
+    opt | --netrc-file <file> | Read passwords from this netrc file | kind: file
+    opt | --netrc-optional | Use .netrc if it exists
+    opt | --no-alpn | Do not negotiate the protocol during TLS
+    opt | --no-clobber | Never overwrite a file that exists
+    opt | --no-npn | Old option with no effect
+    opt | --no-progress-meter | Hide the progress bar but keep messages
+    opt | --no-sessionid | Do not reuse secure sessions
+    opt | --noproxy <hosts> | Reach these hosts without the proxy | kind: text
+    opt | --ntlm-wb | Sign in with NTLM through a helper
+    opt | --output-dir <folder> | Save files in this folder | kind: folder
+    opt | --parallel-immediate | Open new connections rather than wait
+    opt | --parallel-max <number> | Most transfers to run at once | kind: number
+    opt | --pass <phrase> | Passphrase for your private key | kind: text
+    opt | --path-as-is | Do not tidy /../ in the address
+    opt | --pinnedpubkey <hashes> | Accept only a server with this public key | kind: text
+    opt | --post301 | Keep POST when following a 301
+    opt | --post302 | Keep POST when following a 302
+    opt | --post303 | Keep POST when following a 303
+    opt | --preproxy <proxy> | Go through a SOCKS proxy first | kind: text
+    opt | --proto-default <protocol> | Protocol for addresses without one | kind: text
+    opt | --proto-redir <protocols> | Protocols a redirect may use | kind: text
+    opt | --proto <protocols> | Protocols that may be used at all | kind: text
+    opt | --proxy-anyauth | Let curl pick the proxy sign-in method
+    opt | --proxy-basic | Sign in to the proxy with a plain password
+    opt | --proxy-ca-native | Trust system certificates for the proxy
+    opt | --proxy-cacert <file> | Certificate authority for the proxy | kind: file
+    opt | --proxy-capath <folder> | Certificate folder for the proxy | kind: folder
+    opt | --proxy-cert-type <type> | Certificate format for the proxy | kind: text
+    opt | --proxy-cert <certificate> | Your certificate for the proxy | kind: text
+    opt | --proxy-ciphers <list> | Ciphers to use with the proxy | kind: text
+    opt | --proxy-crlfile <file> | Revoked certificates for the proxy | kind: file
+    opt | --proxy-digest | Sign in to the proxy with Digest
+    opt | --proxy-header <header> | Extra header sent only to the proxy | kind: text
+    opt | --proxy-http2 | Try HTTP/2 with the proxy
+    opt | --proxy-insecure | Do not verify the proxy's certificate | risk: careful
+    opt | --proxy-key-type <type> | Key format for the proxy | kind: text
+    opt | --proxy-key <key> | Your private key for the proxy | kind: text
+    opt | --proxy-negotiate | Sign in to the proxy with Negotiate
+    opt | --proxy-ntlm | Sign in to the proxy with NTLM
+    opt | --proxy-pass <phrase> | Passphrase for the proxy key | kind: text
+    opt | --proxy-pinnedpubkey <hashes> | Accept only a proxy with this public key | kind: text
+    opt | --proxy-service-name <name> | Service name for proxy sign-in | kind: text
+    opt | --proxy-ssl-allow-beast | Allow an old weakness for old proxies | risk: careful
+    opt | --proxy-ssl-auto-client-cert | Pick a certificate for the proxy automatically
+    opt | --proxy-tlsauthtype <type> | TLS sign-in type for the proxy | kind: text
+    opt | --proxy-tlspassword <password> | TLS password for the proxy | kind: text
+    opt | --proxy-tlsuser <name> | TLS user name for the proxy | kind: text
+    opt | --proxy-tlsv1 | Use TLS 1 or newer with the proxy
+    opt | -U <user:password>, --proxy-user <user:password> | Name and password for the proxy | kind: text
+    opt | -p, --proxytunnel | Tunnel everything through the proxy
+    opt | --pubkey <file> | Your public key file | kind: file
+    opt | -Q <command>, --quote <command> | Send a command to the FTP server first | kind: text
+    opt | --random-file <file> | Old option with no effect | kind: file
+    opt | --raw | Do not decode the reply
+    opt | --remote-name-all | Save every address under its own file name
+    opt | -R, --remote-time | Give the file the server's date
+    opt | --remove-on-error | Delete the partial file if the download fails
+    opt | --request-target <path> | Send this path in the request line | kind: text
+    opt | --retry-all-errors | Retry after any error
+    opt | --retry-connrefused | Also retry when the connection is refused
+    opt | --retry-max-time <seconds> | Stop retrying after this long | kind: number
+    opt | --sasl-authzid <identity> | Act as this identity when signing in | kind: text
+    opt | --sasl-ir | Send sign-in details with the first message
+    opt | --service-name <name> | Service name for Negotiate | kind: text
+    opt | --socks4 <host:port> | Use a SOCKS4 proxy | kind: text
+    opt | --socks4a <host:port> | Use a SOCKS4a proxy that looks up names | kind: text
+    opt | --socks5-basic | Sign in to SOCKS5 with a password
+    opt | --socks5-gssapi-nec | Work with the NEC style of SOCKS5 sign-in
+    opt | --socks5-gssapi-service <name> | Service name for the SOCKS server | kind: text
+    opt | --socks5-gssapi | Sign in to SOCKS5 with Kerberos
+    opt | --socks5-hostname <host:port> | Use a SOCKS5 proxy that looks up names | kind: text
+    opt | --socks5 <host:port> | Use a SOCKS5 proxy | kind: text
+    opt | --ssl-allow-beast | Allow an old weakness for old servers | risk: careful
+    opt | --ssl-auto-client-cert | Pick a client certificate automatically
+    opt | --ssl-no-revoke | Do not check for revoked certificates | risk: careful
+    opt | --ssl-reqd | Fail unless the connection is encrypted
+    opt | --ssl-revoke-best-effort | Ignore a revocation list that cannot be reached
+    opt | --ssl | Use encryption if the server offers it
+    opt | -2, --sslv2 | Old option for SSL 2, now ignored
+    opt | -3, --sslv3 | Old option for SSL 3, now ignored
+    opt | --stderr <file> | Write error messages to this file | kind: file
+    opt | --styled-output | Show header names in bold
+    opt | --suppress-connect-headers | Hide the proxy's tunnel headers
+    opt | --tcp-fastopen | Send data with the first packet
+    opt | --tcp-nodelay | Send small packets without waiting
+    opt | -t <option>, --telnet-option <option> | Set a telnet option | kind: text
+    opt | --tftp-blksize <bytes> | Block size for TFTP | kind: number
+    opt | --tftp-no-options | Do not send TFTP options
+    opt | --tls-max <version> | Newest TLS version allowed | kind: text
+    opt | --tlsauthtype <type> | TLS sign-in type | kind: text
+    opt | --tlspassword <password> | TLS password | kind: text
+    opt | --tlsuser <name> | TLS user name | kind: text
+    opt | -1, --tlsv1 | Use TLS 1 or newer
+    opt | --tr-encoding | Ask for the transfer to be compressed
+    opt | --trace-config <parts> | Choose what a trace includes | kind: text
+    opt | --trace-ids | Number each transfer in the trace
+    opt | --trace-time | Put the time on each trace line
+    opt | --unix-socket <path> | Connect through this Unix socket | kind: file
+    opt | --url-query <data> | Add this to the address after the question mark | kind: text
+    opt | --url <url> | The address to fetch | kind: text
+    opt | -B, --use-ascii | Transfer as text
+    opt | --variable <name=value> | Set a variable to use elsewhere in the command | kind: text
+    opt | -V, --version | Show the version
+    opt | --xattr | Save the address in the file's attributes
 
     cmd ssh
     does | connect over ssh
@@ -1326,6 +1706,19 @@ enum CommandSpecs {
     opt | -p | Keep times and modes | says: keeping times and modes
     opt | -q | Quiet: hide the progress meter | says: quietly
     opt | -v | Verbose | says: verbosely
+    opt | -3 | Route a remote-to-remote copy through this Mac
+    opt | -4 | Use IPv4 only
+    opt | -6 | Use IPv6 only
+    opt | -A | Let the remote machine use your ssh agent | risk: careful
+    opt | -B | Never ask for a password
+    opt | -c <cipher> | Encrypt with this cipher | kind: text
+    opt | -D <path> | Talk to a local SFTP server program | kind: file
+    opt | -l <kbits> | Limit the speed, in kilobits a second | kind: number
+    opt | -O | Use the old SCP protocol instead of SFTP
+    opt | -R | Copy straight between two remote hosts
+    opt | -S <program> | Connect with this program instead of ssh | kind: text
+    opt | -T | Do not check that file names match the request | risk: careful
+    opt | -X <option> | Pass an option to SFTP | kind: text
 
     cmd ssh-keygen
     does | work with ssh keys
@@ -1338,6 +1731,38 @@ enum CommandSpecs {
     opt | -p | Change the passphrase of a key | says: changing the passphrase
     opt | -R <host> | Remove a host from known_hosts | kind: text | says: removing {v} from known_hosts
     opt | -E <hash> | Hash for fingerprints: sha256 or md5 | kind: text | says: using the hash {v}
+    opt | -A | Make any host keys that are missing
+    opt | -a <rounds> | Rounds used to protect the passphrase | kind: number
+    opt | -B | Show the bubblebabble fingerprint
+    opt | -c | Change the comment on a key
+    opt | -D <library> | Get public keys from a smart card library | kind: file
+    opt | -e | Print the key in another format
+    opt | -g | Print DNS records in the generic format
+    opt | -H | Scramble the host names in known_hosts
+    opt | -h | Sign a host certificate instead of a user one
+    opt | -I <identity> | Name to put in a certificate being signed | kind: text
+    opt | -i | Convert a key from another format
+    opt | -K | Download keys stored on a security key
+    opt | -k | Make a list of revoked keys
+    opt | -L | Print what is in a certificate
+    opt | -M <step> | Make or screen Diffie-Hellman groups | kind: text
+    opt | -m <format> | Key file format, such as PEM or RFC4716 | kind: text
+    opt | -N <passphrase> | The new passphrase | kind: text
+    opt | -n <names> | Users or hosts a certificate is valid for | kind: text
+    opt | -O <option> | Set an extra key or certificate option | kind: text
+    opt | -P <passphrase> | The old passphrase | kind: text
+    opt | -Q | Check whether keys have been revoked
+    opt | -q | Run quietly
+    opt | -r <hostname> | Print the DNS fingerprint record for a host | kind: text
+    opt | -s <ca_key> | Sign a public key with this authority key | kind: file
+    opt | -U | The signing key is held by the ssh agent
+    opt | -u | Add to an existing list of revoked keys
+    opt | -V <interval> | How long a certificate is valid | kind: text
+    opt | -v | Show debugging messages
+    opt | -w <provider> | Library that talks to the security key | kind: file
+    opt | -Y <operation> | Sign or verify a file with a key | kind: text
+    opt | -Z <cipher> | Cipher used to encrypt the private key | kind: text
+    opt | -z <serial> | Serial number for a certificate | kind: text
 
     # --- macOS ---------------------------------------------------------------
     cmd open
@@ -1351,6 +1776,18 @@ enum CommandSpecs {
     opt | -n | Open a new instance of the application | says: in a new instance of the application
     opt | -W | Wait until the application quits | says: and waiting until the application quits
     opt | -g | Do not bring the application to the front | says: without bringing the application to the front
+    opt | -f | Open what is piped in with the default text editor
+    opt | -F | Open the app fresh, without restoring its windows
+    opt | -j | Launch the app hidden
+    opt | --arch <arch> | Launch for this processor type | kind: text
+    opt | -h | Open a matching header file from the SDK
+    opt | -s <sdk> | With -h, search only this SDK | kind: text
+    opt | -u <url> | Open this URL with the app that handles it | kind: text
+    opt | --args | Pass everything after this to the app
+    opt | --env <var> | Set an environment variable for the app | kind: text
+    opt | --stdin <path> | Feed the app's input from this file | kind: file
+    opt | --stdout <path> | Send the app's output to this file | kind: file
+    opt | --stderr <path> | Send the app's errors to this file | kind: file
 
     cmd defaults
     sub read | Print a setting, or all the settings of a domain
@@ -1362,13 +1799,26 @@ enum CommandSpecs {
     sub export | Write a domain out as a plist
     sub import | Read a domain from a plist
     sub read-type | Print the type of a setting
+    opt | -currentHost | Only settings for this Mac
+    opt | -host <hostname> | Only settings for the named computer | kind: text
+    sopt read, write, delete | -app <name> | Name an app instead of its domain | kind: text
+    sopt write | -string <text> | Store as text | kind: text
+    sopt write | -data <hex> | Store raw data, written in hex | kind: text
+    sopt write | -int <number> | Store as a whole number | kind: text
+    sopt write | -float <number> | Store as a decimal number | kind: text
+    sopt write | -bool <value> | Store as true or false | kind: text
+    sopt write | -date <date> | Store as a date | kind: text
+    sopt write | -array | Store as a list
+    sopt write | -array-add | Add to the end of a list
+    sopt write | -dict | Store as keys and values
+    sopt write | -dict-add | Add keys and values
 
     # --- macOS system tools --------------------------------------------------
     # Written from Apple's published manual pages for these tools, and checked
     # against them: every flag and subcommand below is one the page documents,
     # with one exception, `ipconfig getiflist`, which the tool's own usage text
     # prints though its page does not list it. Apple's pages
-    # are for one release, so a Mac may have more than is here; the Cheatsheet
+    # are for one release, so a Mac may have more than is here; the Command Center
     # also shows the manual page installed on the Mac itself.
     cmd ipconfig
     sub getiflist | List the network interfaces
@@ -1395,6 +1845,31 @@ enum CommandSpecs {
     opt | -L | Show how long each address is valid | says: with address lifetimes
     opt | -m | Show the media types an interface supports | says: with supported media
     opt | -r | Show how many routes refer to each interface | says: with route counts
+    opt | -alias | Remove an address from the interface | risk: careful
+    opt | -arp | Stop using address resolution
+    opt | -debug | Turn driver debugging off
+    opt | -mediaopt <options> | Turn media options off | kind: text
+    opt | -rxcsum | Stop the hardware checking incoming data
+    opt | -txcsum | Stop the hardware summing outgoing data
+    opt | -tso | Turn TCP send offloading off
+    opt | -lro | Turn TCP receive offloading off
+    opt | -av | Turn audio video bridging off
+    opt | -vlanmtu | Turn large virtual network packets off
+    opt | -vlanhwtag | Turn hardware virtual network tagging off
+    opt | -link | Turn a link-level option off
+    opt | -nud | Stop checking that neighbours are reachable
+    opt | -ifdisabled | Allow IPv6 on the interface again
+    opt | -insecure | Require secure neighbour discovery again
+    opt | -dad | Stop checking for duplicate addresses
+    opt | -replicated | Stop the modified duplicate address check
+    opt | -bonddev <interface> | Take an interface out of a bond | kind: text
+    opt | -tunnel | Remove a tunnel's end points | risk: careful
+    opt | -discover <interface> | Stop a bridge member discovering addresses | kind: text
+    opt | -learn <interface> | Stop a bridge member learning addresses | kind: text
+    opt | -stp <interface> | Turn spanning tree off for a member | kind: text
+    opt | -hostfilter <interface> | Accept any computer on a member | kind: text
+    opt | -vlandev | Detach a virtual network from its port
+    opt | -disableinput | Allow incoming traffic again
 
     cmd networksetup
     opt | -listallnetworkservices | List every network service
@@ -1419,6 +1894,47 @@ enum CommandSpecs {
     opt | -getcomputername | Show this Mac's computer name
     opt | -setcomputername | Set this Mac's computer name
     opt | -detectnewhardware | Look for network hardware that was added
+    opt | -getmacaddress <port> | Show a port's hardware address | kind: text
+    opt | -setbootp <service> | Get the address with BootP | kind: text
+    opt | -getadditionalroutes <service> | Show extra IPv4 routes | kind: text
+    opt | -setv4off <service> | Turn IPv4 off | kind: text | risk: careful
+    opt | -setv6off <service> | Turn IPv6 off | kind: text | risk: careful
+    opt | -setv6automatic <service> | Get IPv6 addresses automatically | kind: text
+    opt | -setv6linklocal <service> | Use only local IPv6 addresses | kind: text
+    opt | -getv6additionalroutes <service> | Show extra IPv6 routes | kind: text
+    opt | -create6to4service <name> | Make a new 6to4 service | kind: text
+    opt | -set6to4automatic <name> | Configure a 6to4 service automatically | kind: text
+    opt | -getsecurewebproxy <service> | Show the HTTPS proxy | kind: text
+    opt | -getsocksfirewallproxy <service> | Show the SOCKS proxy | kind: text
+    opt | -getproxybypassdomains <service> | Show addresses that skip the proxy | kind: text
+    opt | -getproxyautodiscovery <service> | Show whether proxies are found automatically | kind: text
+    opt | -getautoproxyurl <service> | Show the proxy settings file address | kind: text
+    opt | -removeallpreferredwirelessnetworks <port> | Forget every saved Wi-Fi network | kind: text | risk: destructive
+    opt | -getnetworkserviceenabled <service> | Show whether a service is on | kind: text
+    opt | -removenetworkservice <service> | Delete a network service | kind: text | risk: destructive
+    opt | -setMTUAndMediaAutomatically <port> | Reset packet size and speed | kind: text
+    opt | -getMTU <port> | Show the largest packet size | kind: text
+    opt | -listValidMTURange <port> | Show the allowed packet sizes | kind: text
+    opt | -getMedia <port> | Show the speed and mode | kind: text
+    opt | -listValidMedia <port> | Show the allowed speeds and modes | kind: text
+    opt | -listVLANs | List virtual networks
+    opt | -listdevicesthatsupportVLAN | List devices that can use virtual networks
+    opt | -isBondSupported <device> | Show whether a device can be bonded | kind: text
+    opt | -deleteBond <bond> | Delete a bond | kind: text | risk: destructive
+    opt | -listBonds | List bonds
+    opt | -showBondStatus <bond> | Show a bond's status | kind: text
+    opt | -listpppoeservices | List PPPoE services
+    opt | -showpppoestatus <name> | Show a PPPoE service's status | kind: text
+    opt | -deletepppoeservice <service> | Delete a PPPoE service | kind: text | risk: destructive
+    opt | -connectpppoeservice <service> | Connect a PPPoE service | kind: text
+    opt | -disconnectpppoeservice <service> | Disconnect a PPPoE service | kind: text
+    opt | -listlocations | List network locations
+    opt | -getcurrentlocation | Show the location in use
+    opt | -deletelocation <location> | Delete a location | kind: text | risk: destructive
+    opt | -switchtolocation <location> | Change to a location | kind: text
+    opt | -version | Show the version
+    opt | -help | List every command
+    opt | -printcommands | List commands without descriptions
 
     cmd scutil
     does | work with system network settings
@@ -1450,6 +1966,16 @@ enum CommandSpecs {
     sopt add, delete, change, get | -inet6 | Use IPv6 addresses | says: using IPv6
     sopt add, delete, change | -netmask <mask> | The netmask of the destination | says: with the netmask {v}
     sopt add, delete, change | -interface | The gateway is an interface of this Mac | says: through an interface of this Mac
+    opt | -cloning | Make a new route each time this one is used
+    opt | -xresolve | Send a message when the route is used
+    opt | -iface | The destination is directly reachable
+    opt | -static | Mark as added by hand
+    opt | -nostatic | Treat as added by the system
+    opt | -reject | Answer that the destination is unreachable | risk: careful
+    opt | -blackhole | Silently drop packets sent this way | risk: careful
+    opt | -proto1 | Set protocol flag 1
+    opt | -proto2 | Set protocol flag 2
+    opt | -llinfo | Translate addresses at the link layer
 
     cmd arp
     does | work with the ARP table
@@ -1478,6 +2004,17 @@ enum CommandSpecs {
     opt | -L | Show the sizes of the listen queues | says: for listen queues
     opt | -w <seconds> | Repeat the interface display at this interval | kind: text | says: repeating every {v} seconds
     opt | -v | Show more detail | says: in more detail
+    opt | -A | Show the address of each protocol control block
+    opt | -B | Show packet filter (bpf) statistics
+    opt | -c <queue> | With -q, show only this queue | kind: text
+    opt | -d | Show dropped packets with interface statistics
+    opt | -g | Show multicast group memberships
+    opt | -l | Print IPv6 addresses in full
+    opt | -q | Show interface send queue statistics
+    opt | -R | Show reachability information
+    opt | -S | Show interface link status
+    opt | -W | Do not cut addresses short
+    opt | -x | Show extended link-layer information
 
     cmd traceroute
     does | trace the route to a host
@@ -1494,6 +2031,18 @@ enum CommandSpecs {
     opt | -a | Look up the AS number of each hop | says: looking up AS numbers
     opt | -S | Summarise how many probes went unanswered for each hop | says: summarising unanswered probes
     opt | -v | Show every ICMP packet received | says: showing every ICMP packet
+    opt | -A <server> | Look up network (AS) numbers using this server | kind: text
+    opt | -d | Turn socket debugging on
+    opt | -D | Show how each reply differs from what was sent
+    opt | -E | Detect routers that strip congestion marks
+    opt | -e | Use fixed ports, to get past firewalls
+    opt | -F | Set the do-not-fragment bit
+    opt | -g <gateway> | Route through this gateway | kind: text
+    opt | -M <ttl> | Start at this number of hops | kind: number
+    opt | -r | Skip the routing table
+    opt | -t <tos> | Set the type of service | kind: number
+    opt | -x | Switch checksum calculation on or off
+    opt | -z <ms> | Pause this long between probes | kind: number
 
     cmd pmset
     opt | -g | Show settings and state: try batt, log, assertions or sched | says: showing settings and state
@@ -1538,6 +2087,12 @@ enum CommandSpecs {
     opt | -d | Turn Spotlight searches off for the volume | says: turning searches off
     opt | -p | Publish the index of a network volume | says: publishing the index
     opt | -v | Print more detail | says: in more detail
+    opt | -t | Find a file from its number
+    opt | -V <volume> | Act on every index on this volume | kind: folder
+    opt | -r <plugins> | Re-read files these importers handle | kind: text
+    opt | -L <volume> | List what is in the index folder | kind: folder
+    opt | -P <volume> | Print the index's settings for a volume | kind: folder
+    opt | -X <volume> | Delete the index folder on a volume | kind: folder | risk: destructive
 
     cmd softwareupdate
     does | check for and install macOS updates
@@ -1552,6 +2107,9 @@ enum CommandSpecs {
     opt | --list-full-installers | List the full macOS installers on offer | says: listing the full installers
     opt | --install-rosetta | Install Rosetta, for apps built for Intel | says: installing Rosetta
     opt | --agree-to-license | With --install-rosetta, accept the licence | says: accepting the licence
+    opt | --background | Check for updates in the background now
+    opt | --fetch-full-installer | Download the full macOS installer
+    opt | --schedule | Show whether automatic checks are on
 
     cmd tmutil
     sub startbackup | Start a backup
@@ -1602,6 +2160,20 @@ enum CommandSpecs {
     sopt create | -ov | Overwrite a file that is already there
     sopt convert | -format <format> | The format to convert to
     sopt convert | -o <file> | Where to write the result
+    opt | -quiet | Print nothing; only set the exit status
+    opt | -debug | Print detailed debugging output
+    opt | -plist | Print results as a property list
+    opt | -puppetstrings | Print progress for another program to read
+    opt | -srcimagekey <key=value> | Hint for reading the source image | kind: text
+    opt | -tgtimagekey <key=value> | Setting for the image being made | kind: text
+    opt | -stdinpass | Read the passphrase from standard input
+    opt | -agentpass | Ask for the passphrase in a dialog
+    opt | -recover <keychain> | Unlock using a recovery keychain | kind: file
+    opt | -certificate <file> | Add a second certificate that can open it | kind: file
+    opt | -pubkey <keys> | Public keys that can open the image | kind: text
+    opt | -cacert <file> | Certificate authority to trust | kind: file
+    opt | -insecurehttp | Do not check the server's certificate | risk: careful
+    opt | -shadow <file> | Write changes to a separate shadow file | kind: file
 
     cmd plutil
     does | work with a property list
@@ -1617,6 +2189,9 @@ enum CommandSpecs {
     opt | -o <file> | Write the result to this file | says: writing to {v}
     opt | -s | Print nothing when it succeeds | says: silently
     opt | -r | Add whitespace to JSON output to make it readable | says: with readable JSON
+    opt | -help | Show help
+    opt | -n | With -extract raw, leave off the final newline
+    opt | -e <extension> | Give converted files this extension | kind: text
 
     cmd xattr
     does | work with extended attributes
@@ -1640,6 +2215,7 @@ enum CommandSpecs {
     opt | --file-format=<format> | The format of the file to write | kind: text
     opt | --progress | Show a progress meter
     opt | -i, --interactive | Print the text and highlight words as they are spoken | says: highlighting words as they are spoken
+    opt | -n <service>, --network-send=<service> | Send the speech over the network | kind: text
 
     cmd screencapture
     does | take a screenshot
@@ -1656,6 +2232,24 @@ enum CommandSpecs {
     opt | -C | Include the pointer | says: with the pointer
     opt | -o | Leave the window's shadow out | says: without the window shadow
     opt | -P | Open the picture in Preview afterwards | says: opening it in Preview
+    opt | -b | Capture the Touch Bar
+    opt | -d | Show errors in a dialog
+    opt | -D <display> | Capture this display | kind: number
+    opt | -p | Use the saved capture settings
+    opt | -M | Open the picture in a new email
+    opt | -B <bundleid> | Open the picture in this app | kind: text
+    opt | -S | In window mode, capture the screen instead
+    opt | -J <style> | Start interactive capture in this style | kind: text
+    opt | -W | Start by choosing a window
+    opt | -a | Leave out attached windows
+    opt | -r | Leave out the screen resolution metadata
+    opt | -v | Record video of the screen
+    opt | -V <seconds> | Record video for this many seconds | kind: number
+    opt | -G <id> | Record audio from this device | kind: text
+    opt | -g | Record audio from the default input
+    opt | -k | Show clicks in the video
+    opt | -U | Show the capture toolbar
+    opt | -u | Show the editing interface afterwards
 
     cmd sips
     does | change or inspect an image
@@ -1709,6 +2303,26 @@ enum CommandSpecs {
     opt | -B, --always-make | Rebuild everything | says: rebuilding everything
     opt | -C <dir>, --directory=<dir> | Change to this folder first | kind: folder | says: in {v}
     opt | -f <file>, --file=<file> | Use this makefile | says: using {v}
+    opt | -b, -m | Ignored; kept for compatibility
+    opt | -d | Print debugging information
+    opt | --debug=<flags> | Print the chosen kinds of debugging information
+    opt | -e, --environment-overrides | Environment variables win over the makefile
+    opt | -i, --ignore-errors | Carry on when a command fails | risk: careful
+    opt | -I <dir>, --include-dir=<dir> | Look here for included makefiles | kind: folder
+    opt | -l <load>, --load-average=<load> | Start no new jobs while the load is above this | kind: text
+    opt | -L, --check-symlink-times | Use the newer time of a link or its target
+    opt | -o <file>, --old-file=<file> | Never remake this file | kind: file
+    opt | -p, --print-data-base | Print every rule and variable
+    opt | -q, --question | Only report whether anything needs doing
+    opt | -r, --no-builtin-rules | Do not use the built-in rules
+    opt | -R, --no-builtin-variables | Do not define the built-in variables
+    opt | -S, --no-keep-going, --stop | Stop at the first error (undoes -k)
+    opt | -t, --touch | Mark targets up to date without building
+    opt | -v, --version | Show the version
+    opt | -w, --print-directory | Say which folder it is working in
+    opt | --no-print-directory | Do not say which folder it is working in
+    opt | -W <file>, --what-if=<file> | Act as if this file had just changed | kind: file
+    opt | --warn-undefined-variables | Warn about variables that were never set
 
     cmd swift
     opt | --version | Show the Swift version
@@ -1852,6 +2466,26 @@ enum CommandSpecs {
     sopt outdated | --greedy | Include casks that update themselves | says: including casks that update themselves
     sopt cleanup | -n, --dry-run | Show what would be removed | says: only showing what would be removed
     sopt cleanup | -s | Scrub the cache, including downloads of the latest versions | says: scrubbing the cache
+    opt | --appdir=<folder> | Where casks put apps | kind: folder
+    opt | --fontdir=<folder> | Where casks put fonts | kind: folder
+    opt | --language=<codes> | Preferred languages for a cask | kind: text
+    opt | --colorpickerdir=<folder> | Where casks put colour pickers | kind: folder
+    opt | --prefpanedir=<folder> | Where casks put preference panes | kind: folder
+    opt | --qlplugindir=<folder> | Where casks put Quick Look plugins | kind: folder
+    opt | --mdimporterdir=<folder> | Where casks put Spotlight plugins | kind: folder
+    opt | --dictionarydir=<folder> | Where casks put dictionaries | kind: folder
+    opt | --servicedir=<folder> | Where casks put services | kind: folder
+    opt | --input-methoddir=<folder> | Where casks put input methods | kind: folder
+    opt | --internet-plugindir=<folder> | Where casks put internet plugins | kind: folder
+    opt | --audio-unit-plugindir=<folder> | Where casks put Audio Unit plugins | kind: folder
+    opt | --vst-plugindir=<folder> | Where casks put VST plugins | kind: folder
+    opt | --vst3-plugindir=<folder> | Where casks put VST3 plugins | kind: folder
+    opt | --screen-saverdir=<folder> | Where casks put screen savers | kind: folder
+    opt | --appimagedir=<folder> | Where casks put AppImages | kind: folder
+    opt | --keyboard-layoutdir=<folder> | Where casks put keyboard layouts | kind: folder
+    opt | -d, --debug | Show debugging information
+    opt | -q, --quiet | Print less
+    opt | -h, --help | Show help
 
     cmd docker
     opt | -v, --version | Show the Docker version
@@ -1915,7 +2549,7 @@ enum CommandSpecs {
     sopt rm | -f, --force | Remove even if running | says: even if running
     sopt rm | -v, --volumes | Also remove anonymous volumes | says: with its volumes
     sopt rmi | -f, --force | Force removal | says: forcibly
-    # Tools whose Cheatsheet page had no flag table. Written from the option lists in
+    # Tools whose Command Center page had no flag table. Written from the option lists in
     # the BSD manual pages and kept to flags that are certain; check them against Apple's
     # pages the way the rest of the table was before relying on them.
     cmd chmod
@@ -1925,6 +2559,15 @@ enum CommandSpecs {
     opt | -v | Print each file as it is changed
     opt | -h | Change a link itself, not what it points to
     opt | -f | Do not report files it could not change
+    opt | -H | With -R, follow links named on the command line
+    opt | -L | With -R, follow every symbolic link
+    opt | -P | With -R, follow no symbolic links (the default)
+    opt | -a | Remove matching entries from the access control list
+    opt | -E | Read access control entries from standard input
+    opt | -C | Fail if any file's access control list is out of order
+    opt | -i | Clear the inherited mark on access control entries
+    opt | -I | Remove inherited access control entries
+    opt | -N | Remove the whole access control list | risk: careful
     cmd chown
     does | change the owner
     arg | The new owner | says: to {v}
@@ -1932,6 +2575,12 @@ enum CommandSpecs {
     opt | -R | Change folders and everything in them | says: including everything inside folders
     opt | -v | Print each file as it is changed | says: printing each file
     opt | -h | Change a link itself, not what it points to | says: on links themselves
+    opt | -H | With -R, follow links named on the command line
+    opt | -L | With -R, follow every symbolic link
+    opt | -P | With -R, follow no symbolic links (the default)
+    opt | -f | Do not report failures
+    opt | -n | Read owner and group as numbers, without looking up names
+    opt | -x | Stay on the same volume
     cmd kill
     does | send a signal
     arg | A process ID | says: to process {v}
@@ -1977,6 +2626,8 @@ enum CommandSpecs {
     opt | -G <group> | Only processes of this real group | kind: text
     opt | -U <user> | Only processes of this user | kind: text | says: for user {v}
     opt | -t <tty> | Only processes on this terminal | kind: text | says: on terminal {v}
+    opt | -d | Every process except session leaders
+    opt | -g <groups> | Processes in these process groups | kind: text
     cmd lsof
     does | list open files
     arg | A file to check | says: for {v}
@@ -1987,6 +2638,24 @@ enum CommandSpecs {
     opt | -P | Show port numbers, not names | says: with port numbers
     opt | -n | Do not look up host names | says: without looking up host names
     opt | -c <name> | Processes whose command starts with this | kind: text | says: for commands starting with {v}
+    opt | -a | Require every condition, not any one of them
+    opt | -b | Avoid calls that might hang
+    opt | -C | Do not report path names from the kernel
+    opt | -g <groups> | Filter by process group, and show it | kind: text
+    opt | -h | Show help
+    opt | -l | Show user numbers instead of names
+    opt | -N | List files on network (NFS) volumes
+    opt | -o | Show file offsets rather than sizes
+    opt | -O | Skip the precautions against hanging
+    opt | -R | Show each parent process number
+    opt | -s <state> | Show sizes, or filter by protocol state | kind: text
+    opt | -S <seconds> | Time limit for calls that might hang | kind: text
+    opt | -T <what> | Choose which TCP details to show | kind: text
+    opt | -U | List Unix domain sockets
+    opt | -v | Show the version
+    opt | -V | Say which searches found nothing
+    opt | -x <what> | Let +d and +D cross links or volumes | kind: text
+    opt | -X | Skip files held by the kernel's own handles
     cmd mdfind
     does | search with Spotlight
     arg | What to search for | says: for {v}
@@ -1994,9 +2663,14 @@ enum CommandSpecs {
     opt | -onlyin <folder> | Search only inside this folder | kind: folder | says: inside {v}
     opt | -count | Print how many matched, not the matches | says: counting the matches
     opt | -0 | Separate results with NUL (for xargs -0) | says: separated by NUL
+    opt | -live | Keep running and show the count as it changes
+    opt | -literal | Treat the query exactly as written
+    opt | -interpret | Treat the query as if typed into Spotlight
     cmd pbcopy
     arg | Unused: pbcopy reads what is piped in
     opt | -pboard <name> | Use this pasteboard instead of the general one
+    opt | -Prefer <format> | When pasting, ask for txt, rtf or ps | kind: text
+    opt | -help | Show help
     cmd ping
     does | send test packets
     arg | The machine to contact | says: to {v}
@@ -2005,6 +2679,38 @@ enum CommandSpecs {
     opt | -t <seconds> | Give up after this long | kind: number
     opt | -q | Print only the summary | says: printing only the summary
     opt | -n | Show addresses, not names | says: showing addresses, not names
+    opt | -A | Beep when a reply does not arrive
+    opt | -a | Beep for every reply
+    opt | -b <interface> | Send through this interface | kind: text
+    opt | -C | Do not use the cellular interface
+    opt | -D | Set the do-not-fragment bit
+    opt | -d | Turn socket debugging on
+    opt | -f | Flood: send as fast as replies arrive (needs sudo) | risk: careful
+    opt | -G <bytes> | Largest size in a size sweep | kind: number
+    opt | -g <bytes> | Starting size in a size sweep | kind: number
+    opt | -h <bytes> | Size step in a size sweep | kind: number
+    opt | -I <interface> | Send multicast through this address | kind: text
+    opt | -k <class> | Send with this traffic class | kind: text
+    opt | -K <type> | Send with this network service type | kind: text
+    opt | -L | Do not loop multicast packets back
+    opt | -l <count> | Send this many at once before pacing | kind: number
+    opt | -m <ttl> | Set the time-to-live | kind: number
+    opt | -o | Stop after the first reply
+    opt | -P <policy> | Use this IPsec policy | kind: text
+    opt | -p <pattern> | Fill packets with this hex pattern | kind: text
+    opt | -Q | Do not show error messages from the network
+    opt | -R | Record the route the packet takes
+    opt | -r | Skip the routing table
+    opt | -S <address> | Send from this address | kind: text
+    opt | -s <bytes> | Send this many data bytes | kind: number
+    opt | -T <ttl> | Set the time-to-live for multicast | kind: number
+    opt | -v | Show other ICMP packets too
+    opt | -W <ms> | Wait this long for each reply | kind: number
+    opt | -z <tos> | Set the type of service | kind: text
+    opt | --apple-connect | Connect the socket to the destination
+    opt | --apple-time | Print when each reply arrived
+    opt | --apple-print-id | Print the ICMP echo ID
+    opt | --apple-print-req | Print each request as it is sent
     cmd rsync
     does | copy files with rsync
     opt | -a, --archive | Keep permissions, dates and links; copy folders | says: keeping permissions, dates and links
@@ -2019,6 +2725,102 @@ enum CommandSpecs {
     opt | --delete | Delete files at the destination that are not in the source | requires: -a, -r, -d | says: deleting files at the destination that are not in the source
     opt | --exclude=<pattern> | Leave out files that match
     opt | -e <command> | Use this remote shell, for example ssh | says: over {v}
+    opt | -4, --ipv4 | Connect using IPv4
+    opt | -6, --ipv6 | Connect using IPv6
+    opt | -8, --8-bit-output | Print unusual characters as they are
+    opt | --address=<address> | Connect from this local address | kind: text
+    opt | --append | Add to the end of files that are shorter at the destination
+    opt | -b, --backup | Keep a copy of anything replaced
+    opt | --backup-dir=<folder> | Put replaced files in this folder | kind: folder
+    opt | -B <bytes>, --block-size=<bytes> | Compare files in blocks of this size | kind: number
+    opt | --blocking-io | Ignored; kept for compatibility
+    opt | --bwlimit=<kbps> | Limit the speed, in kilobytes a second | kind: text
+    opt | --cache | Use the system's disk cache
+    opt | --no-cache | Bypass the system's disk cache
+    opt | -c, --checksum | Compare file contents, not just size and date
+    opt | --checksum-seed=<number> | Seed for the checksums | kind: number
+    opt | --chmod=<mode> | Set permissions on the copied files | kind: text
+    opt | --compare-dest=<folder> | Skip files already identical in this folder | kind: folder
+    opt | --compress-level=<level> | How hard to compress with -z | kind: number
+    opt | --contimeout=<seconds> | Give up connecting after this long | kind: number
+    opt | --copy-dest=<folder> | Copy unchanged files from this folder | kind: folder
+    opt | -L, --copy-links | Copy what links point to, not the links
+    opt | --copy-unsafe-links | Follow only links that point outside the copy
+    opt | -k, --copy-dirlinks | Follow links that point to folders
+    opt | -C, --cvs-exclude | Skip version control and build files
+    opt | -D | Also copy device and special files
+    opt | --delay-updates | Put all updated files in place at the end
+    opt | --delete-before | Delete extra files before copying | risk: destructive
+    opt | --delete-during | Delete extra files while copying | risk: destructive
+    opt | --delete-delay | Find extra files while copying, delete after | risk: destructive
+    opt | --delete-after | Delete extra files after copying | risk: destructive
+    opt | --delete-excluded | Also delete excluded files at the destination | risk: destructive
+    opt | --exclude-from=<file> | Read patterns to skip from this file | kind: file
+    opt | -E, --extended-attributes | Copy extended attributes and resource forks
+    opt | --executability | Keep files executable
+    opt | -0, --from0 | Names in list files are separated by NUL
+    opt | --files-from=<file> | Copy only the files listed here | kind: file
+    opt | --force | Replace folders even if they are not empty | risk: destructive
+    opt | --ignore-errors | Delete even if there were read errors | risk: careful
+    opt | -y, --fuzzy | Look for similar files to speed up the copy
+    opt | --ignore-existing | Skip files that already exist at the destination
+    opt | --existing | Only update files that already exist
+    opt | -I, --ignore-times | Copy even if size and date match
+    opt | --include=<pattern> | Do not skip files matching this | kind: glob
+    opt | --include-from=<file> | Read patterns to keep from this file | kind: file
+    opt | --devices | Also copy device files
+    opt | -F | Obey .rsync-filter files in each folder
+    opt | -f <rule>, --filter=<rule> | Add a rule for what to copy or skip | kind: text
+    opt | -g, --group | Keep the group
+    opt | -H, --hard-links | Keep hard links as hard links
+    opt | --help | Show help
+    opt | -l, --links | Copy symbolic links as links
+    opt | --inplace | Write straight into files, without a temporary copy
+    opt | --keep-dirlinks | Treat a link to a folder at the destination as a folder
+    opt | --link-dest=<folder> | Hard link unchanged files from this folder | kind: folder
+    opt | --list-only | List files instead of copying them
+    opt | --log-file=<file> | Write a log to this file | kind: file
+    opt | --log-file-format=<format> | How each line of the log looks | kind: text
+    opt | --max-delete=<count> | Delete no more than this many files | kind: number
+    opt | --max-size=<size> | Skip files bigger than this | kind: text
+    opt | --min-size=<size> | Skip files smaller than this | kind: text
+    opt | --modify-window=<seconds> | Treat times this close as equal | kind: number
+    opt | --no-motd | Hide the server's welcome message
+    opt | --numeric-ids | Keep user and group numbers, not names
+    opt | -O, --omit-dir-times | Do not set folder dates
+    opt | -o, --owner | Keep the owner (needs sudo)
+    opt | -p, --perms | Keep permissions
+    opt | --partial | Keep half-copied files if interrupted
+    opt | --partial-dir=<folder> | Keep half-copied files in this folder | kind: folder
+    opt | --password-file=<file> | Read the server password from this file | kind: file
+    opt | --port=<port> | Connect to this port | kind: number
+    opt | -m, --prune-empty-dirs | Do not create empty folders
+    opt | -q, --quiet | Print only errors
+    opt | --protocol=<version> | Use an older protocol version | kind: number
+    opt | --read-batch=<file> | Apply changes saved in a batch file | kind: file
+    opt | --remove-source-files | Delete originals after copying them | risk: destructive
+    opt | -R, --relative | Recreate the full path at the destination
+    opt | --no-implied-dirs | With -R, do not copy the parent folders' settings
+    opt | --rsync-path=<program> | Program to run on the other machine | kind: text
+    opt | --size-only | Copy only when sizes differ
+    opt | --safe-links | Skip links that point outside the copy
+    opt | --sockopts=<options> | Set network socket options | kind: text
+    opt | -S, --sparse | Keep holes in sparse files
+    opt | --specials | Also copy named pipes and sockets
+    opt | --stats | Print totals at the end
+    opt | --suffix=<suffix> | Ending added to backup files | kind: text
+    opt | --super | Try things that need administrator rights
+    opt | -T <folder>, --temp-dir=<folder> | Build temporary files in this folder | kind: folder
+    opt | --timeout=<seconds> | Give up if nothing moves for this long | kind: number
+    opt | -t, --times | Keep modification dates
+    opt | -u, --update | Skip files that are newer at the destination
+    opt | -x, --one-file-system | Do not cross into other volumes
+    opt | -V, --version | Show the version
+    opt | -W, --whole-file | Send whole files, not just the changes
+    opt | --only-write-batch=<file> | Save the changes to a file without applying them | kind: file
+    opt | --write-batch=<file> | Apply the changes and also save them to a file | kind: file
+    opt | --config=<file> | Server settings file | kind: file
+    opt | --no-detach | Keep the server in the foreground
     cmd tmux
     sub new, new-session | Start a new session
     sub attach, attach-session, a | Reattach to a session
@@ -2063,12 +2865,77 @@ enum CommandSpecs {
     opt | -j | Store file names without their folders | says: without folder names
     opt | -x <pattern> | Leave out files that match | kind: glob | says: leaving out {v}
     opt | -9 | Compress as much as possible | says: compressed as much as possible
+    opt | -b <path>, --temp-path <path> | Keep the temporary archive in this folder | kind: folder
+    opt | -A, --adjust-sfx | Repair a self-extracting archive
+    opt | -c, --entry-comments | Add a comment to each file
+    opt | -d, --delete | Remove files from the archive | risk: careful
+    opt | -db, --display-bytes | Show bytes done and left
+    opt | -dc, --display-counts | Show files done and left
+    opt | -dd, --display-dots | Show dots while working
+    opt | -df, --datafork | Store only the data part of each file
+    opt | -dg, --display-globaldots | Show progress dots for the whole archive
+    opt | --dot-size <size> | How much data each progress dot stands for | kind: text
+    opt | -du, --display-usize | Show each file's uncompressed size
+    opt | -dv, --display-volume | Show which disk part is being read
+    opt | -D, --no-dir-entries | Do not store entries for folders themselves
+    opt | -DF, --difference-archive | Make an archive of only new and changed files
+    opt | -f, --freshen | Update only files already in the archive
+    opt | -F, --fix | Try to repair a damaged archive
+    opt | -FF, --fixfix | Try harder to repair a damaged archive
+    opt | --fifo | Read named pipes instead of skipping them
+    opt | -FS, --filesync | Make the archive match the files, removing others | risk: careful
+    opt | -g, --grow | Add to the end of an existing archive
+    opt | -h, --help | Show help
+    opt | -h2, --more-help | Show the long help
+    opt | -i, --include <pattern> | Include only files matching this | kind: glob
+    opt | -jj, --absolute-path | Store the full path, including the volume
+    opt | -J, --junk-sfx | Remove the self-extracting part
+    opt | -k, --DOS-names | Convert names to short DOS style
+    opt | -l, --to-crlf | Convert line endings to Windows style
+    opt | -la, --log-append | Add to the log file instead of replacing it
+    opt | --logfile-path <file> | Write a log to this file | kind: file
+    opt | -li, --log-info | Put file names in the log too
+    opt | -ll, --from-crlf | Convert Windows line endings to Unix
+    opt | -L, --license | Show the licence
+    opt | -m, --move | Move files into the archive, deleting originals | risk: destructive
+    opt | -MM, --must-match | Fail if a name matches nothing
+    opt | -n <list>, --suffixes <list> | Do not compress files with these endings | kind: text
+    opt | -nw, --no-wild | Treat wildcards in names literally
+    opt | -o, --latest-time | Date the archive like its newest file
+    opt | -O <file>, --output-file <file>, --out <file> | Write the result to a new archive | kind: file
+    opt | -p, --paths | Keep folder paths (the default)
+    opt | -P <password>, --password <password> | Encrypt with this password (others can see it) | kind: text | risk: careful
+    opt | -R, --recurse-patterns | Search folders below here for matching names
+    opt | -s, --split-size <size> | Split into pieces of this size | kind: text
+    opt | -sb, --split-bell | Beep when pausing between pieces
+    opt | -sc, --show-command | Show the command as zip reads it, then stop
+    opt | -sf, --show-files | List what would be done, then stop
+    opt | -so, --show-options | List every option zip supports
+    opt | -sp, --split-pause | Pause between pieces to change disks
+    opt | -su, --show-unicode | Like -sf, also showing Unicode names
+    opt | -sU, --show-just-unicode | Like -sf, showing only Unicode names
+    opt | -sv, --split-verbose | Describe the splitting
+    opt | -t, --from-date <date> | Skip files changed before this date | kind: text
+    opt | -tt, --before-date <date> | Skip files changed on or after this date | kind: text
+    opt | -T, --test | Test the archive after making it
+    opt | --unzip-command <command> | Use this command for the test | kind: text
+    opt | -u, --update | Add new files and replace older ones
+    opt | -U, --copy-entries | Copy files from one archive to another
+    opt | --unicode <how> | How to treat Unicode file names | kind: text
+    opt | -v, --verbose | Say more about what is happening
+    opt | -ws, --wild-stop-dirs | Do not let wildcards cross folder boundaries
+    opt | -X, --no-extra | Leave out extra file attributes
+    opt | -y, --symlinks | Store links as links, not the files they point to
+    opt | -z, --archive-comment | Ask for a comment on the whole archive
+    opt | -Z, --compression-method <method> | Compress with deflate, store or bzip2 | kind: text
+    opt | -@, --names-stdin | Read the file names from standard input
     cmd awk
     arg | The awk program, run on every line | unless: -f
     arg | A file to read
     opt | -F <separator> | Split each line on this separator
     opt | -f <file> | Read the program from a file
     opt | -v <name=value> | Set a variable before the program runs
+    opt | --version | Show the version
     cmd tr
     does | change characters
     arg | The characters to change or delete | says: from {v}
@@ -2330,7 +3197,7 @@ enum CommandSpecs {
     opt | -a | Add to the files instead of replacing them | says: adding to the files instead of replacing them
     opt | -i | Ignore Ctrl-C | says: ignoring Ctrl-C
 
-    # Pipeline staples with no Cheatsheet page of their own.
+    # Pipeline staples with no Command Center page of their own.
     cmd uniq
     arg | A file to read
     arg | Where to write the result
@@ -2340,6 +3207,7 @@ enum CommandSpecs {
     opt | -i, --ignore-case | Ignore upper and lower case
     opt | -f <num>, --skip-fields <num> | Ignore this many fields at the start of each line | kind: number
     opt | -s <chars>, --skip-chars <chars> | Ignore this many characters at the start of each line | kind: number
+    opt | -D, --all-repeated | Print every copy of each repeated line
     cmd cut
     arg | A file to read
     opt | -d <char> | Fields are separated by this character | kind: text
@@ -2602,6 +3470,2193 @@ enum CommandSpecs {
     opt | --disable-heuristic=<name> | Turn a heuristic dissector off | kind: text
     opt | --log-level=<level> | Show log messages at this level or higher | kind: choice noisy=noisy debug=debug info=info message=message warning=warning critical=critical error=error
 
+    cmd rmdir
+    does | remove empty folders
+    arg | A folder to remove
+    opt | -p | Also remove parent folders that become empty
+    opt | -v | Show each folder as it is removed
+    cmd file
+    does | say what kind of file this is
+    arg | A file to inspect | kind: file
+    opt | -b, --brief | Leave out the file name
+    opt | -I, --mime | Print the MIME type and encoding
+    opt | --mime-type | Print only the MIME type
+    opt | --mime-encoding | Print only the text encoding
+    opt | -i | For regular files, do not inspect the contents
+    opt | -k, --keep-going | Report every match, not just the first
+    opt | -L, --dereference | Follow symbolic links
+    opt | -h, --no-dereference | Describe a link itself
+    opt | -z, --uncompress | Look inside compressed files
+    opt | -Z, --uncompress-noreport | Look inside, reporting only what is inside
+    opt | -0, --print0 | End each name with a NUL character
+    opt | -F <text>, --separator <text> | Put this between the name and the answer | kind: text
+    opt | -f <file>, --files-from <file> | Read the names to check from a file | kind: file
+    opt | -m <files>, --magic-file <files> | Use these rules to recognise files | kind: file
+    opt | -M <files> | Use only these rules | kind: file
+    opt | -e <test>, --exclude <test> | Skip one kind of test | kind: text
+    opt | --exclude-quiet <test> | Skip a test, ignoring unknown names | kind: text
+    opt | --extension | Print the usual endings for this kind of file
+    opt | -p, --preserve-date | Leave the file's access date unchanged
+    opt | -P <setting>, --parameter <setting> | Change an internal limit | kind: text
+    opt | -r, --raw | Does nothing; kept for compatibility
+    opt | -s, --special-files | Read block and character devices too
+    opt | -n, --no-buffer | Print each answer straight away
+    opt | -c, --checking-printout | Show the recognition rules as read
+    opt | -C, --compile | Compile a rules file
+    opt | -d | Use the default tests
+    opt | -D | Print debugging messages
+    opt | -E | Treat file errors as failures
+    opt | -l, --list | List the recognition rules by strength
+    opt | -v, --version | Show the version
+    opt | --help | Show help
+    cmd readlink
+    does | print where a symbolic link points
+    arg | The link to read | kind: file
+    opt | -f | Follow every link to the final real path
+    opt | -n | Leave off the final newline
+    cmd realpath
+    does | print the full path of a file
+    arg | A file or folder | kind: file
+    opt | -q | Do not complain about missing files
+    cmd mktemp
+    does | make a new temporary file
+    arg | A name pattern ending in XXXXXX | kind: text
+    opt | -d, --directory | Make a folder instead of a file
+    opt | -t <prefix> | Make it in the temporary folder, with this prefix | kind: text
+    opt | -p <folder>, --tmpdir <folder> | Folder to use with -t | kind: folder
+    opt | -q, --quiet | Fail without printing a message
+    opt | -u, --dry-run | Print a name without keeping the file | risk: careful
+    cmd chflags
+    does | change file flags, such as locked or hidden
+    arg | The flags to set, such as hidden or uchg | kind: text
+    arg | A file to change | kind: file
+    opt | -R | Apply to folders and everything inside
+    opt | -h | Change a link itself, not its target
+    opt | -H | With -R, follow links named on the command line
+    opt | -L | With -R, follow every symbolic link
+    opt | -P | With -R, follow no symbolic links
+    opt | -f | Do not report failures
+    opt | -v | Show each file as it changes
+    opt | -x | Stay on the same volume
+    cmd chgrp
+    does | change the group that owns files
+    arg | The new group | kind: text
+    arg | A file to change | kind: file
+    opt | -R | Apply to folders and everything inside | risk: careful
+    opt | -h | Change a link itself, not its target
+    opt | -H | With -R, follow links named on the command line
+    opt | -L | With -R, follow every symbolic link
+    opt | -P | With -R, follow no symbolic links
+    opt | -f | Ignore errors
+    opt | -n | Treat the group as a number
+    opt | -v | Show each file as it changes
+    opt | -x | Stay on the same volume
+    cmd umask
+    does | set the permissions new files will start without
+    arg | The permissions to take away, such as 022 | kind: text
+    opt | -S | Show it as letters
+    cmd ditto
+    does | copy files, keeping Mac metadata
+    arg | What to copy | kind: file
+    arg | Where to put it | kind: folder | last
+    opt | -c | Create an archive at the destination
+    opt | -x | Extract the given archives
+    opt | -k | Use the zip format
+    opt | -z | Compress the archive with gzip
+    opt | -j | Compress the archive with bzip2
+    opt | --keepParent | Put the folder itself inside the archive
+    opt | --sequesterRsrc | In a zip, store Mac metadata in its own folder
+    opt | -v | List each folder as it is copied
+    opt | -V | List every file as it is copied
+    opt | -X | Do not cross into other volumes
+    opt | -h, --help | Show help
+    opt | --rsrc | Keep resource forks (the default)
+    opt | --norsrc | Leave out resource forks
+    opt | --extattr | Keep extended attributes
+    opt | --noextattr | Leave out extended attributes
+    opt | --qtn | Keep the quarantine mark
+    opt | --noqtn | Remove the quarantine mark | risk: careful
+    opt | --acl | Keep access control lists
+    opt | --noacl | Leave out access control lists
+    opt | --arch <arch> | Keep only this processor type in apps | kind: text
+    opt | --bom <file> | Copy only what this list names | kind: file
+    opt | --outBom <file> | Write a list of what was copied | kind: file
+    opt | --lang <language> | With --bom, keep only this language | kind: text
+    opt | --nocache | Copy without using the disk cache
+    opt | --clone | Make instant clones where the disk can
+    opt | --noclone | Always copy the data
+    opt | --hfsCompression | Compress copied files on disk
+    opt | --nohfsCompression | Do not compress copied files
+    opt | --preserveHFSCompression | Keep existing disk compression
+    opt | --nopreserveHFSCompression | Drop existing disk compression
+    opt | --zlibCompressionLevel <level> | How hard to compress a zip, 0 to 9 | kind: number
+    opt | --password | Ask for the password of an encrypted zip
+    opt | --persistRootless | Keep system protection marks
+    opt | --nopersistRootless | Drop system protection marks
+    opt | --nonAtomicCopies | Overwrite files in place
+    opt | --segmentLargeFiles | Split very large files in cpio archives
+    opt | --keepBinaries | Set aside programs instead of replacing them
+    opt | --keepBinariesList <file> | Record which programs were set aside | kind: file
+    opt | --keepBinariesPattern <regex> | Also set aside files matching this | kind: regex
+    opt | --option <key=value> | Pass a setting to the copier | kind: text
+    cmd mdls
+    does | show a file's Spotlight metadata
+    arg | A file to inspect | kind: file
+    opt | -name <attribute> | Show only this attribute | kind: text
+    opt | -attr <attribute> | Same as -name | kind: text
+    opt | -raw | Print just the values
+    opt | -nullMarker <text> | Print this for missing values with -raw | kind: text
+    opt | -plist <file> | Write the result as a property list | kind: file
+    cmd cmp
+    does | compare two files byte by byte
+    arg | The first file | kind: file
+    arg | The second file | kind: file
+    opt | -s, --silent, --quiet | Print nothing; only set the exit status
+    opt | -l, --verbose | List every byte that differs
+    opt | -x | Like -l, in hexadecimal
+    opt | -b, --print-bytes | Show the bytes that differ
+    opt | -n <bytes>, --bytes <bytes> | Compare only this many bytes | kind: number
+    opt | -i <bytes>, --ignore-initial <bytes> | Skip this many bytes first | kind: text
+    opt | -h | Do not follow symbolic links
+    opt | -z | Compare sizes first
+    cmd comm
+    does | show lines two sorted files share or not
+    arg | The first sorted file | kind: file
+    arg | The second sorted file | kind: file
+    opt | -1 | Hide lines found only in the first file
+    opt | -2 | Hide lines found only in the second file
+    opt | -3 | Hide lines found in both
+    opt | -i | Ignore capitals
+    cmd shasum
+    does | print or check SHA checksums
+    arg | A file to checksum | kind: file
+    opt | -a <bits>, --algorithm <bits> | Which SHA: 1, 256, 384 or 512 | kind: text
+    opt | -c, --check | Check files against a checksum list
+    opt | -b, --binary | Read in binary mode
+    opt | -t, --text | Read in text mode
+    opt | -U, --UNIVERSAL | Treat all line endings the same
+    opt | -0, --01 | Read the file as bits written as 0 and 1
+    opt | --tag | Print in BSD style
+    opt | -q, --quiet | When checking, only report failures
+    opt | -s, --status | When checking, print nothing
+    opt | --strict | Fail on badly formed checksum lines
+    opt | --ignore-missing | Skip files in the list that are not here
+    opt | -w, --warn | Warn about badly formed lines
+    opt | -h, --help | Show help
+    opt | -v, --version | Show the version
+    cmd md5
+    does | print MD5 checksums
+    arg | A file to checksum | kind: file
+    opt | -q, --quiet | Print only the checksum
+    opt | -r, --reverse | Put the checksum before the name
+    opt | -s <text>, --string <text> | Checksum this text instead of a file | kind: text
+    opt | -c <hash>, --check <hash> | Compare against this checksum | kind: text
+    opt | -p, --passthrough | Copy the input through and add the checksum
+    opt | -t, --time-trial | Time how fast it runs
+    opt | -x, --self-test | Run the built-in tests
+    opt | -b, --binary | Read in binary mode
+    opt | --tag | Print in BSD style
+    opt | -z, --zero | End lines with NUL
+    opt | -w, --warn | Warn about badly formed lines
+    opt | --strict | Fail on badly formed lines
+    opt | --status | Print nothing when checking
+    opt | --ignore-missing | Skip files that are not here
+    opt | --help | Show help
+    opt | --version | Show the version
+    cmd split
+    does | cut a file into smaller pieces
+    arg | The file to split | kind: file
+    arg | A prefix for the pieces | kind: text
+    opt | -l <lines> | Put this many lines in each piece | kind: number
+    opt | -b <size> | Make pieces of this size, such as 10m | kind: text
+    opt | -n <count> | Make this many pieces | kind: number
+    opt | -p <pattern> | Start a new piece at each matching line | kind: regex
+    opt | -d | Number the pieces instead of lettering them
+    opt | -a <length> | How many characters in each ending | kind: number
+    opt | -c | Never overwrite existing pieces
+    cmd nl
+    does | number the lines of a file
+    arg | The file to number | kind: file
+    opt | -b <which> | Which lines to number: a all, t non-empty, n none | kind: text
+    opt | -n <format> | Number style: ln, rn or rz | kind: text
+    opt | -w <width> | Width of the number column | kind: number
+    opt | -s <text> | Put this between the number and the line | kind: text
+    opt | -v <start> | Start counting here | kind: number
+    opt | -i <step> | Count up by this much | kind: number
+    opt | -h <which> | Which header lines to number | kind: text
+    opt | -f <which> | Which footer lines to number | kind: text
+    opt | -d <chars> | Characters that mark page sections | kind: text
+    opt | -l <count> | Count this many blank lines as one | kind: number
+    opt | -p | Do not restart numbering on a new page
+    cmd od
+    does | show a file's bytes in octal or other forms
+    arg | The file to dump | kind: file
+    opt | -c | Show characters, with escapes
+    opt | -a | Show names for control characters
+    opt | -t <type> | Choose the format, such as x1 or c | kind: text
+    opt | -A <base> | Show positions in d, o, x, or n for none | kind: text
+    opt | -x | Show two-byte hexadecimal
+    opt | -b | Show one-byte octal
+    opt | -d | Show two-byte unsigned decimal
+    opt | -j <bytes> | Skip this many bytes first | kind: text
+    opt | -N <bytes> | Show only this many bytes | kind: number
+    opt | -v | Show repeated lines instead of an asterisk
+    opt | -o, -B | Show two-byte octal
+    opt | -D | Show four-byte unsigned decimal
+    opt | -s | Show two-byte signed decimal
+    opt | -i | Show four-byte signed decimal
+    opt | -I, -l, -L | Show long signed decimal
+    opt | -O | Show four-byte octal
+    opt | -X, -H | Show four-byte hexadecimal
+    opt | -h | Show two-byte hexadecimal
+    opt | -f | Show floating point numbers
+    opt | -e, -F | Show double precision numbers
+    cmd xxd
+    does | show a file in hex, or turn hex back into bytes
+    arg | The file to dump | kind: file
+    opt | -r | Turn a hex dump back into the original file
+    opt | -p | Print plain hex with no addresses
+    opt | -b | Show bits instead of hex
+    opt | -i | Output as a C array
+    opt | -l <bytes> | Stop after this many bytes | kind: number
+    opt | -s <offset> | Start at this position | kind: text
+    opt | -c <columns> | Bytes on each line | kind: number
+    opt | -g <bytes> | Group bytes in blocks of this size | kind: number
+    opt | -u | Use capital hex letters
+    opt | -d | Show positions in decimal
+    opt | -e | Show as little-endian words
+    opt | -o <offset> | Add this to the positions shown | kind: number
+    opt | -n <name> | Name of the C array with -i | kind: text
+    opt | -R <when> | Colour the output: always, auto or never | kind: text
+    opt | -a | Replace runs of zero lines with an asterisk
+    opt | -C | With -i, capitalise the variable names
+    opt | -E | Show text as EBCDIC
+    opt | -h | Show help
+    opt | -v | Show the version
+    opt | -seek <offset> | With -r, add this to every position | kind: number
+    cmd hexdump
+    does | show a file's bytes in hex
+    arg | The file to dump | kind: file
+    opt | -C | Hex and text side by side
+    opt | -n <bytes> | Show only this many bytes | kind: number
+    opt | -s <offset> | Skip this far in first | kind: text
+    opt | -v | Show repeated lines instead of an asterisk
+    opt | -x | Two-byte hexadecimal
+    opt | -c | One-byte characters
+    opt | -b | One-byte octal
+    opt | -d | Two-byte decimal
+    opt | -o | Two-byte octal
+    opt | -e <format> | Use a custom output format | kind: text
+    opt | -f <file> | Read the format from a file | kind: file
+    cmd strings
+    does | pull readable text out of a binary file
+    arg | The file to search | kind: file
+    opt | -n <length> | Only strings at least this long | kind: number
+    opt | -a | Search the whole file
+    opt | -o | Show where each string was found
+    opt | -t <format> | Show positions in d, o or x | kind: text
+    opt | -arch <arch> | Search only this processor type | kind: text
+    cmd paste
+    does | join files side by side
+    arg | A file to join | kind: file
+    opt | -d <list> | Separate columns with these characters | kind: text
+    opt | -s | Join all the lines of each file into one line
+    cmd join
+    does | match up lines of two sorted files
+    arg | The first sorted file | kind: file
+    arg | The second sorted file | kind: file
+    opt | -t <char> | Fields are separated by this character | kind: text
+    opt | -1 <field> | Match on this field of the first file | kind: number
+    opt | -2 <field> | Match on this field of the second file | kind: number
+    opt | -a <file> | Also print unmatched lines from file 1 or 2 | kind: number
+    opt | -v <file> | Print only unmatched lines from file 1 or 2 | kind: number
+    opt | -o <list> | Choose which fields to print | kind: text
+    opt | -e <text> | Print this for empty fields | kind: text
+    cmd column
+    does | line text up into columns
+    arg | The file to lay out | kind: file
+    opt | -t | Make a table, lining up the fields
+    opt | -s <chars> | Fields are separated by these characters | kind: text
+    opt | -c <width> | Fit output to this width | kind: number
+    opt | -x | Fill across rows before down columns
+    cmd fold
+    does | wrap long lines
+    arg | The file to wrap | kind: file
+    opt | -w <width> | Wrap at this many characters | kind: number
+    opt | -s | Break at spaces, not mid-word
+    opt | -b | Count bytes instead of columns
+    cmd rev
+    does | reverse the characters of each line
+    arg | The file to reverse | kind: file
+    cmd iconv
+    does | convert text between encodings
+    arg | The file to convert | kind: file
+    opt | -f <encoding> | The encoding the file is in now | kind: text
+    opt | -t <encoding> | The encoding to convert to | kind: text
+    opt | -l | List the encodings it knows
+    opt | -c | Drop characters that cannot be converted | risk: careful
+    opt | -s | Do not report invalid characters
+    cmd textutil
+    does | convert documents between formats
+    arg | The documents to convert | kind: file
+    opt | -convert <format> | Convert to txt, rtf, html, docx and more | kind: text
+    opt | -cat <format> | Join the files into one document | kind: text
+    opt | -info | Describe the files
+    opt | -output <file> | Name the output file | kind: file
+    opt | -stdout | Print the result instead of saving it
+    opt | -stdin | Read the document from standard input
+    opt | -format <format> | Treat the input as this format | kind: text
+    opt | -extension <ext> | Give output files this ending | kind: text
+    opt | -font <name> | Font for converted plain text | kind: text
+    opt | -fontsize <points> | Font size for converted plain text | kind: number
+    opt | -strip | Remove document metadata
+    opt | -title <text> | Set the document's title | kind: text
+    opt | -author <text> | Set the author | kind: text
+    opt | -subject <text> | Set the subject | kind: text
+    opt | -comment <text> | Set the comment | kind: text
+    opt | -editor <text> | Set the editor | kind: text
+    opt | -company <text> | Set the company | kind: text
+    opt | -creationtime <time> | Set when it was created | kind: text
+    opt | -modificationtime <time> | Set when it was changed | kind: text
+    opt | -noload | Do not load linked resources
+    opt | -nostore | Do not save linked resources
+    opt | -baseurl <url> | Base address for relative links | kind: text
+    opt | -timeout <seconds> | How long to wait for resources | kind: number
+    opt | -textsizemultiplier <factor> | Scale all text by this much | kind: text
+    opt | -prefixspaces <count> | Indent nested HTML by this much | kind: number
+    opt | -help | Show help
+    cmd printf
+    does | print text laid out by a format
+    arg | The format, such as "%s" | kind: text
+    arg | A value to put into it | kind: text
+    opt | -v <name> | In zsh, store the result in a variable | kind: text
+    cmd seq
+    does | print a series of numbers
+    arg | The first number, or the last if alone | kind: signed-number
+    arg | The step or the last number | kind: signed-number
+    opt | -w, --fixed-width | Pad with zeros to the same width
+    opt | -s <text>, --separator <text> | Put this between numbers | kind: text
+    opt | -t <text>, --terminator <text> | Print this at the end | kind: text
+    opt | -f <format>, --format <format> | Format each number, printf style | kind: text
+    cmd bc
+    does | calculate
+    arg | A file of calculations | kind: file
+    opt | -l, --mathlib | Load maths functions and use 20 decimal places
+    opt | -q, --quiet | Do not print the welcome message
+    opt | -e <expression>, --expression <expression> | Calculate this, then exit | kind: text
+    opt | -f <file>, --file <file> | Run calculations from a file | kind: file
+    opt | -i, --interactive | Behave as if typed at a terminal
+    opt | -s, --standard | Stick to the POSIX language
+    opt | -w, --warn | Warn about non-standard features
+    opt | -S <places>, --scale <places> | Start with this many decimal places | kind: number
+    opt | -I <base>, --ibase <base> | Read numbers in this base | kind: number
+    opt | -O <base>, --obase <base> | Print numbers in this base | kind: number
+    opt | -E <seed>, --seed <seed> | Seed the random numbers | kind: text
+    opt | -g, --global-stacks | Make settings local to functions
+    opt | -L, --no-line-length | Never wrap long numbers
+    opt | -P, --no-prompt | Hide the prompt
+    opt | -R, --no-read-prompt | Hide the input prompt
+    opt | -r <word>, --redefine <word> | Let a keyword be used as a name | kind: text
+    opt | -z, --leading-zeroes | Print 0.5 rather than .5
+    opt | -c, --digit-clamp | Clamp digits too big for the base
+    opt | -C, --no-digit-clamp | Do not clamp large digits
+    opt | -h, --help | Show help
+    opt | -v, -V, --version | Show the version
+    cmd patch
+    does | apply a file of changes
+    arg | The file to change | kind: file
+    arg | The patch to apply | kind: file
+    opt | -p <count>, --strip <count> | Drop this many folders from paths in the patch | kind: number
+    opt | -i <file>, --input <file> | Read the patch from this file | kind: file
+    opt | -R, --reverse | Undo the patch
+    opt | -C, --check, --dry-run | Check it would apply, changing nothing
+    opt | -b, --backup | Keep a copy of each original
+    opt | -d <folder>, --directory <folder> | Change to this folder first | kind: folder
+    opt | -o <file>, --output <file> | Write the result to a new file | kind: file
+    opt | -r <file>, --reject-file <file> | Put failed pieces in this file | kind: file
+    opt | -s, --quiet, --silent | Only report errors
+    opt | -f, --force | Do not ask questions | risk: careful
+    opt | -t, --batch | Do not ask; skip patches that look reversed
+    opt | -N, --forward | Skip changes already applied
+    opt | -l, --ignore-whitespace | Match even if spacing differs
+    opt | -F <lines>, --fuzz <lines> | How much mismatched context to allow | kind: number
+    opt | -u, --unified | The patch is a unified diff
+    opt | -c, --context | The patch is a context diff
+    opt | -n, --normal | The patch is a plain diff
+    opt | -e, --ed | The patch is an ed script
+    opt | -E, --remove-empty-files | Delete files the patch leaves empty | risk: careful
+    opt | -D <symbol>, --ifdef <symbol> | Wrap changes in #ifdef | kind: text
+    opt | -g <number>, --get <number> | Control fetching from version control | kind: text
+    opt | -B <prefix>, --prefix <prefix> | Prefix for backup names | kind: text
+    opt | -Y <prefix>, --basename-prefix <prefix> | Prefix for backup file names | kind: text
+    opt | -z <suffix>, --suffix <suffix> | Ending for backup names | kind: text
+    opt | --backup-if-mismatch | Back up when a patch does not fit exactly
+    opt | --no-backup-if-mismatch | Do not back up inexact patches
+    opt | -T, --set-time | Use the file times in the patch
+    opt | -Z, --set-utc | Use the file times in the patch, as UTC
+    opt | --quoting-style <style> | How to quote file names | kind: text
+    opt | -x <number>, --debug <number> | Debugging level | kind: number
+    opt | --posix | Follow the POSIX standard strictly
+    opt | -v, --version | Show the version
+    opt | --help | Show help
+    cmd vim
+    does | edit text in the terminal
+    arg | The file to edit | kind: file
+    opt | -R | Open read-only
+    opt | -d | Compare files side by side
+    opt | -o | Open each file in a horizontal split
+    opt | -O | Open each file in a vertical split
+    opt | -p | Open each file in a tab
+    opt | -n | Do not use a swap file
+    opt | -r | Recover a file after a crash
+    opt | -u <file> | Use this settings file, or NONE | kind: text
+    opt | -c <command> | Run this command after opening | kind: text
+    opt | -b | Edit as a binary file
+    opt | -e | Start in Ex mode
+    opt | -v | Start in normal editing mode
+    opt | -M | Do not allow any changes
+    opt | -m | Do not allow saving
+    opt | -N | Behave as Vim, not old vi
+    opt | -Z | Restricted mode, no shell commands
+    opt | -h, --help | Show help
+    opt | --version | Show the version
+    opt | --noplugin | Do not load plugins
+    opt | -t <tag> | Open at the definition of this tag | kind: text
+    opt | -q <errorfile> | Step through the errors listed in this file | kind: file
+    opt | -A | Start in right-to-left Arabic mode
+    opt | -C | Behave like the original vi
+    opt | -D | Debug the startup commands
+    opt | -E | Start in the improved Ex line mode
+    opt | -f | Stay attached to the terminal (graphical version)
+    opt | -F | Start in Farsi mode
+    opt | -g | Open the graphical version
+    opt | -H | Start in right-to-left mode
+    opt | -i <file> | Keep history and marks in this file | kind: file
+    opt | -l | Set up for editing Lisp
+    opt | -L | List files left over from a crash, like -r
+    opt | -nb | Act as an editor server for NetBeans
+    opt | -s | Keep quiet, for scripts that use Ex mode
+    opt | -S <file> | Run this Vim script after opening | kind: file
+    opt | -T <terminal> | Say what kind of terminal this is | kind: text
+    opt | -V | Show what Vim loads as it starts
+    opt | -w <file> | Record every key you type to this file | kind: file
+    opt | -W <file> | Like -w, but replace the file | kind: file | risk: careful
+    opt | -x | Encrypt the file with a password
+    opt | -X | Do not connect to the X display server
+    opt | -Y | Do not connect to the Wayland display server
+    opt | -y | Easy mode, which behaves like a plain editor
+    opt | --clean | Ignore your settings and plugins
+    opt | --cmd <command> | Run a command before reading your settings | kind: text
+    opt | --literal | Take file names as written, with no wildcards
+    opt | --log <file> | Write a debugging log | kind: file
+    opt | --nofork | Stay attached to the terminal (graphical version)
+    opt | --not-a-term | Do not warn when there is no terminal
+    opt | --remote | Open the files in a Vim that is already running
+    opt | --remote-expr <expression> | Ask a running Vim to work something out | kind: text
+    opt | --remote-send <keys> | Type these keys into a running Vim | kind: text
+    opt | --remote-silent | Like --remote, with no warning if none is running
+    opt | --remote-wait | Like --remote, and wait until you finish
+    opt | --remote-wait-silent | Like --remote-wait, with no warning if none is running
+    opt | --serverlist | List the running Vim servers
+    opt | --servername <name> | Name this Vim, or pick which one to talk to | kind: text
+    opt | --clientserver <method> | How running Vims talk to each other | kind: text
+    opt | --startuptime <file> | Record how long each part of startup takes | kind: file
+    opt | --ttyfail | Quit if there is no terminal
+    cmd nano
+    does | edit text in a simple terminal editor
+    arg | The file to edit | kind: file
+    opt | -v | View the file without changing it
+    opt | -w | Do not wrap long lines
+    opt | -b | Wrap long lines as you type
+    opt | -a | Show hidden files in the file browser
+    opt | -d | Make Delete remove the character under the cursor
+    opt | -e | Complete file names
+    opt | -k | Cut only from the cursor to the end of the line
+    opt | -m | Use the mouse, inside an X terminal
+    opt | -o <folder> | Only allow files inside this folder | kind: folder
+    opt | -s <speller> | Spell-check with this program | kind: text
+    opt | -t | Save on exit without asking | risk: careful
+    opt | -x | Hide the key help at the bottom
+    opt | -z | Let Control-Z pause the editor
+    opt | -j | Allow jumping to a folder in the file browser
+    opt | -g | Show the cursor beside the selection in the file browser
+    opt | -f | Use function keys for commands
+    opt | -p | Pass Control-Q and Control-S through
+    opt | -q | Prefer the terminal's own key definitions
+    opt | -h | List the options
+    opt | -Q <text> | The mark that starts a quoted line | kind: text
+    opt | -W <characters> | Characters that split one word into two | kind: text
+    opt | -version | Show the version
+    opt | -setlocale_ctype | Use your language's character settings
+    cmd gzip
+    does | compress files
+    arg | A file to compress | kind: file
+    opt | -d, --decompress, --uncompress | Unpack instead of compressing
+    opt | -k, --keep | Keep the original file
+    opt | -c, --stdout, --to-stdout | Write to the screen or a pipe, keeping the file
+    opt | -r, --recursive | Compress every file inside folders
+    opt | -l, --list | Show sizes and how much was saved
+    opt | -t, --test | Check the file is not damaged
+    opt | -f, --force | Overwrite without asking | risk: careful
+    opt | -v, --verbose | Show how much each file shrank
+    opt | -9, --best | Compress as small as possible
+    opt | -1, --fast | Compress as fast as possible
+    opt | -q, --quiet | Hide warnings
+    opt | -n, --no-name | Do not store the name and date
+    opt | -N, --name | Restore the stored name and date
+    opt | -S <suffix>, --suffix <suffix> | Use this ending instead of .gz | kind: text
+    opt | -h, --help | Show help
+    opt | -V, --version | Show the version
+    opt | -L, --license | Show the licence
+    cmd gunzip
+    does | unpack .gz files
+    arg | A compressed file | kind: file
+    opt | -k, --keep | Keep the compressed file
+    opt | -c, --stdout | Print the contents instead of writing a file
+    opt | -f, --force | Overwrite without asking | risk: careful
+    opt | -l, --list | Show sizes without unpacking
+    opt | -t, --test | Check the file is not damaged
+    opt | -v, --verbose | Show each file as it is unpacked
+    opt | -r, --recursive | Unpack every .gz inside folders
+    opt | -N, --name | Restore the stored name
+    opt | -d, --decompress, --uncompress | Unpack, which gunzip does anyway
+    opt | -h, --help | Show a short summary of the options
+    opt | -L, --license | Show the licence
+    opt | -n, --no-name | Ignore the name and time stored inside
+    opt | -q, --quiet | Hide warnings
+    opt | -S, --suffix <suffix> | Also accept this file ending | kind: text
+    opt | -V, --version | Show the version
+    cmd bzip2
+    does | compress files more tightly than gzip
+    arg | A file to compress | kind: file
+    opt | -d, --decompress | Unpack instead
+    opt | -z, --compress | Compress (the default)
+    opt | -k, --keep | Keep the original file
+    opt | -c, --stdout | Write to the screen or a pipe
+    opt | -t, --test | Check the file is not damaged
+    opt | -f, --force | Overwrite existing files | risk: careful
+    opt | -v, --verbose | Show how much each file shrank
+    opt | -q, --quiet | Hide warnings
+    opt | -s, --small | Use less memory
+    opt | -9, --best | Largest block size
+    opt | -1, --fast | Smallest block size
+    opt | -h, --help | Show help
+    cmd xz
+    does | compress files very tightly
+    arg | A file to compress | kind: file
+    opt | -d, --decompress | Unpack instead
+    opt | -z, --compress | Compress (the default)
+    opt | -k, --keep | Keep the original file
+    opt | -c, --stdout | Write to the screen or a pipe
+    opt | -t, --test | Check the file is not damaged
+    opt | -l, --list | Show information about a .xz file
+    opt | -f, --force | Overwrite existing files | risk: careful
+    opt | -v, --verbose | Show progress
+    opt | -q, --quiet | Hide warnings
+    opt | -9 | Compress as small as possible
+    opt | -e, --extreme | Try even harder, much more slowly
+    opt | -T <count>, --threads <count> | Use this many processors, 0 for all | kind: number
+    cmd zcat
+    does | print what is inside a compressed file
+    arg | A compressed file | kind: file
+    opt | -f | Also print files that are not compressed
+    opt | -l | Show sizes instead of contents
+    opt | -c, --stdout, --to-stdout | Print to the screen, which zcat does anyway
+    opt | -d, --decompress, --uncompress | Unpack, which zcat does anyway
+    opt | -h, --help | Show a short summary of the options
+    opt | -k, --keep | Keep the compressed file, which zcat does anyway
+    opt | -L, --license | Show the licence
+    opt | -N, --name | Use the name stored inside the file
+    opt | -n, --no-name | Ignore the name and time stored inside
+    opt | -q, --quiet | Hide warnings
+    opt | -r, --recursive | Read every compressed file inside folders
+    opt | -S, --suffix <suffix> | Also accept this file ending | kind: text
+    opt | -t, --test | Check the file is not damaged
+    opt | -v, --verbose | Say more about each file
+    opt | -V, --version | Show the version
+    opt | -9, --best | A compression level, with no effect when reading
+    cmd cpio
+    does | pack and unpack cpio archives
+    arg | A pattern or destination folder | kind: text
+    opt | -i | Unpack an archive from standard input
+    opt | -o | Pack the files named on standard input
+    opt | -p | Copy files into another folder
+    opt | -t, --list | List the contents
+    opt | -d, --make-directories | Create folders as needed
+    opt | -v, --verbose | Name each file
+    opt | -u, --unconditional | Overwrite newer files | risk: careful
+    opt | -m, --preserve-modification-time | Keep file dates
+    opt | -0, --null | Names are separated by NUL
+    opt | -F <file>, --file <file> | Use this archive file | kind: file
+    opt | -I <file> | Read the archive from this file | kind: file
+    opt | -O <file> | Write the archive to this file | kind: file
+    opt | -H <format>, --format <format> | Archive format to write | kind: text
+    opt | -E <file> | Read name patterns from this file | kind: file
+    opt | -f <pattern> | Skip files matching this | kind: glob
+    opt | -a | Leave access times unchanged
+    opt | -A | Append to an archive
+    opt | -B | Write in blocks of 5120 bytes
+    opt | -C <bytes> | Write in blocks of this size | kind: number
+    opt | -c | Use the old portable format
+    opt | -L | Follow symbolic links
+    opt | -l, --link | Make links instead of copies
+    opt | -r | Ask for a new name for each file
+    opt | -V, --dot | Print a dot for each file
+    opt | -y | Compress with bzip2
+    opt | -z | Compress with gzip
+    opt | -j | Same as -y
+    opt | -J, --xz | Compress with xz
+    opt | -Z | Compress with compress
+    opt | --lzma | Compress with lzma
+    opt | --lz4 | Compress with lz4
+    opt | --zstd | Compress with zstd
+    opt | --lrzip | Compress with lrzip
+    opt | --lzop | Compress with lzop
+    opt | -6, --pwb | Read the old PWB binary format
+    opt | -7, --binary | Write the binary format
+    opt | -n, --numeric-uid-gid | With -t, show owners as numbers
+    opt | -R <owner>, --owner <owner> | Set the owner of files | kind: text
+    opt | --preserve-owner | Restore file owners
+    opt | --no-preserve-owner | Do not restore file owners
+    opt | --insecure | Skip safety checks when unpacking | risk: careful
+    opt | --passphrase <passphrase> | Password for an encrypted archive | kind: text
+    opt | --quiet | Print less
+    opt | -h, --help | Show help
+    opt | --version | Show the version
+    cmd top
+    does | show running processes, updating live
+    opt | -o <key> | Sort by cpu, mem, time and so on | kind: text
+    opt | -n <count> | Show only this many processes | kind: number
+    opt | -l <samples> | Print this many snapshots, then exit | kind: number
+    opt | -s <seconds> | Wait this long between updates | kind: number
+    opt | -stats <list> | Choose the columns to show | kind: text
+    opt | -pid <pid> | Watch only this process | kind: number
+    opt | -user <user>, -U <user> | Only this user's processes | kind: text
+    opt | -u | Sort by processor use, then time
+    opt | -O <key> | Second sort key | kind: text
+    opt | -a | Count events since top started
+    opt | -d | Show changes since the last update
+    opt | -e | Show total counts
+    opt | -c <mode> | Choose how events are counted | kind: text
+    opt | -F | Skip shared library statistics
+    opt | -f | Include shared library statistics
+    opt | -i <samples> | How often to refresh library figures | kind: number
+    opt | -R | Do not walk each process's memory map
+    opt | -r | Walk each process's memory map
+    opt | -S | Show swap statistics
+    opt | -ncols <columns> | Width when printing snapshots | kind: number
+    opt | -h | Show help
+    cmd pgrep
+    does | find process IDs by name
+    arg | Part of the process name | kind: regex
+    opt | -l | Show the name as well as the ID
+    opt | -f | Match against the whole command line
+    opt | -i | Ignore capitals
+    opt | -x | The name must match exactly
+    opt | -n | Only the newest match
+    opt | -o | Only the oldest match
+    opt | -u <user> | Only this user's processes | kind: text
+    opt | -U <user> | Only processes started by this real user | kind: text
+    opt | -G <group> | Only this group's processes | kind: text
+    opt | -g <group> | Only this process group | kind: text
+    opt | -P <pid> | Only children of this process | kind: number
+    opt | -t <terminal> | Only processes on this terminal | kind: text
+    opt | -v | Show everything that does not match
+    opt | -d <text> | Put this between the IDs | kind: text
+    opt | -a | Include parent processes of this one
+    opt | -q | Print nothing; only set the exit status
+    opt | -F <file> | Match the process ID stored in a file | kind: file
+    opt | -L | With -F, require the file to be locked
+    cmd pkill
+    does | end processes by name
+    arg | Part of the process name | kind: regex
+    opt | -f | Match against the whole command line
+    opt | -i | Ignore capitals
+    opt | -x | The name must match exactly
+    opt | -n | Only the newest match
+    opt | -o | Only the oldest match
+    opt | -u <user> | Only this user's processes | kind: text
+    opt | -P <pid> | Only children of this process | kind: number
+    opt | -I | Ask before each one
+    opt | -l | Show what is being signalled
+    opt | -9 | Force it to stop, with no cleanup | risk: destructive
+    opt | -HUP | Ask it to reload its settings
+    opt | -STOP | Pause it
+    opt | -CONT | Resume it
+    opt | -F <pidfile> | Match the process whose ID is stored in this file | kind: file
+    opt | -G <gid> | Only processes with this real group ID | kind: text
+    opt | -L | Require the -F file to be locked, as a running service does
+    opt | -U <uid> | Only processes run by this real user | kind: text
+    opt | -a | Let this command's own parent processes match too
+    opt | -g <pgrp> | Only processes in this process group | kind: text
+    opt | -t <tty> | Only processes on this terminal | kind: text
+    opt | -v | Match everything except the pattern | risk: destructive
+    cmd killall
+    does | end every process with a name
+    arg | The exact process name | kind: text
+    opt | -9 | Force them to stop, with no cleanup | risk: destructive
+    opt | -HUP | Ask them to reload their settings
+    opt | -u <user> | Only this user's processes | kind: text
+    opt | -m | Treat the name as a pattern
+    opt | -I | Ask before each one
+    opt | -v | Say what is being done
+    opt | -s | Show what would be done, doing nothing
+    opt | -d | Explain in detail, doing nothing
+    opt | -c <name> | Only processes of this name, with -u or -t | kind: text
+    opt | -t <terminal> | Only processes on this terminal | kind: text
+    opt | -e | Match the effective user
+    opt | -q | Do not complain if nothing matches
+    opt | -l | List the signal names
+    opt | -z | Include finished processes
+    opt | -help | Show help
+    cmd nice
+    opt | -n <amount> | How much to lower its priority, up to 20 | kind: number
+    cmd renice
+    does | change the priority of a running process
+    arg | The new priority, -20 to 20 | kind: signed-number
+    arg | A process ID | kind: number
+    opt | -n <amount> | Add this much to the current priority | kind: signed-number
+    opt | -p | The numbers are process IDs (the default)
+    opt | -g | The numbers are process groups
+    opt | -u | The names are users
+    cmd nohup
+    arg | The command to keep running
+    cmd time
+    opt | -p | Print in the plain POSIX format
+    opt | -l | Also show memory and system statistics
+    opt | -h | Show times in hours, minutes and seconds
+    opt | -o <file> | Write the timing to a file | kind: file
+    opt | -a | With -o, add to the file
+    cmd sleep
+    does | wait for a while
+    arg | Seconds, or with s, m, h or d | kind: text
+    cmd vm_stat
+    does | show how memory is being used
+    arg | Seconds between updates | kind: number
+    opt | -c <count> | Stop after this many updates | kind: number
+    cmd sample
+    does | record what a process is busy doing
+    arg | A process ID or name | kind: text
+    arg | How many seconds to record | kind: number
+    opt | -file <file> | Save the report to this file | kind: file
+    opt | -mayDie | Record details in case the process exits
+    opt | -wait | Wait for the process to start
+    opt | -fullPaths | Show full paths in the report
+    cmd fs_usage
+    does | watch which files programs are touching
+    arg | A process name or ID to watch | kind: text
+    opt | -w | Wider output with more detail
+    opt | -f <filter> | Only network, filesys, pathname or exec events | kind: text
+    opt | -t <seconds> | Stop after this many seconds | kind: number
+    opt | -e | Leave out this tool and the listed processes
+    opt | -b | Add boot cache notes to disk events
+    opt | -F | Cut long paths from the right
+    opt | -R <file> | Read a saved trace file | kind: file
+    opt | -S <time> | With -R, start at this time | kind: text
+    opt | -E <time> | With -R, end at this time | kind: text
+    cmd uname
+    does | print the name of the system
+    opt | -a | Print everything
+    opt | -s | The system name, such as Darwin
+    opt | -o | Same as -s
+    opt | -r | The kernel release number
+    opt | -v | The kernel version in full
+    opt | -m | The hardware type, such as arm64 or x86_64
+    opt | -p | The processor type
+    opt | -n | This computer's network name
+    cmd sw_vers
+    does | print the macOS version
+    opt | --productName | Print only the product name
+    opt | --productVersion | Print only the version number
+    opt | --productVersionExtra | Print only the rapid update letter
+    opt | --buildVersion | Print only the build number
+    cmd sysctl
+    does | read or set kernel settings
+    arg | The name of a setting | kind: text
+    opt | -a | List every setting
+    opt | -n | Print only the value
+    opt | -d | Describe the setting
+    opt | -h | Print numbers people can read
+    opt | -N | Print only names
+    opt | -t | Print each setting's type
+    opt | -W | List only settings that can be changed
+    opt | -e | Separate name and value with =
+    opt | -b | Print the raw bytes
+    opt | -x | Print as hex
+    opt | -X | Print every setting as hex
+    opt | -A | List everything, including unusual values
+    opt | -o | Show values normally hidden
+    opt | -l | Show the length of each value
+    opt | -F | Show the format of each value
+    opt | -q | Hide some warnings
+    opt | -i | Ignore unknown names
+    opt | -f <file> | Set values listed in a file | kind: file
+    opt | -B <bytes> | Size of the read buffer | kind: number
+    cmd system_profiler
+    does | report on this Mac's hardware and software
+    arg | The kind of information, such as SPHardwareDataType | kind: text
+    opt | -listDataTypes | List the kinds of information available
+    opt | -json | Print as JSON
+    opt | -xml | Print as XML
+    opt | -detailLevel <level> | mini, basic or full | kind: text
+    opt | -timeout <seconds> | Give up after this long | kind: number
+    opt | -usage | Show help with examples
+    cmd hostname
+    does | print this computer's network name
+    opt | -s | Leave off the domain
+    opt | -f | Include the domain
+    opt | -d | Print only the domain
+    cmd uptime
+    does | show how long the Mac has been running
+    opt | --libxo | Print as JSON, XML or HTML
+    cmd w
+    does | show who is logged in and what they are doing
+    arg | A user to show | kind: text
+    opt | -h | Leave out the heading
+    opt | -i | Sort by how long they have been idle
+    opt | --libxo <format> | Print as JSON, XML or HTML | kind: text
+    opt | -n | Show network addresses as numbers
+    cmd who
+    does | list who is logged in
+    opt | -a | Show everything
+    opt | -b | When the Mac last started
+    opt | -H | Add column headings
+    opt | -m | Show only this terminal
+    opt | -q | Just names and a count
+    opt | -s | Names, terminals and times (the default)
+    opt | -T | Show whether each accepts messages
+    opt | -u | Show how long each has been idle
+    cmd id
+    does | show a user's ID numbers and groups
+    arg | A user name | kind: text
+    opt | -u | Print only the user number
+    opt | -g | Print only the main group number
+    opt | -G | Print all group numbers
+    opt | -n | Print names instead of numbers, with -u, -g or -G
+    opt | -r | Use the real ID rather than the effective one
+    opt | -p | Print in a readable layout
+    opt | -P | Print as a password file line
+    opt | -F | Print the full name
+    opt | -A | Print audit information
+    opt | -a | Ignored; kept for compatibility
+    cmd groups
+    does | list the groups a user belongs to
+    arg | A user name | kind: text
+    cmd last
+    does | show past logins and restarts
+    arg | A user or terminal | kind: text
+    opt | -n <count> | Show only this many | kind: number
+    opt | -t <terminal> | Only logins on this terminal | kind: text
+    opt | -h <host> | Only logins from this computer | kind: text
+    opt | -y | Include the year
+    opt | -s | Show session length in seconds
+    opt | -w | Show seconds in durations
+    opt | -d <date> | Show who was logged in at this time | kind: text
+    opt | -f <file> | Read a different log file | kind: file
+    opt | --libxo | Print as JSON, XML or HTML
+    cmd arch
+    does | run a program as a chosen processor type
+    arg | The program to run | kind: text
+    opt | -arm64 | Run as Apple silicon
+    opt | -x86_64 | Run as Intel, using Rosetta
+    opt | -arm64e | Run as arm64e
+    opt | -i386 | Run as 32-bit Intel
+    opt | -64 | Allow any 64-bit type
+    opt | -32 | Allow any 32-bit type
+    opt | -c | Start with an empty environment
+    opt | -d <name> | Remove an environment variable | kind: text
+    opt | -e <name=value> | Set an environment variable | kind: text
+    opt | -h | Show help
+    cmd ioreg
+    does | show the tree of hardware devices
+    opt | -l | Show every property
+    opt | -c <class> | Only objects of this class | kind: text
+    opt | -r | Show matching objects as the roots
+    opt | -n <name> | Only the object with this name | kind: text
+    opt | -k <key> | Only objects with this property | kind: text
+    opt | -d <depth> | Go no deeper than this | kind: number
+    opt | -p <plane> | Walk this view of the tree | kind: text
+    opt | -w <width> | Cut lines at this width, 0 for none | kind: number
+    opt | -a | Print as XML
+    opt | -f | Format values smartly
+    opt | -x | Show numbers in hex
+    opt | -i | Show each object's class chain
+    opt | -t | Show where each subtree sits
+    opt | -b | Show names in bold
+    cmd iostat
+    does | show how busy the disks and processor are
+    arg | A disk to watch | kind: text
+    opt | -w <seconds> | Repeat this often | kind: number
+    opt | -c <count> | Stop after this many readings | kind: number
+    opt | -d | Show only disks
+    opt | -C | Include processor figures
+    opt | -I | Show totals instead of rates
+    opt | -n <count> | Show at most this many disks | kind: number
+    opt | -o | Use the old layout
+    opt | -K | With -o, count in kilobytes
+    opt | -T | Include terminal figures
+    opt | -U | Include load averages
+    cmd sudo
+    opt | -u <user>, --user <user> | Run as this user instead of root | kind: text
+    opt | -i, --login | Open a login shell as that user | risk: careful
+    opt | -s, --shell | Open a shell as that user | risk: careful
+    opt | -k, --reset-timestamp | Forget your password, so it asks again
+    opt | -K, --remove-timestamp | Remove every saved password check
+    opt | -v, --validate | Check your password now, extending the grace period
+    opt | -l, --list | Show what you are allowed to run
+    opt | -e <file>, --edit <file> | Edit a file safely as root | kind: file
+    opt | -E, --preserve-env | Keep your environment variables
+    opt | -H, --set-home | Use the other user's home folder
+    opt | -b, --background | Run the command in the background
+    opt | -n, --non-interactive | Fail instead of asking for a password
+    opt | -g <group>, --group <group> | Run with this group | kind: text
+    opt | -D <folder>, --chdir <folder> | Run in this folder | kind: folder
+    opt | -R <folder>, --chroot <folder> | Treat this folder as the root | kind: folder
+    opt | -p <prompt>, --prompt <prompt> | Use this password prompt | kind: text
+    opt | -S, --stdin | Read the password from standard input
+    opt | -A, --askpass | Ask for the password with a helper program
+    opt | -B, --bell | Beep when asking for the password
+    opt | -N, --no-update | Do not extend the grace period
+    opt | -P, --preserve-groups | Keep your group memberships
+    opt | -C <number>, --close-from <number> | Close open files above this number | kind: number
+    opt | -T <seconds>, --command-timeout <seconds> | Stop the command after this long | kind: text
+    opt | -U <user>, --other-user <user> | With -l, show another user's rights | kind: text
+    opt | -h, --help | Show help
+    opt | -V, --version | Show the version
+    cmd su
+    does | switch to another user
+    arg | The user to become | kind: text
+    opt | -l | Start as if that user had just logged in
+    opt | -m | Keep your current environment
+    opt | -f | In csh, skip the startup file
+    cmd passwd
+    does | change a password
+    arg | The user whose password to change | kind: text
+    opt | -i <system> | Where to change it, such as opendirectory | kind: text
+    opt | -l <location> | Which directory or file to change | kind: text
+    opt | -u <user> | User to sign in to the directory as | kind: text
+    cmd chsh
+    does | change your login shell
+    arg | The user to change | kind: text
+    opt | -s <shell> | Set this shell | kind: file
+    opt | -l <location> | Which directory to change | kind: text
+    opt | -u <user> | User to sign in to the directory as | kind: text
+    cmd dscl
+    does | read and change user accounts
+    arg | The directory, usually . for this Mac | kind: text
+    opt | -u <user> | Sign in as this user | kind: text
+    opt | -P <password> | Password for that user | kind: text
+    opt | -p | Ask for the password
+    opt | -f <file> | Use a different directory database | kind: file
+    opt | -raw | Do not shorten the output
+    opt | -plist | Print as a property list
+    opt | -url | Print values in URL form
+    opt | -q | Run quietly
+    cmd dseditgroup
+    does | create and edit groups
+    arg | The group to work on | kind: text
+    opt | -o <operation> | read, create, edit, delete or checkmember | kind: text
+    opt | -a <member> | Add this member | kind: text
+    opt | -d <member> | Remove this member | kind: text
+    opt | -t <type> | The member is a user or a group | kind: text
+    opt | -m <user> | With checkmember, the user to check | kind: text
+    opt | -n <node> | Which directory to use | kind: text
+    opt | -u <user> | Administrator to sign in as | kind: text
+    opt | -P <password> | That administrator's password | kind: text
+    opt | -p | Ask for the password
+    opt | -q | Do not ask to confirm | risk: careful
+    opt | -v | Show each step
+    opt | -i <number> | Group number | kind: number
+    opt | -g <id> | Unique identifier | kind: text
+    opt | -r <name> | Full name of the group | kind: text
+    opt | -k <word> | Keyword | kind: text
+    opt | -c <comment> | Comment | kind: text
+    opt | -s <seconds> | How long the record is valid | kind: number
+    opt | -T <type> | Type of group record | kind: text
+    opt | -L | Also keep the computer list
+    cmd sysadminctl
+    does | manage user accounts
+    opt | -addUser <name> | Create a user | kind: text | risk: careful
+    opt | -deleteUser <name> | Delete a user | kind: text | risk: destructive
+    opt | -fullName <name> | The new user's full name | kind: text
+    opt | -password <password> | The new user's password, or - to be asked | kind: text
+    opt | -hint <text> | Password hint | kind: text
+    opt | -admin | Make the new user an administrator | risk: careful
+    opt | -resetPasswordFor <name> | Reset a user's password | kind: text
+    opt | -newPassword <password> | The replacement password | kind: text
+    opt | -secureTokenStatus <name> | Check whether a user can unlock the disk | kind: text
+    opt | -guestAccount <state> | Turn the guest account on, off, or show status | kind: text
+    opt | -screenLock <setting> | Set or show the screen lock delay | kind: text
+    opt | -secure | With -deleteUser, overwrite the home folder first | risk: destructive
+    opt | -keepHome | With -deleteUser, keep the user's files
+    opt | -adminUser <name> | An administrator who approves the change | kind: text
+    opt | -adminPassword <password> | That administrator's password, or - to be asked | kind: text
+    opt | -oldPassword <password> | The current password | kind: text
+    opt | -passwordHint <text> | Hint to show for the new password | kind: text
+    opt | -UID <number> | Give the new user this ID number | kind: number
+    opt | -GID <number> | Give the new user this group ID | kind: number
+    opt | -shell <path> | The new user's shell | kind: file
+    opt | -home <path> | The new user's home folder | kind: folder
+    opt | -roleAccount | Make an account for a service, not a person
+    opt | -secureTokenOn <name> | Let this user unlock the disk | kind: text | risk: careful
+    opt | -secureTokenOff <name> | Stop this user unlocking the disk | kind: text | risk: careful
+    opt | -autologin <action> | Set, turn off or show automatic login | kind: text | risk: careful
+    opt | -userName <name> | With -autologin set, who to log in | kind: text
+    opt | -afpGuestAccess <state> | Guest access to AFP file sharing, on or off | kind: text
+    opt | -smbGuestAccess <state> | Guest access to Windows file sharing, on or off | kind: text
+    opt | -automaticTime <state> | Set the clock automatically, on or off | kind: text
+    opt | -use12HourClockForLoginWindow <state> | 12-hour clock on the login screen, on or off | kind: text
+    opt | -filesystem <action> | With status, show how disks are formatted | kind: text
+    cmd nvram
+    does | read and set startup settings
+    arg | A variable, or name=value to set it | kind: text
+    opt | -p | Print every variable
+    opt | -x | Use XML
+    opt | -d <name> | Delete a variable | kind: text | risk: careful
+    opt | -r <name> | Delete a variable, failing if missing | kind: text | risk: careful
+    opt | -c | Delete every variable | risk: destructive
+    opt | -f <file> | Set variables from a file | kind: file | risk: careful
+    cmd dig
+    does | look up DNS records
+    arg | The name to look up | kind: text
+    arg | The record type, such as MX | kind: text
+    opt | -x <address> | Find the name for an IP address | kind: text
+    opt | -t <type> | Record type to ask for | kind: text
+    opt | -4 | Use IPv4 only
+    opt | -6 | Use IPv6 only
+    opt | -p <port> | Ask on this port | kind: number
+    opt | -q <name> | The name to look up | kind: text
+    opt | -f <file> | Look up every name in a file | kind: file
+    opt | -b <address> | Send from this address | kind: text
+    opt | -c <class> | Query class, normally IN | kind: text
+    opt | -k <file> | Sign queries with a key file | kind: file
+    opt | -y <key> | Sign queries with this key | kind: text
+    opt | -i | Old style IPv6 reverse lookup
+    opt | -m | Debug memory use
+    opt | -v | Show the version
+    cmd nslookup
+    does | look up DNS records
+    arg | The name to look up | kind: text
+    arg | A DNS server to ask | kind: text
+    cmd host
+    does | look up DNS records
+    arg | The name or address to look up | kind: text
+    arg | A DNS server to ask | kind: text
+    opt | -t <type> | Record type to ask for | kind: text
+    opt | -a | Show everything
+    opt | -v | Show the full exchange
+    opt | -4 | Use IPv4 only
+    opt | -6 | Use IPv6 only
+    opt | -T | Use TCP
+    opt | -r | Do not ask the server to look further
+    opt | -W <seconds> | Wait this long for a reply | kind: number
+    opt | -w | Wait forever for a reply
+    opt | -R <count> | Retry this many times | kind: number
+    opt | -l | List every record in a zone
+    opt | -C | Check the name servers agree
+    opt | -c <class> | Query class | kind: text
+    opt | -N <dots> | Dots before a name counts as complete | kind: number
+    opt | -s | Stop if a server reports failure
+    opt | -d | Show debugging output
+    opt | -i | Old style IPv6 reverse lookup
+    opt | -m <flag> | Debug memory use | kind: text
+    opt | -V | Show the version
+    cmd nc
+    does | open raw network connections
+    arg | The computer to connect to | kind: text
+    arg | The port | kind: number
+    opt | -l | Listen for a connection instead
+    opt | -z | Only check whether ports are open
+    opt | -v | Say what is happening
+    opt | -u | Use UDP
+    opt | -w <seconds> | Give up after this long idle | kind: number
+    opt | -G <seconds> | Give up connecting after this long | kind: number
+    opt | -k | Keep listening after a connection closes
+    opt | -n | Do not look up names
+    opt | -4 | Use IPv4 only
+    opt | -6 | Use IPv6 only
+    opt | -p <port> | Connect from this port | kind: number
+    opt | -s <address> | Connect from this address | kind: text
+    opt | -b <interface> | Use this network interface | kind: text
+    opt | -i <seconds> | Pause between lines or ports | kind: number
+    opt | -c | Send Windows line endings
+    opt | -d | Ignore keyboard input
+    opt | -r | Choose ports at random
+    opt | -t | Answer telnet negotiation
+    opt | -U | Use a Unix socket
+    opt | -X <protocol> | Proxy protocol: 4, 5 or connect | kind: text
+    opt | -x <proxy> | Connect through this proxy | kind: text
+    opt | -h | Show help
+    opt | -D | Turn socket debugging on
+    opt | -A | Accept connections on any interface
+    opt | -C | Do not use cellular data
+    opt | -H <seconds> | Idle time before keep-alive checks | kind: number
+    opt | -I <seconds> | Time between keep-alive checks | kind: number
+    opt | -J <count> | How many keep-alive checks to send | kind: number
+    opt | -L <count> | Probes before giving up on the peer | kind: number
+    opt | --apple-delegate-pid <pid> | Account traffic to this process | kind: number
+    opt | --apple-delegate-uuid <id> | Account traffic to this identifier | kind: text
+    opt | --apple-ext-bk-idle | Allow longer idle in the background
+    opt | --apple-nowakefromsleep | Do not wake the Mac for this socket
+    opt | --apple-ecn <mode> | Set congestion notification | kind: text
+    cmd sftp
+    does | transfer files over SSH
+    arg | The user and server to connect to | kind: text
+    opt | -P <port> | Port on the server | kind: number
+    opt | -i <file> | Sign in with this key | kind: file
+    opt | -r | Copy whole folders
+    opt | -p | Keep dates and permissions
+    opt | -a | Resume interrupted transfers
+    opt | -b <file> | Run commands from a file | kind: file
+    opt | -C | Compress the data
+    opt | -q | Hide progress
+    opt | -v | Show connection details
+    opt | -J <host> | Go through this server first | kind: text
+    opt | -l <kbits> | Limit the speed | kind: number
+    opt | -o <option> | Set an ssh option | kind: text
+    opt | -F <file> | Use this ssh config file | kind: file
+    opt | -A | Forward your ssh agent | risk: careful
+    opt | -4 | Use IPv4 only
+    opt | -6 | Use IPv6 only
+    opt | -B <bytes> | Transfer buffer size | kind: number
+    opt | -c <cipher> | Cipher to use | kind: text
+    opt | -D <command> | Connect to a local SFTP server | kind: text
+    opt | -f | Flush files to disk after copying
+    opt | -N | Show progress even in batch mode
+    opt | -R <count> | Requests in flight at once | kind: number
+    opt | -S <program> | Program to connect with | kind: text
+    opt | -X <option> | Set an SFTP option | kind: text
+    cmd whois
+    does | look up who owns a domain or address
+    arg | A domain or IP address | kind: text
+    opt | -h <server> | Ask this whois server | kind: text
+    opt | -p <port> | Connect on this port | kind: number
+    opt | -a | Ask ARIN (North America)
+    opt | -A | Ask APNIC (Asia Pacific)
+    opt | -r | Ask RIPE (Europe)
+    opt | -l | Ask LACNIC (Latin America)
+    opt | -f | Ask AfriNIC (Africa)
+    opt | -I | Ask IANA
+    opt | -i | Ask the old InterNIC database
+    opt | -k | Ask KRNIC (Korea)
+    opt | -g | Ask the US government database
+    opt | -b | Ask the abuse contact database
+    opt | -m | Ask the routing database
+    opt | -P | Ask PeeringDB
+    opt | -c <domain> | Ask the server for this top-level domain | kind: text
+    opt | -Q | Do not follow referrals
+    opt | -R | Follow referrals
+    opt | -S | Send the query exactly as typed
+    cmd nettop
+    does | show network use by process, live
+    opt | -P | One line per process
+    opt | -m <mode> | Show only tcp, udp or a route | kind: text
+    opt | -l <samples> | Print this many snapshots, then exit | kind: number
+    opt | -s <seconds> | Seconds between updates | kind: number
+    opt | -p <process> | Watch one process | kind: text
+    opt | -d | Show changes since the last update
+    opt | -x | Show exact numbers
+    opt | -n | Do not look up names
+    opt | -t <type> | Only this kind of connection, such as wifi or wired | kind: text
+    opt | -c | Redraw less often to use less processor
+    opt | -L <samples> | Print this many readings as CSV | kind: number
+    cmd tcpdump
+    does | capture network packets
+    arg | A filter, such as port 80 | kind: text
+    opt | -i <interface> | Listen on this interface | kind: text
+    opt | -D, --list-interfaces | List the interfaces
+    opt | -n | Show numbers instead of names
+    opt | -nn | Show numbers for ports as well as addresses
+    opt | -c <count> | Stop after this many packets | kind: number
+    opt | -w <file> | Save packets to a file | kind: file | risk: careful
+    opt | -r <file> | Read packets from a file | kind: file
+    opt | -A | Show packet contents as text
+    opt | -X | Show contents as hex and text
+    opt | -XX | Like -X, including the link header
+    opt | -x | Show contents as hex
+    opt | -xx | Like -x, including the link header
+    opt | -v | More detail
+    opt | -vv | Even more detail
+    opt | -vvv | The most detail
+    opt | -q | Less detail
+    opt | -e | Show hardware addresses
+    opt | -t | No time stamps
+    opt | -tt | Time as seconds since 1970
+    opt | -ttt | Time since the previous packet
+    opt | -tttt | Date and time on each line
+    opt | -ttttt | Time since the first packet
+    opt | -l | Print each line immediately
+    opt | -U, --packet-buffered | Save each packet immediately
+    opt | -s <bytes>, --snapshot-length <bytes> | Capture this much of each packet | kind: number
+    opt | -S, --absolute-tcp-sequence-numbers | Show full sequence numbers
+    opt | -K, --dont-verify-checksums | Do not check checksums
+    opt | -p, --no-promiscuous-mode | Only capture this Mac's traffic
+    opt | -I, --monitor-mode | Capture raw Wi-Fi
+    opt | -F <file> | Read the filter from a file | kind: file
+    opt | -V <file> | Read capture file names from a list | kind: file
+    opt | -C <size> | Start a new file after this many MB | kind: number
+    opt | -G <seconds> | Start a new file this often | kind: number
+    opt | -W <count> | Keep at most this many files | kind: number
+    opt | -z <command> | Run this on each finished file | kind: text
+    opt | -N | Leave off domain names
+    opt | -f | Show foreign addresses as numbers
+    opt | -T <type> | Decode packets as this protocol | kind: text
+    opt | -E <secret> | Key to decrypt IPsec | kind: text
+    opt | -M <secret> | Key to check TCP signatures | kind: text
+    opt | -m <file> | Load SNMP definitions | kind: file
+    opt | -u | Show NFS handles
+    opt | -b | Show network numbers in dotted form
+    opt | -d | Show the compiled filter
+    opt | -dd | Show the compiled filter as C
+    opt | -ddd | Show the compiled filter as numbers
+    opt | -O, --no-optimize | Do not optimise the filter
+    opt | -L, --list-data-link-types | List link types
+    opt | -J, --list-time-stamp-types | List time stamp types
+    opt | -H | Detect draft mesh headers
+    opt | --count | With -r, only count the packets
+    opt | --print | Print packets even while saving them
+    opt | --immediate-mode | Deliver packets as soon as they arrive
+    opt | -Q <direction>, --direction=<direction> | Only in, out or inout packets, or an Apple metadata filter | kind: text
+    opt | -B <kb>, --buffer-size=<kb> | Capture buffer size, in KiB | kind: number
+    opt | -y <type>, --linktype=<type> | Capture with this link type | kind: text
+    opt | -#, --number | Number each packet
+    opt | --version | Show the version
+    opt | -g, --apple-oneline | Keep the IP header on one line in detailed output
+    opt | --interface=<name> | Capture on this network interface | kind: text
+    opt | -j <type>, --time-stamp-type=<type> | Where the time stamps come from | kind: text
+    opt | --time-stamp-precision=<unit> | Time stamps in micro or nano seconds | kind: text
+    opt | --micro | Time stamps to the microsecond
+    opt | --nano | Time stamps to the nanosecond
+    opt | --apple-md-print=<fields> | Which of Apple's extra packet details to print | kind: text
+    opt | -P, --apple-pcapng | Save in the pcapng format
+    opt | --apple-md-filter=<expression> | Filter by Apple's extra packet details | kind: text
+    opt | -Z <user>, --relinquish-privileges=<user> | Switch to this user once capture has started | kind: text
+    cmd networkQuality
+    does | measure internet speed
+    opt | -v | Show more detail
+    opt | -s | Test download and upload one at a time
+    opt | -d | Skip the download test
+    opt | -u | Skip the upload test
+    opt | -I <interface> | Test this network interface | kind: text
+    opt | -c | Print results as JSON
+    opt | -p | Test through iCloud Private Relay
+    opt | -f <protocols> | Force particular protocols | kind: text
+    opt | -r <host> | Test against this server | kind: text
+    opt | -S <port> | Run a local test server | kind: number
+    opt | -k | Do not verify the server | risk: careful
+    opt | -b | List test servers on this network
+    opt | -h | Show help
+    cmd ssh-add
+    does | add keys to the SSH agent
+    arg | A private key file | kind: file
+    opt | -l | List the loaded keys' fingerprints
+    opt | -L | List the loaded public keys
+    opt | -d | Remove a key
+    opt | -D | Remove every key
+    opt | -t <time> | Forget the key after this long | kind: text
+    opt | --apple-use-keychain | Save the passphrase in your keychain
+    opt | --apple-load-keychain | Load keys using saved passphrases
+    opt | -c | Ask before each use
+    opt | -x | Lock the agent with a password
+    opt | -X | Unlock the agent
+    opt | -q | Run quietly
+    opt | -v | Show debugging messages
+    opt | -K | Load keys from a security key
+    opt | -k | Load plain keys only, no certificates
+    opt | -C | Load certificates only
+    opt | -E <hash> | Fingerprint style: md5 or sha256 | kind: text
+    opt | -s <library> | Add smart card keys | kind: file
+    opt | -e <library> | Remove smart card keys | kind: file
+    opt | -S <library> | Library for security keys | kind: file
+    opt | -h <constraint> | Limit which hosts may use the key | kind: text
+    opt | -H <file> | known_hosts file used with -h | kind: file
+    opt | -N | Do not remove certificates when they expire
+    cmd ssh-agent
+    does | start the program that holds SSH keys
+    arg | A command to run with the agent | kind: text
+    opt | -s | Print settings for sh or zsh
+    opt | -c | Print settings for csh
+    opt | -k | Stop the current agent
+    opt | -t <time> | Forget keys after this long | kind: text
+    opt | -d | Debug mode, in the foreground
+    opt | -D | Stay in the foreground
+    opt | -a <path> | Use this socket path | kind: file
+    opt | -E <hash> | Fingerprint style | kind: text
+    opt | -P <patterns> | Allowed security libraries | kind: text
+    opt | -O <option> | Set an agent option | kind: text
+    opt | -T | Put the socket in a temporary folder
+    opt | -U | Do not clean up old sockets
+    opt | -u | Only clean up old sockets
+    cmd openssl
+    does | work with encryption and certificates
+    sub rand | Make random bytes
+    sub dgst | Compute a digest or signature
+    sub enc | Encrypt or decrypt a file
+    sub x509 | Read and convert certificates
+    sub req | Make certificate requests and self-signed certificates
+    sub s_client | Open a TLS connection and show what happens
+    sub genrsa | Make an RSA key
+    sub genpkey | Make a private key
+    sub pkey | Read and convert keys
+    sub verify | Check a certificate chain
+    sub passwd | Hash a password
+    sub base64 | Encode or decode Base64
+    sub version | Show the version
+    sopt rand | -hex | Print as hex
+    sopt rand | -base64 | Print as Base64
+    sopt x509 | -in <file> | The certificate to read | kind: file
+    sopt x509 | -noout | Do not print the encoded certificate
+    sopt x509 | -text | Print every field
+    sopt x509 | -dates | Print the valid-from and expiry dates
+    sopt x509 | -subject | Print who it was issued to
+    sopt x509 | -issuer | Print who issued it
+    sopt enc | -aes-256-cbc | Use AES with a 256-bit key
+    sopt enc | -d | Decrypt
+    sopt enc | -salt | Add random salt
+    sopt enc | -pbkdf2 | Derive the key safely from a password
+    sopt enc, req, pkey | -in <file> | The file to read | kind: file
+    sopt enc, req, pkey, genpkey, genrsa | -out <file> | The file to write | kind: file
+    sopt s_client | -connect <host:port> | Server to connect to | kind: text
+    sopt s_client | -servername <name> | Name to ask the server for | kind: text
+    sopt req | -x509 | Make a self-signed certificate
+    sopt req | -newkey <type> | Make a new key of this type | kind: text
+    sopt req | -keyout <file> | Where to save the new key | kind: file
+    sopt req | -days <number> | How long the certificate is valid | kind: number
+    sopt req | -nodes | Do not encrypt the key
+    sopt rand | -out <file> | Write the bytes to this file | kind: file
+    sopt x509 | -startdate | Print when it starts being valid
+    sopt x509 | -enddate | Print when it expires
+    sopt x509 | -checkend <seconds> | Fail if it expires within this many seconds | kind: number
+    sopt x509 | -fingerprint | Print its fingerprint
+    sopt x509 | -serial | Print its serial number
+    sopt x509 | -modulus | Print the key's modulus, to match it with a key
+    sopt x509 | -pubkey | Print the public key
+    sopt x509 | -email | Print any email addresses in it
+    sopt x509 | -purpose | Say what it may be used for
+    sopt x509 | -inform <format> | Format of the input, PEM or DER | kind: text
+    sopt x509 | -outform <format> | Format to write, PEM or DER | kind: text
+    sopt x509 | -out <file> | Write the result to this file | kind: file
+    sopt enc | -e | Encrypt, which is the default
+    sopt enc | -a | Read or write Base64 text
+    sopt enc | -A | Keep the Base64 on one line
+    sopt enc | -iter <count> | Rounds used to turn the password into a key | kind: number
+    sopt enc | -md <digest> | Digest used to turn the password into a key | kind: text
+    sopt enc | -pass <source> | Where to get the password | kind: text
+    sopt enc | -K <hex> | The key itself, in hexadecimal | kind: text
+    sopt enc | -iv <hex> | The starting value, in hexadecimal | kind: text
+    sopt enc | -S <hex> | The salt, in hexadecimal | kind: text
+    sopt enc | -p | Print the key and salt, then carry on
+    sopt enc | -P | Print the key and salt, then stop
+    sopt enc | -nopad | Do not pad the last block
+    sopt req | -new | Make a new certificate request
+    sopt req | -key <file> | Use this existing key | kind: file
+    sopt req | -subj <name> | Give the certificate's name without being asked | kind: text
+    sopt req | -addext <extension> | Add an extension, such as other host names | kind: text
+    sopt req | -config <file> | Take settings from this file | kind: file
+    sopt req | -batch | Do not ask any questions
+    sopt req | -noout | Do not print the encoded request
+    sopt req | -text | Print every field
+    sopt req | -verify | Check the request's signature
+    sopt s_client | -showcerts | Print the whole certificate chain
+    sopt s_client | -starttls <protocol> | Upgrade a mail or similar connection to TLS | kind: text
+    sopt s_client | -quiet | Leave out the certificate details
+    sopt s_client | -CAfile <file> | Trust the authorities in this file | kind: file
+    sopt s_client | -cert <file> | Present this client certificate | kind: file
+    sopt s_client | -key <file> | The client certificate's key | kind: file
+    sopt s_client | -verify <depth> | Check the chain this many steps deep | kind: number
+    sopt s_client | -verify_return_error | Stop if the certificate does not check out
+    sopt s_client | -alpn <protocols> | Offer these application protocols | kind: text
+    sopt s_client | -status | Ask whether the certificate has been revoked
+    sopt s_client | -tls1_2 | Use TLS 1.2 only
+    sopt s_client | -tls1_3 | Use TLS 1.3 only
+    sopt s_client | -crlf | End each line the way web servers expect
+    sopt s_client | -ign_eof | Stay connected when the input ends
+    cmd security
+    does | use the keychain and certificates
+    sub find-generic-password | Look up a saved password
+    sub add-generic-password | Save a password
+    sub delete-generic-password | Delete a saved password
+    sub find-internet-password | Look up a website password
+    sub find-certificate | Find a certificate
+    sub find-identity | List identities that can sign code
+    sub list-keychains | Show the keychains in use
+    sub unlock-keychain | Unlock a keychain
+    sub lock-keychain | Lock a keychain
+    sub dump-keychain | List what a keychain holds
+    sub import | Add a certificate or key to a keychain
+    sub export | Copy items out of a keychain
+    sub cms | Sign or decode signed messages
+    sub verify-cert | Check a certificate
+    sopt find-generic-password, add-generic-password, delete-generic-password | -s <service> | The name it is saved under | kind: text
+    sopt find-generic-password, add-generic-password, delete-generic-password | -a <account> | The account name | kind: text
+    sopt find-generic-password, find-internet-password | -w | Print only the password
+    sopt add-generic-password | -w <password> | The password to save | kind: text
+    sopt add-generic-password | -U | Update it if it already exists
+    sopt find-identity | -v | Only valid identities
+    sopt find-identity | -p <policy> | Only identities for this use | kind: text
+    sopt find-certificate | -a | Show every match
+    sopt find-certificate | -c <name> | Match this name | kind: text
+    sopt find-certificate | -p | Print as PEM
+    opt | -h | Show help, listing every command
+    opt | -i | Run interactively, with a security> prompt
+    opt | -l | Check for memory leaks before quitting
+    opt | -q | Print less
+    cmd codesign
+    does | sign apps and check signatures
+    arg | The app or program | kind: file
+    opt | -s <identity>, --sign <identity> | Sign with this identity, - for ad hoc | kind: text
+    opt | -v, --verify | Check the signature is valid
+    opt | -d, --display | Show details of the signature
+    opt | -f, --force | Replace an existing signature | risk: careful
+    opt | --deep | Include nested code
+    opt | --verbose | Show more detail
+    opt | --remove-signature | Remove the signature | risk: careful
+    opt | --entitlements <file> | Attach these entitlements | kind: file
+    opt | -o <flags>, --options <flags> | Signing options, such as runtime | kind: text
+    opt | --timestamp | Add a trusted timestamp
+    opt | -i <id>, --identifier <id> | Set the identifier | kind: text
+    opt | -r <requirements>, --requirements <requirements> | Set designated requirements | kind: text
+    opt | -R <requirement>, --test-requirement <requirement> | Check against a requirement | kind: text
+    opt | --strict | Check more strictly
+    opt | --check-notarization | Confirm Apple has notarised it
+    opt | -D <file>, --detached <file> | Keep the signature in a separate file | kind: file
+    opt | -a <arch>, --architecture <arch> | Only this processor type | kind: text
+    opt | --all-architectures | Check every processor type
+    opt | -h, --hosting | Show what is hosting a running program
+    opt | -P <bytes>, --pagesize <bytes> | Signing page size | kind: number
+    opt | --bundle-version <version> | Which framework version | kind: text
+    opt | --continue | Carry on after a failure
+    opt | --dryrun | Do everything except write the signature
+    opt | --keychain <file> | Look for the identity here | kind: file
+    opt | --prefix <text> | Prefix for generated identifiers | kind: text
+    opt | --preserve-metadata=<list> | Keep these parts when re-signing | kind: text
+    opt | --ignore-resources | Do not check resource files
+    opt | --extract-certificates | Save the certificates to files
+    opt | --file-list <file> | List the files involved | kind: file
+    opt | --detached-database | Keep the signature in the system database
+    opt | --force-library-entitlements | Attach entitlements even to libraries
+    opt | --generate-entitlement-der | Also write entitlements in binary form
+    opt | --enforce-constraint-validity | Reject bad launch constraints
+    opt | --runtime-version <version> | Runtime version to record | kind: text
+    opt | --launch-constraint-self <file> | Rules for launching this program | kind: file
+    opt | --launch-constraint-parent <file> | Rules for what may launch it | kind: file
+    opt | --launch-constraint-responsible <file> | Rules for the responsible process | kind: file
+    opt | --library-constraint <file> | Rules for libraries it may load | kind: file
+    opt | --strip-disallowed-xattrs | Remove attributes that break signing
+    opt | --single-threaded-signing | Sign using one thread
+    opt | --validate-constraint | Check a constraint file is valid
+    cmd spctl
+    does | ask Gatekeeper about apps
+    arg | The app to check | kind: file
+    opt | -a, --assess | Say whether this would be allowed to run
+    opt | -v, --verbose | Show why
+    opt | -t <type>, --type <type> | execute, install or open | kind: text
+    opt | --status | Show whether Gatekeeper is on
+    opt | --global-enable | Turn Gatekeeper on
+    opt | --global-disable | Allow turning Gatekeeper off | risk: destructive
+    opt | --disable-status | Show whether turning it off is allowed
+    opt | --add | Add a rule | risk: careful
+    opt | --remove | Remove a rule | risk: careful
+    opt | --enable | Turn rules on
+    opt | --disable | Turn rules off | risk: careful
+    opt | --reset-default | Restore the original rules | risk: careful
+    opt | --label <label> | Name a rule | kind: text
+    opt | --priority <number> | Rule priority | kind: number
+    opt | --path | The arguments are paths
+    opt | --hash | The arguments are code hashes
+    opt | --anchor | The arguments are certificate hashes
+    opt | --requirement | The arguments are requirements
+    opt | --rule | The arguments are rule numbers
+    opt | --raw | Print the raw result
+    opt | --continue | Carry on after a failure
+    opt | --ignore-cache | Do not use cached results
+    opt | --no-cache | Do not save results
+    cmd csrutil
+    does | check System Integrity Protection
+    sub status | Say whether protection is on
+    sub enable | Turn protection on (from Recovery)
+    sub disable | Turn protection off (from Recovery)
+    sub authenticated-root | Manage the sealed system volume
+    cmd tccutil
+    does | reset privacy permissions
+    sub reset | Forget the choices for a kind of access
+    cmd mount
+    does | attach a disk, or list what is attached
+    arg | The disk or share | kind: text
+    arg | The folder to attach it to | kind: folder
+    opt | -t <type> | The file system type | kind: text
+    opt | -o <options> | Mount options, such as nobrowse | kind: text
+    opt | -r | Mount read-only
+    opt | -w | Mount for reading and writing
+    opt | -u | Change the options of a mounted disk
+    opt | -v | Show more detail
+    opt | -a | Mount everything listed in fstab
+    opt | -d | Go through the motions without mounting
+    opt | -f | Force, even if the disk was not unmounted cleanly | risk: careful
+    opt | -F | Treat the type as an FSKit file system module
+    opt | -k | Do not follow shortcuts in the mount folder's path
+    cmd umount
+    does | detach a disk
+    arg | The mounted folder or disk | kind: folder
+    opt | -f | Force it, even if files are open | risk: careful
+    opt | -v | Show what is being detached
+    opt | -a | Detach everything listed in fstab | risk: careful
+    opt | -A | Detach every mounted disk | risk: destructive
+    opt | -t <type> | Only this type of file system | kind: text
+    opt | -h <host> | Only shares from this host | kind: text
+    cmd dd
+    does | copy raw data block by block
+    arg | A setting such as if=source or of=destination | kind: text
+    cmd fsck_apfs
+    does | check an APFS disk for damage
+    arg | The disk to check | kind: text
+    opt | -n | Check only, changing nothing
+    opt | -y | Fix problems without asking | risk: careful
+    opt | -q | Quick check
+    opt | -l | Check a disk that is in use, without fixing
+    opt | -d | Show debugging output
+    opt | -g | Show progress for a graphical tool
+    opt | -x | Print results as XML
+    opt | -s | Print a summary of the space check
+    opt | -S | Skip checking snapshots
+    opt | -o | Repair space that is counted twice | risk: careful
+    opt | -b <kilobytes> | Size of each cache block in KB | kind: number
+    opt | -c | Print cache statistics
+    opt | -C | Sync the disk before freezing it for a live check
+    opt | -F | Check encrypted volumes too, asking for their passwords
+    opt | -M | Skip checks that would need decryption
+    opt | -W | Treat warnings as failures
+    opt | -T | Also repair damaged index blocks | risk: careful
+    opt | -D | With -T, search free space for lost index blocks
+    cmd osascript
+    does | run AppleScript or JavaScript for the Mac
+    arg | A script file | kind: file
+    opt | -e <line> | Run this line of script | kind: text
+    opt | -l <language> | AppleScript or JavaScript | kind: text
+    opt | -i | Type commands interactively
+    opt | -s <flags> | Change how results are printed | kind: text
+    cmd pbpaste
+    does | print what is on the clipboard
+    opt | -pboard <name> | general, ruler, find or font | kind: text
+    opt | -Prefer <format> | Ask for txt, rtf or ps | kind: text
+    opt | -help | Show help
+    cmd shortcuts
+    does | run your Shortcuts
+    sub run | Run a shortcut
+    sub list | List your shortcuts
+    sub view | Open a shortcut in the app
+    sub sign | Sign a shortcut file for sharing
+    sopt run | -i <file>, --input-path <file> | Give the shortcut this file | kind: file
+    sopt run | -o <file>, --output-path <file> | Save what it produces | kind: file
+    sopt run | --output-type <type> | Format of the output | kind: text
+    sopt list | -f <name>, --folder-name <name> | Only shortcuts in this folder | kind: text
+    sopt list | --folders | List the folders
+    sopt list | --show-identifiers | Include each identifier
+    sopt sign | -m <mode>, --mode <mode> | Who may open it | kind: text
+    sopt sign | -i <file>, --input <file> | The shortcut to sign | kind: file
+    sopt sign | -o <file>, --output <file> | The signed copy | kind: file
+    cmd qlmanage
+    does | preview files with Quick Look
+    arg | The file to preview | kind: file
+    opt | -p | Show a Quick Look preview
+    opt | -t | Make thumbnails
+    opt | -s <pixels> | Thumbnail size | kind: number
+    opt | -o <folder> | Where to save thumbnails | kind: folder
+    opt | -r | Restart the Quick Look service
+    opt | -m | List the preview plugins
+    opt | -h | Show help
+    cmd mdimport
+    does | add files to the Spotlight index
+    arg | A file or folder to index | kind: file
+    opt | -i | Index these files now
+    opt | -t | Test importing without saving
+    opt | -d1 | Print a summary of a test import
+    opt | -d2 | Also print the attributes, except the full text
+    opt | -d3 | Print the summary and every attribute
+    opt | -p | Report how long the import took
+    opt | -o <file> | With -t, save the result | kind: file
+    opt | -L | List the installed importers
+    opt | -A | Print every attribute Spotlight knows
+    opt | -X | Print the attribute schema
+    opt | -r | Ask Spotlight to re-read files of an importer
+    opt | -d <level> | How much a test import prints, 1 to 3 | kind: number
+    opt | -e | List the modern importers
+    opt | -m | Import with the modern importers
+    opt | -y <type> | With -m, the type of the files | kind: text
+    opt | -u <urls> | With -m, the files to import | kind: text
+    cmd afplay
+    does | play a sound file
+    arg | The sound to play | kind: file
+    opt | -v <volume>, --volume <volume> | Loudness, where 1 is normal | kind: text
+    opt | -t <seconds>, --time <seconds> | Play for only this long | kind: number
+    opt | -r <rate>, --rate <rate> | Playback speed, where 1 is normal | kind: text
+    opt | -q <quality>, --rQuality <quality> | Quality when changing speed | kind: number
+    opt | -d, --debug | Print debugging information
+    opt | -h, --help | Show help
+    cmd afconvert
+    does | convert audio files
+    arg | The audio file | kind: file
+    arg | The converted file | kind: file
+    opt | -f, --file <format> | File format, such as m4af or WAVE | kind: text
+    opt | -d, --data <format> | Data format, such as aac or LEI16 | kind: text
+    opt | -b, --bitrate <bits> | Bit rate in bits per second | kind: number
+    opt | -c, --channels <channels> | Number of channels | kind: number
+    opt | -q, --quality <quality> | Quality, 0 to 127 | kind: number
+    opt | -s, --strategy <strategy> | Bit rate strategy | kind: number
+    opt | -v, --verbose | Show progress details
+    opt | -h, --help | Show help
+    opt | -m, --channelmap <list> | Which input channel goes to each output | kind: text
+    opt | -l, --channellayout <layout> | Name the speaker layout | kind: text
+    opt | -r, --src-quality <quality> | Quality of sample rate conversion | kind: number
+    opt | -u, --userproperty <property> | Set an extra converter property | kind: text
+    opt | -t, --tag | Mark the file so quality can be measured later
+    opt | -hf, --help-formats | List the formats it can write
+    cmd pkgutil
+    does | inspect installer packages
+    opt | --pkgs | List every installed package
+    opt | --pkg-info <id> | Show details of an installed package | kind: text
+    opt | --files <id> | List the files a package installed | kind: text
+    opt | --file-info <path> | Say which package a file came from | kind: file
+    opt | --expand <file> | Unpack a .pkg to look inside | kind: file
+    opt | --expand-full <file> | Unpack a .pkg and its contents | kind: file
+    opt | --flatten <folder> | Pack a folder back into a .pkg | kind: folder
+    opt | --payload-files <file> | List what a .pkg would install | kind: file
+    opt | --check-signature <file> | Check who signed a package | kind: file
+    opt | --forget <id> | Forget a package was installed | kind: text | risk: careful
+    opt | --volume <path> | Look at packages on this disk | kind: folder
+    opt | -h, --help | Show a summary of the commands
+    opt | -f, --force | Do not ask before removing or changing things | risk: careful
+    opt | -v, --verbose | Print extra headings and detail
+    opt | --edit-pkg <package-id> | The receipt that --learn changes | kind: text
+    opt | --only-files | With --files, leave out folders
+    opt | --only-dirs | With --files, list only folders
+    opt | --regexp | Treat package IDs as regular expressions
+    cmd installer
+    does | install a .pkg file
+    opt | -pkg <file> | The package to install | kind: file
+    opt | -target <volume> | Where to install, usually / | kind: text
+    opt | -verbose | Show progress in words
+    opt | -dumplog | Print the installer log
+    opt | -allowUntrusted | Allow an untrusted signature | risk: careful
+    opt | -pkginfo | Show what the package is
+    opt | -volinfo | List disks it can install onto
+    opt | -dominfo | Show where it can be installed
+    opt | -showChoicesXML | Show the optional parts
+    opt | -applyChoiceChangesXML <file> | Choose optional parts from a file | kind: file
+    opt | -query <flag> | Ask a package about itself | kind: text
+    opt | -help | Show every option
+    opt | -verboseR | Show progress in a form other programs can read
+    opt | -vers | Show the version
+    opt | -config | Print these settings so they can be reused
+    opt | -plist | Print results as XML
+    opt | -file <settings> | Read the settings from this XML file | kind: file
+    opt | -lang <code> | Language for the installed system | kind: text
+    opt | -listiso | List the language codes it understands
+    opt | -showChoiceChangesXML | Print the optional parts of the package as XML
+    opt | -showChoicesAfterApplyingChangesXML <file> | Preview the parts after applying these changes | kind: file
+    opt | -store | Install a product archive the way the App Store does
+    cmd xcode-select
+    does | choose which Xcode the tools use
+    opt | -p, --print-path | Show which developer folder is in use
+    opt | --install | Install the command line tools
+    opt | -s <path>, --switch <path> | Use a different Xcode | kind: folder
+    opt | -r, --reset | Go back to the default
+    opt | -v, --version | Show the version
+    opt | -h, --help | Show help
+    cmd xcrun
+    does | run a tool from the active Xcode
+    arg | The tool to run | kind: text
+    opt | --find <tool>, -f <tool> | Show where a tool is | kind: text
+    opt | --sdk <name> | Use this SDK | kind: text
+    opt | --show-sdk-path | Show where the SDK is
+    opt | --show-sdk-version | Show the SDK version
+    opt | --toolchain <name> | Use this toolchain | kind: text
+    opt | -v, --verbose | Show what it runs
+    opt | -n, --no-cache | Do not use the cache
+    opt | -k, --kill-cache | Clear the cache
+    opt | -l, --log | Print the command before running it
+    opt | -h, --help | Show help
+    opt | -r, --run | Run the tool that is found
+    opt | --show-sdk-build-version | Print the SDK's build number
+    opt | --show-sdk-platform-path | Print where the SDK's platform lives
+    opt | --show-sdk-platform-version | Print the platform's version
+    opt | --show-toolchain-path | Print where the toolchain lives
+    cmd xcodebuild
+    does | build Xcode projects
+    arg | What to do: build, test, clean or archive | kind: text
+    opt | -project <file> | The Xcode project | kind: file
+    opt | -workspace <file> | The workspace | kind: file
+    opt | -scheme <name> | Which scheme to build | kind: text
+    opt | -configuration <name> | Debug or Release | kind: text
+    opt | -destination <spec> | Which device to build for | kind: text
+    opt | -sdk <name> | Which SDK to use | kind: text
+    opt | -target <name> | Build one target | kind: text
+    opt | -derivedDataPath <folder> | Where to put build products | kind: folder
+    opt | -archivePath <path> | Where to save the archive | kind: text
+    opt | -list | List the schemes and targets
+    opt | -showBuildSettings | Show every build setting
+    opt | -showsdks | List installed SDKs
+    opt | -showdestinations | List devices you can build for
+    opt | -quiet | Print only warnings and errors
+    opt | -version | Show the Xcode version
+    opt | -allowProvisioningUpdates | Let Xcode update signing profiles
+    opt | -alltargets | Build every target in the project
+    opt | -destination-timeout <seconds> | How long to wait for a device to appear | kind: number
+    opt | -arch <architecture> | Build for this processor type | kind: text
+    opt | -showBuildTimingSummary | Report how long each step took
+    opt | -showTestPlans | List the scheme's test plans
+    opt | -testPlan <name> | Use this test plan | kind: text
+    opt | -testLanguage <language> | Run the tests in this language | kind: text
+    opt | -testRegion <region> | Run the tests as if in this region | kind: text
+    opt | -resultBundlePath <path> | Save a report of the results here | kind: folder
+    opt | -allowProvisioningDeviceRegistration | Let Xcode register your device with Apple | risk: careful
+    opt | -authenticationKeyPath <file> | App Store Connect key file | kind: file
+    opt | -authenticationKeyID <id> | The App Store Connect key's ID | kind: text
+    opt | -authenticationKeyIssuerID <id> | The ID of whoever issued the key | kind: text
+    opt | -exportArchive | Turn an archive into an app you can ship
+    opt | -exportNotarizedApp | Export an archive that Apple has notarised
+    opt | -exportPath <folder> | Where to put the exported app | kind: folder
+    opt | -exportOptionsPlist <file> | Settings for the export | kind: file
+    opt | -exportLocalizations | Export the app's text for translation
+    opt | -importLocalizations | Bring translations back into the project
+    opt | -localizationPath <path> | Where the translation files are | kind: file
+    opt | -exportLanguage <language> | Include this language in the export | kind: text
+    opt | -xcconfig <file> | Take build settings from this file | kind: file
+    opt | -testProductsPath <path> | Where the built tests are | kind: file
+    opt | -xctestrun <file> | Use this saved test run description | kind: file
+    opt | -only-testing <test> | Run only this target, class or test | kind: text
+    opt | -skip-testing <test> | Run everything except this test | kind: text
+    opt | -only-test-configuration <name> | Run only this test configuration | kind: text
+    opt | -skip-test-configuration <name> | Leave out this test configuration | kind: text
+    opt | -disable-concurrent-destination-testing | Test one device at a time
+    opt | -maximum-concurrent-test-device-destinations <count> | Most real devices to test at once | kind: number
+    opt | -maximum-concurrent-test-simulator-destinations <count> | Most simulators to test at once | kind: number
+    opt | -parallel-testing-worker-count <count> | Run exactly this many test runners | kind: number
+    opt | -maximum-parallel-testing-workers <count> | Most test runners to start | kind: number
+    opt | -parallelize-tests-among-destinations | Share the tests out between devices
+    opt | -default-test-execution-time-allowance <seconds> | Time each test gets unless it asks for more | kind: number
+    opt | -maximum-test-execution-time-allowance <seconds> | Longest any test may run | kind: number
+    opt | -test-iterations <count> | Run the tests this many times | kind: number
+    opt | -retry-tests-on-failure | Try a failed test again
+    opt | -run-tests-until-failure | Repeat the tests until one fails
+    opt | -enumerate-tests | List the tests without running them
+    opt | -skipUnavailableActions | Skip what cannot be done instead of failing
+    opt | -verbose | Print more detail
+    opt | -license | Read and accept the Xcode licence
+    opt | -checkFirstLaunchStatus | Check whether Xcode still has setup to do
+    opt | -runFirstLaunch | Install extra components and accept the licence | risk: careful
+    opt | -downloadAllPlatforms | Download every platform Xcode supports
+    opt | -usage | Show how to use xcodebuild
+    cmd clang
+    does | compile C, C++ and Objective-C
+    arg | A source file | kind: file
+    opt | -o <file> | Name the program it makes | kind: file
+    opt | -c | Compile without linking
+    opt | -g | Include debugging information
+    opt | -O0 | No optimisation
+    opt | -O2 | Optimise
+    opt | -Os | Optimise for size
+    opt | -Wall | Turn on common warnings
+    opt | -Wextra | Turn on more warnings
+    opt | -Werror | Treat warnings as errors
+    opt | -std=<standard> | Language version, such as c17 | kind: text
+    opt | -I <folder> | Look for headers here | kind: folder
+    opt | -L <folder> | Look for libraries here | kind: folder
+    opt | -l <library> | Link this library | kind: text
+    opt | -framework <name> | Link a Mac framework | kind: text
+    opt | -arch <arch> | Build for this processor | kind: text
+    opt | -D <name=value> | Define a macro | kind: text
+    opt | -E | Only run the preprocessor
+    opt | -S | Produce assembly
+    opt | -v | Show every step
+    opt | --version | Show the version
+    opt | -fsanitize=<kinds> | Check for memory or other errors while running | kind: text
+    opt | -fsyntax-only | Check the code for errors without building
+    opt | -x <language> | Treat the files that follow as this language | kind: text
+    opt | -stdlib=<library> | Which C++ standard library to use | kind: text
+    opt | -rtlib=<library> | Which compiler support library to use | kind: text
+    opt | -ansi | Follow the 1989 C standard
+    opt | -ObjC | Treat the files as Objective-C
+    opt | -ObjC++ | Treat the files as Objective-C++
+    opt | -trigraphs | Allow three-character stand-ins such as ??=
+    opt | -ffreestanding | Build for a system with no standard library
+    opt | -fno-builtin | Do not swap library calls for built-in versions
+    opt | -fmath-errno | Have maths functions report errors in errno
+    opt | -fpascal-strings | Allow Pascal-style strings
+    opt | -fms-extensions | Allow Microsoft's language extensions
+    opt | -fborland-extensions | Allow Borland's language extensions
+    opt | -fwritable-strings | Let text written in the code be changed
+    opt | -flax-vector-conversions | Be lenient about converting vector types
+    opt | -fno-lax-vector-conversions | Be strict about converting vector types
+    opt | -fblocks | Allow blocks, Apple's closures for C
+    opt | -fobjc-abi-version=<version> | Which Objective-C binary interface to use | kind: number
+    opt | -fobjc-nonfragile-abi-version=<version> | Which non-fragile Objective-C interface to use | kind: number
+    opt | -fobjc-nonfragile-abi | Use the modern Objective-C object layout
+    opt | -fno-objc-nonfragile-abi | Use the old Objective-C object layout
+    opt | -target <triple> | Build for another system or processor | kind: text
+    opt | -mmacos-version-min=<version> | Oldest macOS the program should run on | kind: text
+    opt | -miphoneos-version-min=<version> | Oldest iOS the program should run on | kind: text
+    opt | -march=<cpu> | Use the instructions of this processor | kind: text
+    opt | -mcpu=<cpu> | Optimise for this processor | kind: text
+    opt | -mtune=<cpu> | Tune for this processor but still run on others | kind: text
+    opt | --print-supported-cpus | List the processors it can build for
+    opt | --print-enabled-extensions | List the processor features that are turned on
+    opt | --print-supported-extensions | List every processor feature it knows
+    opt | -fstandalone-debug | Put full type details in the debugging data
+    opt | -fno-standalone-debug | Keep the debugging data smaller
+    opt | -feliminate-unused-debug-types | Leave unused types out of the debugging data
+    opt | -fexceptions | Let exceptions pass through this code
+    opt | -ftrapv | Crash when whole-number arithmetic overflows
+    opt | -fvisibility=<level> | Which names can be seen outside a library | kind: text
+    opt | -fcommon | Merge global variables that share a name
+    opt | -fno-common | Report global variables that share a name
+    opt | -ftls-model=<model> | How per-thread variables are stored | kind: text
+    opt | -flto | Optimise across all files at once when linking
+    opt | -emit-llvm | Produce LLVM code instead of machine code
+    opt | -### | Show the commands it would run, without running them
+    opt | -Qunused-arguments | Do not warn about options that did nothing
+    opt | -Xanalyzer <argument> | Pass this on to the code analyser | kind: text
+    opt | -Xassembler <argument> | Pass this on to the assembler | kind: text
+    opt | -Xlinker <argument> | Pass this on to the linker | kind: text
+    opt | -Xpreprocessor <argument> | Pass this on to the preprocessor | kind: text
+    opt | -print-file-name=<file> | Show where a library file is | kind: text
+    opt | -print-libgcc-file-name | Show where the compiler support library is
+    opt | -print-prog-name=<name> | Show where a helper program is | kind: text
+    opt | -print-search-dirs | Show where it looks for libraries and tools
+    opt | -save-temps | Keep the in-between files
+    opt | -save-stats | Save the compiler's own statistics
+    opt | -integrated-as | Use the built-in assembler
+    opt | -no-integrated-as | Use the separate system assembler
+    opt | -time | Time each step
+    opt | -ftime-report | Report how long each stage took
+    opt | -include <file> | Include this header at the top of every file | kind: file
+    opt | -nostdinc | Do not look in the standard header folders
+    opt | -nostdlibinc | Skip only the system header folders
+    opt | -nobuiltininc | Skip the compiler's own header folder
+    opt | -fkeep-system-includes | With -E, leave system headers unexpanded
+    opt | -fshow-column | Include the column number in messages
+    opt | -fshow-source-location | Include the file and line in messages
+    opt | -fcaret-diagnostics | Point at the problem with a ^ mark
+    opt | -fdiagnostics-fixit-info | Suggest fixes in messages
+    opt | -fdiagnostics-parseable-fixits | Print fixes in a form editors can read
+    opt | -fdiagnostics-print-source-range-info | Include the character range in messages
+    opt | -fdiagnostics-show-option | Say which option turned on each warning
+    opt | -fmessage-length=<columns> | Wrap messages at this width | kind: number
+    cmd lldb
+    does | debug a program
+    arg | The program to debug | kind: file
+    opt | -p, --attach-pid <pid> | Attach to a running process | kind: number
+    opt | -n, --attach-name <name> | Attach to a process by name | kind: text
+    opt | -w, --wait-for | Wait for the named process to start, then attach
+    opt | -o, --one-line <command> | Run this debugger command after loading | kind: text
+    opt | -O, --one-line-before-file <command> | Run this command before loading | kind: text
+    opt | -k, --one-line-on-crash <command> | Run this command if the program crashes | kind: text
+    opt | -s, --source <file> | Run commands from a file after loading | kind: file
+    opt | -S, --source-before-file <file> | Run commands from a file before loading | kind: file
+    opt | -K, --source-on-crash <file> | Run commands from a file on a crash | kind: file
+    opt | -Q, --source-quietly | Do not echo commands read from files
+    opt | -b, --batch | Run the commands, then quit
+    opt | -c, --core <file> | Examine a crash dump | kind: file
+    opt | -f, --file <file> | The program to debug | kind: file
+    opt | -a, --arch <architecture> | Debug this processor type | kind: text
+    opt | -x, --no-lldbinit | Ignore your .lldbinit settings
+    opt | --local-lldbinit | Also read .lldbinit from this folder
+    opt | -d, --debug | Print details about the debugger itself
+    opt | -e, --editor | Open source files in your editor
+    opt | -X, --no-use-colors | Turn colours off
+    opt | -r, --repl | Start an interactive Swift prompt
+    opt | -R, --repl-language <language> | Language for the interactive prompt | kind: text
+    opt | -l, --script-language <language> | Language for debugger scripts | kind: text
+    opt | -P, --python-path | Show where the Python module is
+    opt | --print-script-interpreter-info | Describe the script engine as JSON
+    opt | -v, --version | Show the version
+    opt | -h, --help | Show help
+    cmd python3
+    does | run Python
+    arg | A script to run | kind: file
+    opt | -c <code> | Run this code | kind: text
+    opt | -m <module> | Run a module | kind: text
+    opt | -i | Stay in Python after the script finishes
+    opt | -u | Do not buffer output
+    opt | -V, --version | Show the version
+    opt | -O | Remove assert statements
+    opt | -B | Do not write .pyc files
+    opt | -E | Ignore Python environment variables
+    opt | -I | Isolated mode, ignoring your settings
+    opt | -q | Skip the welcome message
+    opt | -v | Show every import
+    opt | -W <rule> | Control warnings | kind: text
+    opt | -h, --help | Show help
+    opt | -b | Warn about mixing bytes and text
+    opt | -d | Print how the code is being parsed
+    opt | -OO | Like -O, and also drop docstrings
+    opt | -s | Do not use packages installed just for you
+    opt | -S | Do not load the site packages setup
+    opt | -x | Skip the first line of the script
+    opt | -X <option> | Set an option specific to this version of Python | kind: text
+    opt | --check-hash-based-pycs <mode> | When to recheck compiled files | kind: text
+    cmd perl
+    does | run Perl
+    arg | A script to run | kind: file
+    opt | -e <code> | Run this code | kind: text
+    opt | -n | Run the code for every line of input
+    opt | -p | Like -n, and print each line afterwards
+    opt | -i | Change files in place | risk: careful
+    opt | -l | Handle line endings automatically
+    opt | -a | Split each line into words
+    opt | -F <pattern> | What to split on, with -a | kind: regex
+    opt | -E <code> | Like -e, with newer features | kind: text
+    opt | -w | Turn on warnings
+    opt | -c | Check syntax without running
+    opt | -M <module> | Load a module | kind: text
+    opt | -v | Show the version
+    cmd sqlite3
+    does | work with SQLite databases
+    arg | The database file | kind: file
+    arg | An SQL statement | kind: text
+    opt | -header | Show column names
+    opt | -column | Line results up in columns
+    opt | -csv | Print as CSV
+    opt | -json | Print as JSON
+    opt | -markdown | Print as a Markdown table
+    opt | -line | One value per line
+    opt | -readonly | Do not allow changes
+    opt | -separator <text> | Put this between columns | kind: text
+    opt | -init <file> | Run commands from a file first | kind: file
+    opt | -cmd <command> | Run this command first | kind: text
+    opt | -version | Show the version
+    opt | -help | Show help
+    opt | -A <arguments> | Treat the database as an archive, then quit | kind: text
+    opt | -append | Keep the database at the end of another file
+    opt | -ascii | Separate output with ASCII control characters
+    opt | -bail | Stop at the first error
+    opt | -batch | Read input without prompting
+    opt | -box | Draw results in boxes
+    opt | -deserialize | Load the whole database into memory
+    opt | -echo | Print each statement before running it
+    opt | -escape <style> | How to show control characters | kind: text
+    opt | -hexkey <key> | Encryption key written in hexadecimal | kind: text
+    opt | -html | Print as an HTML table
+    opt | -interactive | Prompt even when input is piped in
+    opt | -key <key> | Encryption key | kind: text
+    opt | -list | Separate columns with a bar, the usual way
+    opt | -maxsize <bytes> | Largest database -deserialize may load | kind: number
+    opt | -memtrace | Report every memory allocation
+    opt | -newline <text> | Put this at the end of each row | kind: text
+    opt | -nofollow | Refuse to open a database through a symbolic link
+    opt | -noheader | Hide column names
+    opt | -nonce <text> | Password for leaving safe mode | kind: text
+    opt | -no-rowid-in-view | Do not give views a row number column
+    opt | -nullvalue <text> | Show this in place of empty values | kind: text
+    opt | -pcachetrace | Report page cache activity
+    opt | -quote | Print values quoted as they would be in SQL
+    opt | -safe | Block anything that reaches outside the database
+    opt | -stats | Print memory use after each statement
+    opt | -table | Draw results as a text table
+    opt | -tabs | Separate columns with tabs
+    opt | -textkey <passphrase> | Make the encryption key from this phrase | kind: text
+    opt | -unsafe-testing | Allow commands meant only for testing SQLite | risk: careful
+    opt | -vfs <name> | Use this file system layer | kind: text
+    opt | -vfstrace | Report file system calls
+    opt | -zip | Open a ZIP file as a database
+    cmd crontab
+    does | schedule commands to run repeatedly
+    arg | A file of schedules to install | kind: file
+    opt | -l | List your schedule
+    opt | -e | Edit your schedule
+    opt | -r | Delete your whole schedule | risk: destructive
+    opt | -u <user> | Work on another user's schedule | kind: text
+    cmd at
+    does | run a command once, later
+    arg | When, such as now + 1 hour | kind: text
+    opt | -f <file> | Read the commands from a file | kind: file
+    opt | -l | List waiting jobs
+    opt | -d | Delete a waiting job
+    opt | -r | Delete a waiting job
+    opt | -c | Show what a job will run
+    opt | -m | Send mail when it finishes
+    opt | -q <queue> | Use this queue | kind: text
+    opt | -b | Run when the Mac is not busy
+    opt | -t <time> | Run at this exact time | kind: text
+    cmd man
+    does | show the manual for a command
+    arg | The command to read about | kind: text
+    opt | -k | Search the manuals for a word
+    opt | -f | Show a one-line description
+    opt | -a | Show every matching page
+    opt | -w | Show where the manual file is
+    opt | -p <letters> | Run these preprocessors first | kind: text
+    opt | -s <sections> | Only these sections, the same as -S | kind: text
+    opt | -S <sections> | Only these sections | kind: text
+    opt | -P <pager> | Use this program to show it | kind: text
+    opt | -d | Show what it would do
+    opt | -h | Show help
+    opt | -M <path> | Look for manuals here | kind: folder
+    opt | -m <system> | Manuals for another system | kind: text
+    opt | -o | Prefer untranslated pages
+    opt | -t | Format for printing
+    cmd apropos
+    does | search the manuals for a subject
+    arg | A word to search for | kind: text
+    opt | -s <sections> | Only search these sections | kind: text
+    opt | -d | Show what it is doing, for debugging
+    cmd cd
+    does | change folder
+    arg | The folder to go to | kind: folder | says: to {v}
+    opt | -q | Do not run folder-change hooks
+    opt | -s | Refuse to follow symbolic links
+    opt | -L | Follow symbolic links logically
+    opt | -P | Use the real folder behind any links
+    cmd pwd
+    does | print the current folder
+    opt | -L | Show the path as you got there, through links
+    opt | -P | Show the real path, with links resolved
+    cmd alias
+    does | give a command a short name
+    arg | A name=command pair | kind: text
+    opt | -g | Expand anywhere on the line, not just at the start
+    opt | -s | Open files with this ending using a command
+    opt | -L | Print in a form you can paste into .zshrc
+    opt | -m | Treat the argument as a pattern
+    opt | -r | Only ordinary aliases
+    cmd unalias
+    does | remove an alias
+    arg | The alias to remove | kind: text
+    opt | -a | Remove every alias
+    opt | -m | Treat the argument as a pattern
+    opt | -s | Remove an ending alias
+    cmd export
+    does | set a variable that other programs can see
+    arg | A NAME=value pair | kind: text
+    opt | -p | Print exported variables
+    cmd unset
+    does | delete a variable
+    arg | The variable to delete | kind: text
+    opt | -f | Delete a function instead
+    opt | -v | Delete a variable (the default)
+    opt | -m | Treat the argument as a pattern
+    cmd set
+    does | change shell settings
+    opt | -e | Stop a script at the first command that fails
+    opt | -u | Treat unset variables as errors
+    opt | -x | Print each command before running it
+    opt | -o <option> | Turn a named option on | kind: text
+    opt | -v | Print each line as it is read
+    opt | -n | Check syntax without running
+    opt | -F | Do not expand wildcards
+    opt | -a | Export every variable you set
+    cmd setopt
+    does | turn zsh options on
+    arg | The option to turn on | kind: text
+    opt | -m | Treat the argument as a pattern
+    opt | -o <option> | Turn on the option with this name | kind: text
+    cmd source
+    does | run a file in this shell
+    arg | The file to run | kind: file
+    cmd history
+    does | show commands you have run
+    arg | Where to start in the list | kind: signed-number
+    opt | -n | Leave out the numbers
+    opt | -r | Newest first
+    opt | -d | Show when each was run
+    opt | -i | Show dates as year-month-day
+    opt | -E | Show dates as day.month.year
+    opt | -D | Show how long each took
+    opt | -m | Show only commands matching a pattern
+    cmd type
+    does | say what a name runs
+    arg | The command to look up | kind: text
+    opt | -a | Show every match, not just the first
+    opt | -f | Print a function's body
+    opt | -p | Search only the programs on your PATH
+    opt | -w | Say whether it is an alias, builtin or file
+    opt | -s | Follow symbolic links to the real file
+    opt | -m | Treat the argument as a pattern
+    cmd whence
+    does | show what a name stands for
+    arg | The command to look up | kind: text
+    opt | -v | Describe it in words
+    opt | -c | Print like which does
+    opt | -a | Show every match
+    opt | -w | Say what kind of thing it is
+    opt | -p | Search only the PATH
+    opt | -f | Print a function's body
+    opt | -s | Follow symbolic links
+    opt | -m | Treat the argument as a pattern
+    opt | -S | Show every step when following symbolic links
+    opt | -x <spaces> | Indent printed functions by this much | kind: number
+    cmd read
+    does | read a line of input into a variable
+    arg | The variable to fill, with an optional ?prompt | kind: text
+    opt | -r | Keep backslashes as they are
+    opt | -s | Do not show what is typed
+    opt | -q | Wait for a single y or n
+    opt | -k <count> | Read this many characters | kind: number
+    opt | -t <seconds> | Give up after this long | kind: number
+    opt | -A | Split the words into a list
+    opt | -d <char> | Stop at this character | kind: text
+    opt | -u <number> | Read from this file number | kind: number
+    cmd test
+    does | check whether something is true
+    arg | The thing to test | kind: text
+    opt | -e <path> | It exists | kind: file
+    opt | -f <path> | It is a file | kind: file
+    opt | -d <path> | It is a folder | kind: folder
+    opt | -s <path> | It exists and is not empty | kind: file
+    opt | -r <path> | You can read it | kind: file
+    opt | -w <path> | You can write to it | kind: file
+    opt | -x <path> | You can run it | kind: file
+    opt | -L <path> | It is a symbolic link | kind: file
+    opt | -z <text> | The text is empty | kind: text
+    opt | -n <text> | The text is not empty | kind: text
+    opt | -b <path> | It is a block device | kind: file
+    opt | -c <path> | It is a character device | kind: file
+    opt | -g <path> | Its set-group-ID bit is on | kind: file
+    opt | -h <path> | It is a symbolic link, the same as -L | kind: file
+    opt | -k <path> | Its sticky bit is on | kind: file
+    opt | -p <path> | It is a named pipe | kind: file
+    opt | -t <number> | This stream number is a terminal | kind: number
+    opt | -u <path> | Its set-user-ID bit is on | kind: file
+    opt | -O <path> | You own it | kind: file
+    opt | -G <path> | Its group is yours | kind: file
+    opt | -S <path> | It is a socket | kind: file
+    cmd jobs
+    does | list jobs running in this shell
+    arg | A job number such as %1 | kind: text
+    opt | -l | Include process IDs
+    opt | -p | Show process group IDs
+    opt | -r | Only running jobs
+    opt | -s | Only paused jobs
+    opt | -d | Show each job's folder
+    cmd fg
+    does | bring a job to the front
+    arg | A job number such as %1 | kind: text
+    cmd bg
+    does | let a paused job carry on in the background
+    arg | A job number such as %1 | kind: text
+    cmd disown
+    does | detach a job from this shell
+    arg | A job number such as %1 | kind: text
+    cmd wait
+    does | wait for background jobs to finish
+    arg | A job or process ID | kind: text
+    cmd trap
+    does | run a command when a signal arrives
+    arg | The command to run | kind: text
+    arg | The signal, such as INT or EXIT | kind: text
+    cmd pushd
+    does | go to a folder, remembering where you were
+    arg | The folder to go to | kind: folder
+    opt | -q | Do not print the stack
+    cmd popd
+    does | go back to the last remembered folder
+    opt | -q | Do not print the stack
+    cmd dirs
+    does | list remembered folders
+    opt | -v | One per line, numbered
+    opt | -c | Forget them all
+    opt | -l | Show full paths
+    opt | -p | One per line
     """
     // swiftlint:enable line_length
 }

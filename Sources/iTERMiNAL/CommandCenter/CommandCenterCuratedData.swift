@@ -1,6 +1,6 @@
 import Foundation
 
-extension CheatsheetCurated {
+extension CommandCenterCurated {
     // swiftlint:disable line_length
     static let text = #"""
     # --- git -----------------------------------------------------------------
@@ -174,6 +174,16 @@ extension CheatsheetCurated {
     $ git config --global user.name "{{name}}"
     ~ author identity
 
+    sec With other commands
+    ? Count commits by author
+    $ git log --format='%an' | sort | uniq -c | sort -rn
+    ? Delete branches that are already merged
+    $ git branch --merged | grep -v '\*' | xargs -n 1 git branch -d
+    ? Search every tracked file
+    $ git ls-files | xargs grep -n "{{TODO}}"
+    ? Copy the current commit's ID
+    $ git rev-parse HEAD | pbcopy
+
     # --- ls ------------------------------------------------------------------
     prog ls | List the files in a folder
     use ls [options] [file ...]
@@ -204,6 +214,16 @@ extension CheatsheetCurated {
     ? List with colours
     $ ls -G
     ~ colour color
+
+    sec With other commands
+    ? List the five largest files here
+    $ ls -lS | head -n 6
+    ? Count the files in this folder
+    $ ls -1 | wc -l
+    ? Show only the folders
+    $ ls -l | grep '^d'
+    ? Open the most recently changed file
+    $ ls -t | head -n 1 | xargs open
 
     # --- cp ------------------------------------------------------------------
     prog cp | Copy files and folders
@@ -338,6 +358,12 @@ extension CheatsheetCurated {
     ? Squeeze runs of blank lines into one
     $ cat -s {{file}}
 
+    sec With other commands
+    ? Join files, sort them and drop repeats
+    $ cat {{file1}} {{file2}} | sort -u
+    ? Number the lines that match
+    $ cat {{file}} | grep -n "{{text}}"
+
     # --- head ----------------------------------------------------------------
     prog head | Print the start of a file
     use head [-n lines | -c bytes] [file ...]
@@ -352,6 +378,12 @@ extension CheatsheetCurated {
     ? Show only the first lines of a command's output
     $ {{command}} | head -n {{5}}
     ~ limit pipe
+
+    sec With other commands
+    ? Preview the start of every text file
+    $ head -n 3 *.txt
+    ? Show lines 11 to 20
+    $ head -n 20 {{file}} | tail -n 10
 
     # --- tail ----------------------------------------------------------------
     prog tail | Print the end of a file
@@ -375,6 +407,12 @@ extension CheatsheetCurated {
     $ tail -r {{file}}
     ~ reverse
 
+    sec With other commands
+    ? Follow a log, showing only errors
+    $ tail -f {{file}} | grep --line-buffered ERROR
+    ? Skip the heading row, then sort
+    $ tail -n +2 {{data.csv}} | sort
+
     # --- wc ------------------------------------------------------------------
     prog wc | Count lines, words and bytes
     use wc [-clmw] [file ...]
@@ -392,6 +430,12 @@ extension CheatsheetCurated {
     ~ how many results pipe
     ? Show lines, words and bytes together
     $ wc {{file}}
+
+    sec With other commands
+    ? Count running processes
+    $ ps aux | wc -l
+    ? Count the files that mention something
+    $ grep -rl "{{text}}" . | wc -l
 
     # --- sort ----------------------------------------------------------------
     prog sort | Sort lines of text
@@ -421,6 +465,14 @@ extension CheatsheetCurated {
     ? Count how often each line appears, most common first
     $ sort {{file}} | uniq -c | sort -rn
     ~ frequency duplicates occurrences histogram
+
+    sec With other commands
+    ? Show the ten most common lines
+    $ sort {{file}} | uniq -c | sort -rn | head
+    ? Find lines that two files share
+    $ sort {{file1}} {{file2}} | uniq -d
+    ? Sort folders by how much space they use
+    $ du -sh * | sort -rh
 
     # --- diff ----------------------------------------------------------------
     prog diff | Compare files and folders
@@ -494,6 +546,16 @@ extension CheatsheetCurated {
     $ {{command}} | grep "{{text}}"
     ~ pipe
 
+    sec With other commands
+    ? Count how often each matching line appears
+    $ grep -h "ERROR" *.log | sort | uniq -c | sort -rn
+    ? List the files that mention something, then open them
+    $ grep -rl "{{text}}" {{folder}} | xargs open
+    ? Search a command's output, keeping the heading line
+    $ ps aux | grep -E "PID|{{node}}"
+    ? Search compressed logs
+    $ gzcat {{file.gz}} | grep -n "{{ERROR}}"
+
     # --- sed -----------------------------------------------------------------
     prog sed | Edit text as it streams through
     use sed [options] 'command' [file ...]
@@ -522,6 +584,14 @@ extension CheatsheetCurated {
     ? Use extended regular expressions
     $ sed -E 's/({{group}})/[\1]/' {{file}}
     ~ regex capture groups
+
+    sec With other commands
+    ? Replace text across many files
+    $ grep -rl "{{old}}" . | xargs sed -i '' 's/{{old}}/{{new}}/g'
+    ? Strip leading spaces from another command's output
+    $ wc -l *.txt | sed 's/^ *//'
+    ? Copy a tidied version of a file to the clipboard
+    $ sed '/^$/d' {{file}} | pbcopy
 
     # --- find ----------------------------------------------------------------
     prog find | Search for files in a folder tree
@@ -564,6 +634,18 @@ extension CheatsheetCurated {
     $ find {{folder}} -name "{{*.tmp}}" -delete
     ~ remove cleanup
 
+    sec With other commands
+    ? Delete every .log file, safely handling spaces in names
+    $ find . -name '*.log' -print0 | xargs -0 rm
+    ? Count the lines in every Swift file
+    $ find . -name '*.swift' -print0 | xargs -0 wc -l
+    ? List files by size, largest first
+    $ find . -type f -exec du -h {} + | sort -rh | head
+    ? Archive only the text files
+    $ find . -name '*.txt' -print0 | tar -czf texts.tar.gz --null -T -
+    ? See which file types a folder holds
+    $ find . -type f | sed 's/.*\.//' | sort | uniq -c | sort -rn
+
     # --- tar -----------------------------------------------------------------
     prog tar | Make and unpack archives
     use tar -c [-z | -j | -J] -f archive file ...
@@ -596,6 +678,12 @@ extension CheatsheetCurated {
     ? Make an archive without the hidden ._ files macOS adds
     $ COPYFILE_DISABLE=1 tar -czf {{archive.tar.gz}} {{folder}}
     ~ appledouble metadata resource fork
+
+    sec With other commands
+    ? List an archive and search for a file in it
+    $ tar -tzf {{archive.tar.gz}} | grep "{{name}}"
+    ? Back up a folder with today's date in the name
+    $ tar -czf backup-$(date +%F).tar.gz {{folder}}
 
     # --- unzip ---------------------------------------------------------------
     prog unzip | Unpack .zip files
@@ -643,6 +731,10 @@ extension CheatsheetCurated {
     $ zip -d {{archive.zip}} "{{file}}"
     ~ delete
 
+    sec With other commands
+    ? Zip only the files git tracks
+    $ git ls-files | zip {{source.zip}} -@
+
     # --- du ------------------------------------------------------------------
     prog du | Show how much disk space files use
     use du [options] [file ...]
@@ -668,6 +760,10 @@ extension CheatsheetCurated {
     $ du -ch {{file1}} {{file2}}
     ~ sum
 
+    sec With other commands
+    ? Find the ten biggest things in your home folder
+    $ du -sh ~/* 2>/dev/null | sort -rh | head
+
     # --- df ------------------------------------------------------------------
     prog df | Show free disk space
     use df [options] [file ...]
@@ -687,6 +783,10 @@ extension CheatsheetCurated {
     ? Show sizes in powers of 1000, like Finder does
     $ df -H
     ~ decimal
+
+    sec With other commands
+    ? Warn when a disk is nearly full
+    $ df -h / | awk 'NR==2 {print $5}'
 
     # --- jq ------------------------------------------------------------------
     prog jq | Query and reshape JSON
@@ -722,6 +822,12 @@ extension CheatsheetCurated {
     ? Format the JSON a command prints
     $ {{command}} | jq .
     ~ pipe pretty
+
+    sec With other commands
+    ? Turn JSON into CSV
+    $ jq -r '.[] | [.id, .name] | @csv' {{data.json}}
+    ? Format the JSON on your clipboard
+    $ pbpaste | jq . | pbcopy
 
     # --- curl ----------------------------------------------------------------
     prog curl | Transfer data from or to a URL
@@ -767,6 +873,16 @@ extension CheatsheetCurated {
     $ curl -fsSL {{url}}
     ~ silent script install
 
+    sec With other commands
+    ? Pull one field out of a JSON reply
+    $ curl -s {{url}} | jq '.{{name}}'
+    ? Download and unpack in one step
+    $ curl -sL {{url}} | tar -xz
+    ? Show only the HTTP status code
+    $ curl -s -o /dev/null -w '%{http_code}\n' {{url}}
+    ? Copy a web reply to the clipboard
+    $ curl -s {{url}} | pbcopy
+
     # --- ssh -----------------------------------------------------------------
     prog ssh | Log in to another machine securely
     use ssh [options] [user@]host [command]
@@ -803,6 +919,12 @@ extension CheatsheetCurated {
     ? Show what ssh is doing, to find out why a login fails
     $ ssh -v {{user}}@{{host}}
     ~ debug troubleshoot verbose
+
+    sec With other commands
+    ? Run a command remotely and filter it here
+    $ ssh {{user}}@{{host}} 'ps aux' | grep {{nginx}}
+    ? Copy a folder over SSH without a temporary file
+    $ tar -cz {{folder}} | ssh {{user}}@{{host}} 'tar -xz -C {{/destination}}'
 
     # --- scp -----------------------------------------------------------------
     prog scp | Copy files to or from another machine
@@ -898,6 +1020,10 @@ extension CheatsheetCurated {
     ? Open an app without bringing it to the front
     $ open -g -a "{{App Name}}"
     ~ background
+
+    sec With other commands
+    ? Open every PDF in this folder
+    $ find . -maxdepth 1 -name '*.pdf' -print0 | xargs -0 open
 
     # --- defaults ------------------------------------------------------------
     prog defaults | Read and write macOS preferences
@@ -1166,6 +1292,12 @@ extension CheatsheetCurated {
     $ brew doctor
     ~ troubleshoot
 
+    sec With other commands
+    ? Save the list of what you have installed
+    $ brew list --formula > {{packages.txt}}
+    ? Reinstall from that list
+    $ cat {{packages.txt}} | xargs brew install
+
     # --- docker --------------------------------------------------------------
     prog docker | Run programs in containers
     use docker <command> [options]
@@ -1243,6 +1375,12 @@ extension CheatsheetCurated {
     $ docker system prune
     ~ cleanup remove
 
+    sec With other commands
+    ? Remove every stopped container
+    $ docker ps -aq -f status=exited | xargs docker rm
+    ? Find errors in a container's log
+    $ docker logs {{container}} 2>&1 | grep -i error
+
     # --- chmod ---------------------------------------------------------------
     prog chmod | Change who can read, write and run a file
     use chmod [options] mode file ...
@@ -1319,6 +1457,14 @@ extension CheatsheetCurated {
     $ {{command}} | xargs -t {{other_command}}
     ~ verbose echo debug
 
+    sec With other commands
+    ? End every process matching a name
+    $ pgrep {{node}} | xargs kill
+    ? Compress each log separately, four at a time
+    $ find . -name '*.log' -print0 | xargs -0 -P 4 -n 1 gzip
+    ? Download every address listed in a file
+    $ cat {{urls.txt}} | xargs -n 1 curl -O
+
     # --- awk -----------------------------------------------------------------
     prog awk | Pick apart and total up columns of text
     use awk [-F separator] 'program' [file ...]
@@ -1354,6 +1500,14 @@ extension CheatsheetCurated {
     $ awk 'length > 80' {{file}}
     ~ wide
 
+    sec With other commands
+    ? Show the busiest processes
+    $ ps aux | sort -rn -k 3 | head -n 5 | awk '{print $3, $11}'
+    ? Total the sizes from a long listing
+    $ ls -l | awk '{sum += $5} END {print sum}'
+    ? Pick a column, then count what is in it
+    $ awk -F , '{print $2}' {{data.csv}} | sort | uniq -c
+
     # --- ps ------------------------------------------------------------------
     prog ps | List the processes that are running
     use ps [options]
@@ -1382,6 +1536,12 @@ extension CheatsheetCurated {
     ? Show a process and what started it
     $ ps -o pid,ppid,command -p {{pid}}
     ~ parent
+
+    sec With other commands
+    ? Find the process using the most memory
+    $ ps aux | sort -rn -k 4 | head -n 5
+    ? Count processes for each user
+    $ ps aux | awk 'NR>1 {print $1}' | sort | uniq -c
 
     # --- kill ----------------------------------------------------------------
     prog kill | Stop processes
@@ -1422,6 +1582,10 @@ extension CheatsheetCurated {
     $ kill -STOP {{pid}} && kill -CONT {{pid}}
     ~ suspend resume
 
+    sec With other commands
+    ? Stop whatever is using a port, after seeing what it is
+    $ lsof -i :{{3000}} && lsof -ti :{{3000}} | xargs kill
+
     # --- lsof ----------------------------------------------------------------
     prog lsof | List open files and the ports programs use
     use lsof [options] [file ...]
@@ -1449,6 +1613,10 @@ extension CheatsheetCurated {
     ? Show the network connections
     $ lsof -i -P -n
     ~ sockets established
+
+    sec With other commands
+    ? See which program is listening on a port, with its details
+    $ lsof -ti :{{3000}} | xargs ps -p
 
     # --- rsync ---------------------------------------------------------------
     prog rsync | Copy files, sending only what has changed
@@ -1612,6 +1780,10 @@ extension CheatsheetCurated {
     $ mdfind "kMDItemKind == 'Application' && kMDItemDisplayName == '*{{name}}*'"
     ~ applications installed
 
+    sec With other commands
+    ? Find large videos anywhere on the Mac
+    $ mdfind 'kMDItemContentTypeTree == public.movie' | xargs -I {} du -h {}
+
     # --- diskutil ------------------------------------------------------------
     prog diskutil | Manage disks and volumes on a Mac
     use diskutil <verb> [options]
@@ -1683,6 +1855,12 @@ extension CheatsheetCurated {
     ? Make a random password
     $ LC_ALL=C tr -dc 'A-Za-z0-9' < /dev/urandom | head -c {{20}}
     ~ generate random string
+
+    sec With other commands
+    ? Turn a list into one comma-separated line
+    $ ls | tr '\n' ','
+    ? Show your PATH one folder per line
+    $ echo $PATH | tr ':' '\n'
 
     # --- which ---------------------------------------------------------------
     prog which | Find which program a command would run
@@ -1899,6 +2077,10 @@ extension CheatsheetCurated {
     $ command log show --archive {{file.logarchive}}
     ~ open
 
+    sec With other commands
+    ? Count errors from the last hour by process
+    $ log show --last 1h --predicate 'messageType == error' --style compact | awk '{print $4}' | sort | uniq -c | sort -rn | head
+
     # --- env -----------------------------------------------------------------
     prog env | Show or change the environment a command runs in
     use env [options] [name=value ...] [command [argument ...]]
@@ -1982,6 +2164,10 @@ extension CheatsheetCurated {
     ? Read a date in one format and print it in another
     $ date -j -f "%Y-%m-%d" "{{2024-01-31}}" "+%s"
     ~ parse convert
+
+    sec With other commands
+    ? Add a time stamp to each line of output
+    $ {{command}} | while read line; do echo "$(date +%T) $line"; done
 
     # --- less ----------------------------------------------------------------
     prog less | Page through a file or a command's output
@@ -2097,6 +2283,12 @@ extension CheatsheetCurated {
     $ {{command}} | tee /dev/tty | pbcopy
     ~ copy paste
 
+    sec With other commands
+    ? Watch output and save it at the same time
+    $ {{command}} | tee {{output.log}} | grep ERROR
+    ? Save the middle step of a pipeline
+    $ sort {{file}} | tee {{sorted.txt}} | uniq -c
+
     # --- ipconfig ------------------------------------------------------------
     prog ipconfig | See and renew a Mac's IP configuration
     use ipconfig <verb> [interface]
@@ -2169,6 +2361,10 @@ extension CheatsheetCurated {
     ? Turn an interface on
     $ sudo ifconfig {{interface}} up
     ~ enable
+
+    sec With other commands
+    ? Find your local IP address
+    $ ifconfig en0 | grep 'inet ' | awk '{print $2}'
 
     # --- networksetup --------------------------------------------------------
     prog networksetup | Change network settings from the terminal
@@ -2361,6 +2557,10 @@ extension CheatsheetCurated {
     ? Show the memory buffer statistics
     $ netstat -m
     ~ mbuf
+
+    sec With other commands
+    ? See which ports are waiting for connections
+    $ netstat -an | grep LISTEN | sort
 
     # --- traceroute ----------------------------------------------------------
     prog traceroute | Show the path packets take to a machine
@@ -2748,6 +2948,10 @@ extension CheatsheetCurated {
     $ say -i "{{text}}"
     ~ interactive
 
+    sec With other commands
+    ? Read the clipboard aloud
+    $ pbpaste | say
+
     # --- screencapture -------------------------------------------------------
     prog screencapture | Take screenshots from the terminal
     use screencapture [options] [file]
@@ -2856,6 +3060,12 @@ extension CheatsheetCurated {
     $ uniq {{file}} {{new_file}}
     ~ save output
 
+    sec With other commands
+    ? Count the most frequent words in a file
+    $ tr -s ' ' '\n' < {{file}} | sort | uniq -c | sort -rn | head
+    ? Count visitors by address in a log
+    $ awk '{print $1}' {{access.log}} | sort | uniq -c | sort -rn
+
     # --- cut -----------------------------------------------------------------
     prog cut | Keep chosen columns or characters of each line
     use cut [options] [file ...]
@@ -2884,6 +3094,12 @@ extension CheatsheetCurated {
     ? Keep one word of each line a command prints
     $ {{command}} | cut -d ' ' -f 1
     ~ pipe space
+
+    sec With other commands
+    ? List user names and their shells
+    $ grep -v '^#' /etc/passwd | cut -d : -f 1,7
+    ? Count the file endings in a folder
+    $ ls | cut -s -d . -f 2 | sort | uniq -c
 
     # --- echo ----------------------------------------------------------------
     prog echo | Print text
@@ -3069,6 +3285,2124 @@ extension CheatsheetCurated {
     ? Start with a configuration profile
     $ wireshark -C {{profile}}
     ~ settings preferences
+
+    prog rmdir | Remove folders, but only if they are empty
+    use rmdir [-pv] <folder> ...
+    tags empty folder
+    sec Everyday
+    ? Remove one empty folder
+    $ rmdir {{folder}}
+    ? Remove several empty folders at once
+    $ rmdir {{folder1}} {{folder2}}
+    ? Remove a nested chain of empty folders
+    $ rmdir -p {{parent}}/{{child}}
+    ? Show each folder as it goes
+    $ rmdir -v {{folder}}
+    ? Clear out every empty folder below this one
+    $ find . -type d -empty -delete
+    ~ prune tidy
+
+    prog file | Work out what kind of file something is, whatever it is named
+    use file [-bIL] <file> ...
+    tags type format detect mime identify
+    sec Everyday
+    ? Say what a file really is
+    $ file {{file}}
+    ~ kind format
+    ? Get the MIME type, as a web server would
+    $ file --mime-type {{file}}
+    ? Check everything in this folder
+    $ file *
+    ? Print just the answer, without the name
+    $ file -b {{file}}
+    ? Look inside a compressed file
+    $ file -z {{archive.gz}}
+    sec With other commands
+    ? Count how many files of each kind are here
+    $ file -b * | sort | uniq -c | sort -rn
+    ? Find the images in a folder, even misnamed ones
+    $ find . -type f -exec file --mime-type {} + | grep image/
+
+    prog readlink | Show where a symbolic link points
+    use readlink [-fn] <link> ...
+    tags symlink alias target
+    sec Everyday
+    ? Show what a link points to
+    $ readlink {{link}}
+    ? Follow a chain of links to the real file
+    $ readlink -f {{link}}
+    ? Copy the target to the clipboard, with no newline
+    $ readlink -n {{link}} | pbcopy
+    ? Find which real program a command runs
+    $ readlink -f "$(which {{command}})"
+
+    prog realpath | Turn a short or relative path into the full one
+    use realpath [-q] <path> ...
+    tags absolute full path resolve
+    sec Everyday
+    ? Print a file's full path
+    $ realpath {{file}}
+    ? Print the full path of the current folder, following links
+    $ realpath .
+    ? Copy a file's full path to the clipboard
+    $ realpath {{file}} | tr -d '\n' | pbcopy
+    ? Print full paths for every matching file
+    $ realpath *.{{ext}}
+
+    prog mktemp | Make a temporary file or folder with a name nothing else is using
+    use mktemp [-d] [-t prefix] [template]
+    tags temporary tmp scratch
+    sec Everyday
+    ? Make a temporary file and print its path
+    $ mktemp
+    ? Make a temporary folder
+    $ mktemp -d
+    ? Make one with a name you will recognise
+    $ mktemp -t {{myscript}}
+    sec In scripts
+    ? Keep the path in a variable
+    $ tmp=$(mktemp)
+    ? Delete it automatically when the script ends
+    $ tmp=$(mktemp); trap 'rm -f "$tmp"' EXIT
+
+    prog chflags | Lock files, or hide them from Finder
+    use chflags [-R] <flags> <file> ...
+    tags hidden locked immutable finder
+    sec Hide
+    ? Hide a file or folder from Finder
+    $ chflags hidden {{file}}
+    ? Show it again
+    $ chflags nohidden {{file}}
+    ? Make your Library folder visible
+    $ chflags nohidden ~/Library
+    sec Lock
+    ? Lock a file so it cannot be changed or deleted
+    $ chflags uchg {{file}}
+    ? Unlock it
+    $ chflags nouchg {{file}}
+    ? Unlock everything inside a folder
+    $ chflags -R nouchg {{folder}}
+    sec Check
+    ? See which flags a file has
+    $ ls -lO {{file}}
+
+    prog chgrp | Change which group owns a file
+    use chgrp [-R] <group> <file> ...
+    tags group ownership
+    sec Everyday
+    ? Give a file to a group
+    $ chgrp {{admin}} {{file}}
+    ? Give a folder and everything in it to a group
+    $ chgrp -R {{admin}} {{folder}}
+    ? Show each file as it changes
+    $ chgrp -v {{admin}} {{file}}
+    ? See which groups you can use
+    $ id -Gn
+
+    prog umask | Choose who can read the files you create from now on
+    use umask [-S] [mask]
+    tags default access mask zsh builtin
+    sec Everyday
+    ? Show the current mask
+    $ umask
+    ? Show it in letters
+    $ umask -S
+    ? New files readable by everyone, writable only by you
+    $ umask 022
+    ? New files private to you
+    $ umask 077
+
+    prog ditto | Copy folders or make zips the way macOS does
+    use ditto [options] <source> ... <destination>
+    tags clone mac metadata resource fork archive
+    sec Copy
+    ? Copy a folder with all its Mac metadata
+    $ ditto {{folder}} {{copy}}
+    ? Merge one folder into another, listing each file
+    $ ditto -V {{folder}} {{destination}}
+    sec Zip like Finder
+    ? Make a zip the way Finder's Compress does
+    $ ditto -c -k --sequesterRsrc --keepParent {{folder}} {{archive.zip}}
+    ? Unpack a zip
+    $ ditto -x -k {{archive.zip}} {{folder}}
+    ? Zip an app before notarising it
+    $ ditto -c -k --keepParent {{MyApp.app}} {{MyApp.zip}}
+
+    prog mdls | See what Spotlight knows about a file
+    use mdls [-name <attribute>] <file> ...
+    tags metadata spotlight attributes exif
+    sec Everyday
+    ? Show everything Spotlight knows about a file
+    $ mdls {{file}}
+    ? Get an image's width and height
+    $ mdls -name kMDItemPixelWidth -name kMDItemPixelHeight {{image}}
+    ? Print an app's bundle identifier
+    $ mdls -name kMDItemCFBundleIdentifier -raw {{/Applications/Safari.app}}
+    ? See where a download came from
+    $ mdls -name kMDItemWhereFroms {{file}}
+    sec With other commands
+    ? Find a file's creation date among its metadata
+    $ mdls {{file}} | grep -i date
+
+    prog cmp | Check whether two files are exactly the same
+    use cmp [-ls] <file1> <file2>
+    tags binary identical byte equal
+    sec Everyday
+    ? Find the first place two files differ
+    $ cmp {{file1}} {{file2}}
+    ~ same compare
+    ? Just say whether they match
+    $ cmp -s {{file1}} {{file2}} && echo same || echo different
+    ? List every byte that differs
+    $ cmp -l {{file1}} {{file2}}
+    ? Compare only the first kilobyte
+    $ cmp -n 1024 {{file1}} {{file2}}
+
+    prog comm | Compare two sorted lists line by line
+    use comm [-123i] <file1> <file2>
+    tags common unique set intersection lists
+    sec Everyday
+    ? Show three columns: only first, only second, both
+    $ comm {{sorted1}} {{sorted2}}
+    ? Lines in both files
+    $ comm -12 {{sorted1}} {{sorted2}}
+    ? Lines only in the first file
+    $ comm -23 {{sorted1}} {{sorted2}}
+    ? Lines only in the second file
+    $ comm -13 {{sorted1}} {{sorted2}}
+    sec With other commands
+    ? Compare two files that are not sorted yet
+    $ comm -12 <(sort {{file1}}) <(sort {{file2}})
+
+    prog shasum | Check a download has not been damaged or swapped
+    use shasum [-a 256] <file> ...
+    tags checksum sha256 hash verify integrity
+    sec Everyday
+    ? Print a file's SHA-256
+    $ shasum -a 256 {{file}}
+    ~ fingerprint
+    ? Check a file against the value a website gave
+    $ echo "{{hash}}  {{file}}" | shasum -a 256 -c
+    ? Save checksums for a set of files
+    $ shasum -a 256 *.{{dmg}} > SHA256SUMS
+    ? Check them later
+    $ shasum -a 256 -c SHA256SUMS
+    sec With other commands
+    ? Checksum some text
+    $ printf %s "{{text}}" | shasum -a 256
+
+    prog md5 | Print a quick fingerprint of a file
+    use md5 [-qr] <file> ...
+    tags md5sum checksum hash fingerprint
+    sec Everyday
+    ? Print a file's MD5
+    $ md5 {{file}}
+    ? Print just the checksum
+    $ md5 -q {{file}}
+    ? Checksum some text
+    $ md5 -s "{{text}}"
+    ? Check a file against a known value
+    $ md5 -c {{hash}} {{file}}
+    sec With other commands
+    ? Find duplicate files by content
+    $ md5 -r * | sort
+
+    prog split | Cut a big file into smaller ones
+    use split [-l lines | -b size] <file> [prefix]
+    tags chunk pieces divide
+    sec Everyday
+    ? Split every 1000 lines
+    $ split -l 1000 {{file}} {{part_}}
+    ? Split into pieces of 100 MB
+    $ split -b 100m {{file}} {{part_}}
+    ? Split into four equal pieces
+    $ split -n 4 {{file}} {{part_}}
+    ? Number the pieces instead of lettering them
+    $ split -d -l 500 {{file}} {{part_}}
+    sec Put back together
+    ? Join the pieces into one file again
+    $ cat {{part_}}* > {{file}}
+
+    prog nl | Add line numbers to text
+    use nl [-b a] [file]
+    tags number lines
+    sec Everyday
+    ? Number the non-empty lines
+    $ nl {{file}}
+    ? Number every line, blank ones too
+    $ nl -b a {{file}}
+    ? Pad the numbers with zeros
+    $ nl -n rz -w 3 {{file}}
+    ? Use a colon after each number
+    $ nl -s ': ' {{file}}
+    sec With other commands
+    ? Number search results
+    $ grep "{{text}}" {{file}} | nl
+
+    prog od | Look at the raw bytes of a file
+    use od [-c] [-t type] [file]
+    tags octal dump bytes binary
+    sec Everyday
+    ? Show a file as characters, revealing tabs and newlines
+    $ od -c {{file}}
+    ? Show each byte in hex
+    $ od -A x -t x1 {{file}}
+    ? Show only the first 16 bytes
+    $ od -N 16 -c {{file}}
+    ? See invisible characters in some text
+    $ printf '{{a}}\t{{b}}\n' | od -c
+
+    prog xxd | Dump a file as hex, and turn hex back into a file
+    use xxd [-r] [-p] <file>
+    tags hex dump binary
+    sec Everyday
+    ? Show a file in hex with the text alongside
+    $ xxd {{file}}
+    ? Check the first bytes, which often name the file type
+    $ xxd -l 16 {{file}}
+    ? Print plain hex
+    $ xxd -p {{file}}
+    ? Turn plain hex back into bytes
+    $ echo "{{68656c6c6f}}" | xxd -r -p
+    ? Show bytes as bits
+    $ xxd -b -l 8 {{file}}
+
+    prog hexdump | Read a binary file as hex
+    use hexdump [-C] [file]
+    tags hex binary bytes hd
+    sec Everyday
+    ? Show hex with readable text alongside
+    $ hexdump -C {{file}}
+    ? Look at just the start of a file
+    $ hexdump -C -n 64 {{file}}
+    ? Skip the first 512 bytes
+    $ hexdump -C -s 512 -n 64 {{file}}
+    ? Print bytes as a continuous hex string
+    $ hexdump -v -e '1/1 "%02x"' {{file}}
+
+    prog strings | Find the readable text inside programs and data files
+    use strings [-n length] <file>
+    tags binary text extract
+    sec Everyday
+    ? Show the text inside a binary
+    $ strings {{file}}
+    ? Only strings of eight characters or more
+    $ strings -n 8 {{file}}
+    ? Show where each one sits in the file
+    $ strings -t x {{file}}
+    sec With other commands
+    ? Look for web addresses inside a program
+    $ strings {{/usr/bin/curl}} | grep https
+    ? Search for a version number
+    $ strings {{file}} | grep -i version
+
+    prog paste | Put files side by side, or squash lines into one
+    use paste [-s] [-d list] <file> ...
+    tags merge columns join lines
+    sec Everyday
+    ? Put two files next to each other
+    $ paste {{file1}} {{file2}}
+    ? Separate them with a comma
+    $ paste -d , {{file1}} {{file2}}
+    ? Join every line of a file with commas
+    $ paste -s -d , {{file}}
+    sec With other commands
+    ? Turn a list into two columns
+    $ ls | paste - -
+    ? Add up a column of numbers
+    $ cut -d , -f {{2}} {{file}} | paste -s -d + - | bc
+
+    prog join | Merge two files on a column they share, like a database join
+    use join [-t char] <file1> <file2>
+    tags merge match key database
+    sec Everyday
+    ? Match two files on their first column
+    $ join {{sorted1}} {{sorted2}}
+    ? Join two comma-separated files
+    $ join -t , {{sorted1.csv}} {{sorted2.csv}}
+    ? Keep lines from the first file that have no match
+    $ join -a 1 {{sorted1}} {{sorted2}}
+    ? Show only the lines that did not match
+    $ join -v 1 {{sorted1}} {{sorted2}}
+    sec With other commands
+    ? Sort both files as they are joined
+    $ join <(sort {{file1}}) <(sort {{file2}})
+
+    prog column | Turn messy text into a neat table
+    use column -t [-s sep] [file]
+    tags table align pretty csv
+    sec Everyday
+    ? Line up columns separated by spaces
+    $ column -t {{file}}
+    ? Show a CSV file as a table
+    $ column -t -s , {{file.csv}}
+    ? Make the list of users readable
+    $ column -t -s : /etc/passwd
+    sec With other commands
+    ? Tidy the output of another command
+    $ mount | column -t
+
+    prog fold | Wrap long lines to a set width
+    use fold [-s] [-w width] [file]
+    tags wrap width lines
+    sec Everyday
+    ? Wrap at 80 characters
+    $ fold {{file}}
+    ? Wrap at 60, without splitting words
+    $ fold -s -w 60 {{file}}
+    ? Print one character per line
+    $ echo "{{text}}" | fold -w 1
+    ? Wrap a very long line of data
+    $ fold -w {{32}} {{file}}
+
+    prog rev | Flip each line back to front
+    use rev [file]
+    tags reverse backwards mirror
+    sec Everyday
+    ? Reverse every line of a file
+    $ rev {{file}}
+    ? Reverse some text
+    $ echo "{{text}}" | rev
+    ? Get the last field of each line
+    $ rev {{file}} | cut -d / -f 1 | rev
+    ? Check whether a word is a palindrome
+    $ test "$(echo {{word}} | rev)" = "{{word}}" && echo yes
+
+    prog iconv | Convert a text file from one character encoding to another
+    use iconv -f <from> -t <to> <file>
+    tags encoding utf8 charset convert
+    sec Everyday
+    ? Convert Latin-1 to UTF-8
+    $ iconv -f ISO-8859-1 -t UTF-8 {{file}} > {{converted}}
+    ? Convert a Windows UTF-16 file
+    $ iconv -f UTF-16 -t UTF-8 {{file}} > {{converted}}
+    ? Strip accents, leaving plain letters
+    $ iconv -f UTF-8 -t ASCII//TRANSLIT {{file}}
+    ? List every encoding available
+    $ iconv -l
+
+    prog textutil | Convert Word, RTF, HTML and text documents without opening them
+    use textutil -convert <format> <file> ...
+    tags convert docx rtf html document
+    sec Convert
+    ? Turn a Word document into plain text
+    $ textutil -convert txt {{file.docx}}
+    ? Turn it into a web page
+    $ textutil -convert html {{file.docx}}
+    ? Turn text into Word
+    $ textutil -convert docx {{file.txt}}
+    sec Combine and inspect
+    ? Join several documents into one
+    $ textutil -cat docx {{one.docx}} {{two.docx}} -output {{all.docx}}
+    ? Read a document right in the terminal
+    $ textutil -convert txt -stdout {{file.docx}}
+    ? Show a document's details
+    $ textutil -info {{file.rtf}}
+
+    prog printf | Print text with exact control over layout
+    use printf <format> [value] ...
+    tags format print string zsh builtin
+    sec Everyday
+    ? Print text followed by a new line
+    $ printf '%s\n' "{{text}}"
+    ? Print one value per line
+    $ printf '%s\n' {{one}} {{two}} {{three}}
+    ? Pad a number with zeros
+    $ printf '%05d\n' {{42}}
+    ? Show two decimal places
+    $ printf '%.2f\n' {{3.14159}}
+    ? Line up two columns
+    $ printf '%-10s %5s\n' {{name}} {{size}}
+    ? Copy text with no newline at the end
+    $ printf %s "{{text}}" | pbcopy
+
+    prog seq | Count from one number to another
+    use seq [first [step]] last
+    tags numbers sequence count range loop
+    sec Everyday
+    ? Count from 1 to 10
+    $ seq 10
+    ? Count from 5 to 15
+    $ seq 5 15
+    ? Count down in twos
+    $ seq 10 -2 0
+    ? Pad with zeros
+    $ seq -w 1 10
+    sec With other commands
+    ? Run something several times
+    $ for i in $(seq 5); do echo "{{run}} $i"; done
+    ? Make a set of numbered files
+    $ seq 3 | xargs -I {} touch file{}.txt
+
+    prog bc | A calculator you can pipe sums into
+    use bc [-l] [file]
+    tags calculator math arithmetic
+    sec Everyday
+    ? Do a sum
+    $ echo "{{12 * 7}}" | bc
+    ? Divide, keeping two decimal places
+    $ echo "scale=2; {{10}} / {{3}}" | bc
+    ? Use square roots and other functions
+    $ echo "sqrt({{144}})" | bc -l
+    ? Convert decimal to binary
+    $ echo "obase=2; {{42}}" | bc
+    ? Convert hex to decimal
+    $ echo "ibase=16; {{FF}}" | bc
+
+    prog patch | Apply the changes in a diff to your files
+    use patch [-p num] < <patchfile>
+    tags diff apply changes
+    sec Everyday
+    ? Make a patch from two versions of a file
+    $ diff -u {{old}} {{new}} > {{change.patch}}
+    ? Apply a patch to a file
+    $ patch {{file}} < {{change.patch}}
+    ? Check it will apply before touching anything
+    $ patch --dry-run -p1 < {{change.patch}}
+    ? Apply a patch made by git
+    $ patch -p1 < {{change.patch}}
+    ? Undo a patch
+    $ patch -R -p1 < {{change.patch}}
+
+    prog vim | The terminal text editor that is on every Mac and server
+    use vim [options] <file> ...
+    tags vi editor text edit
+    sec Open and quit
+    ? Edit a file
+    $ vim {{file}}
+    ? Open a file at a particular line
+    $ vim +{{42}} {{file}}
+    ? Open without being able to change it
+    $ vim -R {{file}}
+    ? Compare two files side by side
+    $ vim -d {{file1}} {{file2}}
+    sec Troubleshooting
+    ? Start with no settings or plugins
+    $ vim -u NONE {{file}}
+    ? Recover work after a crash
+    $ vim -r {{file}}
+    ? Open at the first place a word appears
+    $ vim +/{{word}} {{file}}
+
+    prog nano | A beginner-friendly text editor
+    use nano [file]
+    tags pico editor text edit
+    sec Everyday
+    ? Edit a file (Control-O saves, Control-X quits)
+    $ nano {{file}}
+    ? Open at a particular line
+    $ nano +{{42}} {{file}}
+    ? Edit without wrapping long lines
+    $ nano -w {{file}}
+    ? Look without changing anything
+    $ nano -v {{file}}
+
+    prog gzip | Compress single files into .gz
+    use gzip [-dkr] <file> ...
+    tags compress gz zip shrink
+    sec Compress
+    ? Compress a file, replacing it with a .gz
+    $ gzip {{file}}
+    ? Compress but keep the original
+    $ gzip -k {{file}}
+    ? Squeeze as small as possible
+    $ gzip -9 {{file}}
+    sec Unpack and inspect
+    ? Unpack a .gz file
+    $ gzip -d {{file.gz}}
+    ? See how much space was saved
+    $ gzip -l {{file.gz}}
+    ? Check an archive is not damaged
+    $ gzip -t {{file.gz}}
+    sec With other commands
+    ? Compress what another command prints
+    $ {{command}} | gzip > {{output.gz}}
+
+    prog gunzip | Unpack .gz files
+    use gunzip [-kc] <file.gz> ...
+    tags decompress extract gz unpack
+    sec Everyday
+    ? Unpack a file
+    $ gunzip {{file.gz}}
+    ? Unpack and keep the .gz
+    $ gunzip -k {{file.gz}}
+    ? Read the contents without unpacking
+    $ gunzip -c {{file.gz}}
+    sec With other commands
+    ? Search inside a compressed log
+    $ gunzip -c {{file.gz}} | grep "{{milk}}"
+
+    prog bzip2 | Compress files into .bz2
+    use bzip2 [-dk] <file> ...
+    tags compress bz2 bunzip2
+    sec Everyday
+    ? Compress a file
+    $ bzip2 {{file}}
+    ? Compress and keep the original
+    $ bzip2 -k {{file}}
+    ? Unpack a .bz2 file
+    $ bzip2 -d {{file.bz2}}
+    ? Read the contents without unpacking
+    $ bzip2 -dc {{file.bz2}}
+
+    prog xz | Compress files into .xz, the smallest common format
+    use xz [-dk] <file> ...
+    tags compress lzma unxz
+    sec Everyday
+    ? Compress a file
+    $ xz {{file}}
+    ? Compress and keep the original
+    $ xz -k {{file}}
+    ? Use every processor to go faster
+    $ xz -T 0 {{file}}
+    ? Unpack a .xz file
+    $ xz -d {{file.xz}}
+    ? See what is inside
+    $ xz -l {{file.xz}}
+
+    prog zcat | Read a compressed file without unpacking it
+    use zcat <file.gz> ...
+    tags gzcat read compressed
+    sec Everyday
+    ? Print a compressed file
+    $ gzcat {{file.gz}}
+    ? Read it a page at a time
+    $ gzcat {{file.gz}} | less
+    ? Count its lines
+    $ gzcat {{file.gz}} | wc -l
+    ? Search it
+    $ gzcat {{file.gz}} | grep "{{milk}}"
+    ? On macOS, zcat expects .Z files, so feed it a .gz like this
+    $ zcat < {{file.gz}}
+
+    prog cpio | Pack a list of files into an archive
+    use cpio -o | -i [options]
+    tags archive pack unpack
+    sec Everyday
+    ? Pack every file found under this folder
+    $ find . -type f | cpio -o > {{archive.cpio}}
+    ? List what is inside
+    $ cpio -it < {{archive.cpio}}
+    ? Unpack, creating folders as needed
+    $ cpio -idv < {{archive.cpio}}
+    ? Copy a tree of files into another folder
+    $ find . -name "{{*.txt}}" | cpio -pd {{destination}}
+
+    prog top | Watch what is using your processor and memory, live
+    use top [-o cpu] [-n count]
+    tags monitor cpu memory activity processes
+    sec Watch
+    ? Show processes, busiest first (q quits)
+    $ top -o cpu
+    ~ activity monitor slow
+    ? Sort by memory use
+    $ top -o mem
+    ? Show only the top ten
+    $ top -o cpu -n 10
+    ? Watch one process
+    $ top -pid {{pid}}
+    sec Snapshot
+    ? Print one snapshot and exit
+    $ top -l 1 -n 10 -stats pid,command,cpu,mem
+    ? Show just the load and memory summary
+    $ top -l 1 -n 0
+
+    prog pgrep | Find processes by name instead of reading ps output
+    use pgrep [-fl] <pattern>
+    tags find process id pid
+    sec Everyday
+    ? Find the IDs of a program's processes
+    $ pgrep {{node}}
+    ? Show names alongside the IDs
+    $ pgrep -l {{node}}
+    ? Match anything in the command line
+    $ pgrep -fl {{server.js}}
+    ? Find the newest matching process
+    $ pgrep -n {{node}}
+    sec With other commands
+    ? See full details of the matches
+    $ ps -p "$(pgrep -d , {{node}})"
+
+    prog pkill | Signal every process whose name matches
+    use pkill [-signal] [-f] <pattern>
+    tags terminate stop by name
+    sec Everyday
+    ? Ask a program to quit, by name
+    $ pkill {{node}}
+    ? Match against the full command line
+    $ pkill -f "{{server.js}}"
+    ? Force it to stop
+    $ pkill -9 {{node}}
+    ? Ask before each one
+    $ pkill -I {{node}}
+
+    prog killall | Quit apps and processes by their exact name
+    use killall [-signal] <name>
+    tags quit app restart
+    sec Apps
+    ? Restart Finder
+    $ killall Finder
+    ~ refresh
+    ? Restart the Dock
+    $ killall Dock
+    ? Restart the menu bar
+    $ killall SystemUIServer
+    sec Processes
+    ? Quit every copy of a program
+    $ killall {{node}}
+    ? See what would be quit, without doing it
+    $ killall -s {{node}}
+    ? Force quit
+    $ killall -9 {{Safari}}
+
+    prog nice | Start a command that gives way to everything else
+    use nice [-n amount] <command>
+    tags priority background slow
+    sec Everyday
+    ? Run a heavy job without slowing the Mac down
+    $ nice {{command}}
+    ? Give it the lowest priority
+    $ nice -n 20 {{command}}
+    ? Compress in the background, politely
+    $ nice -n 10 tar -czf {{archive.tar.gz}} {{folder}}
+    ? Higher priority needs sudo and a negative number
+    $ sudo nice -n -10 {{command}}
+
+    prog renice | Change how much processor time a running process gets
+    use renice <priority> -p <pid>
+    tags priority throttle
+    sec Everyday
+    ? Make a running process give way
+    $ renice 10 -p {{pid}}
+    ? Make it as low priority as possible
+    $ renice 20 -p {{pid}}
+    ? Lower everything a user is running
+    $ sudo renice 10 -u {{user}}
+    ? Give a process more priority
+    $ sudo renice -5 -p {{pid}}
+
+    prog nohup | Let a command carry on after the terminal closes
+    use nohup <command> &
+    tags background detach keep running
+    sec Everyday
+    ? Run something that survives closing the window
+    $ nohup {{command}} &
+    ? Choose where its output goes
+    $ nohup {{command}} > {{output.log}} 2>&1 &
+    ? Watch that output
+    $ tail -f {{nohup.out}}
+    ? Start a web server and leave it running
+    $ nohup python3 -m http.server {{8000}} &
+
+    prog time | Time how long a command takes
+    use time <command>
+    tags duration benchmark speed
+    sec Everyday
+    ? Time a command
+    $ time {{command}}
+    ? Show memory use as well
+    $ /usr/bin/time -l {{command}}
+    ? Time a whole pipeline in zsh
+    $ time ( {{command}} | sort | uniq )
+    ? Compare how long a search takes
+    $ time grep -r "{{text}}" {{folder}}
+
+    prog sleep | Pause for a number of seconds
+    use sleep <seconds>
+    tags wait pause delay timer
+    sec Everyday
+    ? Wait five seconds
+    $ sleep 5
+    ? Wait ten minutes
+    $ sleep 600
+    ? Run something after a delay
+    $ sleep {{60}} && {{command}}
+    ? Remind yourself out loud
+    $ sleep 1500 && say "Take a break"
+    ? Retry until a command works
+    $ until {{command}}; do sleep 2; done
+
+    prog vm_stat | See memory statistics
+    use vm_stat [-c count] [interval]
+    tags memory ram pages swap
+    sec Everyday
+    ? Show memory statistics once
+    $ vm_stat
+    ? Update every two seconds
+    $ vm_stat 2
+    ? Take five readings a second apart
+    $ vm_stat -c 5 1
+    ? Check how much has been swapped
+    $ vm_stat | grep -i swap
+
+    prog sample | Find out why an app is hanging or using the processor
+    use sample <pid | name> [seconds]
+    tags profile hang spin stack
+    sec Everyday
+    ? Sample a process for five seconds
+    $ sample {{pid}} 5
+    ? Sample an app by name
+    $ sample {{Safari}} 5
+    ? Save the report to a file
+    $ sample {{pid}} 10 -file {{report.txt}}
+    ? Wait for an app to start, then sample it
+    $ sample {{MyApp}} 5 -wait
+
+    prog fs_usage | Watch file activity as it happens
+    use fs_usage [-w] [-f filter] [process]
+    tags trace files activity disk
+    sec Everyday
+    ? Watch which files one app opens
+    $ sudo fs_usage -w -f filesys {{Safari}}
+    ? Watch file paths for ten seconds
+    $ sudo fs_usage -w -f pathname -t 10
+    ? Watch network calls
+    $ sudo fs_usage -f network {{curl}}
+    ? See what programs are being started
+    $ sudo fs_usage -w -f exec
+
+    prog uname | Find out what system and processor you are on
+    use uname [-amrs]
+    tags system kernel architecture os
+    sec Everyday
+    ? Show everything about the system
+    $ uname -a
+    ? Check whether this Mac is Apple silicon or Intel
+    $ uname -m
+    ? Show the kernel version
+    $ uname -r
+    ? Do something only on a Mac, in a script
+    $ [[ $(uname -s) == Darwin ]] && {{command}}
+
+    prog sw_vers | Check which version of macOS you are running
+    use sw_vers [--productVersion]
+    tags macos version build release
+    sec Everyday
+    ? Show the name, version and build
+    $ sw_vers
+    ? Just the version number
+    $ sw_vers --productVersion
+    ? Just the build number
+    $ sw_vers --buildVersion
+    ? Copy the version to paste into a bug report
+    $ sw_vers | pbcopy
+
+    prog sysctl | Read hardware and kernel details
+    use sysctl [-an] <name> ...
+    tags hardware cpu memory kernel settings
+    sec Hardware
+    ? Show the processor model
+    $ sysctl -n machdep.cpu.brand_string
+    ? Count the processor cores
+    $ sysctl -n hw.ncpu
+    ? Show how much memory is fitted, in bytes
+    $ sysctl -n hw.memsize
+    ? Show the Mac's model identifier
+    $ sysctl -n hw.model
+    sec System
+    ? Show when the Mac last started
+    $ sysctl -n kern.boottime
+    ? Search every setting
+    $ sysctl -a | grep -i {{cpu}}
+
+    prog system_profiler | The command line version of the System Information app
+    use system_profiler [datatype]
+    tags hardware info serial specs about
+    sec Hardware
+    ? Show model, processor, memory and serial number
+    $ system_profiler SPHardwareDataType
+    ? Show the displays and graphics
+    $ system_profiler SPDisplaysDataType
+    ? Show battery health
+    $ system_profiler SPPowerDataType
+    ? Show connected USB devices
+    $ system_profiler SPUSBDataType
+    sec Software
+    ? Show the macOS version and uptime
+    $ system_profiler SPSoftwareDataType
+    ? List every kind of report
+    $ system_profiler -listDataTypes
+
+    prog hostname | Show the name this Mac uses on the network
+    use hostname [-s]
+    tags computer name network
+    sec Everyday
+    ? Show the full name
+    $ hostname
+    ? Show the short name
+    $ hostname -s
+    ? Show the name set in Sharing settings
+    $ scutil --get ComputerName
+    ? Use it in a file name
+    $ tar -czf backup-$(hostname -s).tar.gz {{folder}}
+
+    prog uptime | See how long since the last restart, and how busy the Mac is
+    use uptime
+    tags running since reboot load
+    sec Everyday
+    ? Show uptime, users and load
+    $ uptime
+    ? Show when the Mac last started
+    $ who -b
+    ? Check it every five seconds
+    $ while true; do uptime; sleep 5; done
+    ? Record it in a log
+    $ uptime >> {{uptime.log}}
+
+    prog w | See who is on the Mac and what they are running
+    use w [-hi] [user]
+    tags who users logged activity
+    sec Everyday
+    ? Show everyone logged in
+    $ w
+    ? Show one user
+    $ w {{user}}
+    ? Sort by idle time
+    $ w -i
+    ? Leave out the heading, for scripts
+    $ w -h
+
+    prog who | List the users who are logged in
+    use who [-abHqu]
+    tags users sessions logged in
+    sec Everyday
+    ? List logged-in users
+    $ who
+    ? Include headings and idle time
+    $ who -H -u
+    ? Count them
+    $ who -q
+    ? Show when the Mac last booted
+    $ who -b
+
+    prog whoami | Show which user you are
+    use whoami
+    tags user name current
+    sec Everyday
+    ? Print your user name
+    $ whoami
+    ? Use it in a path
+    $ ls /Users/$(whoami)
+    ? Check whether a script is running as root
+    $ [[ $(whoami) == root ]] && echo "running as root"
+    ? See which user sudo runs commands as
+    $ sudo whoami
+
+    prog id | Look up your user number, or another user's groups
+    use id [-ugGn] [user]
+    tags uid gid user groups
+    sec Everyday
+    ? Show your IDs and groups
+    $ id
+    ? Print your user number
+    $ id -u
+    ? List the names of your groups
+    $ id -Gn
+    ? Look up another user
+    $ id {{user}}
+    ? Print your full name
+    $ id -F
+
+    prog groups | List a user's groups
+    use groups [user]
+    tags group membership admin
+    sec Everyday
+    ? List your groups
+    $ groups
+    ? List another user's groups
+    $ groups {{user}}
+    ? Check whether you are an administrator
+    $ groups | grep -w admin
+    ? Show one group per line
+    $ groups | tr ' ' '\n'
+
+    prog last | Look back at who logged in, and when the Mac restarted
+    use last [-n count] [user]
+    tags login history reboot shutdown
+    sec Everyday
+    ? Show the ten most recent logins
+    $ last -n 10
+    ? Show restarts
+    $ last reboot
+    ? Show shutdowns
+    $ last shutdown
+    ? Show one user's logins
+    $ last {{user}}
+
+    prog arch | Run a program as Intel or Apple silicon
+    use arch [-arm64 | -x86_64] <program>
+    tags rosetta intel apple silicon processor
+    sec Everyday
+    ? Show which processor type you are running as
+    $ arch
+    ? Open a shell under Rosetta
+    $ arch -x86_64 zsh
+    ? Run one command as Intel
+    $ arch -x86_64 {{command}}
+    ? Force the Apple silicon version
+    $ arch -arm64 {{command}}
+
+    prog ioreg | Dig into the details of connected hardware
+    use ioreg [-l] [-c class]
+    tags hardware registry devices battery serial
+    sec Everyday
+    ? Read the battery's details
+    $ ioreg -rn AppleSmartBattery
+    ? Find the Mac's serial number
+    $ ioreg -l | grep IOPlatformSerialNumber
+    ? List USB devices
+    $ ioreg -p IOUSB -w 0
+    ? Show the platform information
+    $ ioreg -rd1 -c IOPlatformExpertDevice
+
+    prog iostat | Watch disk and processor activity
+    use iostat [-w seconds] [-c count]
+    tags disk io performance throughput
+    sec Everyday
+    ? Take one reading
+    $ iostat
+    ? Update every two seconds
+    $ iostat -w 2
+    ? Take five readings
+    $ iostat -w 1 -c 5
+    ? Watch only the disks
+    $ iostat -d -w 2
+
+    prog sudo | Run a command with administrator rights
+    use sudo <command>
+    tags administrator root permission superuser
+    sec Everyday
+    ? Run a command as administrator
+    $ sudo {{command}}
+    ? Run the last command again with sudo
+    $ sudo !!
+    ? Edit a system file safely
+    $ sudo -e /etc/hosts
+    ? Run a command as another user
+    $ sudo -u {{user}} {{command}}
+    sec Your session
+    ? See what you are allowed to run
+    $ sudo -l
+    ? Make it ask for your password again next time
+    $ sudo -k
+    ? Add a line to a file only root can write
+    $ echo "{{line}}" | sudo tee -a {{file}}
+
+    prog su | Become another user in this terminal
+    use su [-] [user]
+    tags switch user login root
+    sec Everyday
+    ? Switch to another user
+    $ su {{user}}
+    ? Switch with their full login environment
+    $ su - {{user}}
+    ? Run one command as another user
+    $ su {{user}} -c "{{command}}"
+    ? Return to your own account
+    $ exit
+
+    prog passwd | Change your login password
+    use passwd [user]
+    tags password change account
+    sec Everyday
+    ? Change your own password
+    $ passwd
+    ? Reset another user's password
+    $ sudo passwd {{user}}
+    ? Change it in the local directory
+    $ dscl . -passwd /Users/{{user}}
+    ? Check which user you are first
+    $ whoami
+
+    prog chsh | Choose which shell opens when you start a terminal
+    use chsh -s <shell> [user]
+    tags shell default zsh bash
+    sec Everyday
+    ? Use zsh
+    $ chsh -s /bin/zsh
+    ? Use bash
+    $ chsh -s /bin/bash
+    ? List the shells you may use
+    $ cat /etc/shells
+    ? See your current shell
+    $ echo $SHELL
+
+    prog dscl | Look up users and groups on this Mac
+    use dscl . <command> <path>
+    tags directory users accounts groups
+    sec Look up
+    ? List every user account
+    $ dscl . list /Users
+    ? Show only real people, not system accounts
+    $ dscl . list /Users UniqueID | sort -n -k 2
+    ? Show everything about a user
+    $ dscl . read /Users/{{user}}
+    ? Find a user's home folder
+    $ dscl . read /Users/{{user}} NFSHomeDirectory
+    ? List the members of the admin group
+    $ dscl . read /Groups/admin GroupMembership
+
+    prog dseditgroup | Manage groups on this Mac
+    use dseditgroup -o <operation> [options] <group>
+    tags groups members admin
+    sec Everyday
+    ? Show a group and its members
+    $ dseditgroup -o read {{admin}}
+    ? Check whether someone is in a group
+    $ dseditgroup -o checkmember -m {{user}} {{admin}}
+    ? Create a group
+    $ sudo dseditgroup -o create {{team}}
+    ? Add a user to a group
+    $ sudo dseditgroup -o edit -a {{user}} -t user {{team}}
+    ? Remove a user from a group
+    $ sudo dseditgroup -o edit -d {{user}} -t user {{team}}
+
+    prog sysadminctl | Add, remove and reset accounts
+    use sysadminctl <option> <value>
+    tags users create account admin
+    sec Check
+    ? See whether the guest account is on
+    $ sysadminctl -guestAccount status
+    ? Check whether a user can unlock FileVault
+    $ sysadminctl -secureTokenStatus {{user}}
+    ? See the screen lock setting
+    $ sysadminctl -screenLock status
+    sec Change
+    ? Create a user, asking for a password
+    $ sudo sysadminctl -addUser {{user}} -fullName "{{Full Name}}" -password -
+    ? Reset a password
+    $ sudo sysadminctl -resetPasswordFor {{user}} -newPassword -
+    ? Delete a user
+    $ sudo sysadminctl -deleteUser {{user}}
+
+    prog nvram | Look at the settings the Mac reads when it starts
+    use nvram [-p] [name[=value]]
+    tags firmware boot variables startup
+    sec Read
+    ? List every variable
+    $ nvram -p
+    ? Show the sound volume used at startup
+    $ nvram SystemAudioVolume
+    ? Show the boot arguments
+    $ nvram boot-args
+    ? List them as XML
+    $ nvram -xp
+    sec Change
+    ? Turn off the startup chime
+    $ sudo nvram StartupMute=%01
+    ? Turn it back on
+    $ sudo nvram StartupMute=%00
+
+    prog dig | Ask DNS servers what they know about a name
+    use dig [@server] <name> [type]
+    tags dns lookup domain records nameserver
+    sec Everyday
+    ? Look up a domain's address
+    $ dig {{example.com}}
+    ? Print only the answer
+    $ dig +short {{example.com}}
+    ? Find a domain's mail servers
+    $ dig +short {{example.com}} MX
+    ? Show its text records, such as SPF
+    $ dig +short {{example.com}} TXT
+    ? Ask a particular DNS server
+    $ dig @1.1.1.1 {{example.com}}
+    ? Find the name behind an IP address
+    $ dig +short -x {{1.1.1.1}}
+    ? Follow the lookup from the root servers down
+    $ dig +trace {{example.com}}
+
+    prog nslookup | A simpler way to ask DNS about a name
+    use nslookup <name> [server]
+    tags dns lookup domain
+    sec Everyday
+    ? Look up a domain
+    $ nslookup {{example.com}}
+    ? Ask a particular server
+    $ nslookup {{example.com}} 8.8.8.8
+    ? Find mail servers
+    $ nslookup -type=MX {{example.com}}
+    ? Find the name behind an address
+    $ nslookup {{1.1.1.1}}
+
+    prog host | The quickest DNS lookup
+    use host <name> [server]
+    tags dns lookup ip address
+    sec Everyday
+    ? Find a domain's addresses
+    $ host {{example.com}}
+    ? Find the name for an address
+    $ host {{1.1.1.1}}
+    ? Find the mail servers
+    $ host -t MX {{example.com}}
+    ? Find the name servers
+    $ host -t NS {{example.com}}
+
+    prog nc | Test ports, or send data between two machines
+    use nc [-lvz] <host> <port>
+    tags netcat port scan listen socket
+    sec Check ports
+    ? See whether a port is open
+    $ nc -vz {{host}} {{443}}
+    ? Check a range of ports
+    $ nc -vz {{localhost}} 8000-8010
+    ? Give up after three seconds
+    $ nc -vz -G 3 {{host}} {{22}}
+    sec Send data
+    ? Wait for a message on a port
+    $ nc -l {{9000}}
+    ? Send a message to it
+    $ echo "{{hello}}" | nc {{host}} {{9000}}
+    ? Copy a file across the network, receiving side
+    $ nc -l {{9000}} > {{file}}
+
+    prog sftp | Browse and copy files on another machine
+    use sftp [user@]host
+    tags ssh ftp upload download transfer
+    sec Connect
+    ? Open a session
+    $ sftp {{user}}@{{host}}
+    ? Connect on a different port
+    $ sftp -P {{2222}} {{user}}@{{host}}
+    ? Sign in with a particular key
+    $ sftp -i {{~/.ssh/id_ed25519}} {{user}}@{{host}}
+    sec Copy
+    ? Fetch one file without staying connected
+    $ sftp {{user}}@{{host}}:{{/path/file}} {{folder}}
+    ? Run a list of commands from a file
+    $ sftp -b {{commands.txt}} {{user}}@{{host}}
+
+    prog whois | Find out who registered a domain
+    use whois <domain | address>
+    tags domain owner registrar ip
+    sec Everyday
+    ? Look up a domain
+    $ whois {{example.com}}
+    ? See when it expires
+    $ whois {{example.com}} | grep -i expir
+    ? Find the registrar
+    $ whois {{example.com}} | grep -i registrar
+    ? Find who owns an IP address
+    $ whois {{93.184.215.14}}
+
+    prog nettop | Watch which programs are using the network
+    use nettop [-P] [-m tcp]
+    tags network usage bandwidth monitor
+    sec Everyday
+    ? Watch network use live (q quits)
+    $ nettop
+    ? One line per program
+    $ nettop -P
+    ? Take one snapshot
+    $ nettop -P -l 1
+    ? Watch one process
+    $ nettop -p {{pid}}
+    ? Show only TCP connections
+    $ nettop -m tcp
+
+    prog tcpdump | Record and inspect network traffic
+    use tcpdump [-i interface] [filter]
+    tags packets capture sniff pcap
+    sec Capture
+    ? List the network interfaces
+    $ sudo tcpdump -D
+    ? Watch traffic on Wi-Fi
+    $ sudo tcpdump -i en0 -n
+    ? Only web traffic, first twenty packets
+    $ sudo tcpdump -i en0 -n -c 20 port 443
+    ? Only traffic to or from one machine
+    $ sudo tcpdump -n host {{192.168.1.20}}
+    sec Save and read
+    ? Save a capture to open in Wireshark
+    $ sudo tcpdump -i en0 -w {{capture.pcap}}
+    ? Read a saved capture
+    $ tcpdump -n -r {{capture.pcap}}
+
+    prog networkQuality | Apple's built-in internet speed test
+    use networkQuality [-v]
+    tags speed test bandwidth internet
+    sec Everyday
+    ? Run a speed test
+    $ networkQuality
+    ? Show more detail
+    $ networkQuality -v
+    ? Measure download and upload separately
+    $ networkQuality -s
+    ? Test one interface
+    $ networkQuality -I en0
+    ? Get the results as JSON
+    $ networkQuality -c
+
+    prog ssh-add | Load SSH keys so you do not retype passphrases
+    use ssh-add [-l] [key]
+    tags ssh agent keys passphrase keychain
+    sec Everyday
+    ? Load your key
+    $ ssh-add {{~/.ssh/id_ed25519}}
+    ? Load it and remember the passphrase
+    $ ssh-add --apple-use-keychain {{~/.ssh/id_ed25519}}
+    ? List the loaded keys
+    $ ssh-add -l
+    ? Forget the key after an hour
+    $ ssh-add -t 1h {{~/.ssh/id_ed25519}}
+    ? Remove every key
+    $ ssh-add -D
+
+    prog ssh-agent | Run an SSH key agent
+    use ssh-agent [-s] [-t life]
+    tags ssh keys agent
+    sec Everyday
+    ? Start an agent for this shell
+    $ eval "$(ssh-agent -s)"
+    ? Start one that forgets keys after an hour
+    $ eval "$(ssh-agent -s -t 1h)"
+    ? Stop it
+    $ ssh-agent -k
+    ? Check whether one is running
+    $ echo $SSH_AUTH_SOCK
+
+    prog openssl | Random secrets, hashes, encryption and certificates
+    use openssl <command> [options]
+    tags encrypt certificate tls ssl random hash
+    sec Random and hashes
+    ? Make a random password
+    $ openssl rand -base64 24
+    ? Make a random hex token
+    $ openssl rand -hex 32
+    ? Print a file's SHA-256
+    $ openssl dgst -sha256 {{file}}
+    sec Certificates
+    ? See when a website's certificate expires
+    $ echo | openssl s_client -connect {{example.com}}:443 -servername {{example.com}} 2>/dev/null | openssl x509 -noout -dates
+    ? Read a certificate file
+    $ openssl x509 -in {{cert.pem}} -noout -text
+    ? Make a self-signed certificate for testing
+    $ openssl req -x509 -newkey rsa:2048 -nodes -keyout {{key.pem}} -out {{cert.pem}} -days 365
+    sec Encrypt
+    ? Encrypt a file with a password
+    $ openssl enc -aes-256-cbc -salt -pbkdf2 -in {{file}} -out {{file.enc}}
+    ? Decrypt it
+    $ openssl enc -d -aes-256-cbc -pbkdf2 -in {{file.enc}} -out {{file}}
+
+    prog security | Read and save passwords in the macOS keychain
+    use security <command> [options]
+    tags keychain password certificate identity signing
+    sec Passwords
+    ? Save a password in your keychain
+    $ security add-generic-password -s {{service}} -a "$USER" -w {{password}}
+    ? Read it back
+    $ security find-generic-password -s {{service}} -w
+    ? Delete it
+    $ security delete-generic-password -s {{service}}
+    ? Show your Wi-Fi password
+    $ security find-generic-password -D "AirPort network password" -a "{{network}}" -w
+    sec Certificates
+    ? List the identities that can sign code
+    $ security find-identity -v -p codesigning
+    ? List your keychains
+    $ security list-keychains
+
+    prog codesign | Sign Mac apps, or check who signed them
+    use codesign [-dv] [-s identity] <app>
+    tags signature sign verify notarize
+    sec Inspect
+    ? See who signed an app
+    $ codesign -dv --verbose=4 {{/Applications/Safari.app}}
+    ? Check a signature is intact
+    $ codesign --verify --deep --strict {{MyApp.app}}
+    ? Show an app's entitlements
+    $ codesign -d --entitlements - {{MyApp.app}}
+    sec Sign
+    ? Sign for your own Mac only
+    $ codesign --force --deep -s - {{MyApp.app}}
+    ? Sign with your developer identity
+    $ codesign --force --options runtime --timestamp -s "{{Developer ID Application: Name}}" {{MyApp.app}}
+
+    prog spctl | Check whether macOS will let an app open
+    use spctl -a [-v] <app>
+    tags gatekeeper security notarized allow
+    sec Everyday
+    ? See whether Gatekeeper is on
+    $ spctl --status
+    ? Check whether an app would be allowed to run
+    $ spctl -a -v {{/Applications/MyApp.app}}
+    ? Check an installer package
+    $ spctl -a -v -t install {{installer.pkg}}
+    ? See why an app was refused
+    $ spctl -a -vv {{MyApp.app}}
+
+    prog csrutil | Check whether macOS system files are protected
+    use csrutil status
+    tags sip system integrity protection
+    sec Everyday
+    ? See whether protection is on
+    $ csrutil status
+    ? Check the sealed system volume
+    $ csrutil authenticated-root status
+    ? Check the macOS version alongside it
+    $ sw_vers --productVersion && csrutil status
+    ? Check protection and Gatekeeper together
+    $ csrutil status; spctl --status
+
+    prog tccutil | Make macOS ask again for camera, microphone and file access
+    use tccutil reset <service> [bundle-id]
+    tags privacy tcc camera microphone reset
+    sec One app
+    ? Ask again before an app uses the camera
+    $ tccutil reset Camera {{com.example.app}}
+    ? Ask again before it uses the microphone
+    $ tccutil reset Microphone {{com.example.app}}
+    ? Reset every privacy choice for one app
+    $ tccutil reset All {{com.example.app}}
+    sec All apps
+    ? Ask again about screen recording
+    $ tccutil reset ScreenCapture
+    ? Reset full disk access
+    $ tccutil reset SystemPolicyAllFiles
+
+    prog mount | See what disks are attached, and attach network shares
+    use mount [-t type] [-o options] <device> <folder>
+    tags disk volume attach filesystem
+    sec Look
+    ? List everything that is mounted
+    $ mount
+    ? Show only real disks
+    $ mount | grep /dev/disk
+    ? List network shares
+    $ mount -t smbfs
+    sec Attach
+    ? Mount a Windows share
+    $ mount -t smbfs //{{user}}@{{server}}/{{share}} {{folder}}
+    ? Mount a disk read-only
+    $ diskutil mount readOnly {{disk2s1}}
+
+    prog umount | Detach a disk or network share
+    use umount [-f] <folder>
+    tags unmount eject detach disk
+    sec Everyday
+    ? Detach a disk
+    $ umount {{/Volumes/Backup}}
+    ? Eject it the friendly way
+    $ diskutil eject {{/Volumes/Backup}}
+    ? Force a stuck share to disconnect
+    $ umount -f {{/Volumes/shared}}
+    ? See what is still using a disk
+    $ lsof +D {{/Volumes/Backup}}
+
+    prog dd | Copy disks and raw data exactly, byte for byte
+    use dd if=<source> of=<destination> [bs=size]
+    tags disk image copy raw usb
+    sec Disks
+    ? Write an image to a USB drive (erases the drive)
+    $ sudo dd if={{image.iso}} of=/dev/r{{disk4}} bs=1m status=progress
+    ? Back up a whole drive to an image
+    $ sudo dd if=/dev/r{{disk4}} of={{backup.img}} bs=1m status=progress
+    sec Files
+    ? Make a 10 MB file of zeros
+    $ dd if=/dev/zero of={{file}} bs=1m count=10
+    ? Make a file of random data
+    $ dd if=/dev/urandom of={{file}} bs=1m count=1
+    ? Measure how fast the disk writes
+    $ dd if=/dev/zero of={{testfile}} bs=1m count=1024
+
+    prog fsck_apfs | Check an APFS disk's structure
+    use fsck_apfs -n <disk>
+    tags disk repair check filesystem
+    sec Everyday
+    ? Check a disk without changing it
+    $ sudo fsck_apfs -n /dev/{{disk2s1}}
+    ? Do a quick check
+    $ sudo fsck_apfs -q /dev/{{disk2s1}}
+    ? Check the startup disk while it is in use
+    $ sudo fsck_apfs -n -l /dev/{{disk1s1}}
+    ? Let Disk Utility do it instead
+    $ diskutil verifyVolume {{disk2s1}}
+
+    prog osascript | Control Mac apps from the command line
+    use osascript -e '<script>'
+    tags applescript automation apps notification dialog
+    sec Notify
+    ? Show a notification
+    $ osascript -e 'display notification "{{Done}}" with title "{{Terminal}}"'
+    ? Show a dialog box
+    $ osascript -e 'display dialog "{{Continue?}}"'
+    ? Notify when a long job finishes
+    $ {{command}} && osascript -e 'display notification "Finished"'
+    sec Control apps
+    ? Set the volume to 30 percent
+    $ osascript -e 'set volume output volume 30'
+    ? Quit an app politely
+    $ osascript -e 'quit app "{{Safari}}"'
+    ? Get the address of the front Safari tab
+    $ osascript -e 'tell app "Safari" to get URL of front document'
+    ? Toggle dark mode
+    $ osascript -e 'tell app "System Events" to tell appearance preferences to set dark mode to not dark mode'
+
+    prog pbpaste | Get the clipboard's contents into the terminal
+    use pbpaste [> file]
+    tags clipboard paste
+    sec Everyday
+    ? Print the clipboard
+    $ pbpaste
+    ? Save it to a file
+    $ pbpaste > {{file}}
+    ? Add it to the end of a file
+    $ pbpaste >> {{file}}
+    sec With other commands
+    ? Sort the lines on the clipboard
+    $ pbpaste | sort | pbcopy
+    ? Count the words on the clipboard
+    $ pbpaste | wc -w
+    ? Strip formatting from the clipboard
+    $ pbpaste -Prefer txt | pbcopy
+    ? Search the clipboard
+    $ pbpaste | grep "{{fox}}"
+
+    prog shortcuts | Run Shortcuts from the terminal and scripts
+    use shortcuts run <name>
+    tags automation workflow siri
+    sec Everyday
+    ? List your shortcuts
+    $ shortcuts list
+    ? Run one
+    $ shortcuts run "{{name}}"
+    ? Give it a file to work on
+    $ shortcuts run "{{name}}" -i {{file}}
+    ? Save its result
+    $ shortcuts run "{{name}}" -i {{file}} -o {{result}}
+    ? Open one to edit
+    $ shortcuts view "{{name}}"
+
+    prog qlmanage | Preview files and make thumbnails from the terminal
+    use qlmanage -p <file>
+    tags quicklook preview thumbnail
+    sec Everyday
+    ? Preview a file as if you pressed Space in Finder
+    $ qlmanage -p {{file}}
+    ? Make a PNG thumbnail
+    $ qlmanage -t -s 512 -o {{folder}} {{file}}
+    ? Reset Quick Look when previews stop working
+    $ qlmanage -r
+    ? List installed preview plugins
+    $ qlmanage -m
+
+    prog mdimport | Make Spotlight index a file again
+    use mdimport [-i] <file>
+    tags spotlight index search reindex
+    sec Everyday
+    ? Index a file or folder right now
+    $ mdimport {{folder}}
+    ? See what Spotlight would extract from a file
+    $ mdimport -t -d2 {{file}}
+    ? List the installed importers
+    $ mdimport -L
+    ? See every attribute Spotlight can store
+    $ mdimport -A
+
+    prog afplay | Play audio from the terminal
+    use afplay <file>
+    tags audio sound music alert
+    sec Everyday
+    ? Play a file
+    $ afplay {{song.mp3}}
+    ? Play a system sound when a job finishes
+    $ {{command}}; afplay /System/Library/Sounds/Glass.aiff
+    ? Play quietly
+    $ afplay -v 0.3 {{file}}
+    ? Play just ten seconds
+    $ afplay -t 10 {{file}}
+    ? Play at double speed
+    $ afplay -r 2 {{file}}
+
+    prog afconvert | Convert between audio formats
+    use afconvert -f <format> -d <data> <in> <out>
+    tags audio convert m4a wav aac
+    sec Everyday
+    ? Convert to AAC in an M4A file
+    $ afconvert -f m4af -d aac {{input.wav}} {{output.m4a}}
+    ? Convert to WAV
+    $ afconvert -f WAVE -d LEI16 {{input.m4a}} {{output.wav}}
+    ? Set the bit rate
+    $ afconvert -f m4af -d aac -b 128000 {{input.wav}} {{output.m4a}}
+    ? Turn speech from say into a smaller file
+    $ say -o {{speech.aiff}} "{{text}}" && afconvert -f m4af -d aac {{speech.aiff}} {{speech.m4a}}
+
+    prog pkgutil | See what installers put on your Mac
+    use pkgutil [--pkgs | --files <id>]
+    tags package installer receipt pkg
+    sec Installed
+    ? List installed packages
+    $ pkgutil --pkgs
+    ? Find packages by name
+    $ pkgutil --pkgs | grep -i {{apple}}
+    ? See the files a package installed
+    $ pkgutil --files {{com.example.pkg}}
+    ? Find which package a file came from
+    $ pkgutil --file-info {{/usr/local/bin/tool}}
+    sec A downloaded installer
+    ? Check who signed it
+    $ pkgutil --check-signature {{installer.pkg}}
+    ? See what it will install before running it
+    $ pkgutil --payload-files {{installer.pkg}}
+    ? Unpack it to look at its scripts
+    $ pkgutil --expand {{installer.pkg}} {{folder}}
+
+    prog installer | Run a Mac installer without clicking through it
+    use installer -pkg <file> -target /
+    tags install package pkg
+    sec Everyday
+    ? Install a package
+    $ sudo installer -pkg {{installer.pkg}} -target /
+    ? Watch what it is doing
+    $ sudo installer -verbose -pkg {{installer.pkg}} -target /
+    ? See what a package is before installing
+    $ installer -pkginfo -pkg {{installer.pkg}}
+    ? Check its signature first
+    $ pkgutil --check-signature {{installer.pkg}}
+
+    prog xcode-select | Install the command line developer tools
+    use xcode-select [--install | -p]
+    tags xcode developer tools git clang install
+    sec Everyday
+    ? Install git, clang and make
+    $ xcode-select --install
+    ? See which Xcode is active
+    $ xcode-select -p
+    ? Switch to a particular Xcode
+    $ sudo xcode-select -s {{/Applications/Xcode.app}}
+    ? Fix a broken setting
+    $ sudo xcode-select --reset
+
+    prog xcrun | Find and run developer tools, including the Simulator's
+    use xcrun <tool> [arguments]
+    tags xcode simulator simctl tools
+    sec Find
+    ? Find where a tool is
+    $ xcrun --find {{clang}}
+    ? Show the iOS Simulator SDK's location
+    $ xcrun --sdk iphonesimulator --show-sdk-path
+    sec Simulator
+    ? List simulators
+    $ xcrun simctl list devices
+    ? Boot one
+    $ xcrun simctl boot "{{iPhone 17 Pro}}"
+    ? Take a screenshot of it
+    $ xcrun simctl io booted screenshot {{shot.png}}
+    ? Open a link in it
+    $ xcrun simctl openurl booted {{https://example.com}}
+
+    prog xcodebuild | Build and test Xcode projects without opening Xcode
+    use xcodebuild -scheme <name> [action]
+    tags xcode build test ios mac app
+    sec Look
+    ? List a project's schemes
+    $ xcodebuild -list
+    ? Show the Xcode version
+    $ xcodebuild -version
+    ? List the SDKs
+    $ xcodebuild -showsdks
+    sec Build
+    ? Build a scheme
+    $ xcodebuild -scheme {{MyApp}} build
+    ? Run the tests on a simulator
+    $ xcodebuild test -scheme {{MyApp}} -destination 'platform=iOS Simulator,name={{iPhone 17 Pro}}'
+    ? Remove old build products
+    $ xcodebuild -scheme {{MyApp}} clean
+
+    prog clang | Apple's C compiler
+    use clang [options] <file> ... -o <name>
+    tags compiler gcc c cpp build
+    sec Compile
+    ? Compile and run a C program
+    $ clang {{main.c}} -o {{program}} && ./{{program}}
+    ? Turn on warnings
+    $ clang -Wall -Wextra {{main.c}} -o {{program}}
+    ? Build for debugging
+    $ clang -g -O0 {{main.c}} -o {{program}}
+    ? Catch memory errors while it runs
+    $ clang -g -fsanitize=address {{main.c}} -o {{program}}
+    ? Build a universal app for both processors
+    $ clang -arch arm64 -arch x86_64 {{main.c}} -o {{program}}
+
+    prog lldb | Pause a program and look inside it
+    use lldb <program>
+    tags debugger breakpoint crash backtrace
+    sec Start
+    ? Debug a program
+    $ lldb ./{{program}}
+    ? Pass the program its arguments
+    $ lldb -- ./{{program}} {{argument}}
+    ? Attach to something already running
+    $ lldb -p {{pid}}
+    sec In one go
+    ? Run it and show where it crashed
+    $ lldb -b -o run -o bt ./{{program}}
+    ? Open a crash dump
+    $ lldb -c {{core}} ./{{program}}
+
+    prog python3 | Run Python scripts, and use its handy built-in tools
+    use python3 [script | -c code | -m module]
+    tags python script interpreter server json
+    sec Run
+    ? Run a script
+    $ python3 {{script.py}}
+    ? Run one line
+    $ python3 -c 'print({{2**10}})'
+    ? Show the version
+    $ python3 --version
+    sec Built-in tools
+    ? Serve this folder as a website
+    $ python3 -m http.server {{8000}}
+    ? Make a virtual environment
+    $ python3 -m venv .venv && source .venv/bin/activate
+    ? Tidy up some JSON
+    $ curl -s {{url}} | python3 -m json.tool
+    ? Install a package for this project
+    $ python3 -m pip install {{package}}
+
+    prog perl | One-line text editing with powerful patterns
+    use perl [-pe code] [file]
+    tags script regex replace text
+    sec Edit text
+    ? Replace text, printing the result
+    $ perl -pe 's/{{old}}/{{new}}/g' {{file}}
+    ? Replace inside the file itself, keeping a backup
+    $ perl -i.bak -pe 's/{{old}}/{{new}}/g' {{file}}
+    ? Print only matching lines
+    $ perl -ne 'print if /{{pattern}}/' {{file}}
+    sec Calculate
+    ? Add up the first column
+    $ perl -lane '$s += $F[0]; END { print $s }' {{file}}
+    ? Show the version
+    $ perl -v
+
+    prog sqlite3 | Query a SQLite database file
+    use sqlite3 <database> [sql]
+    tags database sql query
+    sec Look
+    ? List the tables
+    $ sqlite3 {{app.db}} ".tables"
+    ? Show how a table is laid out
+    $ sqlite3 {{app.db}} ".schema {{users}}"
+    ? Show rows with headings
+    $ sqlite3 -header -column {{app.db}} "SELECT * FROM {{users}} LIMIT 10"
+    sec Move data
+    ? Export a table as CSV
+    $ sqlite3 -header -csv {{app.db}} "SELECT * FROM {{users}}" > {{users.csv}}
+    ? Import a CSV file
+    $ sqlite3 {{app.db}} ".import --csv {{users.csv}} {{users}}"
+    ? Back up a database
+    $ sqlite3 {{app.db}} ".backup {{backup.db}}"
+
+    prog crontab | Run commands on a timetable
+    use crontab [-l | -e]
+    tags cron schedule timer repeat daily
+    sec Manage
+    ? Show your schedule
+    $ crontab -l
+    ? Edit it
+    $ crontab -e
+    ? Back it up
+    $ crontab -l > {{crontab.txt}}
+    ? Restore it
+    $ crontab {{crontab.txt}}
+    sec Add a job without an editor
+    ? Run something every day at 9am
+    $ (crontab -l; echo "0 9 * * * {{command}}") | crontab -
+    ? Run something every five minutes
+    $ (crontab -l; echo "*/5 * * * * {{command}}") | crontab -
+
+    prog at | Queue a command to run at a certain time
+    use at <time>
+    tags schedule later once delay
+    sec Everyday
+    ? Run a command in an hour
+    $ echo "{{command}}" | at now + 1 hour
+    ? Run it at 9pm
+    $ echo "{{command}}" | at 21:00
+    ? List waiting jobs
+    $ atq
+    ? Cancel a job
+    $ atrm {{1}}
+    ? Turn the scheduler on, which macOS leaves off
+    $ sudo launchctl load -w /System/Library/LaunchDaemons/com.apple.atrun.plist
+
+    prog man | Read the built-in manual (q quits)
+    use man [section] <command>
+    tags manual help documentation
+    sec Everyday
+    ? Read about a command
+    $ man {{ls}}
+    ? Search for commands about a subject
+    $ man -k {{compress}}
+    ? Get a one-line description
+    $ man -f {{ls}}
+    ? Open section 5, which covers file formats
+    $ man 5 {{crontab}}
+    ? Save a manual as plain text
+    $ man {{ls}} | col -b > {{ls.txt}}
+
+    prog apropos | Find a command when you do not know its name
+    use apropos <word>
+    tags search manual find command help
+    sec Everyday
+    ? Find commands about a subject
+    $ apropos {{password}}
+    ? Search for several words
+    $ apropos {{disk}} {{image}}
+    ? Show only user commands
+    $ apropos {{network}} | grep '(1)'
+    ? Then read the one you want
+    $ man {{networksetup}}
+
+    prog cd | Move between folders
+    use cd [folder]
+    tags change directory navigate folder zsh builtin
+    sec Everyday
+    ? Go to a folder
+    $ cd {{folder}}
+    ? Go home
+    $ cd
+    ? Go up one level
+    $ cd ..
+    ? Go back to where you just were
+    $ cd -
+    ? Make a folder and go into it
+    $ mkdir -p {{folder}} && cd {{folder}}
+    ? Go to a script's own folder
+    $ cd "$(dirname "$0")"
+
+    prog pwd | Show which folder you are in
+    use pwd [-LP]
+    tags current folder path working directory zsh builtin
+    sec Everyday
+    ? Print the current folder
+    $ pwd
+    ? Print the real path, with links resolved
+    $ pwd -P
+    ? Copy it to the clipboard
+    $ pwd | pbcopy
+    ? Remember it in a variable
+    $ here=$(pwd)
+
+    prog alias | Make shortcuts for commands you type a lot
+    use alias name='command'
+    tags shortcut abbreviation zsh builtin
+    sec Everyday
+    ? List your aliases
+    $ alias
+    ? Make a shortcut
+    $ alias {{ll}}='ls -lah'
+    ? Keep it for every new window
+    $ echo "alias {{ll}}='ls -lah'" >> ~/.zshrc
+    ? See what one stands for
+    $ alias {{ll}}
+    sec zsh extras
+    ? A global alias that works in the middle of a line
+    $ alias -g {{G}}='| grep'
+    ? Open any .txt file by typing its name
+    $ alias -s txt='open -e'
+    ? Remove an alias
+    $ unalias {{ll}}
+
+    prog unalias | Remove a shortcut
+    use unalias <name>
+    tags remove alias zsh builtin
+    sec Everyday
+    ? Remove one alias
+    $ unalias {{ll}}
+    ? Remove every alias in this window
+    $ unalias -a
+    ? Remove those matching a pattern
+    $ unalias -m '{{g*}}'
+    ? Run a command ignoring its alias, without removing it
+    $ \{{ls}}
+
+    prog export | Set environment variables
+    use export NAME=value
+    tags environment variable path set zsh builtin
+    sec Everyday
+    ? Set a variable for this window
+    $ export {{NAME}}="{{value}}"
+    ? Add a folder to your PATH
+    $ export PATH="{{$HOME/bin}}:$PATH"
+    ? Keep it for every new window
+    $ echo 'export {{NAME}}="{{value}}"' >> ~/.zshrc
+    ? Choose your editor
+    $ export EDITOR={{vim}}
+    ? List exported variables
+    $ export -p
+
+    prog unset | Remove a variable or function
+    use unset <name>
+    tags remove variable environment zsh builtin
+    sec Everyday
+    ? Delete a variable
+    $ unset {{NAME}}
+    ? Delete a function
+    $ unset -f {{name}}
+    ? Delete everything matching a pattern
+    $ unset -m '{{TEMP_*}}'
+    ? Check it has gone
+    $ echo ${{NAME}}
+
+    prog set | Switch shell behaviour on and off, mostly in scripts
+    use set [-eux] [-o option]
+    tags options strict script debug zsh builtin
+    sec In scripts
+    ? Stop on any error, including unset variables
+    $ set -euo pipefail
+    ? Show each command as it runs
+    $ set -x
+    ? Stop showing them
+    $ set +x
+    ? Set the arguments a script sees
+    $ set -- {{one}} {{two}}
+    sec Look
+    ? List every variable and its value
+    $ set
+    ? Show which options are on
+    $ set -o
+
+    prog setopt | Turn on zsh features
+    use setopt <option> ...
+    tags options zsh zshrc history glob builtin
+    sec Handy options
+    ? Type a folder name to go into it
+    $ setopt auto_cd
+    ? Share history between all open windows
+    $ setopt share_history
+    ? Do not save the same command twice in a row
+    $ setopt hist_ignore_dups
+    ? Let patterns match nothing without an error
+    $ setopt null_glob
+    ? Offer to correct mistyped commands
+    $ setopt correct
+    ? Turn on extra pattern matching
+    $ setopt extended_glob
+    sec Check
+    ? Show the options you have changed
+    $ setopt
+    ? Turn one back off
+    $ unsetopt {{correct}}
+
+    prog source | Load a script's settings into the shell you are using
+    use source <file>
+    tags load reload zshrc dot script zsh builtin
+    sec Everyday
+    ? Reload your settings after editing them
+    $ source ~/.zshrc
+    ? Switch into a Python virtual environment
+    $ source {{.venv}}/bin/activate
+    ? Load variables from a file
+    $ source {{env.sh}}
+    ? Load every variable from a .env file
+    $ set -a; source .env; set +a
+
+    prog history | Find and reuse earlier commands
+    use history [-di] [start]
+    tags past commands recall search zsh builtin
+    sec Look
+    ? Show recent commands
+    $ history
+    ? Show the last fifty
+    $ history -50
+    ? Show everything
+    $ history 1
+    ? Show when each was run
+    $ history -i
+    sec Reuse
+    ? Search for a command you ran before
+    $ history 1 | grep "{{git}}"
+    ? Run the last command again
+    $ !!
+    ? Run command number 42 again
+    $ !{{42}}
+    ? See your most used commands
+    $ history 1 | awk '{print $2}' | sort | uniq -c | sort -rn | head
+
+    prog type | Find out whether a name is a program, alias or built in
+    use type [-a] <name>
+    tags which what is command lookup zsh builtin
+    sec Everyday
+    ? See what a command really is
+    $ type {{ls}}
+    ? Show every version on your Mac
+    $ type -a {{python3}}
+    ? Just say what kind of thing it is
+    $ type -w {{cd}}
+    ? Show the body of a function
+    $ type -f {{name}}
+
+    prog whence | zsh's own way of looking up commands
+    use whence [-av] <name>
+    tags lookup which type zsh builtin
+    sec Everyday
+    ? Find where a command lives
+    $ whence {{git}}
+    ? Describe it
+    $ whence -v {{cd}}
+    ? Show every match
+    $ whence -a {{python3}}
+    ? Find every command matching a pattern
+    $ whence -m '{{git*}}'
+
+    prog read | Ask the user a question in a script
+    use read [-rs] "name?prompt"
+    tags input prompt ask script zsh builtin
+    sec Ask
+    ? Ask for a value
+    $ read "{{name}}?{{Your name: }}"
+    ? Ask for a password without showing it
+    $ read -s "{{pass}}?Password: "
+    ? Ask yes or no
+    $ read -q "?Continue? [y/n] " && {{command}}
+    ? Wait ten seconds for an answer
+    $ read -t 10 {{answer}}
+    sec Loops
+    ? Go through a file line by line
+    $ while IFS= read -r line; do echo "$line"; done < {{file}}
+
+    prog test | Check files and values in scripts
+    use test <expression>
+    tags if condition check exists zsh builtin
+    sec Files
+    ? Run something only if a file exists
+    $ test -f {{file}} && {{command}}
+    ? Make a folder only if it is missing
+    $ test -d {{folder}} || mkdir {{folder}}
+    ? Check a file is not empty
+    $ [[ -s {{file}} ]] && echo "has content"
+    sec Values
+    ? Check a variable is set
+    $ [[ -n "${{NAME}}" ]] && echo set
+    ? Compare two numbers
+    $ (( {{5}} > {{3}} )) && echo bigger
+    ? Match text against a pattern
+    $ [[ {{name}} == *.txt ]] && echo "a text file"
+
+    prog jobs | See what is running in the background of this window
+    use jobs [-l]
+    tags background job control suspended zsh builtin
+    sec Everyday
+    ? List background jobs
+    $ jobs
+    ? Include their process IDs
+    $ jobs -l
+    ? Start something in the background
+    $ {{command}} &
+    ? Bring job 1 to the front
+    $ fg %1
+    ? Stop job 1
+    $ kill %1
+
+    prog fg | Return to a paused or background job
+    use fg [%job]
+    tags foreground resume job zsh builtin
+    sec Everyday
+    ? Resume the job you paused with Control-Z
+    $ fg
+    ? Resume a particular job
+    $ fg %{{2}}
+    ? Resume the most recent vim
+    $ fg %vim
+    ? See the job numbers first
+    $ jobs
+
+    prog bg | Keep a paused job running while you do something else
+    use bg [%job]
+    tags background resume job zsh builtin
+    sec Everyday
+    ? Press Control-Z to pause, then carry on in the background
+    $ bg
+    ? Carry on a particular job
+    $ bg %{{1}}
+    ? Check that it is running
+    $ jobs
+    ? Bring it back later
+    $ fg %{{1}}
+
+    prog disown | Let a background job outlive the window
+    use disown [%job]
+    tags detach background keep running zsh builtin
+    sec Everyday
+    ? Detach the current job
+    $ disown
+    ? Detach a particular job
+    $ disown %{{1}}
+    ? Start something and detach it at once
+    $ {{command}} &!
+    ? Start it so closing the window cannot stop it
+    $ nohup {{command}} & disown
+
+    prog wait | Pause until background work is done
+    use wait [job]
+    tags background finish parallel zsh builtin
+    sec Everyday
+    ? Wait for every background job
+    $ wait
+    ? Wait for one job
+    $ wait %{{1}}
+    ? Run two things at once, then carry on
+    $ {{first}} & {{second}} & wait
+    ? Get the result of a background command
+    $ {{command}} & wait $!; echo $?
+
+    prog trap | Clean up when a script ends or is interrupted
+    use trap '<command>' <signal> ...
+    tags signal cleanup exit interrupt script zsh builtin
+    sec In scripts
+    ? Delete a temporary file when the script ends
+    $ trap 'rm -f "{{$tmp}}"' EXIT
+    ? Say something when Control-C is pressed
+    $ trap 'echo Interrupted; exit 1' INT
+    ? Ignore Control-C
+    $ trap '' INT
+    ? Restore the normal behaviour
+    $ trap - INT
+    ? Show the traps that are set
+    $ trap
+
+    prog pushd | Jump to a folder and keep a way back
+    use pushd <folder>
+    tags directory stack navigate zsh builtin
+    sec Everyday
+    ? Go somewhere, saving where you are
+    $ pushd {{folder}}
+    ? Come back
+    $ popd
+    ? Swap between the last two folders
+    $ pushd
+    ? See the saved folders
+    $ dirs -v
+    ? Visit a folder, run something, come back
+    $ pushd {{folder}} && {{command}}; popd
+
+    prog popd | Return to where pushd came from
+    use popd
+    tags directory stack back zsh builtin
+    sec Everyday
+    ? Go back to the previous folder
+    $ popd
+    ? Go back without printing anything
+    $ popd -q
+    ? Drop a saved folder without moving
+    $ popd +{{1}}
+    ? Save a folder first
+    $ pushd {{folder}}
+
+    prog dirs | See the folders pushd has saved
+    use dirs [-v]
+    tags directory stack list zsh builtin
+    sec Everyday
+    ? Show the saved folders
+    $ dirs
+    ? Number them
+    $ dirs -v
+    ? Jump to number 2
+    $ cd ~{{2}}
+    ? Forget them all
+    $ dirs -c
 
     """#
 }

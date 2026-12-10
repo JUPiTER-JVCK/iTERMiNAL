@@ -1,7 +1,7 @@
 import Foundation
 
 /// One thing to type, and what it does.
-struct CheatExample: Equatable {
+struct CommandCenterExample: Equatable {
     /// What it does, in a line, without a full stop: "Undo the last commit".
     var description: String
     /// The command as it would be typed, with `{{placeholders}}` where the
@@ -15,7 +15,7 @@ struct CheatExample: Equatable {
 }
 
 /// One program's page.
-struct CheatProgram: Equatable {
+struct CommandCenterProgram: Equatable {
     var name: String
     /// One line on what the program is.
     var summary: String
@@ -23,7 +23,7 @@ struct CheatProgram: Equatable {
     var syntax: [String] = []
     /// Words the program goes by that its name does not say.
     var tags: [String] = []
-    var examples: [CheatExample] = []
+    var examples: [CommandCenterExample] = []
     /// Where to read more: an http or https address, or nil.
     var url: String?
 
@@ -36,7 +36,7 @@ struct CheatProgram: Equatable {
 
         struct Item: Equatable {
             var index: Int
-            var example: CheatExample
+            var example: CommandCenterExample
         }
     }
 
@@ -58,26 +58,26 @@ struct CheatProgram: Equatable {
     }
 }
 
-/// Every program the cheatsheet knows, by name.
-struct CheatLibrary {
+/// Every program the Command Center knows, by name.
+struct CommandCenterLibrary {
     /// Sorted by name, ignoring case, one to a name.
-    let programs: [CheatProgram]
+    let programs: [CommandCenterProgram]
 
-    init(programs: [CheatProgram]) {
+    init(programs: [CommandCenterProgram]) {
         self.programs = programs.sorted {
             let a = $0.name.lowercased(), b = $1.name.lowercased()
             return a != b ? a < b : $0.name < $1.name
         }
     }
 
-    func program(named name: String) -> CheatProgram? {
+    func program(named name: String) -> CommandCenterProgram? {
         programs.first { $0.name == name }
     }
 }
 
 /// A command split for showing: which stretches are a `{{placeholder}}` to
 /// replace, and which characters a search matched.
-enum CheatCommand {
+enum CommandCenterCommand {
     struct Run: Equatable {
         var text: String
         var isPlaceholder: Bool
