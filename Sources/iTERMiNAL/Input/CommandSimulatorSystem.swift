@@ -118,16 +118,6 @@ extension CommandSimulator {
         return r
     }
 
-    static func touchCmd(_ st: CommandExplainer.Stage) -> StageResult {
-        if let bad = usedOutside(st, ["-c"]) { return notYet(bad, st) }
-        let names = argVals(st)
-        guard !names.isEmpty else { return waitingFor(st, "touch needs a file name, such as notes.txt.") }
-        let did = names.map { node(at: $0) != nil ? "sets the modified time of \($0) to now" : (st.has("-c") ? "leaves \($0) alone, since it does not exist" : "creates an empty \($0)") }
-        var r = ok(st, [])
-        r.note = "touch prints nothing. It " + did.joined(separator: ", and ") + ". Nothing is run in this preview."
-        return r
-    }
-
     // MARK: ps
 
     private static let processes: [PreviewProcess] = [

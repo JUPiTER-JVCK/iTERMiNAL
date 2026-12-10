@@ -25,6 +25,15 @@ enum CommandSimulator {
         var sink: String?
         var note: String?
         var message: String?
+        /// For a command that changes files: the made-up folders before and after, as lines to show beneath the output.
+        var effect: [EffectLine] = []
+    }
+
+    /// One line of a before-and-after folder listing.
+    struct EffectLine {
+        enum Kind { case heading, plain, added, removed, changed }
+        var text: String
+        var kind: Kind = .plain
     }
 
     struct Pipeline {
@@ -1454,6 +1463,17 @@ enum CommandSimulator {
                 case "ps": r = psCmd(st)
                 case "df": r = dfCmd(st)
                 case "touch": r = touchCmd(st)
+                case "cp": r = cpCmd(st)
+                case "mv": r = mvCmd(st)
+                case "rm": r = rmCmd(st)
+                case "mkdir": r = mkdirCmd(st)
+                case "ln": r = lnCmd(st)
+                case "chown": r = chownCmd(st)
+                case "tar": r = tarCmd(st)
+                case "zip": r = zipCmd(st)
+                case "unzip": r = unzipCmd(st)
+                case "rsync": r = rsyncCmd(st)
+                case "scp": r = scpCmd(st)
                 case "ifconfig": r = ifconfigCmd(st)
                 case "ipconfig": r = ipconfigCmd(st)
                 case "arp": r = arpCmd(st)

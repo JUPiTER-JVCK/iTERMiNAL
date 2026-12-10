@@ -23153,6 +23153,26 @@ func checkCommandSimulator() {
     check(out("jq '.[] | select(.amount > 100) | .name' file.json") == ["\"ana\"", "\"cy\""], "jq select: \(out("jq '.[] | select(.amount > 100) | .name' file.json"))")
     check(out("jq 'map(.amount) | add' file.json") == ["547"], "jq map and add: \(out("jq 'map(.amount) | add' file.json"))")
 
+    // Commands that change files show the made-up folder before and after.
+    func fxHas(_ line: String, _ kind: S.EffectLine.Kind, _ text: String) -> Bool { last(line).effect.contains { $0.kind == kind && $0.text.contains(text) } }
+    check(fxHas("cp notes.txt src/", .added, "new copy of notes.txt") && last("cp notes.txt src/").effect.contains { $0.text == "atlas/src/ — after" }, "cp shows the new copy: \(last("cp notes.txt src/").effect.map(\.text))")
+    check(fxHas("mv notes.txt src/", .removed, "moves to atlas/src/notes.txt") && fxHas("mv notes.txt src/", .added, "moved here from atlas/notes.txt"), "mv shows both ends: \(last("mv notes.txt src/").effect.map(\.text))")
+    check(fxHas("mv notes.txt todo.txt", .added, "renamed from notes.txt"), "mv in one folder is a rename")
+    check(fxHas("rm -r src", .removed, "deleted for good (5 files inside)"), "rm -r counts what goes: \(last("rm -r src").effect.map(\.text))")
+    check(last("rm src").err == ["rm: src: is a directory"], "rm needs -r for a folder: \(last("rm src").err)")
+    check(last("cp missing.txt x").err == ["cp: missing.txt: No such file or directory"], "cp of a missing file: \(last("cp missing.txt x").err)")
+    check(fxHas("mkdir -p build/output", .added, "new folder, with the folders inside it"), "mkdir -p: \(last("mkdir -p build/output").effect.map(\.text))")
+    check(fxHas("ln -s notes.txt shortcut", .added, "symbolic link to notes.txt"), "ln -s")
+    check(fxHas("touch todo.txt", .added, "new, empty file"), "touch makes a file")
+    check(fxHas("chown alex notes.txt", .changed, "alex"), "chown shows the new owner")
+    check(fxHas("tar -czf atlas.tar.gz src", .added, "src/main.swift"), "tar -c lists what goes in: \(last("tar -czf atlas.tar.gz src").effect.map(\.text))")
+    check(out("tar -tf backup.tar.gz").first == "backup/", "tar -t lists members: \(out("tar -tf backup.tar.gz"))")
+    check(out("zip -r atlas.zip src").contains("  adding: src/ (stored 0%)"), "zip lists what it adds: \(out("zip -r atlas.zip src"))")
+    check(out("unzip -l bundle.zip").first == "Archive:  bundle.zip", "unzip -l")
+    check(out("rsync -av src/ backup/").first == "sending incremental file list" && last("rsync -av src/ backup/").effect.contains { $0.text == "atlas/backup/ — after" },
+          "rsync: \(last("rsync -av src/ backup/").effect.map(\.text))")
+    check(last("scp notes.txt alex@example.com:~/uploads/").effect.contains { $0.text == "alex@example.com:~/uploads/ — after" }, "scp shows the remote folder: \(last("scp notes.txt alex@example.com:~/uploads/").effect.map(\.text))")
+
     // tr, tee, basename, dirname: compared with what macOS's own tools print.
     check(out("cat names.txt | tr a-z A-Z | head -2") == ["MANGO", "APPLE"], "tr translates a range: \(out("cat names.txt | tr a-z A-Z | head -2"))")
     check(out("cat names.txt | tr '[:lower:]' '[:upper:]' | head -1") == ["MANGO"], "tr takes a class")
