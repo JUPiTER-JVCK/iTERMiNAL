@@ -23208,7 +23208,7 @@ func checkCommandSimulator() {
     check(last("ls -Z").status == .unsupported, "a flag it does not model stops the stage")
     let blocked = S.simulate(CommandExplainer.explain("ls -Z | head -2"))[0].stages
     check(blocked.map(\.status) == [.unsupported, .blocked], "and the next stage waits on it: \(blocked.map(\.status))")
-    check(last("rm notes.txt").status == .skipped && last("git status").status == .skipped, "commands that change things are skipped")
+    check(last("brew install jq").status == .skipped && last("rm notes.txt").status == .ok && last("git status").status == .skipped, "commands that change things are skipped")
     check(last("sed -i '' 's/a/b/' notes.txt").status == .skipped, "sed -i is skipped")
     check(last("cat").status == .waiting, "no input means it would wait")
     check(S.simulate(CommandExplainer.explain("ls && echo hi")).count == 2 && S.simulate(CommandExplainer.explain("ls && echo hi"))[1].linkBefore == "&&", "&& starts a second pipeline")
