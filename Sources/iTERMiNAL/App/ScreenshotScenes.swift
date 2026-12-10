@@ -120,7 +120,7 @@ final class ScreenshotRun {
         await scene("landing") { await self.landing() }
         await scene("dock") { await self.dock() }
         await scene("tasks") { await self.tasks() }
-        await scene("cheatsheet") { await self.cheatsheet() }
+        await scene("command-center") { await self.commandCenter() }
         await probeActivity("after the dock and the task manager")
 
         await scene("browser") { await self.browser() }
@@ -1551,79 +1551,79 @@ final class ScreenshotRun {
         return taken
     }
 
-    /// The Cheatsheet page, used the way the README says it is used, with what the
+    /// The Command Center page, used the way the README says it is used, with what the
     /// app did put in the log.
     ///
     /// More a check than a picture. Nothing else runs the page in the real app,
     /// and what the README claims for it is behaviour — the best
     /// match opens, a sentence is searched by meaning, a manual page is read from
     /// the Mac, Insert leaves the command unrun in the composer — which a picture of
-    /// the page cannot show. Each claim is a line that starts `cheatsheet:` and says
+    /// the page cannot show. Each claim is a line that starts `command-center:` and says
     /// ok or NOT OK, and the last says how many held. A claim that does not hold
     /// does not fail the run, which exists to take pictures: the log is what is read.
-    private func cheatsheet() async -> Bool {
+    private func commandCenter() async -> Bool {
         await baseline()
-        let cheats = CheatsheetStore.shared
+        let commandCenter = CommandCenterStore.shared
         var held = 0
         var total = 0
 
         func expect(_ condition: Bool, _ claim: String) {
             total += 1
             if condition { held += 1 }
-            say("cheatsheet: \(condition ? "ok" : "NOT OK") — \(claim)")
+            say("command-center: \(condition ? "ok" : "NOT OK") — \(claim)")
         }
 
         /// Types into the search field and waits for the answer, which is worked out
         /// off the main thread and takes a few milliseconds.
         func search(_ text: String) async {
-            cheats.query = text
+            commandCenter.query = text
             await pause(1.5)
         }
 
-        store.openPanelExpanded(.cheatsheet)
-        expect(!cheats.library.programs.isEmpty, "the pages written for the app are there: \(cheats.library.programs.count) programs")
+        store.openPanelExpanded(.commandCenter)
+        expect(!commandCenter.library.programs.isEmpty, "the pages written for the app are there: \(commandCenter.library.programs.count) programs")
 
         // "gitcm finds git commit -m, with the best match already open."
         await search("gitcm")
-        let best = cheats.bestExampleInSelection?.command ?? ""
-        say("cheatsheet: gitcm: rows \(cheats.rows.prefix(4).map(\.name)), open \(cheats.selectedProgram ?? "nothing"), best \(best)")
-        expect(cheats.resolvedMode == .fuzzy, "`gitcm` is searched by its letters")
-        expect(cheats.selectedProgram == "git" && best.hasPrefix("git commit") && best.contains("-m"),
+        let best = commandCenter.bestExampleInSelection?.command ?? ""
+        say("command-center: gitcm: rows \(commandCenter.rows.prefix(4).map(\.name)), open \(commandCenter.selectedProgram ?? "nothing"), best \(best)")
+        expect(commandCenter.resolvedMode == .fuzzy, "`gitcm` is searched by its letters")
+        expect(commandCenter.selectedProgram == "git" && best.hasPrefix("git commit") && best.contains("-m"),
                "`gitcm` opens git with `git commit -m` as its best command")
-        let found = capture("cheatsheet")
+        let found = capture("command-center")
 
         // "Typing a sentence searches by what the words mean instead."
         await search("undo my last commit")
-        let undo = cheats.bestExampleInSelection?.command ?? ""
-        say("cheatsheet: undo my last commit: rows \(cheats.rows.prefix(4).map(\.name)), open \(cheats.selectedProgram ?? "nothing"), best \(undo)")
-        expect(cheats.resolvedMode == .natural, "a sentence is searched by what its words mean")
-        expect(cheats.rows.prefix(3).contains { $0.name == "git" }, "\"undo my last commit\" finds git among the first three programs")
-        _ = capture("cheatsheet-sentence")
+        let undo = commandCenter.bestExampleInSelection?.command ?? ""
+        say("command-center: undo my last commit: rows \(commandCenter.rows.prefix(4).map(\.name)), open \(commandCenter.selectedProgram ?? "nothing"), best \(undo)")
+        expect(commandCenter.resolvedMode == .natural, "a sentence is searched by what its words mean")
+        expect(commandCenter.rows.prefix(3).contains { $0.name == "git" }, "\"undo my last commit\" finds git among the first three programs")
+        _ = capture("command-center-sentence")
 
         await search("find big files")
-        say("cheatsheet: find big files: rows \(cheats.rows.prefix(5).map(\.name)), best \(cheats.bestExampleInSelection?.command ?? "none")")
+        say("command-center: find big files: rows \(commandCenter.rows.prefix(5).map(\.name)), best \(commandCenter.bestExampleInSelection?.command ?? "none")")
 
         // A program whose page is there and whose manual page is on this Mac.
         await search("")
-        cheats.selectedProgram = "diskutil"
-        expect(cheats.selection?.name == "diskutil", "diskutil has a page")
+        commandCenter.selectedProgram = "diskutil"
+        expect(commandCenter.selection?.name == "diskutil", "diskutil has a page")
 
         // "The manual page as installed on this Mac, read when the section is opened."
-        func manual(_ name: String) async -> CheatsheetStore.ManualState? {
-            cheats.loadManual(name)
-            var state: CheatsheetStore.ManualState?
+        func manual(_ name: String) async -> CommandCenterStore.ManualState? {
+            commandCenter.loadManual(name)
+            var state: CommandCenterStore.ManualState?
             var tries = 0
             repeat {
                 await pause(0.5)
                 tries += 1
-                state = cheats.manuals[name]
+                state = commandCenter.manuals[name]
             } while (state == nil || state == .loading) && tries < 20
             return state
         }
         let diskutil = await manual("diskutil")
         if case .found(let excerpt)? = diskutil {
             let text = excerpt.sections.map { $0.text }.joined(separator: "\n")
-            say("cheatsheet: diskutil's manual: sections \(excerpt.sections.map { $0.title }), \(text.count) characters, truncated \(excerpt.isTruncated)")
+            say("command-center: diskutil's manual: sections \(excerpt.sections.map { $0.title }), \(text.count) characters, truncated \(excerpt.isTruncated)")
             expect(text.contains("list"), "diskutil's manual page is read from this Mac and lists its verbs")
         } else {
             expect(false, "diskutil's manual page is read from this Mac: \(String(describing: diskutil))")
@@ -1636,21 +1636,21 @@ final class ScreenshotRun {
         // `git commit -m "{{message}}"`: a command with a placeholder, which is the
         // case the claim is about.
         await search("gitcm")
-        if let example = cheats.bestExampleInSelection, example.command.contains("{{") {
+        if let example = commandCenter.bestExampleInSelection, example.command.contains("{{") {
             store.insertIntoComposer(example.command)
             await pause(1.5)
             let typed = ScreenshotMode.composerField(in: window)?.string
-            say("cheatsheet: Insert: \(example.command.debugDescription) went to the composer as \(String(describing: typed))")
+            say("command-center: Insert: \(example.command.debugDescription) went to the composer as \(String(describing: typed))")
             expect(!store.rightPanelExpanded, "Insert goes back to the terminal")
             expect(typed == example.command, "Insert puts the command in the composer exactly as it is, placeholders and all")
         } else {
-            expect(false, "there is a command with a {{placeholder}} to insert: \(String(describing: cheats.bestExampleInSelection?.command))")
+            expect(false, "there is a command with a {{placeholder}} to insert: \(String(describing: commandCenter.bestExampleInSelection?.command))")
         }
 
-        say("cheatsheet: \(held) of \(total) claims held")
+        say("command-center: \(held) of \(total) claims held")
         await search("")
         compose("")
-        store.closePanel(.cheatsheet)
+        store.closePanel(.commandCenter)
         store.closeRightRegion()
         return found
     }
@@ -2018,6 +2018,7 @@ final class ScreenshotRun {
             (.terminal, "settings-terminal", 640),
             (.composer, "settings-composer", 640),
             (.browser, "settings-browser", 640),
+            (.commandCenter, "settings-command-center", 640),
             (.files, "settings-files", 640),
             (.security, "settings-security", 640),
             (.ai, "settings-ai", 640),

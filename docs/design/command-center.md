@@ -1,4 +1,4 @@
-# Design: the Cheatsheet page
+# Design: the Command Center page
 
 Status: **implemented**. This is the design record, and the record of how the search
 was measured, including what did not work, so a later change to the ranking starts
@@ -23,7 +23,7 @@ the command whose text shares none of them.
 1. **Flags** are not written here. The composer already keeps flags and subcommands for
    85 tools in `CommandSpecs` for Tab completion; the page reads that table, so a flag is
    written down once.
-2. **Recipes written for the app** (`CheatsheetCuratedData.swift`): 85 programs and 872
+2. **Recipes written for the app** (`CommandCenterCuratedData.swift`): 85 programs and 872
    recipes, for the BSD versions of the tools macOS ships (`sed -i ''`, `du -d 1`,
    `tail -r`). One line per field — `?` what it does, `$` the command, `~` other words to
    find it by — because a command can contain ` | ` and so cannot sit in a pipe-separated
@@ -46,7 +46,7 @@ few names added by hand. The measurements below were made on the unfiltered libr
 
 ## Search
 
-One field, two ways of reading it. **Auto** chooses (`CheatQuery.looksLikeSentence`):
+One field, two ways of reading it. **Auto** chooses (`CommandCenterQuery.looksLikeSentence`):
 one word, or anything with a flag, path or variable in it, is letters; three words or
 more is a sentence; two words are a sentence when one of them is a word sentences are
 made of ("kill port") and letters when neither is ("docker ps"). A command's own name
@@ -66,11 +66,11 @@ examples, so a run of keystrokes costs one search.
 
 ### Words
 
-`CheatNaturalIndex`: every example is a small document — the program's name (weight 3),
+`CommandCenterNaturalIndex`: every example is a small document — the program's name (weight 3),
 tags (2) and summary (1); the description (2); the words written to find it by (2); and
 the command (1) — scored by BM25. On top of that:
 
-- a word's family counts as the word at half weight (`CheatSynonyms`: delete ~ remove,
+- a word's family counts as the word at half weight (`CommandCenterSynonyms`: delete ~ remove,
   undo ~ reset, big ~ large);
 - a word nothing contains is looked for one letter away;
 - a document with more of the question's words is worth more than one with a single
@@ -164,7 +164,7 @@ programs have five or fewer, so a tool with many subcommands can look nearly emp
 thirteen subcommands. The list of flags and subcommands on a page comes from
 `CommandSpecs`, the table the composer completes from, and it had 33 tools.
 
-Two things were done about it, because the Cheatsheet is for macOS and may draw on the
+Two things were done about it, because the Command Center is for macOS and may draw on the
 original documentation as well as tldr-pages:
 
 - **More tables.** 21 tools were added to `CommandSpecs` (54 in all): `ipconfig`, `ifconfig`,
@@ -212,7 +212,7 @@ terminal** still works with the terminal's own environment.
 
 A dock under the page that explains a command as it is typed, or built by pressing flags,
 subcommands and examples on the page. Nothing is run; the design mock and its notes are in
-`docs/design/cheatsheet-workbench-mock/`.
+`docs/design/command-center-workbench-mock/`.
 
 - `CommandExplainer` (Foundation-only) splits a line into stages and words, matches each to
   `CommandSpecs`, and returns rows, a one-line sentence, notes, and a diagram lens for
@@ -221,7 +221,7 @@ subcommands and examples on the page. Nothing is run; the design mock and its no
 - `CommandSimulator` (Foundation-only) runs `ls cat head tail wc sort uniq cut grep find
   echo sed awk pbcopy` over a made-up folder, `~/projects/atlas`. Anything else is shown as
   not simulated, and mutating commands are skipped, never faked.
-- The SwiftUI views over both are kept thin: `CheatsheetWorkbench.swift` (the model, the dock, the
+- The SwiftUI views over both are kept thin: `CommandCenterWorkbench.swift` (the model, the dock, the
   preview and the Blueprint), `CommandStudioBuild.swift` and `CommandStudioForm.swift` (the builder),
   and `CommandStudio.swift`, which holds
   the dock's command bar (the line; icon buttons for Copy, Insert and Expand) and the two readings:
@@ -245,7 +245,7 @@ subcommands and examples on the page. Nothing is run; the design mock and its no
 
 ## Not done
 
-cheats of your own; Linux, Windows and
+entries of your own; Linux, Windows and
 non-English tldr pages; a menu command or a keyboard shortcut (the page is on the rail
 and in the command palette); on-device embeddings; a bump for programs that are
 installed on this Mac. The last is the likeliest next step, and `CommandResolver` already
@@ -253,7 +253,7 @@ knows which names resolve.
 
 ## Re-tuning
 
-The harness is nothing more than the Foundation-only files in `Sources/iTERMiNAL/Cheatsheet`
-compiled with a `main.swift` that builds `CheatIndex` over `CheatsheetCurated.library` and
+The harness is nothing more than the Foundation-only files in `Sources/iTERMiNAL/Command Center`
+compiled with a `main.swift` that builds `CommandCenterIndex` over `CommandCenterCurated.library` and
 runs a list of questions through `searchNatural`. Keep three sets. Never adopt a change that lifts the set it was tuned
 on without lifting one it was not.

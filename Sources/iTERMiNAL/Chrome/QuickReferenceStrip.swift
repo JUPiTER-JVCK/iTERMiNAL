@@ -16,13 +16,13 @@ struct QuickReferenceContent {
 
     /// How the strip is set up around what it shows: which prefix keys are
     /// set, whether the shell's own keys are wanted at a prompt, and which
-    /// programs the Cheatsheet has a page for.
+    /// programs the Command Center has a page for.
     struct Context {
         /// The prefix key the person set, for a multiplexer whose own one it
         /// replaces: tmux's ⌃B, screen's ⌃A.
         var prefixes: [ProgramKeySection: String] = [:]
         var showsShellKeys = true
-        var hasCheatsheet: (String) -> Bool = { _ in false }
+        var hasCommandCenter: (String) -> Bool = { _ in false }
     }
 
     let source: Source
@@ -35,11 +35,11 @@ struct QuickReferenceContent {
     var prefixes: [ProgramKeySection: String] = [:]
     /// For a command being typed: every flag or subcommand there is for it.
     var commandEntries: [SpecEntry] = []
-    /// The command being typed, for opening its Cheatsheet page.
+    /// The command being typed, for opening its Command Center page.
     var command: String?
-    /// A program with no keys listed that the Cheatsheet has a page for: its
+    /// A program with no keys listed that the Command Center has a page for: its
     /// name opens that page.
-    var cheatsheetName: String?
+    var commandCenterName: String?
     /// A word after the hints, when there are none to click.
     var note: String?
     /// What the list says above `commandEntries`, where the composer's table is
@@ -140,11 +140,11 @@ struct QuickReferenceContent {
             let hints = isTool ? [] : ["shell.interrupt", "shell.suspend", "shell.endInput"]
                 .compactMap(ProgramKeyCatalog.entry(id:))
                 .map(QuickReferenceHint.init)
-            let cheatsheet = name.flatMap { context.hasCheatsheet($0) ? $0 : nil }
+            let commandCenter = name.flatMap { context.hasCommandCenter($0) ? $0 : nil }
             return QuickReferenceContent(
                 source: source, badge: name ?? "running", hints: hints, sections: [],
-                cheatsheetName: cheatsheet,
-                note: cheatsheet == nil ? "No keys listed for it" : "No keys listed — its name opens the Cheatsheet"
+                commandCenterName: commandCenter,
+                note: commandCenter == nil ? "No keys listed for it" : "No keys listed — its name opens the Command Center"
             )
         }
     }
@@ -323,7 +323,7 @@ private struct QuickReferenceSessionStrip: View {
         if let prefix = session.tmuxPrefix { context.prefixes[.tmux] = prefix }
         if let escape = session.screenEscape { context.prefixes[.screen] = escape }
         context.showsShellKeys = settings.showQuickReferenceShellKeys
-        context.hasCheatsheet = { CheatsheetStore.shared.library.program(named: $0) != nil }
+        context.hasCommandCenter = { CommandCenterStore.shared.library.program(named: $0) != nil }
         return QuickReferenceContent.make(
             program: session.activeProgram,
             composer: model.composerTyping,
@@ -349,9 +349,9 @@ private struct QuickReferenceSessionStrip: View {
             // to the rest.
             ProgramButton(
                 name: content.badge, theme: theme,
-                action: content.hasFullList || content.cheatsheetName != nil ? { open(content) } : nil,
+                action: content.hasFullList || content.commandCenterName != nil ? { open(content) } : nil,
                 help: content.hasFullList ? "All \(content.noun) for \(content.badge) (⌥⌘/)"
-                    : "Examples for \(content.badge) in the Cheatsheet"
+                    : "Examples for \(content.badge) in the Command Center"
             )
             // Above the line, over the terminal: the line is at the window's
             // bottom. Shown by AppKit, which keeps to the edge it is given:
@@ -366,7 +366,7 @@ private struct QuickReferenceSessionStrip: View {
                             showAll = false
                             run(hintAction, in: shown)
                         },
-                        openCheatsheet: cheatsheetOpener(for: shown.command)
+                        openCommandCenter: commandCenterOpener(for: shown.command)
                     )
                     // Hosted on its own, it has none of this view's environment.
                     .environment(\.appThemeID, appThemeID)
@@ -422,25 +422,25 @@ private struct QuickReferenceSessionStrip: View {
     }
 
     /// The program's name was clicked, or ⌥⌘/ pressed: the full list, or for
-    /// a program with none, its Cheatsheet page.
+    /// a program with none, its Command Center page.
     private func open(_ content: QuickReferenceContent) {
         if store.quickReferenceListPending { store.quickReferenceListPending = false }
         if content.hasFullList {
             listContent = content
             showAll = true
-        } else if let name = content.cheatsheetName {
-            cheatsheetOpener(for: name)?()
+        } else if let name = content.commandCenterName {
+            commandCenterOpener(for: name)?()
         }
     }
 
-    /// Opens the Cheatsheet on a program, found by its name so its page is the
+    /// Opens the Command Center on a program, found by its name so its page is the
     /// first in the list.
-    private func cheatsheetOpener(for name: String?) -> (() -> Void)? {
+    private func commandCenterOpener(for name: String?) -> (() -> Void)? {
         guard let name else { return nil }
         return {
             showAll = false
-            CheatsheetStore.shared.query = name
-            store.openPanel(.cheatsheet)
+            CommandCenterStore.shared.query = name
+            store.openPanel(.commandCenter)
         }
     }
 
@@ -643,7 +643,7 @@ private struct ListHeightKey: PreferenceKey {
 private struct QuickReferenceFullList: View {
     let content: QuickReferenceContent
     let run: (QuickReferenceHint.Action) -> Void
-    let openCheatsheet: (() -> Void)?
+    let openCommandCenter: (() -> Void)?
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.appThemeID) private var appThemeID
     @State private var query = ""
@@ -732,11 +732,11 @@ private struct QuickReferenceFullList: View {
             // terminal in view: top's eight keys are not given Vim's room.
             .frame(height: min(max(listHeight, 60), 400))
             .onPreferenceChange(ListHeightKey.self) { listHeight = $0 }
-            if let openCheatsheet {
+            if let openCommandCenter {
                 FadedDivider()
                 HStack {
                     Spacer()
-                    Button("Examples in the Cheatsheet", action: openCheatsheet)
+                    Button("Examples in the Command Center", action: openCommandCenter)
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 10)

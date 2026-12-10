@@ -374,8 +374,8 @@ struct SidePanelContent: View {
             AutomationsView()
         case .skills:
             SkillsView()
-        case .cheatsheet:
-            CheatsheetView()
+        case .commandCenter:
+            CommandCenterView()
         case .environment:
             EnvironmentPanelView()
         case .data:

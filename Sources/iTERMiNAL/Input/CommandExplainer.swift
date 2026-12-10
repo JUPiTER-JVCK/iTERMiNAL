@@ -6,7 +6,7 @@ import Foundation
 /// It never runs anything and never fails on a half-typed line. It reads the flag
 /// tables in `CommandSpecs` for what a flag means, and takes a program's one-line
 /// summary and what it knows about files from the caller, so it has no view of the
-/// Cheatsheet's data or the disk. A port of the mock in docs/design/cheatsheet-workbench-mock
+/// Command Center's data or the disk. A port of the mock in docs/design/command-center-workbench-mock
 /// (engine.js), which is the reference for the wording.
 enum CommandExplainer {
 
@@ -28,7 +28,7 @@ enum CommandExplainer {
         var missingValue = false
         /// `-3` standing for `-n 3`.
         var shorthand = false
-        /// A command word that is on no cheatsheet page and has no flag table.
+        /// A command word that is on no Command Center page and has no flag table.
         var unknownTool = false
         /// The name inside `{{name}}`, for an argument still to be filled in.
         var placeholder: String?
@@ -148,7 +148,7 @@ enum CommandExplainer {
     /// What the caller knows about the world the line would run in.
     struct Context {
         var spec: (String) -> CommandSpec?
-        /// A program's one-line summary from its cheatsheet page.
+        /// A program's one-line summary from its Command Center page.
         var summary: (String) -> String?
         /// Mode string (`rw-r--r--`) and whether it is a folder, for a file the caller knows about.
         var file: (String) -> (mode: String, isDirectory: Bool)?
@@ -640,7 +640,7 @@ enum CommandExplainer {
             if stage.commandIsPlaceholder { label = "Your command goes here" }
             else if let summary { label = summary }
             else if stage.spec != nil { label = "A tool with a flag table" }
-            else { label = "Not on a cheatsheet page yet" }
+            else { label = "Not on a Command Center page yet" }
             let i = add(.command, cw.start, cw.end, cw.raw, label)
             rows[i].unknownTool = summary == nil && stage.spec == nil && !stage.commandIsPlaceholder
         }
@@ -1192,7 +1192,7 @@ enum CommandExplainer {
                 if row.kind == .unknown && row.text.hasPrefix("-") {
                     add(.warn, "\(row.text) is not a flag \(st.command ?? "this program") lists.")
                 }
-                if row.unknownTool { add(.info, "\(row.text) is not in the cheatsheet, so its flags cannot be checked.") }
+                if row.unknownTool { add(.info, "\(row.text) is not in the Command Center, so its flags cannot be checked.") }
                 if let name = row.placeholder { add(.warn, "Fill in {{\(name)}} before running.") }
             }
             for u in st.uses where !u.synthetic && !u.missingValue {

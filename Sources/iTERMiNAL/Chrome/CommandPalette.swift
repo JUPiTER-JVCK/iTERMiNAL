@@ -469,12 +469,12 @@ struct CommandPaletteView: View {
             store.openPanel(.skills)
         })
         actions.append(PaletteAction(
-            id: "cheatsheet.open",
-            title: "Cheatsheet",
+            id: "commandcenter.open",
+            title: "Command Center",
             subtitle: "Flags and examples for common commands",
             systemImage: "text.book.closed"
         ) {
-            store.openPanel(.cheatsheet)
+            store.openPanel(.commandCenter)
         })
         // A skill's text goes into the composer's input and no further: Return
         // is still what sends it.
@@ -613,7 +613,7 @@ enum PaletteGroup: Int {
         ("profile.", .terminal), ("font.", .terminal), ("gpu.", .terminal), ("log.", .terminal),
         ("panel.", .panels), ("panels.", .panels), ("tool.", .panels), ("dock.", .panels),
         ("sidebar.", .panels), ("composer.", .panels), ("tasks.", .panels), ("skills.", .panels),
-        ("skill.", .panels), ("cheatsheet.", .panels),
+        ("skill.", .panels), ("commandcenter.", .panels),
         ("apptheme.", .appearance), ("theme.", .appearance),
     ]
 

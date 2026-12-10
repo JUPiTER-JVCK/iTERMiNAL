@@ -1,14 +1,15 @@
 import SwiftUI
 
-/// What the Cheatsheet page shows: the library, what has been typed in the
+/// What the Command Center page shows: the library, what has been typed in the
 /// search field, what that found, and which program is open.
 ///
 /// Held for the life of the app, so the page opens where it was left. The pages
 /// written for this app are all there is, and are there at once. A search runs off
 /// the main thread, and a newer one makes an older one's answer stale, so typing is
 /// never held up by the one before it.
-final class CheatsheetStore: ObservableObject {
-    static let shared = CheatsheetStore()
+final class CommandCenterStore: ObservableObject {
+    static let shared = CommandCenterStore()
+    private static let modeKey = "commandCenter.searchMode"
 
     /// A program as the list on the left shows it.
     struct Row: Equatable, Identifiable {
@@ -28,9 +29,9 @@ final class CheatsheetStore: ObservableObject {
         /// Choosing which entries to offer it.
         case preparing
         /// Waiting for the person to say yes to exactly this.
-        case confirming(CheatsheetAskRequest)
+        case confirming(CommandCenterAskRequest)
         case asking(question: String)
-        case answered(question: String, picks: [CheatsheetAskRequest.Candidate])
+        case answered(question: String, picks: [CommandCenterAskRequest.Candidate])
         /// No assistant is set up, which is a thing to fix and not an error.
         case notConfigured
         case failed(String)
@@ -45,8 +46,8 @@ final class CheatsheetStore: ObservableObject {
         case failed(String)
     }
 
-    @Published private(set) var library: CheatLibrary
-    private var index: CheatIndex
+    @Published private(set) var library: CommandCenterLibrary
+    private var index: CommandCenterIndex
     private var positions: [String: Int]
 
     @Published var query = "" {
@@ -55,26 +56,30 @@ final class CheatsheetStore: ObservableObject {
         }
     }
     /// Letters, words, or whichever the text looks like.
-    @Published var mode: CheatSearchMode = .auto {
+    /// Remembered between launches; Settings → Command Center changes it too.
+    @Published var mode = UserDefaults.standard.string(forKey: CommandCenterStore.modeKey)
+        .flatMap(CommandCenterSearchMode.init(rawValue:)) ?? .auto {
         didSet {
-            if mode != oldValue { startSearch() }
+            guard mode != oldValue else { return }
+            UserDefaults.standard.set(mode.rawValue, forKey: Self.modeKey)
+            startSearch()
         }
     }
     @Published var selectedProgram: String?
     /// The programs in the list: best match first while searching; otherwise A to Z.
     @Published private(set) var rows: [Row] = []
-    @Published private(set) var result = CheatSearchResult()
+    @Published private(set) var result = CommandCenterSearchResult()
     @Published private(set) var ask: AskState = .idle
     /// Each program's manual page on this Mac, for the ones that have been asked for.
     @Published private(set) var manuals: [String: ManualState] = [:]
 
     private var generation = 0
-    private var token = CheatSearchToken()
+    private var token = CommandCenterSearchToken()
     private var askTask: Task<Void, Never>?
 
-    init(library: CheatLibrary = CheatsheetCurated.library) {
+    init(library: CommandCenterLibrary = CommandCenterCurated.library) {
         self.library = library
-        self.index = CheatIndex(library: library)
+        self.index = CommandCenterIndex(library: library)
         self.positions = Self.positions(of: library)
         self.rows = Self.allRows(library)
         self.selectedProgram = library.programs.first?.name
@@ -84,23 +89,23 @@ final class CheatsheetStore: ObservableObject {
     var isSearching: Bool { !trimmedQuery.isEmpty }
 
     /// What the text is being searched as: the letters or the words.
-    var resolvedMode: CheatQuery.Resolved { CheatQuery.resolve(trimmedQuery, mode: mode) }
+    var resolvedMode: CommandCenterQuery.Resolved { CommandCenterQuery.resolve(trimmedQuery, mode: mode) }
 
     /// The open program.
-    var selection: CheatProgram? {
+    var selection: CommandCenterProgram? {
         guard let name = selectedProgram, let position = positions[name] else { return nil }
         return library.programs[position]
     }
 
     /// What the search found inside the open program, best first. Empty when
     /// nothing is being searched, or when the program matched by name alone.
-    var hitsInSelection: [CheatHit] {
+    var hitsInSelection: [CommandCenterHit] {
         guard isSearching, let name = selectedProgram, let position = positions[name] else { return [] }
         return result.hits(inProgram: position)
     }
 
     /// The command that Return would insert: the open program's best match.
-    var bestExampleInSelection: CheatExample? {
+    var bestExampleInSelection: CommandCenterExample? {
         guard let hit = hitsInSelection.first, let program = selection else { return nil }
         return program.examples[hit.example]
     }
@@ -122,13 +127,13 @@ final class CheatsheetStore: ObservableObject {
         // The search before this one, if still running, is no longer wanted; nor is a
         // question to the assistant about the words before these.
         token.cancel()
-        token = CheatSearchToken()
+        token = CommandCenterSearchToken()
         if ask != .idle { cancelAsk() }
         let text = trimmedQuery
         let resolved = resolvedMode
         guard !text.isEmpty else {
             // Back to the whole list, with the program that was open still open.
-            result = CheatSearchResult()
+            result = CommandCenterSearchResult()
             rows = Self.allRows(library)
             return
         }
@@ -144,7 +149,7 @@ final class CheatsheetStore: ObservableObject {
         }
     }
 
-    private func apply(_ found: CheatSearchResult) {
+    private func apply(_ found: CommandCenterSearchResult) {
         result = found
         rows = found.programs.map { hit in
             let program = library.programs[hit.program]
@@ -177,7 +182,7 @@ final class CheatsheetStore: ObservableObject {
         return ManPageReader.Outcome(status: result.status, output: result.output, timedOut: result.timedOut)
     }
 
-    private let manPages = ManPageReader(run: CheatsheetStore.runMan)
+    private let manPages = ManPageReader(run: CommandCenterStore.runMan)
 
     /// Reads `name`'s manual page, unless it already has or is. Called when the section is
     /// opened, not when a program is chosen: moving down the list starts nothing.
@@ -227,7 +232,7 @@ final class CheatsheetStore: ObservableObject {
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             // The closest entries by meaning, whatever mode the page is in: a question
             // is words.
-            let found = index.searchNatural(question, programLimit: 0, exampleLimit: CheatsheetAskRequest.candidateLimit)
+            let found = index.searchNatural(question, programLimit: 0, exampleLimit: CommandCenterAskRequest.candidateLimit)
             let entries = found.examples.map { hit -> (program: String, description: String, command: String) in
                 let program = library.programs[hit.program]
                 let example = program.examples[hit.example]
@@ -235,10 +240,10 @@ final class CheatsheetStore: ObservableObject {
             }
             DispatchQueue.main.async {
                 guard let self, case .preparing = self.ask, self.trimmedQuery == question else { return }
-                if let request = CheatsheetAskRequest.make(question: question, candidates: entries, baseURL: baseURL) {
+                if let request = CommandCenterAskRequest.make(question: question, candidates: entries, baseURL: baseURL) {
                     self.ask = .confirming(request)
                 } else {
-                    self.ask = .failed("Nothing in the cheatsheet comes close to that, so there is nothing for the assistant to choose from.")
+                    self.ask = .failed("Nothing in the Command Center comes close to that, so there is nothing for the assistant to choose from.")
                 }
             }
         }
@@ -256,7 +261,7 @@ final class CheatsheetStore: ObservableObject {
         askTask = Task { [weak self] in
             do {
                 let reply = try await service.complete(
-                    system: CheatsheetAskRequest.systemPrompt,
+                    system: CommandCenterAskRequest.systemPrompt,
                     user: request.userContent,
                     temperature: nil
                 )
@@ -294,14 +299,14 @@ final class CheatsheetStore: ObservableObject {
 
     // MARK: Building the lists
 
-    private static func positions(of library: CheatLibrary) -> [String: Int] {
+    private static func positions(of library: CommandCenterLibrary) -> [String: Int] {
         var positions: [String: Int] = [:]
         positions.reserveCapacity(library.programs.count)
         for (i, program) in library.programs.enumerated() { positions[program.name] = i }
         return positions
     }
 
-    private static func allRows(_ library: CheatLibrary) -> [Row] {
+    private static func allRows(_ library: CommandCenterLibrary) -> [Row] {
         library.programs.map {
             Row(name: $0.name, summary: $0.summary, matchCount: 0, nameIndices: [])
         }

@@ -67,7 +67,7 @@ enum Motion {
     static var suggestion: Animation { paced(.spring(response: 0.24, dampingFraction: 0.86)) }
 
     /// Moving between the pages the rail opens — the terminal, Tasks, the
-    /// cheatsheet. Critically damped: a page settling into place should not
+    /// Command Center. Critically damped: a page settling into place should not
     /// bounce.
     static var page: Animation {
         paced(reduceMotion ? shortEase : .spring(response: 0.3, dampingFraction: 1))

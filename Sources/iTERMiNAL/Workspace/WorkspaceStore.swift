@@ -7,7 +7,8 @@ enum SidePanel: String, CaseIterable, Identifiable {
     /// The pages the rail used to switch the main window to, now panels like
     /// the rest. Saved by raw value, so a layout saved with one open restores
     /// with it — and an older build, which has no such case, drops it.
-    case tasks, automations, skills, cheatsheet
+    /// `commandCenter` is still saved as "cheatsheet", its old name.
+    case tasks, automations, skills, commandCenter = "cheatsheet"
     /// Panels that came after the rail's pages; saved by raw value like the rest.
     case environment, data, containers
     var id: String { rawValue }
@@ -21,7 +22,7 @@ enum SidePanel: String, CaseIterable, Identifiable {
         case .superfile: return .superfile
         case .btop: return .btop
         case .browser, .files, .notes, .http, .bytes, .byteTools,
-             .tasks, .automations, .skills, .cheatsheet, .environment, .data, .containers: return nil
+             .tasks, .automations, .skills, .commandCenter, .environment, .data, .containers: return nil
         }
     }
 
@@ -40,7 +41,7 @@ enum SidePanel: String, CaseIterable, Identifiable {
         case .tasks: return RailItem.tasks.title
         case .automations: return RailItem.automations.title
         case .skills: return RailItem.skills.title
-        case .cheatsheet: return RailItem.cheatsheet.title
+        case .commandCenter: return RailItem.commandCenter.title
         case .environment: return RailItem.environment.title
         case .data: return RailItem.data.title
         case .containers: return RailItem.containers.title
@@ -59,7 +60,7 @@ enum SidePanel: String, CaseIterable, Identifiable {
         case .tasks: return RailItem.tasks.icon
         case .automations: return RailItem.automations.icon
         case .skills: return RailItem.skills.icon
-        case .cheatsheet: return RailItem.cheatsheet.icon
+        case .commandCenter: return RailItem.commandCenter.icon
         case .environment: return RailItem.environment.icon
         case .data: return RailItem.data.icon
         case .containers: return RailItem.containers.icon
@@ -80,7 +81,7 @@ enum SidePanel: String, CaseIterable, Identifiable {
         case .bytes: return "⌥⌘Y"
         case .byteTools: return "⌥⌘K"
         case .tasks: return "⌥⌘T"
-        case .automations, .skills, .cheatsheet, .environment, .data, .containers: return nil
+        case .automations, .skills, .commandCenter, .environment, .data, .containers: return nil
         }
     }
 
@@ -105,7 +106,7 @@ enum SidePanel: String, CaseIterable, Identifiable {
     /// inside it, which is why it is asked for a little more width than the
     /// rest. The #HEX panel is asked for room for a row of eight bytes beside
     /// its scroller, and for enough height that the grid still has a few rows
-    /// with the inspector open. The Cheatsheet keeps a list of programs, 250
+    /// with the inspector open. The Command Center keeps a list of programs, 250
     /// wide, beside what it shows for the one chosen, so it is asked for room
     /// for both. Bytes is asked for the width of a row of eight bit
     /// switches and the two tiles of its home screen.
@@ -120,7 +121,7 @@ enum SidePanel: String, CaseIterable, Identifiable {
         case .tasks: return DockSize(width: 340, height: 220)
         case .automations: return DockSize(width: 300, height: 220)
         case .skills: return DockSize(width: 340, height: 220)
-        case .cheatsheet: return DockSize(width: 560, height: 360)
+        case .commandCenter: return DockSize(width: 560, height: 360)
         case .environment: return DockSize(width: 340, height: 260)
         case .data: return DockSize(width: 380, height: 320)
         case .containers: return DockSize(width: 360, height: 300)

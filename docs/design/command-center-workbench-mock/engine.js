@@ -341,7 +341,7 @@
       if (stage.cmdIsPlaceholder) label = 'Your command goes here';
       else if (stage.program) label = stage.program.summary;
       else if (stage.spec) label = 'A tool with a flag table';
-      else label = 'Not on a cheatsheet page yet';
+      else label = 'Not on a Command Center page yet';
       add({ kind: 'command', start: cw.start, end: cw.end, text: cw.raw, label, unknownTool: !stage.program && !stage.spec && !stage.cmdIsPlaceholder, tag: stage.spec && stage.spec.t || null });
     }
     if (stage.sub) add({ kind: 'sub', start: stage.subWord.start, end: stage.subWord.end, text: stage.subWord.raw, label: stage.sub.d, tag: tagOf(stage, stage.sub) });

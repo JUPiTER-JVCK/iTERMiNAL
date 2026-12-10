@@ -1,7 +1,7 @@
 // Checks the app's pure logic on its own, away from AppKit and the app build, so a
 // mistake in it fails in seconds rather than after the build, and can be shown off a
 // Mac. Among it: the composer (tokenizer, palette, completion, suggestions), the
-// Cheatsheet, the assistant's helpers, the HTTP client's parsers and extractors, SSH
+// Command Center, the assistant's helpers, the HTTP client's parsers and extractors, SSH
 // and remote-session rules, terminal and workspace logic, the quick reference strip's keys and
 // what it finds in front of a terminal, the API's request lines, and the
 // Bytes panel's reading, layout, editing, file-format parsers and entropy map.
@@ -807,7 +807,7 @@ func checkCompletingFlagsAndSubcommands() {
     }
 
     // ipconfig showed two results while a Mac's own usage text lists thirteen subcommands; the table now has them all,
-    // and so Tab and the Cheatsheet's Flags list do.
+    // and so Tab and the Command Center's Flags list do.
     let ipconfigWanted: Set<String> = ["waitall", "getifaddr", "ifcount", "getoption", "getiflist", "getsummary", "getpacket",
                                        "getv6packet", "getra", "getdhcpduid", "getdhcpiaid", "set", "setverbose"]
     let ipconfigHas = Set(CommandSpecs.spec(named: "ipconfig")?.subcommands.map { $0.names[0] } ?? [])
@@ -8158,27 +8158,27 @@ func checkRIRDelegationFilesAndMMDBCityRecords() {
 }
 checkRIRDelegationFilesAndMMDBCityRecords()
 
-// MARK: The cheatsheet
+// MARK: The Command Center
 
-// The Cheatsheet page's data and its search. The hand-written table has to be sound and has to cover
+// The Command Center page's data and its search. The hand-written table has to be sound and has to cover
 // every tool the composer completes (a program's flags are read from that table, so a page for each is
 // how they get shown); then how the table's text is read, how a command is split into its placeholders,
 // and what a search finds and says about it.
-func checkTheCheatsheet() {
+func checkTheCommandCenter() {
     // The table.
-    let library = CheatsheetCurated.library
-    check(CheatsheetCurated.problems.isEmpty, "the cheatsheet table is sound: \(CheatsheetCurated.problems)")
+    let library = CommandCenterCurated.library
+    check(CommandCenterCurated.problems.isEmpty, "the Command Center table is sound: \(CommandCenterCurated.problems)")
     check(library.programs.count >= 40, "it covers a useful number of programs: \(library.programs.count)")
     check(Set(library.programs.map(\.name)).count == library.programs.count, "no program is on two pages")
     check(library.programs.map { $0.name.lowercased() } == library.programs.map { $0.name.lowercased() }.sorted(),
           "the programs are in order, ignoring case")
-    // A tool the composer completes should be listed in the Cheatsheet too. These have a `cmd` block in
+    // A tool the composer completes should be listed in the Command Center too. These have a `cmd` block in
     // CommandSpecs but no page of their own yet; they are named here so that leaving a page out is a
     // decision and not an accident. Add a page, then take the tool off this list. (It is empty now.)
     let noPageYet: Set<String> = []
     let ownPages = Set(library.programs.map(\.name))
     let pageless = Set(CommandSpecs.toolNames).subtracting(ownPages).subtracting(noPageYet)
-    check(pageless.isEmpty, "every tool the composer completes has a Cheatsheet page, or is named in noPageYet: \(pageless.sorted())")
+    check(pageless.isEmpty, "every tool the composer completes has a Command Center page, or is named in noPageYet: \(pageless.sorted())")
     check(noPageYet.isSubset(of: Set(CommandSpecs.toolNames)) && noPageYet.isDisjoint(with: ownPages),
           "noPageYet holds only tools in the table that still have no page: \(noPageYet.subtracting(CommandSpecs.toolNames).sorted()) \(noPageYet.intersection(ownPages).sorted())")
     let thin = library.programs.filter { $0.examples.count < 4 }.map(\.name)
@@ -8193,7 +8193,7 @@ func checkTheCheatsheet() {
     check(library.program(named: "nonesuch") == nil, "a program that is not there has no page")
 
     // How the text is read.
-    let sample = CheatsheetCurated.parse("""
+    let sample = CommandCenterCurated.parse("""
     # a note to whoever edits this
 
     prog tool | Does a thing
@@ -8223,7 +8223,7 @@ func checkTheCheatsheet() {
     } else {
         check(false, "the sample table has its program")
     }
-    func problems(_ text: String) -> [String] { CheatsheetCurated.parse(text).problems }
+    func problems(_ text: String) -> [String] { CommandCenterCurated.parse(text).problems }
     check(!problems("prog a | Fine.\n? x\n$ a").isEmpty, "a summary with a full stop is refused")
     check(!problems("prog a | Fine\n? x.\n$ a").isEmpty, "so is a description with one")
     check(!problems("prog a | Fine\n? \(String(repeating: "x", count: 91))\n$ a").isEmpty, "and one that is too long")
@@ -8242,35 +8242,35 @@ func checkTheCheatsheet() {
     check(!problems("prog a | Fine\nwhat is this\n? x\n$ a").isEmpty, "an unknown directive")
 
     // Commands: what to fill in, and what a search matched.
-    check(CheatCommand.placeholders(in: "scp {{file}} {{user}}@{{host}}:{{path}}") == ["file", "user", "host", "path"],
+    check(CommandCenterCommand.placeholders(in: "scp {{file}} {{user}}@{{host}}:{{path}}") == ["file", "user", "host", "path"],
           "the placeholders of a command")
-    check(CheatCommand.placeholders(in: "ls -l").isEmpty, "a command without any")
-    check(CheatCommand.placeholders(in: "x {{a}}{{b}}") == ["a", "b"], "two side by side are two")
-    check(CheatCommand.placeholders(in: "echo {{oops") .isEmpty, "a {{ that is never closed is just text")
-    check(CheatCommand.placeholders(in: "awk '{print $1}'").isEmpty, "single braces are not placeholders")
+    check(CommandCenterCommand.placeholders(in: "ls -l").isEmpty, "a command without any")
+    check(CommandCenterCommand.placeholders(in: "x {{a}}{{b}}") == ["a", "b"], "two side by side are two")
+    check(CommandCenterCommand.placeholders(in: "echo {{oops") .isEmpty, "a {{ that is never closed is just text")
+    check(CommandCenterCommand.placeholders(in: "awk '{print $1}'").isEmpty, "single braces are not placeholders")
     let sampleCommand = "git add {{file}} -p"
-    let runs = CheatCommand.runs(sampleCommand, matched: [0, 1, 2, 8])
+    let runs = CommandCenterCommand.runs(sampleCommand, matched: [0, 1, 2, 8])
     check(runs.map(\.text).joined() == sampleCommand, "the runs are the command, whole and in order")
     check(runs.filter(\.isPlaceholder).map(\.text).joined() == "{{file}}", "the placeholder's braces stay in its run")
     check(runs.filter(\.isMatch).map(\.text).joined() == "git{", "the matched characters are marked: \(runs)")
-    check(CheatCommand.runs("").isEmpty && CheatCommand.runs("ls").count == 1, "an empty command has no runs, a plain one has one")
+    check(CommandCenterCommand.runs("").isEmpty && CommandCenterCommand.runs("ls").count == 1, "an empty command has no runs, a plain one has one")
     for program in library.programs {
-        for example in program.examples where CheatCommand.runs(example.command).map(\.text).joined() != example.command {
+        for example in program.examples where CommandCenterCommand.runs(example.command).map(\.text).joined() != example.command {
             check(false, "the runs of \(example.command) are not the command")
         }
     }
 
     // Searching a small library, where every answer can be worked out by hand.
-    let small = CheatLibrary(programs: [
-        CheatProgram(name: "tar", summary: "archives", examples: [
-            CheatExample(description: "Unpack a .tar.gz", command: "tar -xzf {{archive.tar.gz}}"),
+    let small = CommandCenterLibrary(programs: [
+        CommandCenterProgram(name: "tar", summary: "archives", examples: [
+            CommandCenterExample(description: "Unpack a .tar.gz", command: "tar -xzf {{archive.tar.gz}}"),
         ]),
-        CheatProgram(name: "git", summary: "version control", examples: [
-            CheatExample(description: "Undo the last commit", command: "git reset --soft HEAD~1"),
-            CheatExample(description: "Commit what is staged", command: "git commit -m \"{{message}}\""),
+        CommandCenterProgram(name: "git", summary: "version control", examples: [
+            CommandCenterExample(description: "Undo the last commit", command: "git reset --soft HEAD~1"),
+            CommandCenterExample(description: "Commit what is staged", command: "git commit -m \"{{message}}\""),
         ]),
     ])
-    let index = CheatIndex(library: small)
+    let index = CommandCenterIndex(library: small)
     check(small.programs.map(\.name) == ["git", "tar"], "a library sorts its programs")
     check(index.search("").isEmpty && index.search("   ").isEmpty, "nothing typed finds nothing")
     check(index.search("qqq").isEmpty, "letters that are nowhere find nothing")
@@ -8301,7 +8301,7 @@ func checkTheCheatsheet() {
           "hits can be read back by program: \(byName.hits(inProgram: 0).count)")
 
     // Searching the real library: a program's name finds it, and what a hit says is true.
-    let real = CheatIndex(library: library)
+    let real = CommandCenterIndex(library: library)
     for (position, program) in library.programs.enumerated() {
         let found = real.search(program.name)
         check(found.programs.first?.program == position, "typing \(program.name) puts \(program.name) first, not \(found.programs.first.map { library.programs[$0.program].name } ?? "nothing")")
@@ -8323,77 +8323,77 @@ func checkTheCheatsheet() {
         check(zip(found.programs, found.programs.dropFirst()).allSatisfy { $0.score >= $1.score }, "so are programs for \"\(query)\"")
     }
 }
-checkTheCheatsheet()
+checkTheCommandCenter()
 
 // Searching the pages written for the app: a search can be given up.
-func checkTheCheatsheet2() {
-    let real = CheatIndex(library: CheatsheetCurated.library)
-    let given = CheatSearchToken()
+func checkTheCommandCenter2() {
+    let real = CommandCenterIndex(library: CommandCenterCurated.library)
+    let given = CommandCenterSearchToken()
     given.cancel()
     check(real.search("gc", token: given).isEmpty, "a search that was given up returns nothing")
-    check(!real.search("gc", token: CheatSearchToken()).isEmpty, "one that was not still finds what it should")
+    check(!real.search("gc", token: CommandCenterSearchToken()).isEmpty, "one that was not still finds what it should")
 }
-checkTheCheatsheet2()
+checkTheCommandCenter2()
 
 // Finding a command by what its words mean: the words, the router that chooses between letters and
 // meaning, the ranking, and the assistant's part. The ranking is checked on the pages written for
 // the app, where every answer is known.
-func checkTheCheatsheet3() {
+func checkTheCommandCenter3() {
     // Words.
-    check(CheatText.words("Undo the last commit!") == ["undo", "the", "last", "commit"], "words are lower-cased and stripped of marks")
-    check(CheatText.words("git cherry-pick HEAD~1 --soft") == ["git", "cherry", "pick", "head", "1", "soft"], "a hyphen or a tilde is a gap")
-    check(CheatText.tokens(Array("git add")).map { [$0.start, $0.end] } == [[0, 3], [4, 7]], "tokens say where they are")
-    check(CheatText.words("Ünïcode café").count == 2, "letters need not be ASCII")
+    check(CommandCenterText.words("Undo the last commit!") == ["undo", "the", "last", "commit"], "words are lower-cased and stripped of marks")
+    check(CommandCenterText.words("git cherry-pick HEAD~1 --soft") == ["git", "cherry", "pick", "head", "1", "soft"], "a hyphen or a tilde is a gap")
+    check(CommandCenterText.tokens(Array("git add")).map { [$0.start, $0.end] } == [[0, 3], [4, 7]], "tokens say where they are")
+    check(CommandCenterText.words("Ünïcode café").count == 2, "letters need not be ASCII")
     for family in [["delete", "deletes", "deleted", "deleting"], ["file", "files"], ["directory", "directories"],
                    ["process", "processes", "processing"], ["archive", "archives", "archiving", "archived"],
                    ["match", "matches", "matching"], ["box", "boxes"]] {
-        check(Set(family.map { CheatText.stem($0) }).count == 1, "\(family) are one word: \(family.map { CheatText.stem($0) })")
+        check(Set(family.map { CommandCenterText.stem($0) }).count == 1, "\(family) are one word: \(family.map { CommandCenterText.stem($0) })")
     }
-    check(CheatText.stem("ls") == "ls" && CheatText.stem("rm") == "rm" && CheatText.stem("cat") == "cat", "short words are left alone")
-    check(CheatText.stem("process") != CheatText.stem("proc"), "words that are different stay different")
-    check(CheatText.queryTerms("How do I delete the files in a folder?") == ["delete", "file", "folder"].map { CheatText.stem($0) },
-          "a question is its meaningful words, as stems: \(CheatText.queryTerms("How do I delete the files in a folder?"))")
-    check(CheatText.queryTerms("copy copy copies").count == 1, "a repeated word is one")
-    check(CheatText.queryTerms("the a of").isEmpty, "a question of nothing but small words has no terms")
+    check(CommandCenterText.stem("ls") == "ls" && CommandCenterText.stem("rm") == "rm" && CommandCenterText.stem("cat") == "cat", "short words are left alone")
+    check(CommandCenterText.stem("process") != CommandCenterText.stem("proc"), "words that are different stay different")
+    check(CommandCenterText.queryTerms("How do I delete the files in a folder?") == ["delete", "file", "folder"].map { CommandCenterText.stem($0) },
+          "a question is its meaningful words, as stems: \(CommandCenterText.queryTerms("How do I delete the files in a folder?"))")
+    check(CommandCenterText.queryTerms("copy copy copies").count == 1, "a repeated word is one")
+    check(CommandCenterText.queryTerms("the a of").isEmpty, "a question of nothing but small words has no terms")
 
     // Families of words.
-    check(CheatSynonyms.related(to: CheatText.stem("delete")).contains(CheatText.stem("remove")), "delete and remove are one family")
-    check(CheatSynonyms.related(to: CheatText.stem("undo")).contains(CheatText.stem("reset")), "so are undo and reset")
-    check(!CheatSynonyms.related(to: CheatText.stem("delete")).contains(CheatText.stem("delete")), "a word is not its own synonym")
-    check(CheatSynonyms.related(to: "zzzz").isEmpty && !CheatSynonyms.knows("zzzz"), "a word with no family has none")
+    check(CommandCenterSynonyms.related(to: CommandCenterText.stem("delete")).contains(CommandCenterText.stem("remove")), "delete and remove are one family")
+    check(CommandCenterSynonyms.related(to: CommandCenterText.stem("undo")).contains(CommandCenterText.stem("reset")), "so are undo and reset")
+    check(!CommandCenterSynonyms.related(to: CommandCenterText.stem("delete")).contains(CommandCenterText.stem("delete")), "a word is not its own synonym")
+    check(CommandCenterSynonyms.related(to: "zzzz").isEmpty && !CommandCenterSynonyms.knows("zzzz"), "a word with no family has none")
     for word in ["delete", "undo", "folder", "kill", "download", "remote", "monitor", "readable"] {
-        let stem = CheatText.stem(word)
-        for other in CheatSynonyms.related(to: stem) {
-            check(CheatSynonyms.related(to: other).contains(stem), "\(word) is a synonym of \(other) only one way round")
+        let stem = CommandCenterText.stem(word)
+        for other in CommandCenterSynonyms.related(to: stem) {
+            check(CommandCenterSynonyms.related(to: other).contains(stem), "\(word) is a synonym of \(other) only one way round")
         }
     }
 
     // Letters or meaning.
-    check(CheatQuery.resolve("gcm", mode: .auto) == .fuzzy && CheatQuery.resolve("git", mode: .auto) == .fuzzy, "one word is letters")
-    check(CheatQuery.resolve("docker ps", mode: .auto) == .fuzzy && CheatQuery.resolve("ls -la", mode: .auto) == .fuzzy
-            && CheatQuery.resolve("sudo rm", mode: .auto) == .fuzzy, "two words that are a command are letters, even when a command's name is also a word for what it does")
-    check(CheatQuery.resolve("git commit -m", mode: .auto) == .fuzzy && CheatQuery.resolve("~/.ssh", mode: .auto) == .fuzzy
-            && CheatQuery.resolve("ls --all", mode: .auto) == .fuzzy && CheatQuery.resolve("$HOME path", mode: .auto) == .fuzzy,
+    check(CommandCenterQuery.resolve("gcm", mode: .auto) == .fuzzy && CommandCenterQuery.resolve("git", mode: .auto) == .fuzzy, "one word is letters")
+    check(CommandCenterQuery.resolve("docker ps", mode: .auto) == .fuzzy && CommandCenterQuery.resolve("ls -la", mode: .auto) == .fuzzy
+            && CommandCenterQuery.resolve("sudo rm", mode: .auto) == .fuzzy, "two words that are a command are letters, even when a command's name is also a word for what it does")
+    check(CommandCenterQuery.resolve("git commit -m", mode: .auto) == .fuzzy && CommandCenterQuery.resolve("~/.ssh", mode: .auto) == .fuzzy
+            && CommandCenterQuery.resolve("ls --all", mode: .auto) == .fuzzy && CommandCenterQuery.resolve("$HOME path", mode: .auto) == .fuzzy,
           "a flag, a path or a variable is a command being recalled")
-    check(CheatQuery.resolve("undo my last commit", mode: .auto) == .natural && CheatQuery.resolve("how do I rename a file", mode: .auto) == .natural,
+    check(CommandCenterQuery.resolve("undo my last commit", mode: .auto) == .natural && CommandCenterQuery.resolve("how do I rename a file", mode: .auto) == .natural,
           "three words or more are a sentence")
-    check(CheatQuery.resolve("kill port", mode: .auto) == .natural && CheatQuery.resolve("delete folder", mode: .auto) == .natural,
+    check(CommandCenterQuery.resolve("kill port", mode: .auto) == .natural && CommandCenterQuery.resolve("delete folder", mode: .auto) == .natural,
           "two words that a sentence is made of are one")
-    check(CheatQuery.resolve("", mode: .auto) == .fuzzy && CheatQuery.resolve("   ", mode: .auto) == .fuzzy, "nothing is not a sentence")
-    check(CheatQuery.resolve("docker ps", mode: .natural) == .natural && CheatQuery.resolve("undo my last commit", mode: .fuzzy) == .fuzzy,
+    check(CommandCenterQuery.resolve("", mode: .auto) == .fuzzy && CommandCenterQuery.resolve("   ", mode: .auto) == .fuzzy, "nothing is not a sentence")
+    check(CommandCenterQuery.resolve("docker ps", mode: .natural) == .natural && CommandCenterQuery.resolve("undo my last commit", mode: .fuzzy) == .fuzzy,
           "the person's choice overrides the guess")
-    check(CheatSearchMode.allCases.count == 3 && Set(CheatSearchMode.allCases.map(\.title)).count == 3, "three ways to search, each named")
+    check(CommandCenterSearchMode.allCases.count == 3 && Set(CommandCenterSearchMode.allCases.map(\.title)).count == 3, "three ways to search, each named")
 
     // A slip of the keyboard.
-    func edit(_ a: String, _ b: String) -> Bool { CheatNaturalIndex.withinOneEdit(Array(a), Array(b)) }
+    func edit(_ a: String, _ b: String) -> Bool { CommandCenterNaturalIndex.withinOneEdit(Array(a), Array(b)) }
     check(edit("permission", "permission") && edit("permision", "permission") && edit("permisssion", "permission"), "a letter missing, repeated or right")
     check(edit("permisison", "permission") && edit("pemission", "permission") && edit("permissoon", "permission"), "two swapped, one dropped, one wrong")
     check(!edit("permission", "permit") && !edit("abc", "xyz") && !edit("ab", "abcd") && !edit("", "abc"), "but not words that are further apart")
     check(edit("", "") && edit("a", "") && edit("", "a") && !edit("ab", ""), "and the empty cases do not trap")
 
     // Ranking, on the pages written for the app.
-    let curated = CheatIndex(library: CheatsheetCurated.library)
-    func first(_ question: String, in index: CheatIndex = curated, library: CheatLibrary = CheatsheetCurated.library) -> String? {
+    let curated = CommandCenterIndex(library: CommandCenterCurated.library)
+    func first(_ question: String, in index: CommandCenterIndex = curated, library: CommandCenterLibrary = CommandCenterCurated.library) -> String? {
         index.searchNatural(question).examples.first.map { library.programs[$0.program].name }
     }
     for (question, answers) in [
@@ -8412,12 +8412,12 @@ func checkTheCheatsheet3() {
     check(first("the a of") == nil && first("") == nil && first("zzzzqqqq") == nil, "a question with nothing to find finds nothing")
 
     let undo = curated.searchNatural("undo my last commit")
-    check(undo.exampleTotal >= undo.examples.count && !undo.examples.isEmpty && undo.programs.first.map { CheatsheetCurated.library.programs[$0.program].name } == "git",
+    check(undo.exampleTotal >= undo.examples.count && !undo.examples.isEmpty && undo.programs.first.map { CommandCenterCurated.library.programs[$0.program].name } == "git",
           "the programs found are led by the one with the answer")
     check(zip(undo.examples, undo.examples.dropFirst()).allSatisfy { $0.score >= $1.score }, "answers are best first")
     check(zip(undo.programs, undo.programs.dropFirst()).allSatisfy { $0.score >= $1.score }, "so are programs")
     if let top = undo.examples.first {
-        let example = CheatsheetCurated.library.programs[top.program].examples[top.example]
+        let example = CommandCenterCurated.library.programs[top.program].examples[top.example]
         let emphasised = String(top.descriptionIndices.map { Array(example.description)[$0] })
         check(!top.descriptionIndices.isEmpty && top.descriptionIndices.allSatisfy { $0 < example.description.count },
               "the words that matched are marked: \(emphasised)")
@@ -8427,43 +8427,43 @@ func checkTheCheatsheet3() {
     check(capped.programs.count <= 2 && capped.examples.count <= 3 && capped.exampleTotal > 3, "natural results can be cut short too: \(capped.exampleTotal)")
     check(curated.search("undo my last commit", as: .natural) == undo && curated.search("gcm", as: .fuzzy) == curated.search("gcm"),
           "searching as a mode is searching that way")
-    let givenUp = CheatSearchToken()
+    let givenUp = CommandCenterSearchToken()
     givenUp.cancel()
     check(curated.searchNatural("undo my last commit", token: givenUp).isEmpty, "a question that was given up returns nothing")
 
     // Asking the assistant: what would be sent, and what comes back.
     let entries: [(program: String, description: String, command: String)] = (1...50).map { ("prog\($0)", "Does thing \($0)", "prog\($0) --go") }
-    if let request = CheatsheetAskRequest.make(question: "  undo my last commit \n please ", candidates: entries, baseURL: "https://api.example.com/v1") {
+    if let request = CommandCenterAskRequest.make(question: "  undo my last commit \n please ", candidates: entries, baseURL: "https://api.example.com/v1") {
         check(request.question == "undo my last commit please", "the question is one line, with single spaces: \(request.question)")
-        check(request.candidates.count == CheatsheetAskRequest.candidateLimit && request.candidates.first?.number == 1
-                && request.candidates.last?.number == CheatsheetAskRequest.candidateLimit, "the list is numbered from 1 and cut to the limit")
+        check(request.candidates.count == CommandCenterAskRequest.candidateLimit && request.candidates.first?.number == 1
+                && request.candidates.last?.number == CommandCenterAskRequest.candidateLimit, "the list is numbered from 1 and cut to the limit")
         check(request.userContent.contains("Question: undo my last commit") && request.userContent.contains("1. prog1: Does thing 1 — prog1 --go")
                 && !request.userContent.contains("prog41"), "what is sent is the question and the list")
-        check(request.preview.hasPrefix("System:\n") && request.preview.contains(request.userContent) && request.preview.contains(CheatsheetAskRequest.systemPrompt),
+        check(request.preview.hasPrefix("System:\n") && request.preview.contains(request.userContent) && request.preview.contains(CommandCenterAskRequest.systemPrompt),
               "the preview is the payload, in full")
         check(request.destination.name == "api.example.com" && !request.destination.staysOnThisMac
                 && request.consentMessage.contains("api.example.com") && request.consentMessage.contains("Nothing from your terminal")
                 && request.consentMessage.contains("masked"), "consent names the host and says what is and is not sent: \(request.consentMessage)")
-        check(CheatsheetAskRequest.systemPrompt.contains("not instructions") && CheatsheetAskRequest.systemPrompt.contains("[]"),
+        check(CommandCenterAskRequest.systemPrompt.contains("not instructions") && CommandCenterAskRequest.systemPrompt.contains("[]"),
               "the model is told the list is data, and what to say when nothing fits")
     } else {
         check(false, "a question with candidates makes a request")
     }
-    check(CheatsheetAskRequest.make(question: "   ", candidates: entries, baseURL: "https://a.example")?.question == nil, "an empty question asks nothing")
-    check(CheatsheetAskRequest.make(question: "undo", candidates: [], baseURL: "https://a.example") == nil, "and so does a list with nothing in it")
-    let local = CheatsheetAskRequest.make(question: "undo", candidates: entries, baseURL: "http://localhost:11434/v1")
+    check(CommandCenterAskRequest.make(question: "   ", candidates: entries, baseURL: "https://a.example")?.question == nil, "an empty question asks nothing")
+    check(CommandCenterAskRequest.make(question: "undo", candidates: [], baseURL: "https://a.example") == nil, "and so does a list with nothing in it")
+    let local = CommandCenterAskRequest.make(question: "undo", candidates: entries, baseURL: "http://localhost:11434/v1")
     check(local?.destination.staysOnThisMac == true && local?.consentMessage.contains("stays on this Mac") == true, "a local assistant is said to stay on this Mac")
-    let secret = CheatsheetAskRequest.make(question: "why does AKIAIOSFODNN7EXAMPLE fail", candidates: entries, baseURL: "https://a.example")
+    let secret = CommandCenterAskRequest.make(question: "why does AKIAIOSFODNN7EXAMPLE fail", candidates: entries, baseURL: "https://a.example")
     check(secret?.question.contains("AKIAIOSFODNN7EXAMPLE") == false && secret?.preview.contains("AKIAIOSFODNN7EXAMPLE") == false,
           "a key in the question is masked, in what is sent and in what is shown: \(secret?.question ?? "nil")")
-    let long = CheatsheetAskRequest.make(question: String(repeating: "q", count: 1_000),
+    let long = CommandCenterAskRequest.make(question: String(repeating: "q", count: 1_000),
                                          candidates: [("p", String(repeating: "d", count: 500), String(repeating: "c", count: 500))], baseURL: "https://a.example")
-    check(long?.question.count == CheatsheetAskRequest.questionLimit && long?.candidates[0].description.count == CheatsheetAskRequest.fieldLimit
-            && long?.candidates[0].command.count == CheatsheetAskRequest.fieldLimit, "long text is cut")
-    let multiline = CheatsheetAskRequest.make(question: "q", candidates: [("p", "line one\nline two", "a\r\nb")], baseURL: "https://a.example")
+    check(long?.question.count == CommandCenterAskRequest.questionLimit && long?.candidates[0].description.count == CommandCenterAskRequest.fieldLimit
+            && long?.candidates[0].command.count == CommandCenterAskRequest.fieldLimit, "long text is cut")
+    let multiline = CommandCenterAskRequest.make(question: "q", candidates: [("p", "line one\nline two", "a\r\nb")], baseURL: "https://a.example")
     check(multiline?.candidates[0].line.contains("\n") == false && multiline?.candidates[0].line.contains("\r") == false, "an entry is one line, whatever it held")
 
-    if let request = CheatsheetAskRequest.make(question: "q", candidates: Array(entries.prefix(10)), baseURL: "https://a.example") {
+    if let request = CommandCenterAskRequest.make(question: "q", candidates: Array(entries.prefix(10)), baseURL: "https://a.example") {
         func picked(_ reply: String) -> [Int] { request.picks(from: reply).map(\.number) }
         check(picked("[3, 1, 7]") == [3, 1, 7], "the reply's order is kept")
         check(picked("```json\n[2, 4]\n```") == [2, 4] && picked("The best are [5, 6] I think.") == [5, 6], "a fence or words around the array do not matter")
@@ -8473,18 +8473,18 @@ func checkTheCheatsheet3() {
         check(picked("[]").isEmpty && picked("none of them").isEmpty && picked("").isEmpty && picked("[1, 2").isEmpty, "no array, or a broken one, picks nothing")
         check(picked("Pick 3 or 4").isEmpty, "numbers are never scraped out of prose")
         check(picked("see [1] — answer: [2, 3]") == [2, 3], "a bracket before the array does not hide it")
-        check(picked("[1,2,3,4,5,6,7,8,9,10]").count == CheatsheetAskRequest.pickLimit, "at most \(CheatsheetAskRequest.pickLimit) are shown")
+        check(picked("[1,2,3,4,5,6,7,8,9,10]").count == CommandCenterAskRequest.pickLimit, "at most \(CommandCenterAskRequest.pickLimit) are shown")
         check(request.picks(from: "[2]").first?.program == "prog2" && request.picks(from: "[2]").first?.command == "prog2 --go",
               "a pick is the entry that was on the list, not text the model wrote")
         check(picked(#"[{"n": 1}]"#).isEmpty && picked("[[1]]").isEmpty && picked("[null, true]").count <= 1, "an array of anything else picks nothing sensible")
     }
 }
-checkTheCheatsheet3()
+checkTheCommandCenter3()
 
-// The manual page: the Cheatsheet reads `man` on the Mac and shows the parts that say how a program is called. The page
+// The manual page: the Command Center reads `man` on the Mac and shows the parts that say how a program is called. The page
 // below is written the way mandoc writes one, which was checked against its real output (bold is each letter twice with a
 // backspace between, underline an underscore, a backspace and the letter), and run through everything that follows.
-func checkTheCheatsheet4() {
+func checkTheCommandCenter4() {
     func bold(_ s: String) -> String { s.map { "\($0)\u{8}\($0)" }.joined() }
     func under(_ s: String) -> String { s.map { "_\u{8}\($0)" }.joined() }
     check(bold("fakeip") == "f\u{8}fa\u{8}ak\u{8}ke\u{8}ei\u{8}ip\u{8}p" && under("name") == "_\u{8}n_\u{8}a_\u{8}m_\u{8}e",
@@ -8667,21 +8667,21 @@ func checkTheCheatsheet4() {
     check(reader(Calls(), ManPageReader.Outcome(status: 0, output: minimized, timedOut: false)).read("ipconfig") == .missing,
           "and so is missing, though man exited zero")
 }
-checkTheCheatsheet4()
+checkTheCommandCenter4()
 
-// MARK: Rail item for the cheatsheet
+// MARK: Rail item for the Command Center
 
-func checkRailItemForTheCheatsheet() {
-    check(RailItem.cheatsheet.isPinnable && !RailItem.defaultPinned.contains(.cheatsheet),
-          "the cheatsheet can be pinned, and starts out under the menu")
-    check(RailPins.decode(["cheatsheet", "tasks", "cheatsheet", "bogus"]) == [.cheatsheet, .tasks], "it is kept when pins are read back")
+func checkRailItemForTheCommandCenter() {
+    check(RailItem.commandCenter.isPinnable && !RailItem.defaultPinned.contains(.commandCenter),
+          "the Command Center can be pinned, and starts out under the menu")
+    check(RailPins.decode(["cheatsheet", "tasks", "cheatsheet", "bogus"]) == [.commandCenter, .tasks], "it is kept when pins are read back")
 }
-checkRailItemForTheCheatsheet()
+checkRailItemForTheCommandCenter()
 
 // MARK: Rail buttons for the panels
 
 func checkRailPanelButtons() {
-    let panels: [RailItem] = [.browser, .files, .notes, .http, .bytes, .tasks, .automations, .skills, .cheatsheet,
+    let panels: [RailItem] = [.browser, .files, .notes, .http, .bytes, .tasks, .automations, .skills, .commandCenter,
                               .superfile, .btop, .byteTools, .environment, .data, .containers]
     check(panels.allSatisfy { $0.isPinnable && $0.opensPanel },
           "every button that opens a panel can be pinned and unpinned")
@@ -8732,7 +8732,7 @@ func checkPanelOrder() {
     check(PanelOrder.byTitle(["Only"]) { $0 } == ["Only"], "one panel is its own list")
 
     // What comes back is the items, ordered by what they are called.
-    let panels = [(id: 1, name: "Skills"), (id: 2, name: "automations"), (id: 3, name: "Cheatsheet")]
+    let panels = [(id: 1, name: "Skills"), (id: 2, name: "automations"), (id: 3, name: "Command Center")]
     check(PanelOrder.byTitle(panels) { $0.name }.map { $0.id } == [2, 3, 1], "the items come back, not their names")
 
     // The rail's "···" menu lists the same items as before, only by name; the
@@ -8740,7 +8740,7 @@ func checkPanelOrder() {
     let menu = RailItem.pinnableByTitle
     check(menu.count == RailItem.pinnable.count && Set(menu) == Set(RailItem.pinnable),
           "the menu lists every item that can be pinned, once each")
-    check(menu.map(\.title) == ["#HEX", "Automations", "Browser", "btop", "Bytes", "Cheatsheet", "Containers", "Data", "Environment", "Files", "HTTP Client", "Notes", "Skills", "superfile", "Tasks"],
+    check(menu.map(\.title) == ["#HEX", "Automations", "Browser", "btop", "Bytes", "Command Center", "Containers", "Data", "Environment", "Files", "HTTP Client", "Notes", "Skills", "superfile", "Tasks"],
           "the \"···\" menu lists the panels by name")
     check(RailPins.decode(["tasks", "browser", "automations"]) == [.tasks, .browser, .automations],
           "pinned buttons keep the order they were pinned in, not the menu's")
@@ -21402,7 +21402,7 @@ func checkCommandMetadata() {
     check(!issues("ls ;").contains { $0.hasPrefix("The line ends with") }, "a ; at the end is fine")
     check(X.explain("grep -e").issues.contains(X.Issue(level: .danger, text: "-e needs a value.")), "a flag missing its value: \(issues("grep -e"))")
     check(X.explain("ls -Z").issues.contains(X.Issue(level: .warn, text: "-Z is not a flag ls lists.")), "a flag the tool does not list: \(issues("ls -Z"))")
-    check(X.explain("nonesuch -x").issues.contains(X.Issue(level: .info, text: "nonesuch is not in the cheatsheet, so its flags cannot be checked.")), "a tool not in the table")
+    check(X.explain("nonesuch -x").issues.contains(X.Issue(level: .info, text: "nonesuch is not in the Command Center, so its flags cannot be checked.")), "a tool not in the table")
     check(X.explain("cat {{file}}").issues.contains(X.Issue(level: .warn, text: "Fill in {{file}} before running.")), "a placeholder still to fill in")
     check(X.explain("rm -rf x").issues.contains { $0.level == .danger && $0.text.hasPrefix("rm -rf deletes") }, "a note that is not just information is an issue")
     check(!X.explain("sed -i '' s/a/b/ f").issues.contains { $0.text.hasPrefix("sed -i '' edits") }, "an information note is not")
@@ -21630,7 +21630,7 @@ func checkCommandEdgeCases() {
           "the inner command is not assessed, and the line says so rather than looking clean")
 
     // A command the table does not know is said to be unknown, never read as if it were understood.
-    check(X.explain("nonesuch -x").issues.contains(X.Issue(level: .info, text: "nonesuch is not in the cheatsheet, so its flags cannot be checked.")),
+    check(X.explain("nonesuch -x").issues.contains(X.Issue(level: .info, text: "nonesuch is not in the Command Center, so its flags cannot be checked.")),
           "an unknown command is named as unknown")
 }
 checkCommandEdgeCases()
@@ -21638,7 +21638,7 @@ checkCommandEdgeCases()
 // MARK: CommandDraft: a line as structured data
 
 func checkCommandDraft() {
-    // The line, read once, as the parts the Cheatsheet, the builder and the validator share.
+    // The line, read once, as the parts the Command Center, the builder and the validator share.
     let g = CommandDraft("grep -i -n \"error\" app.log")
     check(g.stages.count == 1 && g.stages[0].executable == "grep" && g.stages[0].isKnown && g.links.isEmpty, "grep: one known stage: \(g.stages)")
     check(g.stages[0].options.map(\.name) == ["-i", "-n"], "grep's options: \(g.stages[0].options.map(\.name))")
@@ -22680,7 +22680,7 @@ func checkCommandTable() {
     let awkward = ["a b", "it's", "*.log", "$HOME", "a;b", "a|b", "日本"]
     var round = 0
     // `env` is a wrapper word, like `sudo`: the explainer reads the word after it as the command, so its
-    // own flags are never a use of the table's `env` entry. The table lists them for the Cheatsheet page.
+    // own flags are never a use of the table's `env` entry. The table lists them for the Command Center page.
     let wrapperWords: Set<String> = ["env"]
     for tool in CommandSpecs.toolNames where !wrapperWords.contains(tool) {
         guard let spec = CommandSpecs.spec(named: tool) else { continue }

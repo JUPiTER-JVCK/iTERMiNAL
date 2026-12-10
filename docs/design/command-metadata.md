@@ -27,7 +27,7 @@ Add either only after trying the pair on macOS or reading it in the man page.
 
 - **Known command, known flag**: checked against the table.
 - **Known command, unknown flag**: a warning, "is not a flag X lists".
-- **Unknown command**: an info issue, "not in the cheatsheet", and the command
+- **Unknown command**: an info issue, "not in the Command Center", and the command
   is listed in `risk.unassessed`.
 - **Syntax the lexer reads as one word** (`$(…)`, backticks, `eval`,
   `sh -c`): a note that the inner command is not checked.
@@ -42,7 +42,7 @@ There are two, with different jobs. Do not add a third.
 | --- | --- | --- |
 | Answers | normal, careful or destructive, with reasons and what was not assessed | a list of short warnings |
 | Knows | the table's flags and the whole parsed line | a handful of well-known dangers, no table |
-| Used by | the Cheatsheet Workbench and `CommandDraft` | `AutomationsView`, the AI fixes in `ErrorAssistViews`, the composer's notes (`CommandNotes`) |
+| Used by | the Command Center Workbench and `CommandDraft` | `AutomationsView`, the AI fixes in `ErrorAssistViews`, the composer's notes (`CommandNotes`) |
 
 Neither claims a command is safe. Where they differ today:
 

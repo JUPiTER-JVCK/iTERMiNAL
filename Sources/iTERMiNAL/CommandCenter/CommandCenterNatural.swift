@@ -11,13 +11,13 @@ import Foundation
 /// length counts against it. On top of that:
 ///
 ///   * A word's family counts as the word at half weight ("remove" for
-///     "delete", "reset" for "undo"; see `CheatSynonyms`).
+///     "delete", "reset" for "undo"; see `CommandCenterSynonyms`).
 ///   * A word nothing contains is looked for with one letter wrong or missing.
 ///   * A document that has more of the question's words is worth more than one
 ///     that has one of them very well.
 ///
 /// Held entirely in memory and built once with the library, off the main thread.
-struct CheatNaturalIndex {
+struct CommandCenterNaturalIndex {
     /// One example that scored.
     struct Ranked: Equatable {
         var program: Int
@@ -60,7 +60,7 @@ struct CheatNaturalIndex {
     /// The most words of a question that are used.
     static let maximumTerms = 32
 
-    init(library: CheatLibrary) {
+    init(library: CommandCenterLibrary) {
         var postings: [String: [Posting]] = [:]
         var lengths: [Float] = []
         var programOf: [Int32] = []
@@ -73,26 +73,26 @@ struct CheatNaturalIndex {
             // it for being long, when each is a line.
             var shared: [String: Float] = [:]
             func addShared(_ words: [String], _ weight: Float) {
-                for word in words where !CheatText.stopwords.contains(word) {
-                    shared[CheatText.stem(word), default: 0] += weight
+                for word in words where !CommandCenterText.stopwords.contains(word) {
+                    shared[CommandCenterText.stem(word), default: 0] += weight
                 }
             }
-            addShared(CheatText.words(program.name), Self.nameWeight)
-            addShared(program.tags.flatMap { CheatText.words($0) }, Self.tagWeight)
-            addShared(CheatText.words(program.summary), Self.summaryWeight)
+            addShared(CommandCenterText.words(program.name), Self.nameWeight)
+            addShared(program.tags.flatMap { CommandCenterText.words($0) }, Self.tagWeight)
+            addShared(CommandCenterText.words(program.summary), Self.summaryWeight)
 
             for (e, example) in program.examples.enumerated() {
                 var weights = shared
                 var length: Float = 0
                 func add(_ words: [String], _ weight: Float) {
-                    for word in words where !CheatText.stopwords.contains(word) {
-                        weights[CheatText.stem(word), default: 0] += weight
+                    for word in words where !CommandCenterText.stopwords.contains(word) {
+                        weights[CommandCenterText.stem(word), default: 0] += weight
                         length += weight
                     }
                 }
-                add(CheatText.words(example.description), Self.descriptionWeight)
-                add(CheatText.words(example.intent), Self.intentWeight)
-                add(CheatText.words(example.command), Self.commandWeight)
+                add(CommandCenterText.words(example.description), Self.descriptionWeight)
+                add(CommandCenterText.words(example.intent), Self.intentWeight)
+                add(CommandCenterText.words(example.command), Self.commandWeight)
 
                 let document = Int32(lengths.count)
                 lengths.append(max(length, 1))
@@ -111,10 +111,10 @@ struct CheatNaturalIndex {
         self.averageLength = lengths.isEmpty ? 1 : max(lengths.reduce(0, +) / Float(lengths.count), 1)
     }
 
-    /// The examples that answer `terms` (stems; see `CheatText.queryTerms`), best
+    /// The examples that answer `terms` (stems; see `CommandCenterText.queryTerms`), best
     /// first. Nothing if no term is anywhere. Stops and returns nothing if the
     /// token is cancelled.
-    func rank(terms allTerms: [String], limit: Int = 5_000, token: CheatSearchToken? = nil) -> [Ranked] {
+    func rank(terms allTerms: [String], limit: Int = 5_000, token: CommandCenterSearchToken? = nil) -> [Ranked] {
         let count = lengths.count
         // A pasted paragraph is not a question; and the count of words a document has
         // is kept in a byte.
@@ -145,7 +145,7 @@ struct CheatNaturalIndex {
             } else {
                 for near in closeStems(to: term) { take(near, weight: Self.typoWeight) }
             }
-            for synonym in CheatSynonyms.related(to: term) { take(synonym, weight: Self.synonymWeight) }
+            for synonym in CommandCenterSynonyms.related(to: term) { take(synonym, weight: Self.synonymWeight) }
 
             for document in touched {
                 let d = Int(document)

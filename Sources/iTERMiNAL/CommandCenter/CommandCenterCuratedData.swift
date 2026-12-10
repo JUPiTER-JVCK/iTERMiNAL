@@ -1,6 +1,6 @@
 import Foundation
 
-extension CheatsheetCurated {
+extension CommandCenterCurated {
     // swiftlint:disable line_length
     static let text = #"""
     # --- git -----------------------------------------------------------------

@@ -1,4 +1,4 @@
-<title>Cheatsheet Workbench</title>
+<title>Command Center Workbench</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
@@ -319,7 +319,7 @@
   <header class="top">
     <label class="search">
       <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="7" cy="7" r="4.6"/><path d="M10.6 10.6 14 14"/></svg>
-      <input id="q" type="text" placeholder="Search, or say what you want to do" autocomplete="off" spellcheck="false" aria-label="Search the cheatsheet">
+      <input id="q" type="text" placeholder="Search, or say what you want to do" autocomplete="off" spellcheck="false" aria-label="Search the Command Center">
       <button class="clear" id="clear" type="button" aria-label="Clear search" hidden><svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="m1.5 1.5 7 7M8.5 1.5l-7 7"/></svg></button>
       <button class="mode" id="mode" type="button" title="How the search reads what you type. Auto decides from the words."><span>Matching</span> <b id="modeLabel">Auto</b>
         <svg width="8" height="8" viewBox="0 0 8 8" fill="none" stroke="currentColor" stroke-width="1.4"><path d="m1 2.5 3 3 3-3"/></svg></button>
@@ -336,7 +336,7 @@
     <p class="teaser"><b>All programs</b> · 3,508 more from tldr-pages. Not in this mock; the Essentials come first.</p>
   </aside>
 
-  <main class="page" id="page"><p class="loading">Loading the cheatsheet…</p></main>
+  <main class="page" id="page"><p class="loading">Loading the Command Center…</p></main>
 
   <section class="dock" id="dock" aria-label="Workbench">
     <div class="grip" id="grip" role="separator" aria-orientation="horizontal" aria-label="Resize the workbench" tabindex="0"></div>
@@ -719,7 +719,7 @@
       if (stage.cmdIsPlaceholder) label = 'Your command goes here';
       else if (stage.program) label = stage.program.summary;
       else if (stage.spec) label = 'A tool with a flag table';
-      else label = 'Not on a cheatsheet page yet';
+      else label = 'Not on a Command Center page yet';
       add({ kind: 'command', start: cw.start, end: cw.end, text: cw.raw, label, unknownTool: !stage.program && !stage.spec && !stage.cmdIsPlaceholder, tag: stage.spec && stage.spec.t || null });
     }
     if (stage.sub) add({ kind: 'sub', start: stage.subWord.start, end: stage.subWord.end, text: stage.subWord.raw, label: stage.sub.d, tag: tagOf(stage, stage.sub) });
@@ -2389,7 +2389,7 @@
   async function boot() {
     let data;
     try { const res = await fetch('data.json'); if (!res.ok) throw new Error(res.status); data = await res.json(); }
-    catch (err) { $('#page').innerHTML = '<p class="loading">The cheatsheet data could not be loaded. Reload the page to try again.</p>'; return; }
+    catch (err) { $('#page').innerHTML = '<p class="loading">The Command Center data could not be loaded. Reload the page to try again.</p>'; return; }
     DATA = data; Engine.init(DATA);
     PROGS = DATA.programs.map(p => ({ name: p.name, summary: p.summary, syntax: p.syntax, tags: p.tags, examples: p.examples }));
     PROGS.sort((a, b) => a.name.localeCompare(b.name)); PROGS.forEach(p => { BY[p.name] = p; });

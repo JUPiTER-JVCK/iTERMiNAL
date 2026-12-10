@@ -1368,7 +1368,7 @@ enum CommandSpecs {
     # against them: every flag and subcommand below is one the page documents,
     # with one exception, `ipconfig getiflist`, which the tool's own usage text
     # prints though its page does not list it. Apple's pages
-    # are for one release, so a Mac may have more than is here; the Cheatsheet
+    # are for one release, so a Mac may have more than is here; the Command Center
     # also shows the manual page installed on the Mac itself.
     cmd ipconfig
     sub getiflist | List the network interfaces
@@ -1915,7 +1915,7 @@ enum CommandSpecs {
     sopt rm | -f, --force | Remove even if running | says: even if running
     sopt rm | -v, --volumes | Also remove anonymous volumes | says: with its volumes
     sopt rmi | -f, --force | Force removal | says: forcibly
-    # Tools whose Cheatsheet page had no flag table. Written from the option lists in
+    # Tools whose Command Center page had no flag table. Written from the option lists in
     # the BSD manual pages and kept to flags that are certain; check them against Apple's
     # pages the way the rest of the table was before relying on them.
     cmd chmod
@@ -2330,7 +2330,7 @@ enum CommandSpecs {
     opt | -a | Add to the files instead of replacing them | says: adding to the files instead of replacing them
     opt | -i | Ignore Ctrl-C | says: ignoring Ctrl-C
 
-    # Pipeline staples with no Cheatsheet page of their own.
+    # Pipeline staples with no Command Center page of their own.
     cmd uniq
     arg | A file to read
     arg | Where to write the result

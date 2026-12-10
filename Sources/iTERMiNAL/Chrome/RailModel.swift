@@ -14,7 +14,8 @@ enum RailItem: String, CaseIterable, Identifiable {
     /// switched the detail column back to the terminal surface.
     case terminal, workspaces
     case browser, files, notes, http, bytes
-    case tasks, automations, skills, cheatsheet
+    /// `commandCenter` keeps its old raw value, so saved pins and layouts still load.
+    case tasks, automations, skills, commandCenter = "cheatsheet"
     /// The rest of the panels, so every panel can be pinned.
     case superfile, btop, byteTools, environment, data, containers
 
@@ -32,7 +33,7 @@ enum RailItem: String, CaseIterable, Identifiable {
         case .tasks: return "Tasks"
         case .automations: return "Automations"
         case .skills: return "Skills"
-        case .cheatsheet: return "Cheatsheet"
+        case .commandCenter: return "Command Center"
         case .superfile: return "superfile"
         case .btop: return "btop"
         case .byteTools: return "Bytes"
@@ -55,7 +56,7 @@ enum RailItem: String, CaseIterable, Identifiable {
         case .tasks: return "list.bullet.rectangle"
         case .automations: return "clock"
         case .skills: return "book"
-        case .cheatsheet: return "text.book.closed"
+        case .commandCenter: return "text.book.closed"
         case .superfile: return "folder.badge.gearshape"
         case .btop: return "gauge.with.dots.needle.67percent"
         case .byteTools: return "wrench.and.screwdriver"
@@ -74,7 +75,7 @@ enum RailItem: String, CaseIterable, Identifiable {
         switch self {
         case .terminal, .workspaces: return false
         case .browser, .files, .notes, .http, .bytes,
-             .tasks, .automations, .skills, .cheatsheet,
+             .tasks, .automations, .skills, .commandCenter,
              .superfile, .btop, .byteTools, .environment, .data, .containers: return true
         }
     }

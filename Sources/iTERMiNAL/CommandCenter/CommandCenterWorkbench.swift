@@ -1,7 +1,7 @@
 import SwiftUI
 import AppKit
 
-/// The Workbench under the Cheatsheet page: type or build a command and see it explained, piece by
+/// The Workbench under the Command Center page: type or build a command and see it explained, piece by
 /// piece, with what it would print on a made-up folder. Nothing is run.
 @MainActor
 final class WorkbenchModel: ObservableObject {
@@ -15,7 +15,7 @@ final class WorkbenchModel: ObservableObject {
     @Published private(set) var pipelines: [CommandSimulator.Pipeline]
     /// The line as structured data, read from the same explanation.
     @Published private(set) var draft: CommandDraft
-    /// The dock fills the Cheatsheet's content area.
+    /// The dock fills the Command Center's content area.
     @Published var expanded = false
     /// The blueprint row under the pointer, to light up its words in the command.
     @Published var hotRow: String?
@@ -24,7 +24,7 @@ final class WorkbenchModel: ObservableObject {
 
     private static func context() -> CommandExplainer.Context {
         CommandExplainer.Context(
-            summary: { CheatsheetCurated.library.program(named: $0)?.summary },
+            summary: { CommandCenterCurated.library.program(named: $0)?.summary },
             file: { CommandSimulator.fileFacts($0) })
     }
 
@@ -44,9 +44,12 @@ final class WorkbenchModel: ObservableObject {
         if let i = fillIndex, i >= e.placeholders.count { fillIndex = nil }
     }
 
+    /// Named for the panel's old name, and kept so the saved choice survives.
+    static let collapsedKey = "cheatsheet.workbench.collapsed"
+
     func set(_ newText: String) {
         // Opens the dock if it was folded away; it reads this same stored setting.
-        UserDefaults.standard.set(false, forKey: "cheatsheet.workbench.collapsed")
+        UserDefaults.standard.set(false, forKey: Self.collapsedKey)
         fillIndex = nil
         text = newText
     }
@@ -197,13 +200,15 @@ struct WorkbenchDock: View {
     let width: CGFloat
     /// The Blueprint has a column of its own. When not, it is one of the dock's modes.
     let showsBlueprint: Bool
+    /// False while the panel is still sliding in: the panes' room is kept, but left empty.
+    let settled: Bool
     let onInsert: (String) -> Void
 
     private enum Mode: Hashable { case build, explain, preview }
 
     @State private var mode = Mode.build
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @AppStorage("cheatsheet.workbench.collapsed") private var collapsed = false
+    @AppStorage(WorkbenchModel.collapsedKey) private var collapsed = false
     @AppStorage("cheatsheet.workbench.height") private var height = 380.0
     @State private var dragStart: Double?
     @State private var fillValue = ""
@@ -239,7 +244,9 @@ struct WorkbenchDock: View {
             if !collapsed {
                 fills
                 FadedDivider()
-                panes
+                ZStack(alignment: .topLeading) {
+                    if settled { panes } else { Color.clear }
+                }
                     .frame(height: model.expanded ? nil : CGFloat(height))
                     .frame(maxHeight: model.expanded ? .infinity : nil)
             }
@@ -639,7 +646,7 @@ struct WorkbenchDock: View {
     }
 }
 
-/// The Blueprint: the command taken apart, one piece to a row, in the Cheatsheet's right-hand column.
+/// The Blueprint: the command taken apart, one piece to a row, in the Command Center's right-hand column.
 /// A flag's row ends in an X that takes the flag out of the command.
 struct BlueprintPanel: View {
     @ObservedObject var model: WorkbenchModel

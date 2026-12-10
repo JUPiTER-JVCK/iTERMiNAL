@@ -9,7 +9,7 @@ a value means (`tail -n +5`, `ls -t -r`, `grep -c`), which a template cannot.
 
 The list is closed. A new command goes in the table (`cmd`, `does`, `says:`),
 not in that switch, so a command added tomorrow is described by the same data
-the builder, the validator and the cheatsheet read. If a tool truly needs a
+the builder, the validator and the Command Center read. If a tool truly needs a
 clause in code, add it to `LENSES` here with the reason, in the same change:
 that is the review point.
 

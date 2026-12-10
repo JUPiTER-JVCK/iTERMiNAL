@@ -10,7 +10,7 @@ def block(path, start_re, end_re):
     return txt[s:e]
 
 # ---- curated recipes
-cur = block(f"{SRC}/Cheatsheet/CheatsheetCuratedData.swift", r'static let text = #"""\n', '\n    """#')
+cur = block(f"{SRC}/CommandCenter/CommandCenterCuratedData.swift", r'static let text = #"""\n', '\n    """#')
 programs = []
 p = None; section = None; pending = None
 for raw in cur.split("\n"):

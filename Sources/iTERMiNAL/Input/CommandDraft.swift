@@ -3,9 +3,9 @@ import Foundation
 /// A command line as structured data: what runs, with which options and arguments, and what
 /// is known about each.
 ///
-/// It is the explainer's parse made public, not a second parser, so the Cheatsheet, the
+/// It is the explainer's parse made public, not a second parser, so the Command Center, the
 /// builder and the validator read one reading of the line. `text` is the line as written, and
-/// an edit goes through the same functions the Cheatsheet page already uses
+/// an edit goes through the same functions the Command Center page already uses
 /// (`toggleFlag`, `fillPlaceholder`, `useSubcommand`) and reads the result again, so the
 /// draft and the text cannot disagree.
 ///

@@ -1,8 +1,8 @@
 import Foundation
 
 /// One example that a search matched, and which characters of it did.
-struct CheatHit: Equatable {
-    /// Positions in `CheatLibrary.programs` and in that program's `examples`.
+struct CommandCenterHit: Equatable {
+    /// Positions in `CommandCenterLibrary.programs` and in that program's `examples`.
     var program: Int
     var example: Int
     var score: Int
@@ -14,7 +14,7 @@ struct CheatHit: Equatable {
 }
 
 /// A program that a search found: by its name, by its examples, or both.
-struct CheatProgramHit: Equatable {
+struct CommandCenterProgramHit: Equatable {
     var program: Int
     var score: Int
     var nameIndices: [Int]
@@ -22,25 +22,25 @@ struct CheatProgramHit: Equatable {
     var matchCount: Int
 }
 
-struct CheatSearchResult: Equatable {
+struct CommandCenterSearchResult: Equatable {
     /// Best first.
-    var programs: [CheatProgramHit] = []
+    var programs: [CommandCenterProgramHit] = []
     /// Best first, at most the limit asked for.
-    var examples: [CheatHit] = []
+    var examples: [CommandCenterHit] = []
     /// How many examples matched before the list was cut short.
     var exampleTotal = 0
 
     var isEmpty: Bool { programs.isEmpty }
 
     /// The hits inside one program, by example.
-    func hits(inProgram program: Int) -> [CheatHit] {
+    func hits(inProgram program: Int) -> [CommandCenterHit] {
         examples.filter { $0.program == program }
     }
 }
 
 /// Lets a search be abandoned from another thread once a newer one has begun,
 /// so a run of keystrokes costs one search and not one for each.
-final class CheatSearchToken {
+final class CommandCenterSearchToken {
     private let lock = NSLock()
     private var cancelled = false
 
@@ -71,8 +71,8 @@ final class CheatSearchToken {
 /// instead kept as lower-case UTF-8 in one shared buffer, which is enough to
 /// rule most of them out by a plain scan, and only the few that pass are
 /// matched properly.
-struct CheatIndex {
-    let library: CheatLibrary
+struct CommandCenterIndex {
+    let library: CommandCenterLibrary
 
     private struct Ref {
         var program: Int
@@ -86,9 +86,9 @@ struct CheatIndex {
     private let ranges: [Range<Int>]
     private let nameCharacters: [[Character]]
     private let nameFolded: [[Character]]
-    private let natural: CheatNaturalIndex
+    private let natural: CommandCenterNaturalIndex
 
-    init(library: CheatLibrary) {
+    init(library: CommandCenterLibrary) {
         self.library = library
         var refs: [Ref] = []
         var bytes = ContiguousArray<UInt8>()
@@ -110,7 +110,7 @@ struct CheatIndex {
         self.ranges = ranges
         self.nameCharacters = library.programs.map { Array($0.name) }
         self.nameFolded = nameCharacters.map { $0.map { FuzzyMatcher.fold($0) } }
-        self.natural = CheatNaturalIndex(library: library)
+        self.natural = CommandCenterNaturalIndex(library: library)
     }
 
     /// The fewest letters that are matched against the examples. One letter
@@ -124,10 +124,10 @@ struct CheatIndex {
         _ query: String,
         programLimit: Int = 300,
         exampleLimit: Int = 600,
-        token: CheatSearchToken? = nil
-    ) -> CheatSearchResult {
+        token: CommandCenterSearchToken? = nil
+    ) -> CommandCenterSearchResult {
         let needle = FuzzyMatcher.needle(query)
-        guard !needle.isEmpty else { return CheatSearchResult() }
+        guard !needle.isEmpty else { return CommandCenterSearchResult() }
 
         // A plain scan can only stand in for the matcher when every character is
         // ASCII, where lower-casing a byte is lower-casing the character.
@@ -140,10 +140,10 @@ struct CheatIndex {
             }
         }
 
-        var hits: [CheatHit] = []
+        var hits: [CommandCenterHit] = []
         let searchesExamples = needle.count >= Self.minimumLettersForExamples
         for (r, ref) in refs.enumerated() where searchesExamples {
-            if r & 0xFF == 0, token?.isCancelled == true { return CheatSearchResult() }
+            if r & 0xFF == 0, token?.isCancelled == true { return CommandCenterSearchResult() }
             if let scanNeedle, !Self.containsInOrder(scanNeedle, in: bytes, range: ranges[r]) { continue }
             let program = library.programs[ref.program]
             let example = program.examples[ref.example]
@@ -171,7 +171,7 @@ struct CheatIndex {
                     inDescription.append(index - descriptionStart)
                 }
             }
-            hits.append(CheatHit(
+            hits.append(CommandCenterHit(
                 program: ref.program,
                 example: ref.example,
                 score: match.score,
@@ -197,18 +197,18 @@ struct CheatIndex {
         // example. Typing a name needs no extra weight: every example is matched
         // with the name in front of it, and a name that is the whole of the query
         // earns the matcher's whole-string bonus.
-        var programs: [CheatProgramHit] = []
+        var programs: [CommandCenterProgramHit] = []
         for p in Set(perProgram.keys).union(nameHits.keys) {
             let name = nameHits[p]
             let examples = perProgram[p]
-            programs.append(CheatProgramHit(
+            programs.append(CommandCenterProgramHit(
                 program: p,
                 score: max(name?.score ?? Int.min, examples?.best ?? Int.min),
                 nameIndices: name?.indices ?? [],
                 matchCount: examples?.count ?? 0
             ))
         }
-        return CheatSearchResult(
+        return CommandCenterSearchResult(
             programs: Array(ordered(programs).prefix(programLimit)),
             examples: Array(hits.prefix(exampleLimit)),
             exampleTotal: hits.count
@@ -217,7 +217,7 @@ struct CheatIndex {
 
     /// Best first. Among equal scores, the one with more matches, then the order
     /// they are listed in.
-    private func ordered(_ programs: [CheatProgramHit]) -> [CheatProgramHit] {
+    private func ordered(_ programs: [CommandCenterProgramHit]) -> [CommandCenterProgramHit] {
         programs.sorted { a, b in
             if a.score != b.score { return a.score > b.score }
             if a.matchCount != b.matchCount { return a.matchCount > b.matchCount }
@@ -230,11 +230,11 @@ struct CheatIndex {
     /// `query` searched the way `mode` says: its letters, or what its words mean.
     func search(
         _ query: String,
-        as mode: CheatQuery.Resolved,
+        as mode: CommandCenterQuery.Resolved,
         programLimit: Int = 300,
         exampleLimit: Int = 600,
-        token: CheatSearchToken? = nil
-    ) -> CheatSearchResult {
+        token: CommandCenterSearchToken? = nil
+    ) -> CommandCenterSearchResult {
         switch mode {
         case .fuzzy:
             return search(query, programLimit: programLimit, exampleLimit: exampleLimit, token: token)
@@ -244,31 +244,31 @@ struct CheatIndex {
     }
 
     /// The examples that answer a question put in words, best first, with the
-    /// words that matched emphasised. A score here is `CheatNaturalIndex`'s, a
+    /// words that matched emphasised. A score here is `CommandCenterNaturalIndex`'s, a
     /// hundred times over; it is not comparable with a fuzzy one.
     func searchNatural(
         _ query: String,
         programLimit: Int = 300,
         exampleLimit: Int = 600,
-        token: CheatSearchToken? = nil
-    ) -> CheatSearchResult {
-        let terms = CheatText.queryTerms(query)
-        guard !terms.isEmpty else { return CheatSearchResult() }
+        token: CommandCenterSearchToken? = nil
+    ) -> CommandCenterSearchResult {
+        let terms = CommandCenterText.queryTerms(query)
+        guard !terms.isEmpty else { return CommandCenterSearchResult() }
         let ranked = natural.rank(terms: terms, token: token)
-        if token?.isCancelled == true || ranked.isEmpty { return CheatSearchResult() }
+        if token?.isCancelled == true || ranked.isEmpty { return CommandCenterSearchResult() }
 
         let wanted = Set(terms)
         func emphasised(_ text: String) -> [Int] {
-            CheatText.tokens(Array(text))
-                .filter { wanted.contains(CheatText.stem($0.text)) }
+            CommandCenterText.tokens(Array(text))
+                .filter { wanted.contains(CommandCenterText.stem($0.text)) }
                 .flatMap { Array($0.start..<$0.end) }
         }
         func points(_ score: Float) -> Int { Int((score * 100).rounded()) }
 
-        let examples = ranked.prefix(exampleLimit).map { entry -> CheatHit in
+        let examples = ranked.prefix(exampleLimit).map { entry -> CommandCenterHit in
             let program = library.programs[entry.program]
             let example = program.examples[entry.example]
-            return CheatHit(
+            return CommandCenterHit(
                 program: entry.program,
                 example: entry.example,
                 score: points(entry.score),
@@ -284,7 +284,7 @@ struct CheatIndex {
             perProgram[entry.program] = (best: max(current.best, entry.score), count: current.count + 1)
         }
         let programs = perProgram.map { program, found in
-            CheatProgramHit(
+            CommandCenterProgramHit(
                 program: program,
                 score: points(found.best),
                 nameIndices: emphasised(library.programs[program].name),
@@ -292,7 +292,7 @@ struct CheatIndex {
             )
         }
 
-        return CheatSearchResult(
+        return CommandCenterSearchResult(
             programs: Array(ordered(programs).prefix(programLimit)),
             examples: Array(examples),
             exampleTotal: ranked.count

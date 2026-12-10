@@ -1,6 +1,6 @@
 import Foundation
 
-/// The cheatsheet pages written for this app: what a program is, how it is
+/// The Command Center pages written for this app: what a program is, how it is
 /// called, and the commands people reach for, each with a line on what it does.
 ///
 /// A program's flags are not here. The composer already keeps them in
@@ -24,15 +24,15 @@ import Foundation
 ///     ~ WORDS                   optional: other words to find it by
 ///
 /// Lines starting with `#` are notes to whoever edits the table.
-enum CheatsheetCurated {
-    static var library: CheatLibrary { table.library }
+enum CommandCenterCurated {
+    static var library: CommandCenterLibrary { table.library }
 
     /// Everything wrong with the table; empty when it is sound.
     static var problems: [String] { table.problems }
 
-    private static let table: (library: CheatLibrary, problems: [String]) = {
+    private static let table: (library: CommandCenterLibrary, problems: [String]) = {
         let parsed = parse(text)
-        return (CheatLibrary(programs: parsed.programs), parsed.problems)
+        return (CommandCenterLibrary(programs: parsed.programs), parsed.problems)
     }()
 
     static let maxDescriptionLength = 90
@@ -40,10 +40,10 @@ enum CheatsheetCurated {
 
     // MARK: Parsing
 
-    static func parse(_ text: String) -> (programs: [CheatProgram], problems: [String]) {
-        var programs: [CheatProgram] = []
+    static func parse(_ text: String) -> (programs: [CommandCenterProgram], problems: [String]) {
+        var programs: [CommandCenterProgram] = []
         var problems: [String] = []
-        var current: CheatProgram?
+        var current: CommandCenterProgram?
         var names = Set<String>()
         var commands = Set<String>()
         var section: String?
@@ -109,7 +109,7 @@ enum CheatsheetCurated {
                 if summary.isEmpty || summary.count > maxSummaryLength || summary.hasSuffix(".") {
                     problem("a summary is one line of at most \(maxSummaryLength) characters with no full stop")
                 }
-                current = CheatProgram(name: name, summary: summary)
+                current = CommandCenterProgram(name: name, summary: summary)
 
             case "use":
                 guard current != nil, !rest.isEmpty else {
@@ -155,7 +155,7 @@ enum CheatsheetCurated {
                 if let message = placeholderProblem(in: rest) { problem(message) }
                 let key = current!.name + "\u{0}" + rest
                 if !commands.insert(key).inserted { problem("this command is given twice for \(current!.name)") }
-                current!.examples.append(CheatExample(
+                current!.examples.append(CommandCenterExample(
                     description: description,
                     command: rest,
                     intent: "",
@@ -187,7 +187,7 @@ enum CheatsheetCurated {
     /// A `{{` with no `}}` to close it, or a placeholder with nothing in it.
     private static func placeholderProblem(in command: String) -> String? {
         let opened = command.components(separatedBy: "{{").count - 1
-        let names = CheatCommand.placeholders(in: command)
+        let names = CommandCenterCommand.placeholders(in: command)
         if opened != names.count { return "a {{ without its }}" }
         if names.contains(where: { $0.isEmpty }) { return "an empty {{}}" }
         return nil
