@@ -607,8 +607,9 @@ enum CommandSimulator {
     private static let clockZone = TimeZone(secondsFromGMT: -8 * 3600) ?? TimeZone(secondsFromGMT: 0)!
     private static let utcZone = TimeZone(secondsFromGMT: 0)!
 
-    /// A generic moment for `date` to show: the folder's "now", plus a few seconds.
-    private static var clockDate: Date { stampDate(now, seconds: 27) }
+    /// The made-up moment `date` shows: Monday, January 1, 1990, 09:30:27. It is not the
+    /// folder's `now`, so the `ls` dates are unaffected.
+    private static var clockDate: Date { stampDate(Stamp(1, 1, 9, 30, year: 1990), seconds: 27) }
 
     private static func stampDate(_ s: Stamp, seconds: Int = 0) -> Date {
         Date(timeIntervalSince1970: TimeInterval(s.minutes * 60 + seconds + 8 * 3600))
@@ -924,7 +925,7 @@ enum CommandSimulator {
         }
         var r = ok(st, text.components(separatedBy: "\n"))
         if !st.has("-r") && !st.has("-f") {
-            r.note = "The preview uses a made-up clock, Thu Dec 3, 9:30 AM PST. The real command prints the time you run it."
+            r.note = "The preview uses a made-up clock, Mon Jan 1 1990, 9:30 AM PST. The real command prints the time you run it."
         }
         return r
     }
