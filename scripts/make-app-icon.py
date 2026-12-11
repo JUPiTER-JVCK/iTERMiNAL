@@ -15,12 +15,13 @@ and writes:
 The icon (18-B, "Three Panes") is a terminal screen split into three panes,
 like a tmux layout: a tall pane on the left and two stacked on the right, on a
 graphite (dark) or silver (light) tile. Output lines sit in the top panes and
-only the bottom-right pane is live, with a phosphor-green cursor. The dark
-icon's screen is near-black with faint white lines; the light icon's is shades
-of grey with black lines, the live pane the lightest. No layer is pure black,
-which clips on XDR screens. The SVGs are 1024x1024 masters on Apple's macOS
-icon grid (824pt body, 100pt margin, shadow built in) with no text, so
-rendering needs no font.
+only the bottom-right pane is live, with a phosphor-green cursor. Both icons
+share one flat, inked look: a bold outline round the screen, solid divider and
+output lines, and three flat tones with the live pane the lightest. The dark
+icon's ink is off-white on charcoal greys; the light icon's is black on silver
+greys. No layer is pure black, which clips on XDR screens. The SVGs are
+1024x1024 masters on Apple's macOS icon grid (824pt body, 100pt margin, shadow
+built in) with no text, so rendering needs no font.
 
 Rendering needs Node with `playwright` (Chromium).
 """
