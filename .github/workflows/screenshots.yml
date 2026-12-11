@@ -27,7 +27,8 @@ permissions:
 jobs:
   screenshots:
     name: Screenshots (macOS)
-    runs-on: macos-15
+    # The macOS 26 image, as in build.yml: the app's icon needs its Xcode 26.
+    runs-on: macos-26
     timeout-minutes: 50
     env:
       HOMEBREW_NO_AUTO_UPDATE: "1"

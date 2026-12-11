@@ -401,7 +401,11 @@ jobs:
   build:
     name: Build (macOS)
     needs: btop
-    runs-on: macos-15
+    # The app's icon is an Icon Composer file (Resources/AppIcon.icon), and
+    # only Xcode 26 can build one, on the macOS 26 image: Xcode 26's icon
+    # compiler crashed on macos-15 even with Xcode 26.3 selected there (the
+    # CODEX_LMS CI run for the same kind of icon).
+    runs-on: macos-26
     steps:
       # fetch-depth: 0 because CFBundleVersion below is the commit count, and
       # the default depth-1 checkout would make that 1 — every build claiming

@@ -1098,7 +1098,9 @@ A tour of the app in thirty-four pictures, in five groups.
 ## Requirements
 
 - macOS 14 (Sonoma) or later, Intel or Apple Silicon (universal binary)
-- Xcode 16 or later (SwiftTerm's manifest uses Swift tools 6.0)
+- Xcode 26 or later to build it. The app's icon is an Icon Composer file, which
+  only Xcode 26 can compile; it is what lets the icon follow the Mac's light or
+  dark appearance in the Dock, Finder and Launchpad on macOS 26 and later.
 - [XcodeGen](https://github.com/yonaskolb/XcodeGen)
 
 ## Running it
