@@ -401,12 +401,11 @@ jobs:
   build:
     name: Build (macOS)
     needs: btop
-    runs-on: macos-15
-    env:
-      # The app's icon is an Icon Composer file (Resources/AppIcon.icon), and
-      # only Xcode 26 can build one. The runner's default is still Xcode 16.4;
-      # 26.3 is installed beside it on both the Intel and Apple Silicon images.
-      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+    # The app's icon is an Icon Composer file (Resources/AppIcon.icon), and
+    # only Xcode 26 can build one, on the macOS 26 image: Xcode 26's icon
+    # compiler crashed on macos-15 even with Xcode 26.3 selected there (the
+    # CODEX_LMS CI run for the same kind of icon).
+    runs-on: macos-26
     steps:
       # fetch-depth: 0 because CFBundleVersion below is the commit count, and
       # the default depth-1 checkout would make that 1 — every build claiming
