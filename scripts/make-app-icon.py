@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Renders the app icon's PNGs from its two SVG sources.
+"""Renders the app icon from its two SVG sources.
 
     python3 scripts/make-app-icon.py
 
@@ -9,8 +9,9 @@ Reads, as the sources:
 
 and writes:
 
-  Resources/Assets.xcassets/AppIcon.appiconset/            the bundle icon (dark)
-  Resources/Assets.xcassets/DockIconLight.imageset/        the Dock's icon while the app is light
+  Resources/AppIcon.icon/                              the app's icon (Icon Composer)
+  Resources/Assets.xcassets/DockIconLight.imageset/    the Dock's icon on macOS before 26,
+  Resources/Assets.xcassets/DockIconDark.imageset/     while the app is light / dark
 
 The icon (18-B, "Three Panes") is a terminal screen split into three panes,
 like a tmux layout: a tall pane on the left and two stacked on the right, on a
@@ -20,15 +21,21 @@ share one flat, inked look: a bold outline round the screen, solid divider and
 output lines, and three flat tones with the live pane the lightest. The ink is
 black in both: on charcoal greys in the dark icon, on silver greys in the light
 one. No layer is pure black, which clips on XDR screens (the dark icon's ink is
-#101113). The SVGs are 1024x1024 masters on Apple's macOS icon grid (824pt
-body, 100pt margin, shadow built in) with no text, so rendering needs no font.
+#101113). The SVGs are 1024x1024 masters on Apple's classic macOS icon grid
+(824pt body, 100pt margin, shadow built in) with no text, so rendering needs no
+font.
 
-The dark icon's 16, 32 and 64 px sizes are re-inked rather than shrunk (see
-SMALL_SIZES): at those sizes the master's ink is a fraction of a pixel wide and
-smudges. Every PNG is tagged as sRGB. The largest size is 1024 px, the biggest
-slot an app icon set has (512pt at 2x); no Mac screen asks for more.
+The app's icon is an Icon Composer file, AppIcon.icon, which Xcode 26 compiles
+into the app. It holds one full-bleed layer per appearance (the masters with the
+margin, the outer shadow and the rounded corners taken off: macOS cuts the
+corners and adds its own edge and shadow), so from macOS 26 the Dock, Finder,
+Launchpad and the app switcher each show the light or the dark icon to match
+the Mac's appearance. Before macOS 26 an app has one icon in the bundle (the
+light one, made from the same layers) and the Dock is given the DockIcon* sets
+instead while the app runs (see DockIcon.swift), which are the classic masters
+as they are.
 
-Rendering needs Node with `playwright` (Chromium).
+Every PNG is tagged as sRGB. Rendering needs Node with `playwright` (Chromium).
 """
 
 import json
@@ -40,19 +47,29 @@ import zlib
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 
-# Every file the AppIcon set's Contents.json names: (file name, pixels).
-APPICON = [
-    ("icon_16x16.png", 16),
-    ("icon_16x16@2x.png", 32),
-    ("icon_32x32.png", 32),
-    ("icon_32x32@2x.png", 64),
-    ("icon_128x128.png", 128),
-    ("icon_128x128@2x.png", 256),
-    ("icon_256x256.png", 256),
-    ("icon_256x256@2x.png", 512),
-    ("icon_512x512.png", 512),
-    ("icon_512x512@2x.png", 1024),
-]
+# AppIcon.icon/icon.json: one group, one layer, whose picture is the light one
+# and, under the dark appearance, the dark one. The system's own glass,
+# highlight and translucency are off so that the flat artwork stays as drawn.
+ICON_JSON = {
+    "groups": [
+        {
+            "layers": [
+                {
+                    "glass": False,
+                    "image-name-specializations": [
+                        {"value": "light.png"},
+                        {"appearance": "dark", "value": "dark.png"},
+                    ],
+                    "name": "Terminal",
+                }
+            ],
+            "shadow": {"kind": "neutral", "opacity": 0.5},
+            "specular": False,
+            "translucency": {"enabled": False, "value": 0.5},
+        }
+    ],
+    "supported-platforms": {"squares": ["macOS"]},
+}
 
 
 def render(jobs):
@@ -81,49 +98,33 @@ const fs = require('fs');
     subprocess.run(["node", f.name, json.dumps(jobs)], check=True)
 
 
-# The 1024 master's ink is a fraction of a pixel wide at the smallest sizes, so
-# it smudges. For those sizes the dark master is re-inked: the outline and
-# dividers are widened to about one device pixel, the output lines (too thin to
-# read) are widened or dropped, and the cursor is enlarged. Sizes are in device
-# pixels, not master units; units per pixel = 1024 / (8.24 * px).
-#   line_px  outline and divider width
-#   bars     output-line height in pixels, "drop" to leave them out, None to keep
-#   cursor   cursor (width, height) in master units, None to keep
-SMALL_SIZES = {
-    16: {"line_px": 0.8, "bars": "drop", "cursor": (14, 8)},
-    32: {"line_px": 0.9, "bars": 1.0, "cursor": (11, 6)},
-    64: {"line_px": 0.7, "bars": None, "cursor": None},
-}
-
-
-def swap(text, old, new, count=1):
+def swap(text, old, new):
     """str.replace that fails loudly if the master no longer has `old`."""
-    if text.count(old) != count:
-        raise SystemExit(f"make-app-icon: expected {count}x {old!r} in the master, "
-                         f"found {text.count(old)}x; update SMALL_SIZES to match")
+    if text.count(old) != 1:
+        raise SystemExit(f"make-app-icon: expected one {old!r} in the master, "
+                         f"found {text.count(old)}; update fullbleed() to match")
     return text.replace(old, new)
 
 
-def reink(svg, px):
-    """The dark master re-inked for a small size (see SMALL_SIZES)."""
-    t = SMALL_SIZES[px]
-    unit = 1024 / (8.24 * px)               # master units per device pixel
-    line = round(t["line_px"] * unit, 2)
-    svg = swap(svg, 'stroke-width="0.7"', f'stroke-width="{line}"', count=2)  # outline, dividers
-    svg = swap(svg, "M50.3 50 L85.7 50", "M50 50 L85.7 50")  # wide strokes overlap at the centre
-    bar = '<rect x="{x}" y="{y}" width="{w}" height="3" rx="0.8" fill="#101113" fill-opacity="0.82"></rect>'
-    for x, y, w in ((22, 24, 20), (22, 31, 14), (58, 24, 18)):
-        old = bar.format(x=x, y=y, w=w)
-        if t["bars"] == "drop":
-            svg = swap(svg, old, "")
-        elif t["bars"] is not None:
-            h = round(t["bars"] * unit, 2)
-            svg = swap(svg, old, bar.format(x=x, y=round(y + (3 - h) / 2, 2), w=w).replace(
-                'height="3" rx="0.8"', f'height="{h}" rx="{min(0.8, h / 2)}"'))
-    if t["cursor"]:
-        w, h = t["cursor"]
-        svg = swap(svg, '<rect x="58" y="72" width="10" height="4" rx="1.2"',
-                   f'<rect x="{63 - w / 2}" y="{74 - h / 2}" width="{w}" height="{h}" rx="{min(1.2, h / 2)}"')
+def fullbleed(svg):
+    """A master as an Icon Composer layer: the tile fills the whole 1024 square.
+
+    The classic master has a 100pt margin round an 824pt tile with rounded
+    corners, a rim light and a soft shadow outside it. macOS 26 supplies the
+    corners, the edge and the shadow itself, so those come off and the same
+    drawing is scaled up from 824 to 1024 (8.24 to 10.24).
+    """
+    svg = swap(svg, '<defs><filter id="ish" x="-20%" y="-20%" width="140%" height="140%">'
+                    '<feGaussianBlur stdDeviation="14"></feGaussianBlur></filter></defs>', "")
+    svg = swap(svg, '<rect x="100" y="110" width="824" height="824" rx="185.4" fill="#000000" '
+                    'fill-opacity="0.32" filter="url(#ish)"></rect>', "")
+    svg = swap(svg, "translate(100 100) scale(8.24)", "scale(10.24)")
+    svg = swap(svg, '<rect x="0" y="0" width="100" height="100" rx="22.5" fill="url(#tg)">',
+               '<rect x="0" y="0" width="100" height="100" fill="url(#tg)">')
+    svg = swap(svg, '<rect x="0" y="0" width="100" height="100" rx="22.5" fill="url(#th)">',
+               '<rect x="0" y="0" width="100" height="100" fill="url(#th)">')
+    svg = swap(svg, '<rect x="0.4" y="0.4" width="99.2" height="99.2" rx="22.1" fill="none" '
+                    'stroke="url(#tr)" stroke-width="0.8"></rect>', "")
     return svg
 
 
@@ -158,25 +159,21 @@ def tag_srgb(path):
 def main():
     sources = ROOT / "Resources" / "AppIcon"
     catalog = ROOT / "Resources" / "Assets.xcassets"
-    appicon = catalog / "AppIcon.appiconset"
+    icon = ROOT / "Resources" / "AppIcon.icon"
     scratch = pathlib.Path(tempfile.mkdtemp(prefix="app-icon-"))
-
-    dark = (sources / "AppIcon-dark.svg").read_text()
     jobs = []
-    plain = []
-    for name, px in APPICON:
-        if px in SMALL_SIZES:
-            svg = scratch / f"AppIcon-dark-{px}.svg"
-            svg.write_text(reink(dark, px))
-            jobs.append((str(svg), [(str(appicon / name), px)]))
-        else:
-            plain.append((str(appicon / name), px))
-    jobs.append((str(sources / "AppIcon-dark.svg"), plain))
-    # The Dock's own picture (see DockIcon.swift): the light icon while the app
-    # is light. 512pt at 1x and 2x.
-    for name, svg in [
-        ("DockIconLight", "AppIcon-light.svg"),
-    ]:
+
+    # The app's icon: a full-bleed layer per appearance.
+    (icon / "Assets").mkdir(parents=True, exist_ok=True)
+    (icon / "icon.json").write_text(json.dumps(ICON_JSON, indent=2) + "\n")
+    for name in ("light", "dark"):
+        svg = scratch / f"AppIcon-{name}-fullbleed.svg"
+        svg.write_text(fullbleed((sources / f"AppIcon-{name}.svg").read_text()))
+        jobs.append((str(svg), [(str(icon / "Assets" / f"{name}.png"), 1024)]))
+
+    # The Dock's own picture before macOS 26 (see DockIcon.swift): the classic
+    # master for the app's appearance. 512pt at 1x and 2x.
+    for name, svg in (("DockIconLight", "AppIcon-light.svg"), ("DockIconDark", "AppIcon-dark.svg")):
         d = catalog / f"{name}.imageset"
         d.mkdir(exist_ok=True)
         (d / "Contents.json").write_text(json.dumps({
@@ -190,6 +187,7 @@ def main():
             (str(d / f"{name}_512.png"), 512),
             (str(d / f"{name}_1024.png"), 1024),
         ]))
+
     render(jobs)
     for _, outs in jobs:
         for png, _ in outs:
