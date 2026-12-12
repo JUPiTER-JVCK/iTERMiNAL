@@ -59,6 +59,7 @@ final class AutomationEngine: ObservableObject {
     /// pushed back by more output, so a build that never stops printing is
     /// still read, once a second.
     private var pendingReads: Set<UUID> = []
+    private var readGeneration = UUID()
     static let readDelay: TimeInterval = 1.0
     /// The most of a terminal's scrollback read each time, from its end.
     static let captureBytes = 64 * 1024
@@ -88,11 +89,20 @@ final class AutomationEngine: ObservableObject {
     /// from the first time a terminal has something to say.
     func start() {}
 
+    func applyEmergencyStop() {
+        let settings = AppSettings.shared
+        readGeneration = UUID()
+        pendingReads.removeAll()
+        baselines.removeAll()
+        load(settings.automationRules)
+    }
+
     private func load(_ newRules: [AutomationRule]) {
         // A rule that was changed starts afresh, so a fixed rule is not held back
         // by the firings of the old one.
         // Not `uniqueKeysWithValues`, which traps on a repeated id: a saved
         // list edited by hand could have one.
+        let newRules = AppSettings.shared.apiEmergencyStopped ? [] : newRules
         let old = Dictionary(rules.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         for rule in newRules where old[rule.id] != nil && old[rule.id] != rule {
             limiter.forget(rule.id)
@@ -207,10 +217,10 @@ final class AutomationEngine: ObservableObject {
         guard !matchers.isEmpty, !session.kind.isTool, !pendingReads.contains(session.id),
               watchesOutput(of: session) else { return }
         pendingReads.insert(session.id)
+        let generation = readGeneration
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.readDelay) { [weak self, weak session] in
-            guard let self else { return }
-            guard let session else { return }
-            self.pendingReads.remove(session.id)
+            guard let self, self.readGeneration == generation, let session else { return }
+            guard self.pendingReads.remove(session.id) != nil else { return }
             self.read(session)
         }
     }
@@ -350,7 +360,7 @@ final class AutomationEngine: ObservableObject {
     /// text in the composer's input, after anything already typed there. Nothing
     /// is sent; Return is still the person's.
     func use(_ entryID: UUID) {
-        guard let index = entries.firstIndex(where: { $0.id == entryID }),
+        guard !AppSettings.shared.apiEmergencyStopped, let index = entries.firstIndex(where: { $0.id == entryID }),
               var offer = entries[index].offer, !offer.used else { return }
         let store = WorkspaceStore.shared
         guard let text = AppSettings.shared.skills.first(where: { $0.id == offer.skillID })?.inputText else { return }

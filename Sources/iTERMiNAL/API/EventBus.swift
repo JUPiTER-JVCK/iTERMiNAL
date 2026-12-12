@@ -5,10 +5,12 @@ import Foundation
 struct APIEvent {
     let name: String
     let data: [String: Any]
+    let workspaceID: UUID?
 
-    init(_ name: String, _ data: [String: Any] = [:]) {
+    init(_ name: String, _ data: [String: Any] = [:], workspaceID: UUID? = nil) {
         self.name = name
         self.data = data
+        self.workspaceID = workspaceID
     }
 
     var payload: [String: Any] {

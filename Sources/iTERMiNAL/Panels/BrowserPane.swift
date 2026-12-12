@@ -328,10 +328,15 @@ final class BrowserModel: NSObject, ObservableObject, Identifiable {
     }
 
     /// Polls until the selector matches or the timeout elapses.
-    func waitForSelector(_ selector: String, timeout: TimeInterval, completion: @escaping (Result<String, Error>) -> Void) {
+    func waitForSelector(_ selector: String, timeout: TimeInterval, authorized: @escaping () -> Bool = { true },
+                         completion: @escaping (Result<String, Error>) -> Void) {
         let deadline = Date().addingTimeInterval(max(0.1, timeout))
 
         func poll() {
+            guard authorized() else {
+                completion(.failure(CocoaError(.userCancelled)))
+                return
+            }
             let script = "document.querySelector(\(Self.jsString(selector))) ? \"found\" : \"__not_found__\""
             evaluate(script) { result in
                 switch result {
