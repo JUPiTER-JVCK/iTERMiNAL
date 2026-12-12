@@ -22794,7 +22794,7 @@ func checkRiskParity() {
         ("git push -f", .destructive, ["Overwrites history on the remote."]),
         ("git push origin +main", .destructive, ["Overwrites history on the remote."]),
         ("git push --force-with-lease", .careful, []),
-        ("git push --force --dry-run", .normal, ["Overwrites history on the remote."]),
+        ("git push --force --dry-run", .normal, []),
         ("git reset --hard", .destructive, ["Throws away uncommitted changes."]),
         ("git clean -fd", .destructive, ["Deletes files git is not tracking."]),
         ("git clean -n", .normal, []),
@@ -22826,6 +22826,53 @@ func checkRiskParity() {
     }
 }
 checkRiskParity()
+
+func checkCommandEffects() {
+    typealias Effect = CommandExplainer.Effect
+    func assess(_ command: String) -> CommandExplainer.EffectReview { CommandNotes.effects(for: command) }
+    func tags(_ command: String) -> Set<Effect> { Set(assess(command).findings.map(\.effect)) }
+
+    check(tags("ls | wc -l") == [.readOnly] && assess("ls | wc -l").coverage == .checked,
+          "read-only requires affirmative evidence for each stage")
+    check(!tags("ls | made-up-tool").contains(.readOnly) && assess("ls | made-up-tool").coverage == .partial,
+          "an unfamiliar pipeline stage blocks a read-only conclusion")
+    check(assess("made-up-tool").coverage == .unavailable && assess("sh -c 'echo test'").coverage != .checked,
+          "unknown commands and nested shell text stay unchecked")
+    check(assess("ls |").coverage == .partial && !tags("ls $(pwd)").contains(.readOnly),
+          "unfinished input and nested commands stay unchecked")
+    check(!tags("ls <(pwd)").contains(.readOnly) && !tags("ls > $(pwd)").contains(.readOnly),
+          "dynamic redirections block a read-only conclusion")
+    check(tags("ssh example.test").contains(.network) && assess("ssh example.test").coverage == .partial,
+          "SSH communication is known while the remote shell is opaque")
+    check(tags("sudo rm notes.txt") == [.elevated, .modification, .destructive],
+          "plain deletion combines with elevation and modification")
+    check(tags("doas -u user rm notes.txt").contains(.destructive) && tags("doas rm notes.txt").contains(.elevated),
+          "doas retains the wrapped command's effects")
+    check(tags("echo hi") == [.informational] && tags("echo hi >> output") == [.modification],
+          "informational commands and append redirections are distinguished")
+    check(tags("git push --force --dry-run") == [.informational, .network],
+          "a dry-run push may communicate without changing the remote")
+    check(tags("git clean -nf") == [.informational] && CommandRisk.warnings(for: "git clean -nf").isEmpty,
+          "dry run suppresses deletion warnings for git clean")
+    check(!CommandRisk.warnings(for: "git push -f -- --dry-run").isEmpty,
+          "an operand named --dry-run cannot silence the warning")
+    check(!tags("curl file:///tmp/example").contains(.network) && tags("curl https://example.test").contains(.network),
+          "curl network effects depend on the target")
+    let unicode = "echo 😀; sudo rm notes.txt"
+    let ranges = assess(unicode).findings.map {
+        (unicode as NSString).substring(with: NSRange(location: $0.range.lowerBound, length: $0.range.count))
+    }
+    check(ranges.contains("sudo") && ranges.contains("rm"), "effect ranges index the original UTF-16 text")
+    for length in 1_999...2_001 {
+        let ascii = "echo " + String(repeating: "x", count: length - 5)
+        let unicode = "echo 😀" + String(repeating: "x", count: length - 7)
+        check((assess(ascii).coverage == .skipped) == (length > 2_000),
+              "ASCII boundary at \(length) UTF-16 units")
+        check((assess(unicode).coverage == .skipped) == (length > 2_000),
+              "Unicode boundary at \(length) UTF-16 units")
+    }
+}
+checkCommandEffects()
 
 func checkSystemRisks() {
     func risk(_ line: String) -> Risk { CommandExplainer.explain(line).risk.level }
