@@ -242,6 +242,14 @@ struct ShortcutGroup: Identifiable {
 }
 
 enum ShortcutCatalog {
+    static func hint(for id: String) -> String? {
+        all.first { $0.id == id }?.chords.first?.display
+    }
+
+    static func tooltip(_ title: String, shortcut id: String) -> String {
+        hint(for: id).map { "\(title) (\($0))" } ?? title
+    }
+
     private static let cmd = ShortcutChord.Modifiers.command
     private static let shift = ShortcutChord.Modifiers.shift
     private static let option = ShortcutChord.Modifiers.option

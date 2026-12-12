@@ -113,6 +113,16 @@ struct AppearanceSettingsView: View {
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
+            Section("Interface density") {
+                Picker("Density", selection: $settings.interfaceDensity) {
+                    ForEach(InterfaceDensity.allCases, id: \.self) { density in
+                        Text(density.title).tag(density)
+                    }
+                }
+                Text("Changes spacing in the Spaces sidebar. Terminal padding and workspace frame settings are adjusted separately.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
             Section("Accent") {
                 HStack(spacing: 10) {
                     ForEach(Accents.all) { option in

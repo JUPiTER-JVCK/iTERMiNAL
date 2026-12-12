@@ -23825,5 +23825,27 @@ func checkCodeExport() {
 }
 checkCodeExport()
 
+func checkVisualDesignMetrics() {
+    let regular = InterfaceDensity.regular
+    let compact = InterfaceDensity.compact
+    check(regular.actionRowHeight == 34 && regular.workspaceRowHeight == 30,
+          "regular preserves the established sidebar row rhythm")
+    check(compact.actionRowHeight < regular.actionRowHeight && compact.workspaceRowHeight < regular.workspaceRowHeight,
+          "compact reduces chrome height")
+    for density in InterfaceDensity.allCases {
+        check(density.actionTarget >= 22 && density.actionTarget <= density.workspaceRowHeight,
+              "row actions remain usable and stay within the row")
+        check(density.rowSpacing > 0 && InterfaceDensity(rawValue: density.rawValue) == density,
+              "density has a stable preference value")
+    }
+    check(ShortcutCatalog.tooltip("New terminal", shortcut: "tab.new") == "New terminal (⌘T)",
+          "tooltip renders the catalog’s current binding")
+    check(ShortcutCatalog.tooltip("Close pane", shortcut: "pane.close") == "Close pane (⇧⌘W)",
+          "pane tooltip uses the same binding as the shortcut catalog")
+    check(ShortcutCatalog.tooltip("Some action", shortcut: "missing") == "Some action",
+          "an unbound action can retain its description")
+}
+checkVisualDesignMetrics()
+
 print("\(checks - failures)/\(checks) checks passed")
 exit(failures == 0 ? 0 : 1)

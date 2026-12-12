@@ -68,6 +68,9 @@ final class AppSettings: ObservableObject {
     /// The app theme (`AppThemes`): what the chrome looks like in light and in
     /// dark. Which of the two is showing is still `theme`'s to say.
     @Published var appThemeID: String { didSet { defaults.set(appThemeID, forKey: "appThemeID") } }
+    @Published var interfaceDensity: InterfaceDensity {
+        didSet { defaults.set(interfaceDensity.rawValue, forKey: "interfaceDensity") }
+    }
     @Published var accentID: String { didSet { defaults.set(accentID, forKey: "accentID") } }
     @Published var backgroundOpacity: Double { didSet { defaults.set(backgroundOpacity, forKey: "backgroundOpacity") } }
     /// The reference app draws a flat sidebar; macOS vibrancy is offered as
@@ -502,6 +505,7 @@ final class AppSettings: ObservableObject {
 
         theme = ThemeChoice(rawValue: defaults.string(forKey: "theme") ?? "") ?? .system
         appThemeID = defaults.string(forKey: "appThemeID") ?? AppThemes.defaultID
+        interfaceDensity = InterfaceDensity(rawValue: defaults.string(forKey: "interfaceDensity") ?? "") ?? .regular
         accentID = defaults.string(forKey: "accentID") ?? Accents.defaultID
         backgroundOpacity = defaults.object(forKey: "backgroundOpacity") as? Double ?? 1.0
         sidebarTranslucent = defaults.bool(forKey: "sidebarTranslucent")
@@ -934,6 +938,7 @@ final class AppSettings: ObservableObject {
         theme = .system
         appThemeID = AppThemes.defaultID
         accentID = Accents.defaultID
+        interfaceDensity = .regular
         backgroundOpacity = 1.0
         resetFrame()
         uiFontDesign = .system
