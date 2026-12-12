@@ -371,7 +371,26 @@ final class AppSettings: ObservableObject {
     @Published var localAPIEnabled: Bool {
         didSet {
             defaults.set(localAPIEnabled, forKey: "localAPIEnabled")
-            LocalAPIServer.shared.applyEnabledState(localAPIEnabled)
+            APIAccess.shared.startOrStop()
+        }
+    }
+    @Published var apiWriteTokenMirror: Bool {
+        didSet {
+            defaults.set(apiWriteTokenMirror, forKey: "apiWriteTokenMirror")
+            APIAccess.shared.updateMirror()
+        }
+    }
+    @Published var apiAllowSharedControl: Bool {
+        didSet {
+            defaults.set(apiAllowSharedControl, forKey: "apiAllowSharedControl")
+            APIAccess.shared.sharedScopeChanged()
+        }
+    }
+    @Published var apiEmergencyStopped: Bool {
+        didSet {
+            defaults.set(apiEmergencyStopped, forKey: "apiEmergencyStopped")
+            APIAccess.shared.startOrStop()
+            AutomationEngine.shared.applyEmergencyStop()
         }
     }
     @Published var apiAllowBrowserControl: Bool { didSet { defaults.set(apiAllowBrowserControl, forKey: "apiAllowBrowserControl") } }
@@ -619,8 +638,11 @@ final class AppSettings: ObservableObject {
         railPanelPinned = defaults.object(forKey: "railPanelPinned") as? Bool ?? true
 
         localAPIEnabled = defaults.bool(forKey: "localAPIEnabled")
-        apiAllowBrowserControl = defaults.object(forKey: "apiAllowBrowserControl") as? Bool ?? true
-        apiAllowTerminalInput = defaults.object(forKey: "apiAllowTerminalInput") as? Bool ?? true
+        apiWriteTokenMirror = defaults.bool(forKey: "apiWriteTokenMirror")
+        apiAllowSharedControl = defaults.bool(forKey: "apiAllowSharedControl")
+        apiEmergencyStopped = defaults.bool(forKey: "apiEmergencyStopped")
+        apiAllowBrowserControl = defaults.bool(forKey: "apiAllowBrowserControl")
+        apiAllowTerminalInput = defaults.bool(forKey: "apiAllowTerminalInput")
 
         assistantBaseURL = defaults.string(forKey: "assistantBaseURL") ?? "https://api.openai.com/v1"
         assistantModel = defaults.string(forKey: "assistantModel") ?? "gpt-4o-mini"
@@ -1000,7 +1022,9 @@ final class AppSettings: ObservableObject {
         httpCrawlDepth = 2
         httpCrawlDelay = 1
         localAPIEnabled = false
-        apiAllowBrowserControl = true
-        apiAllowTerminalInput = true
+        apiWriteTokenMirror = false
+        apiAllowSharedControl = false
+        apiAllowBrowserControl = false
+        apiAllowTerminalInput = false
     }
 }
