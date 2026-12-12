@@ -55,36 +55,250 @@ if CommandLine.arguments.count == 2, CommandLine.arguments[1] == "--report-metad
     exit(0)
 }
 
+if CommandLine.arguments.count == 2, CommandLine.arguments[1] == "--example-fixtures" {
+    do {
+        let data = try JSONEncoder().encode(CommandExampleAudit.fixtures())
+        FileHandle.standardOutput.write(data)
+        exit(0)
+    } catch {
+        print("could not encode the example fixtures: \(error)")
+        exit(1)
+    }
+}
+
 func commandMetadataReport() -> String {
     var rows: [String] = []
+    var variantRows: [String] = []
+    var behaviorRows: [String] = []
+    var argumentExemptions: [String] = []
+    var noVariants = 0
     var unkinded = 0, noArgs = 0, noDoes = 0
+    var careful = 0, destructive = 0, flagClauses = 0, argClauses = 0
     for name in CommandSpecs.toolNames {
         guard let spec = CommandSpecs.spec(named: name) else { continue }
+        if spec.variants.isEmpty { noVariants += 1 }
+        for variant in spec.variants {
+            let operatingSystem = variant.operatingSystem ?? "unknown"
+            let implementation = variant.implementation ?? "unknown"
+            var columns = ["`\(name)`", operatingSystem, implementation]
+            columns.append(variant.minimumVersion ?? "unknown")
+            columns.append(variant.maximumVersion ?? "unknown")
+            columns.append(variant.source)
+            columns.append(variant.sourceRevision ?? "unknown")
+            columns.append(variant.testedRelease ?? "unknown")
+            columns.append(variant.verificationDate ?? "unknown")
+            variantRows.append("| " + columns.joined(separator: " | ") + " |")
+            let behavior = variant.behavior
+            if behavior != CommandBehavior() {
+                let streams = CommandBehavior.Stream.allCases.map { stream in
+                    behavior.streams[stream]?.map { entry in
+                        entry.condition.map { "\(entry.format.rawValue) — \($0)" } ?? entry.format.rawValue
+                    }.joined(separator: "<br>") ?? "unknown"
+                }
+                let effects = CommandBehavior.Effect.allCases.map { effect in
+                    guard let entry = behavior.effects[effect] else { return "unknown" }
+                    return entry.detail.map { "\(entry.occurrence.rawValue) — \($0)" } ?? entry.occurrence.rawValue
+                }
+                let access = behavior.access.map { entry in
+                    entry.detail.map { "\(entry.level.rawValue) — \($0)" } ?? entry.level.rawValue
+                } ?? "unknown"
+                var cells = Array(columns.prefix(3))
+                cells.append(contentsOf: streams)
+                cells.append(contentsOf: effects)
+                cells.append(access)
+                behaviorRows.append("| " + cells.map { $0.replacingOccurrences(of: "|", with: "\\|") }
+                    .joined(separator: " | ") + " |")
+            }
+        }
+        let options = spec.options + spec.subcommandOptions.values.flatMap { $0 }
+        let riskEntries = options + spec.subcommands
+        careful += riskEntries.filter { $0.risk == .careful }.count
+        destructive += riskEntries.filter { $0.risk == .destructive }.count
+        flagClauses += options.filter { $0.says != nil }.count
+        argClauses += spec.args.filter { $0.says != nil }.count
+
         var flags = spec.options.filter { $0.takesValue && $0.kind == nil }.map { "`\($0.names[0])`" }
         for sub in spec.subcommands {
             flags += (spec.subcommandOptions[sub.names[0]] ?? []).filter { $0.takesValue && $0.kind == nil }.map { "`\(sub.names[0]) \($0.names[0])`" }
         }
         unkinded += flags.count
-        if spec.args.isEmpty { noArgs += 1 }
+        if let reason = spec.noArgumentsReason {
+            argumentExemptions.append("| `\(name)` | \(reason.replacingOccurrences(of: "|", with: "\\|")) |")
+        }
+        let missingArguments = spec.args.isEmpty && spec.noArgumentsReason == nil
+        if missingArguments { noArgs += 1 }
         if spec.verb == nil { noDoes += 1 }
-        guard !flags.isEmpty || spec.args.isEmpty || spec.verb == nil else { continue }
-        rows.append("| `\(name)` | \(flags.isEmpty ? "—" : flags.joined(separator: ", ")) | \(spec.args.isEmpty ? "none" : "\(spec.args.count)") | \(spec.verb == nil ? "no" : "yes") |")
+        guard !flags.isEmpty || missingArguments || spec.verb == nil else { continue }
+        let arguments = missingArguments ? "unknown" : "\(spec.args.count)"
+        rows.append("| `\(name)` | \(flags.isEmpty ? "—" : flags.joined(separator: ", ")) | \(arguments) | \(spec.verb == nil ? "no" : "yes") |")
     }
+    let examples = CommandExampleAudit.fixtures()
+    let limitations = Dictionary(grouping: examples.flatMap(\.limitations), by: { $0 })
+    let limitationRows = limitations.keys.sorted().map { reason in
+        "| \(reason) | \(limitations[reason]?.count ?? 0) |"
+    }
+    let variantCoverage = noVariants == 0
+        ? "All \(CommandSpecs.toolNames.count) tools have at least one sourced variant record."
+        : "\(noVariants) tools have no sourced variant record."
     return """
-    # Command metadata not yet verified
+    # Command metadata coverage
 
     Generated by `input-logic-check --report-metadata`; regenerate it rather than editing it.
     A value flag with no `kind:` is read from its placeholder's name (a path or pattern at most, never a
-    number). A tool gains a `kind:` only after its macOS man page, and the tool itself, are checked
+    number). An explicit `kind:` is added after checking the macOS man page and the tool itself
     (sources: the apple-oss-distributions `file_cmds`, `text_cmds`, `shell_cmds`, `adv_cmds` repositories).
 
-    Of \(CommandSpecs.toolNames.count) tools: \(unkinded) value flags have no `kind:`, \(noArgs) tools have no `arg` lines and \(noDoes) have no `does` line.
+    Of \(CommandSpecs.toolNames.count) tools, \(unkinded) value flags have no `kind:`,
+    \(noArgs) tools have no `arg` lines or documented exemption, and \(noDoes) have no `does` line.
+
+    The table has \(careful) careful and \(destructive) destructive risk annotations across flag and
+    subcommand entries. It has explicit sentence clauses (`says:`) for \(flagClauses) flag entries and
+    \(argClauses) argument slots. These counts describe the table. The explainer also has rules in code,
+    so absent annotations leave the corresponding table coverage unknown.
 
     | Tool | Value flags with no `kind:` | `arg` lines | `does` |
     | --- | --- | --- | --- |
     \(rows.joined(separator: "\n"))
+
+    ### Intentional omissions
+
+    The following macOS definitions have no documented operands. Some other tools
+    handle argument roles or sentence templates in the explainer. The
+    [command metadata notes](command-metadata.md) document those fallbacks.
+
+    | Tool | Argument exemption |
+    | --- | --- |
+    \(argumentExemptions.joined(separator: "\n"))
+
+    ## Operating systems and implementations
+
+    \(variantCoverage)
+    Sources include executable and shell inventories, package file lists, and behavior fixtures.
+    An unknown bound leaves that end of the version range unverified.
+
+    | Tool | OS | Implementation | Min version | Max version | Source | Revision | Observed release | Verified |
+    | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+    \(variantRows.joined(separator: "\n"))
+
+    ## Streams, effects and access
+
+    \(behaviorRows.count) variant records describe at least one behavior. Missing entries are unknown.
+    Conditions describe observed modes. Commands may have other modes or effects.
+
+    | Tool | OS | Implementation | Stdin | Stdout | Stderr | Read | Write | Delete | Network | Access |
+    | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+    \(behaviorRows.joined(separator: "\n"))
+
+    ## Reference examples
+
+    CI checks zsh syntax for \(examples.count) curated examples with synthetic placeholders.
+    The table counts examples with constructs the workbench assesses only partially.
+    An example may appear under more than one limitation.
+
+    | Workbench limitation | Examples |
+    | --- | --- |
+    \(limitationRows.joined(separator: "\n"))
     """
 }
+
+func checkCommandVariants() {
+    let fixture = """
+    cmd tool
+    opt | -a | Everything
+    variant macOS | BSD | example manual | min: 2.9 | max: 2.10 | revision: sample | tested: 2.10 | verified: 2026-12-12
+    variant Linux | GNU | example release notes | min: 3.1.0 | max: 3.1
+    variant Linux | BusyBox | example applet list
+    variant FreeBSD | unknown | example manual
+    variant unknown | Other | example release notes
+    """
+    let parsed = CommandSpecs.parse(fixture)
+    check(parsed.problems.isEmpty, "variant fixture reads: \(parsed.problems)")
+    check(parsed.specs["tool"]?.variants == [
+        CommandVariant(operatingSystem: "macOS", implementation: "BSD", minimumVersion: "2.9",
+                       maximumVersion: "2.10", source: "example manual", sourceRevision: "sample",
+                       verificationDate: "2026-12-12", testedRelease: "2.10"),
+        CommandVariant(operatingSystem: "Linux", implementation: "GNU", minimumVersion: "3.1.0",
+                       maximumVersion: "3.1", source: "example release notes"),
+        CommandVariant(operatingSystem: "Linux", implementation: "BusyBox", source: "example applet list"),
+        CommandVariant(operatingSystem: "FreeBSD", source: "example manual"),
+        CommandVariant(implementation: "Other", source: "example release notes"),
+    ], "variants retain their own OS, implementation, version bounds and source")
+    check(parsed.specs["tool"]?.options.map(\.names) == [["-a"]], "a variant leaves the flags intact")
+    let unrecorded = CommandSpecs.parse("cmd tool\nopt | -a | Everything")
+    check(unrecorded.specs["tool"]?.variants == [], "a tool without evidence still has unknown variants")
+    let grep = CommandSpecs.spec(named: "grep")?.variants.first
+    check(grep?.implementation == "BSD grep" && grep?.operatingSystem == "macOS"
+            && grep?.minimumVersion == nil && grep?.maximumVersion == nil,
+          "an observed version leaves the release bounds unknown")
+
+    for malformed in [
+        "variant macOS | BSD | unknown",
+        "variant unknown | unknown | manual",
+        "variant macOS | unknown | manual | min: 2",
+        "variant macOS | BSD | manual | min: 2..1",
+        "variant macOS | BSD | manual | min: 2.10 | max: 2.9",
+        "variant macOS | BSD | manual | min: 2 | min: 3",
+        "variant macOS | BSD | manual | :",
+        "variant macOS | BSD | manual | verified: 2026-02-30",
+        "variant macOS | BSD | manual | tested: 1 | tested: 2",
+        "variant macOS | BSD | manual\nvariant macOS | BSD | another manual",
+    ] {
+        let parsed = CommandSpecs.parse("cmd tool\nopt | -a | Everything\n" + malformed)
+        check(!parsed.problems.isEmpty, "reject invalid variants: \(malformed)")
+    }
+    check(CommandSpecs.spec(named: "pwd")?.noArgumentsReason != nil, "a sourced no-argument exemption is recorded")
+    let conflicting = CommandSpecs.parse("cmd tool\nno-args | manual\narg | An operand")
+    check(!conflicting.problems.isEmpty, "an argument definition cannot be exempted at the same time")
+}
+checkCommandVariants()
+
+func checkVariantBehavior() {
+    let spec = """
+    cmd tool
+    opt | -a | Everything
+    variant macOS | BSD | sample manual
+    stream stdin | bytes | With -a
+    stream stdout | text | Default output
+    stream stdout | json | With -a
+    effect delete | conditional | When empty
+    access | resource | Write access to the parent
+    variant Linux | GNU | sample manual
+    stream stdout | none
+    """
+    let parsed = CommandSpecs.parse(spec)
+    let behaviors = parsed.specs["tool"]?.variants.map(\.behavior) ?? []
+    check(parsed.problems.isEmpty && behaviors.count == 2, "variant behavior parses: \(parsed.problems)")
+    check(behaviors.first?.streams[.stdout] == [.init(format: .text, condition: "Default output"),
+                                               .init(format: .json, condition: "With -a")],
+          "one stream can have several typed, conditional formats")
+    check(behaviors.first?.streams[.stderr] == nil && behaviors.last?.streams[.stdout]?.first?.format == .some(.none),
+          "an unknown stream stays distinct from an explicitly unused stream")
+    check(behaviors.first?.effects[.delete] == .init(occurrence: .conditional, detail: "When empty")
+            && behaviors.last?.effects.isEmpty == true, "effects belong to the variant that declares them")
+    check(behaviors.first?.access == .init(level: .resource, detail: "Write access to the parent"),
+          "resource access keeps the required permission")
+    check(!CommandSpecs.parse("cmd tool\nopt | -a | Everything\nstream stdin | bytes").problems.isEmpty,
+          "behavior requires a preceding variant")
+    for invalid in ["stream stderr | bogus", "stream stdout | text", "effect network | conditional",
+                    "effect read | sometimes", "access elevated | elevated"] {
+        check(!CommandSpecs.parse(spec + "\n" + invalid).problems.isEmpty, "reject invalid behavior: \(invalid)")
+    }
+    let curl = CommandSpecs.spec(named: "curl")?.variants.first?.behavior
+    check(curl?.effects[.network]?.occurrence == .conditional && curl?.effects[.write] == nil,
+          "a network record does not infer the command's filesystem effects")
+}
+checkVariantBehavior()
+
+func checkCommandExampleFixtures() {
+    let fixtures = CommandExampleAudit.fixtures()
+    check(fixtures.count == CommandCenterCurated.library.programs.map(\.examples.count).reduce(0, +),
+          "every curated example has a fixture")
+    check(fixtures.allSatisfy { CommandCenterCommand.placeholders(in: $0.command).isEmpty },
+          "all curated example placeholders have been filled")
+    check(fixtures.contains(where: { $0.command.hasPrefix("diff <(") && $0.limitations.contains("Process substitution") }),
+          "the reference audit reports process substitution")
+}
+checkCommandExampleFixtures()
 
 // MARK: Tokenizer
 
