@@ -78,12 +78,16 @@ func commandMetadataReport() -> String {
         guard let spec = CommandSpecs.spec(named: name) else { continue }
         if spec.variants.isEmpty { noVariants += 1 }
         for variant in spec.variants {
-            let columns = [
-                "`\(name)`", variant.operatingSystem ?? "unknown", variant.implementation ?? "unknown",
-                variant.minimumVersion ?? "unknown", variant.maximumVersion ?? "unknown", variant.source,
-                variant.sourceRevision ?? "unknown", variant.testedRelease ?? "unknown",
-                variant.verificationDate ?? "unknown"
+            let identity: [String] = [
+                "`\(name)`", variant.operatingSystem ?? "unknown", variant.implementation ?? "unknown"
             ]
+            var columns = identity
+            columns.append(variant.minimumVersion ?? "unknown")
+            columns.append(variant.maximumVersion ?? "unknown")
+            columns.append(variant.source)
+            columns.append(variant.sourceRevision ?? "unknown")
+            columns.append(variant.testedRelease ?? "unknown")
+            columns.append(variant.verificationDate ?? "unknown")
             variantRows.append("| " + columns.joined(separator: " | ") + " |")
             let behavior = variant.behavior
             if behavior != CommandBehavior() {
@@ -99,7 +103,7 @@ func commandMetadataReport() -> String {
                 let access = behavior.access.map { entry in
                     entry.detail.map { "\(entry.level.rawValue) — \($0)" } ?? entry.level.rawValue
                 } ?? "unknown"
-                let cells = Array(columns.prefix(3)) + streams + effects + [access]
+                let cells = identity + streams + effects + [access]
                 behaviorRows.append("| " + cells.map { $0.replacingOccurrences(of: "|", with: "\\|") }
                     .joined(separator: " | ") + " |")
             }
