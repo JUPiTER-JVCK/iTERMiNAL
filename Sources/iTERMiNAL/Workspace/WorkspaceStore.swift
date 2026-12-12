@@ -602,6 +602,17 @@ final class WorkspaceStore: ObservableObject {
         workspaces.first { $0.tabs.contains { $0.id == tabID } }
     }
 
+    func setAccent(_ id: String?, for workspace: Workspace) {
+        guard workspace.accentID != id else { return }
+        workspace.accentID = id
+        objectWillChange.send()
+        scheduleSave()
+    }
+
+    func workspaceAccent(forSession id: UUID) -> AccentOption? {
+        paneLocation(ofSessionID: id)?.workspace.accentID.flatMap(Accents.named)
+    }
+
     var focusedSession: TerminalSession? {
         if let focusedSessionID,
            let session = session(withID: focusedSessionID) {

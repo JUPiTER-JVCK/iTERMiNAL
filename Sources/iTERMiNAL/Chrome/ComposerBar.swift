@@ -390,7 +390,7 @@ struct ComposerBar: View {
                 // The composer's own shell. Identity is tied to the session so
                 // a reset swaps the view rather than reusing a container still
                 // hosting the old terminal.
-                TerminalHostView(session: session)
+                TerminalHostView(session: session, wantsKeyboardFocus: store.focusedSessionID == session.id)
                     .id(session.id)
                     .frame(height: effectiveTranscriptHeight)
                     .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))

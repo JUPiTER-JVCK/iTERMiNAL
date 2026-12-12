@@ -356,8 +356,12 @@ enum Accents {
     /// which is no longer the first in the list.
     static let defaultID = "green"
 
+    static func named(_ id: String) -> AccentOption? {
+        all.first { $0.id == id }
+    }
+
     private static func option(for id: String) -> AccentOption {
-        all.first { $0.id == id } ?? all.first { $0.id == defaultID }!
+        named(id) ?? all.first { $0.id == defaultID }!
     }
 
     static func color(for id: String) -> Color {
@@ -387,5 +391,75 @@ struct VisualEffectView: NSViewRepresentable {
     func updateNSView(_ nsView: NSVisualEffectView, context: Context) {
         nsView.material = material
         nsView.blendingMode = blendingMode
+    }
+}
+
+/// Shared symbols retain a usable fallback if a macOS version lacks a glyph.
+enum ChromeSymbol {
+    static func available(_ name: String, fallback: String) -> String {
+        NSImage(systemSymbolName: name, accessibilityDescription: nil) == nil ? fallback : name
+    }
+}
+
+enum ConnectionPresentation: String, CaseIterable {
+    case connecting = "Connecting"
+    case awaitingApproval = "Waiting for approval"
+    case connected = "Connected"
+    case retrying = "Retrying"
+    case offline = "Offline"
+    case disconnected = "Disconnected"
+    case denied = "Access denied"
+    case failed = "Connection failed"
+    case unknown = "Status unknown"
+
+    var symbol: String { Self.symbols[self] ?? "info.circle" }
+
+    private static let symbols = Dictionary(uniqueKeysWithValues: allCases.map {
+        ($0, ChromeSymbol.available($0.preferredSymbol, fallback: "info.circle"))
+    })
+
+    private var preferredSymbol: String {
+        switch self {
+        case .connecting, .awaitingApproval: return "ellipsis.circle"
+        case .connected: return "checkmark.circle"
+        case .retrying: return "arrow.clockwise.circle"
+        case .offline: return "wifi.slash"
+        case .disconnected: return "xmark.circle"
+        case .denied: return "lock.circle"
+        case .failed: return "exclamationmark.triangle"
+        case .unknown: return "questionmark.circle"
+        }
+    }
+}
+
+struct PanelNotice: View {
+    let title: String
+    let icon: String
+    let detail: String
+    let theme: Theme
+    var actionTitle: String? = nil
+    var action: (() -> Void)? = nil
+
+    var body: some View {
+        VStack(spacing: 6) {
+            Image(systemName: ChromeSymbol.available(icon, fallback: "info.circle"))
+                .font(.system(size: 24, weight: .light))
+                .foregroundStyle(theme.textSecondary)
+                .accessibilityHidden(true)
+            Text(title)
+                .font(.system(size: 14, weight: .medium))
+                .foregroundStyle(theme.textPrimary)
+                .accessibilityAddTraits(.isHeader)
+            Text(detail)
+                .font(.system(size: 12))
+                .foregroundStyle(theme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+            if let actionTitle, let action {
+                Button(actionTitle, action: action)
+            }
+        }
+        .multilineTextAlignment(.center)
+        .padding(12)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
