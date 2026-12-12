@@ -44,6 +44,8 @@ struct ComposerBar: View {
     @State private var inputFocused = false
     /// What `CommandNotes` found in the line typed, a moment after typing stops.
     @State private var notes: [String] = []
+    @State private var effects: CommandExplainer.EffectReview?
+    @State private var reviewedLine = ""
     /// Whether the tray under the card is out, set by the arrow beside "+" and
     /// remembered across launches. Hidden until asked for: the card is the part
     /// that is always wanted.
@@ -109,7 +111,7 @@ struct ComposerBar: View {
         // Notes about the line follow it a moment after typing stops. Keyed on
         // the setting too, so switching it off clears them at once, and
         // restarted by every change, so a line still being typed is never read.
-        .task(id: settings.composerShowNotes ? text : "") { await refreshNotes() }
+        .task(id: commandToReview) { await refreshNotes() }
         // Hiding the composer mid-request used to leave the call running with
         // nothing left to show its answer.
         .onDisappear {
@@ -294,9 +296,19 @@ struct ComposerBar: View {
                             .transition(Motion.bannerTransition(reduceMotion: reduceMotion))
                     }
 
-                    if !notes.isEmpty {
+                    if !visibleNotes.isEmpty || visibleEffects != nil {
                         VStack(alignment: .leading, spacing: 2) {
-                            ForEach(notes.prefix(3), id: \.self) { note in
+                            if let review = visibleEffects, !review.summary.isEmpty {
+                                Text(review.summary)
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(theme.textPrimary)
+                                    .help((review.findings.map(\.reason) + [review.coverageReason].compactMap { $0 })
+                                        .joined(separator: "\n"))
+                                if let reason = review.coverageReason {
+                                    Text(reason).font(.caption).foregroundStyle(theme.textSecondary)
+                                }
+                            }
+                            ForEach(visibleNotes.prefix(3), id: \.self) { note in
                                 Label(note, systemImage: "exclamationmark.triangle")
                                     .font(.caption)
                                     .foregroundStyle(.orange)
@@ -378,7 +390,7 @@ struct ComposerBar: View {
                 // The composer's own shell. Identity is tied to the session so
                 // a reset swaps the view rather than reusing a container still
                 // hosting the old terminal.
-                TerminalHostView(session: session)
+                TerminalHostView(session: session, wantsKeyboardFocus: store.focusedSessionID == session.id)
                     .id(session.id)
                     .frame(height: effectiveTranscriptHeight)
                     .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
@@ -531,18 +543,35 @@ struct ComposerBar: View {
         text.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    /// Reads the line for `CommandNotes` once it has been still for a moment.
-    /// A line that is empty, or an `@ai` prompt, has none.
+    private var commandToReview: String? {
+        guard settings.composerShowNotes, !isChatting,
+              !trimmedText.isEmpty, !trimmedText.lowercased().hasPrefix("@ai") else { return nil }
+        return text
+    }
+
+    private var visibleNotes: [String] {
+        guard let line = commandToReview, reviewedLine == line else { return [] }
+        return notes
+    }
+
+    private var visibleEffects: CommandExplainer.EffectReview? {
+        guard let line = commandToReview else { return nil }
+        // The skipped state appears with the edit itself, before the debounce.
+        if CommandNotes.exceedsLimit(line) { return CommandNotes.effects(for: line) }
+        return line == reviewedLine ? effects : nil
+    }
+
     private func refreshNotes() async {
-        let line = settings.composerShowNotes ? text : ""
-        guard !line.isEmpty, !line.lowercased().hasPrefix("@ai") else {
-            if !notes.isEmpty { withAnimation(Motion.banner) { notes = [] } }
-            return
-        }
+        guard let line = commandToReview, !CommandNotes.exceedsLimit(line) else { return }
         try? await Task.sleep(nanoseconds: 400_000_000)
-        guard !Task.isCancelled else { return }
-        let found = CommandNotes.notes(for: line)
-        if found != notes { withAnimation(Motion.banner) { notes = found } }
+        guard !Task.isCancelled, commandToReview == line else { return }
+        let updatedNotes = CommandNotes.notes(for: line)
+        let updatedEffects = CommandNotes.effects(for: line)
+        withAnimation(Motion.banner) {
+            reviewedLine = line
+            notes = updatedNotes
+            effects = updatedEffects
+        }
     }
 
     /// Whether what is typed here is a message to the AI model, not a command.

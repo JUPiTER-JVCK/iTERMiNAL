@@ -29,7 +29,10 @@ final class SFTPFileSystemProvider: FileSystemProvider {
 
     private let queue: DispatchQueue
 
-    init(connection: SSHConnection) {
+    private let apiAuthorization: (() -> Bool)?
+
+    init(connection: SSHConnection, apiAuthorization: (() -> Bool)? = nil) {
+        self.apiAuthorization = apiAuthorization
         self.connection = connection
         queue = DispatchQueue(
             label: "com.jupiterjvck.iterminal.files.sftp.\(connection.id.uuidString)",
@@ -52,12 +55,13 @@ final class SFTPFileSystemProvider: FileSystemProvider {
         // So macOS asks for the Local Network permission, if it still has to,
         // before sftp is refused without it (see `LocalNetworkPermission`).
         if LocalNetwork.isLocal(host: connection.host) {
-            DispatchQueue.main.async { LocalNetworkPermission.ask() }
+            DispatchQueue.main.async {
+                if self.apiAuthorization?() != false { LocalNetworkPermission.ask() }
+            }
         }
         // `pwd` resolves ".", "..", and "~" to a concrete path for the UI.
         let script = ["cd \(quotedPath)", "pwd", showHidden ? "ls -la" : "ls -l"]
-        run(script) { [weak self] result in
-            guard let self else { return }
+        run(script) { result in
             switch result {
             case .success(let output):
                 let resolved = Self.parseWorkingDirectory(output) ?? path
@@ -180,7 +184,11 @@ final class SFTPFileSystemProvider: FileSystemProvider {
             }
 
             do {
-                try process.run()
+                if let authorized = self.apiAuthorization {
+                    try APIProcessStart.run(process, authorized: authorized)
+                } else {
+                    try process.run()
+                }
             } catch {
                 finish(.failure(error))
                 return

@@ -200,6 +200,7 @@ targets:
     platform: macOS
     sources:
       - Sources/iterminalctl
+      - Sources/iTERMiNAL/Security/KeychainStore.swift
     settings:
       base:
         PRODUCT_NAME: iterminalctl

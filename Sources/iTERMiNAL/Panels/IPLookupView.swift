@@ -25,6 +25,8 @@ final class IPLookupModel: ObservableObject {
     /// The name's DNS records, from this Mac's resolver, by type.
     @Published private(set) var dnsRecords: [(type: DNSRecord.RecordType, records: [DNSRecord])] = []
     @Published private(set) var dnsWorking = false
+    @Published private(set) var dnsReading: DNSInspectorSnapshot?
+    @Published private(set) var dnsBaseline: DNSInspectorSnapshot?
     /// The last certificate check: the chain a host presents, with no request sent.
     @Published private(set) var probe: CertificateProbe.Result?
     @Published private(set) var probing = false
@@ -48,6 +50,7 @@ final class IPLookupModel: ObservableObject {
         message = nil
         entries = []
         dnsRecords = []
+        dnsReading = nil
         probe = nil
         intel = [:]
         locating = []
@@ -68,9 +71,11 @@ final class IPLookupModel: ObservableObject {
             if isName {
                 DispatchQueue.main.async { if self.generation == mine { self.dnsWorking = true } }
                 let records = DNSRecordQuery.all(asked)
+                let reading = DNSInspectorSnapshot(name: asked, groups: records.groups, at: Date(), complete: records.complete)
                 DispatchQueue.main.async {
                     guard self.generation == mine else { return }
-                    self.dnsRecords = records
+                    self.dnsRecords = records.groups
+                    self.dnsReading = reading
                     self.dnsWorking = false
                 }
             }
@@ -84,6 +89,14 @@ final class IPLookupModel: ObservableObject {
                 self.locateAll()
             }
         }
+    }
+
+    func saveDNSBaseline() {
+        dnsBaseline = dnsReading
+    }
+
+    func clearDNSBaseline() {
+        dnsBaseline = nil
     }
 
     /// A TLS handshake with the name or address asked about, on `probePort`, to
@@ -305,6 +318,7 @@ private enum MMDBReaderCache {
 
 struct IPLookupView: View {
     @ObservedObject var model: IPLookupModel
+    let inspectAddress: (String) -> Void
     @EnvironmentObject private var settings: AppSettings
     @ObservedObject private var rirFiles = RIRDelegationStore.shared
     @Environment(\.colorScheme) private var colorScheme
@@ -455,6 +469,8 @@ struct IPLookupView: View {
                 .foregroundStyle(theme.textPrimary)
                 .textSelection(.enabled)
             row("Kind", address.kind.label, theme: theme)
+            Button("Open in IP / CIDR") { inspectAddress(address.text) }
+                .controlSize(.small)
             row("Name", entry.reverseName ?? "No name found for it", theme: theme)
 
             if let found = model.intel[address.text] {
@@ -531,7 +547,7 @@ extension IPLookupView {
     /// The name's DNS records, a row per record, the type beside it.
     @ViewBuilder
     func dnsSection(theme: Theme) -> some View {
-        if model.dnsWorking || !model.dnsRecords.isEmpty {
+        if model.dnsWorking || model.dnsReading != nil || model.dnsBaseline != nil {
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
                     Text("DNS records")
@@ -554,10 +570,48 @@ extension IPLookupView {
                         }
                     }
                 }
-                Text("From this Mac's resolver, as any lookup is: the system's DNS settings, VPN and cache.")
+                if let reading = model.dnsReading {
+                    Text("\(reading.name) · \(reading.at.formatted(date: .abbreviated, time: .standard))")
+                    if !reading.complete {
+                        Text("Some record queries did not complete or returned unreadable data.")
+                    } else if reading.answers.isEmpty {
+                        Text("The resolver returned no matching records.")
+                    }
+                }
+                dnsComparison
+                Text("Source: macOS system resolver, including its DNS settings, VPN and cache.")
                     .font(.system(size: 10))
                     .foregroundStyle(theme.textSecondary)
             }
+        }
+    }
+
+    @ViewBuilder
+    private var dnsComparison: some View {
+        if let baseline = model.dnsBaseline {
+            Text("Saved baseline for \(baseline.name) · \(baseline.at.formatted(date: .abbreviated, time: .standard))")
+            if let reading = model.dnsReading {
+                if reading.name != baseline.name {
+                    Text("Look up the baseline name again to compare.")
+                } else if !reading.complete || !baseline.complete {
+                    Text("Comparison unavailable because one observation is incomplete.")
+                } else {
+                    let added = reading.answers.subtracting(baseline.answers).sorted()
+                    let removed = baseline.answers.subtracting(reading.answers).sorted()
+                    if added.isEmpty && removed.isEmpty {
+                        Text("No differences in the returned records.")
+                    }
+                    ForEach(added, id: \.self) { Text("Added: \($0)").textSelection(.enabled) }
+                    ForEach(removed, id: \.self) { Text("No longer returned: \($0)").textSelection(.enabled) }
+                }
+            }
+            Button("Clear DNS Baseline") { model.clearDNSBaseline() }
+        }
+        if let reading = model.dnsReading, reading.complete {
+            Button(model.dnsBaseline == nil ? "Save DNS Baseline" : "Replace DNS Baseline") {
+                model.saveDNSBaseline()
+            }
+            .help("Keep these answers in memory for comparison with another lookup.")
         }
     }
 
@@ -582,7 +636,8 @@ extension IPLookupView {
                         .disabled(model.probing)
                         .help("A TLS handshake only: no request is sent, and a certificate this Mac refuses is looked at, never accepted")
                 }
-                if let probe = model.probe {
+                if let probe = model.probe, probe.host == model.query.trimmingCharacters(in: .whitespacesAndNewlines),
+                   probe.port == Int(model.probePort.trimmingCharacters(in: .whitespaces)) {
                     if let problem = probe.problem {
                         Text(problem)
                             .font(.system(size: 12))

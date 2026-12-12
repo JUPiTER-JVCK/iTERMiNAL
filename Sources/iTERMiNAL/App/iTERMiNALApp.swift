@@ -140,7 +140,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Dark choice rather than flashing the system's.
         DockIcon.shared.start()
         // The scripting API only listens when the user has enabled it.
-        LocalAPIServer.shared.applyEnabledState(AppSettings.shared.localAPIEnabled)
+        APIAccess.shared.startOrStop()
         // Forwards a person marked "start when iTERMiNAL opens".
         SavedTunnelRunner.shared.startAutomatic(settings: AppSettings.shared)
         // The Automations panel's scheduled rules run from launch.

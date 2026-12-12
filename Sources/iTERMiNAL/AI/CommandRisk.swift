@@ -72,7 +72,9 @@ enum CommandRisk {
                     add("Changes permissions or ownership across a whole folder tree.")
                 }
             case "git":
-                gitWarnings(arguments: arguments, letters: letters, longFlags: longFlags, add: add)
+                if !CommandExplainer.isGitDryRun(rest) {
+                    gitWarnings(arguments: arguments, letters: letters, longFlags: longFlags, add: add)
+                }
             case "find":
                 if flags.contains("-delete") { add("Deletes every file it finds.") }
             case "shutdown", "reboot", "halt":

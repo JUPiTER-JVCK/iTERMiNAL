@@ -866,22 +866,21 @@ struct TaskManagerView: View {
             .padding(.bottom, 18)
 
             if tasks.isEmpty {
-                VStack(spacing: 8) {
-                    Spacer()
-                    Image(systemName: all.isEmpty ? "list.bullet.rectangle" : "magnifyingglass")
-                        .font(.system(size: 26, weight: .light))
-                        .foregroundStyle(theme.textSecondary)
-                    Text(all.isEmpty ? "Nothing running" : "No matches")
-                        .font(.system(size: 14, weight: .medium))
-                        .foregroundStyle(theme.textPrimary)
-                    Text(all.isEmpty
-                         ? "Shells you open appear here while they live."
-                         : "No task matches \u{201C}\(filter)\u{201D}.")
-                        .font(.system(size: 12))
-                        .foregroundStyle(theme.textSecondary)
-                    Spacer()
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                PanelNotice(
+                    title: all.isEmpty ? "Nothing running" : "No matches",
+                    icon: all.isEmpty ? "list.bullet.rectangle" : "magnifyingglass",
+                    detail: all.isEmpty ? "Open a terminal to see it here." : "Clear the filter to see all tasks.",
+                    theme: theme,
+                    actionTitle: all.isEmpty ? "New Terminal" : "Clear Filter",
+                    action: {
+                        if all.isEmpty {
+                            store.showTerminalSurface()
+                            store.newTab()
+                        } else {
+                            filter = ""
+                        }
+                    }
+                )
             } else {
                 ScrollView {
                     VStack(spacing: 2) {
@@ -1383,7 +1382,7 @@ struct TerminalDockView: View {
                 // the same view in the same slot when you switch dock tabs,
                 // calls updateNSView, and the container keeps hosting the
                 // previous terminal — the visible shell never changes.
-                TerminalHostView(session: session)
+                TerminalHostView(session: session, wantsKeyboardFocus: store.focusedSessionID == session.id)
                     .id(session.id)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {

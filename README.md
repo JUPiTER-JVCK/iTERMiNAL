@@ -1418,21 +1418,49 @@ characters of one paragraph for markup.
 
 ## Scripting API
 
-Enable it in **Settings → Security** (it's off by default — it can type into
-live shells), then install the CLI from the same panel and run:
+Enable the API in **Settings → Security** and install the bundled CLI from the
+same panel. For a script, create a **Client Grant**, pick the individual
+commands it needs, choose a workspace if appropriate, and set its lifetime.
+For terminal input or browser control, enable the corresponding global switch
+as well. The grant ID can be passed to iterminalctl directly.
 
 ```sh
-iterminalctl ping
-iterminalctl tab.create directory=~/code
-iterminalctl terminal.send text="git status" newline=true
-iterminalctl terminal.capture
-iterminalctl browser.open url=localhost:3000
-iterminalctl browser.fill selector="#email" value=me@example.com
-iterminalctl browser.click selector="#submit"
-iterminalctl browser.wait selector=".result" timeout=15
-iterminalctl browser.screenshot path=~/shot.png
-iterminalctl exec web1 uptime
+iterminalctl --keychain ping
+iterminalctl --client CLIENT_UUID tab.list
+iterminalctl --client CLIENT_UUID terminal.capture session=SESSION_UUID
+iterminalctl exec --client CLIENT_UUID web1 uptime
 ```
+
+macOS may prompt for Keychain access for each newly installed CLI build or item.
+Use `--no-keychain-prompt` for unattended scripts.
+Use `--token-stdin` to pass a copied token through a pipe, or `--token` for
+existing callers that already pass one as an argument. A custom socket requires
+an explicit credential option. The default client reads the optional shared
+token file first and otherwise uses the shared Keychain item. `--keychain`
+reads the shared item directly.
+
+The shared credential starts with `help`, `ping` and `app.info`. Upgrades
+keep the legacy Keychain item. Older scripts can use **Allow full access with
+the shared token** and, if they read `api.token`, **Write shared token file for
+older clients**. Review each script's privileges before enabling shared access.
+Existing per-host authorization still applies. The app removes the mirror
+when the API or mirror setting is off, including at launch, and reports any
+cleanup failure in Settings.
+
+Workspace grants filter listing results to the chosen workspace. When
+addressing a tab, terminal session, browser pane, or workspace explicitly, use
+its UUID. Implicit selection and focus must resolve in the granted workspace.
+Application-wide resources such as saved connections, standalone browser tabs
+and file listing require a grant for all workspaces. A workspace-scoped
+screenshot returns bytes and cannot write to an arbitrary path. A workspace
+grant restricts iTERMiNAL API targets. Code sent to a terminal or browser runs
+with that terminal or browser's usual permissions.
+
+Settings shows active connections and the last 500 API outcomes for the app
+session, searchable by client, command name and decision. Emergency Stop
+persists across launches, closes API clients, and pauses automation rules.
+Resume restores the configured settings. Work already dispatched to a shell,
+browser or remote host may continue.
 
 | Command | Parameters |
 | --- | --- |
@@ -1493,9 +1521,8 @@ in every way there is:
 - **Bounded.** At most 3 at once; 30 seconds unless `timeout=` asks for more, and
   never more than 120; 200,000 characters of each of the output and the error
   output are sent back, with a flag saying when that cut anything.
-- **Listed.** Settings → Security shows each one, and each refusal, until you
-  quit: the host, the command (masked, on one line, cut short) and how it ended.
-  Nothing is written to disk.
+- **Logged locally.** Settings → Security records the client label, time,
+  API command name and result category in the bounded, in-memory activity list.
 
 With one word after the host, `iterminalctl exec web1 "df -h | head -5"` runs it
 as a line, pipeline and all. With several, `iterminalctl exec web1 ls "my folder"`
@@ -1506,22 +1533,21 @@ and 125 if it could not be run at all (the reason is on standard error). An exit
 status of 255 from the command itself cannot be told from ssh's own failure,
 which is how ssh is.
 
-Anything that can read the API token can use this on the hosts you ticked, as it
-can already type into any terminal. Ticking a host is saying that is acceptable
-for that host; the token is in your keychain, with a copy in a file only you can
-read (see [Security model](#security-model)), and the socket is readable only by
-you.
+Grant `host.exec` explicitly and select all workspaces. The person using the
+app must also authorize the individual host in Settings → Connections.
 
 ### Event stream
 
-Subscribe and the connection stays open, pushing a frame per event — this is
-what plugins and agents hook into. It stays open until the client goes, the app
-quits, or you turn the API off or regenerate its token in Settings → Security:
-either of those ends every open connection, subscriptions included.
+A grant with `subscribe` can receive events for its scope. Workspace grants
+see events whose workspace ownership can be established. Global events and
+resources outside the workspace are omitted. Use `unsubscribe` if the grant
+includes that command. Closing the API, revoking the grant, or reaching its
+expiry closes that stream. Rotating the shared token closes shared-token
+streams.
 
 ```sh
-iterminalctl subscribe
-iterminalctl subscribe events=session.exited,tab.created
+iterminalctl --client CLIENT_UUID subscribe
+iterminalctl --client CLIENT_UUID subscribe events=session.exited,tab.created
 ```
 
 ```jsonc
@@ -1829,9 +1855,9 @@ It listens on this Mac's loopback only, fails rather than reusing a port that
 is already in use, and ends when you stop it or quit the app; it is not
 restarted if the connection drops, and the list says so.
 
-### Lookup (in the HTTP client)
+### Network Inspector (in the HTTP client)
 
-The HTTP client's **Lookup** tab shows what this Mac's own resolver says about
+In **Network Inspector → Endpoint**, look up what this Mac's resolver says about
 a name or an address: the addresses behind a name, the name behind an address,
 and what kind each is (public, private, loopback, link-local, shared
 address space). For a *public* address it can also say where it is — but that
@@ -1842,7 +1868,7 @@ that takes the address in its URL can be put in its place). Only the address
 is sent — never the name you typed — and a private, loopback or reserved
 address is never sent at all.
 
-For a name, Lookup also lists its **DNS records** — A, AAAA, CNAME, NS, MX,
+For a name, the inspector also lists its **DNS records** — A, AAAA, CNAME, NS, MX,
 TXT, SOA, SRV, CAA and HTTPS/SVCB, with an HTTPS record's ALPN, port, address
 hints and whether it offers Encrypted Client Hello — asked of the same resolver
 in the same way. **Check Certificate** makes a TLS handshake with the name, on
@@ -1850,6 +1876,20 @@ in the same way. **Check Certificate** makes a TLS handshake with the name, on
 of it, with no request sent. A certificate the system refuses is shown and the
 handshake ends there; nothing is ever accepted that the system would not accept,
 so an expired or self-signed certificate can be looked at, never used.
+
+Use **Save DNS Baseline** to compare a lookup with a later one for the same
+name. The inspector keeps one baseline in memory and shows additions and
+removals once both lookups are complete. **Show last HTTP connection** reuses
+the request’s recorded timings and certificates. **IP / CIDR** opens the
+existing IPv4 and IPv6 calculator, with shortcuts from lookup and HTTP
+connection addresses.
+
+**This Mac** shows the current macOS network path and timestamped snapshots of
+interfaces, routes, neighbor caches, and the connections visible to this
+account. Refresh reads OS state without probing endpoints or resolving names.
+**History** can retain up to 100 observations in memory for this pane, including
+macOS path updates and results from requests you make in its HTTP client.
+Recording is off by default.
 
 ### Remote ports
 
@@ -2031,21 +2071,18 @@ to `ssh`, never to iTERMiNAL. **Try Again** afterwards.
 
 ## Security model
 
-- **The scripting API is opt-in.** It ships disabled, with separate toggles for
-  sending terminal input and controlling the browser.
-- **The socket is user-only**: mode 0600 inside a 0700 directory, and every
-  request must carry a 256-bit token compared in constant time. The token is
-  kept in your keychain, and a copy is written to `api.token` beside the socket
-  (`~/Library/Application Support/iTERMiNAL/`, mode 0600, in that 0700 folder)
-  so that `iterminalctl` can read it without a keychain prompt on every run.
-  The copy is made when the token is first created and each time the API starts
-  with an existing token, it stays when the API is turned off, and **Regenerate
-  Token** rewrites it. So the file is as strong as your macOS account: any
-  program running as you can read it.
-- **Secrets stay out of preferences** — a key, token or secret's value is kept
-  in the keychain, never in preferences, the saved layout, or exported
-  snapshots. The API token's `api.token` copy, above, is the exception made so
-  the command-line client works.
+- **The scripting API is opt-in.** The app checks each command against the
+  authenticated credential and its workspace scope. Sending terminal input,
+  browser control, and scripted commands on individual hosts have additional
+  settings.
+- **The socket is user-only.** It is mode 0600 inside a mode 0700 directory.
+  The app generates 256-bit credentials with the system random generator,
+  checks them using constant-time comparison, and stores them in Keychain.
+  An optional mode 0600 shared token file is available for older clients.
+  Enable it only if programs running as your macOS user may read the token.
+- **Credentials stay out of preferences and exports.** Preferences record the
+  client label, commands, workspace and expiry. The activity log records
+  decisions without request parameters, responses or credential values.
 - **Secure Keyboard Entry is there, and off.** Settings → Security, or Terminal
   → Secure Keyboard Entry, turns on macOS's secure input, which keeps other apps
   from reading what you type here. It is held only while iTERMiNAL is the active

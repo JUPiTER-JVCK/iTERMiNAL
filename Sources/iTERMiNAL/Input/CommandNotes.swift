@@ -23,6 +23,23 @@ enum CommandNotes {
         return found
     }
 
+    static func exceedsLimit(_ line: String) -> Bool {
+        line.utf16.prefix(maxLength + 1).count > maxLength
+    }
+
+    static func effects(for line: String) -> CommandExplainer.EffectReview {
+        guard !exceedsLimit(line) else {
+            return .init(coverage: .skipped, coverageReason: "Command exceeds the 2,000 UTF-16 unit review limit.")
+        }
+        var review = CommandExplainer.reviewEffects(line)
+        if review.coverage == .checked, !syntaxNotes(for: line).isEmpty {
+            review.coverage = .partial
+            review.coverageReason = "The command is incomplete."
+            review.findings.removeAll { $0.effect == .readOnly }
+        }
+        return review
+    }
+
     static func syntaxNotes(for line: String) -> [String] {
         let scanned = AutoPairing.scan(line)
         var found: [String] = []

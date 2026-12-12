@@ -35,7 +35,8 @@ enum ProcessRunner {
         _ executable: String,
         _ arguments: [String],
         timeout: TimeInterval,
-        environment: [String: String]? = nil
+        environment: [String: String]? = nil,
+        start: (Process) throws -> Void = { try $0.run() }
     ) -> ProcessResult? {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: executable)
@@ -50,7 +51,7 @@ enum ProcessRunner {
         process.standardError = errorPipe
 
         do {
-            try process.run()
+            try start(process)
         } catch {
             return nil
         }

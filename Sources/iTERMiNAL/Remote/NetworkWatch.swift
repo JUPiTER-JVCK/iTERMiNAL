@@ -21,6 +21,16 @@ final class NetworkWatch {
     /// reading taken before the first report behaves as this app always has.
     private(set) var isOnline = true
 
+    struct Observation: Equatable {
+        let at: Date
+        let status: String
+        let interfaces: [String]
+        let capabilities: String
+    }
+
+    static let observedPath = Notification.Name("com.jupiterjvck.iterminal.observedNetworkPath")
+    private(set) var observation: Observation?
+
     private let monitor = NWPathMonitor()
     private var started = false
     /// The interfaces the last report named, to tell a change of network from
@@ -36,8 +46,27 @@ final class NetworkWatch {
         started = true
         monitor.pathUpdateHandler = { [weak self] path in
             let online = path.status == .satisfied
-            let names = path.availableInterfaces.map(\.name)
-            DispatchQueue.main.async { self?.update(online: online, interfaces: names) }
+            let names = path.availableInterfaces.map(\.name).sorted()
+            let status: String
+            switch path.status {
+            case .satisfied: status = "Available"
+            case .unsatisfied: status = "Unavailable"
+            case .requiresConnection: status = "Requires connection"
+            @unknown default: status = "Unknown"
+            }
+            let capabilities = [
+                path.supportsIPv4 ? "IPv4" : nil,
+                path.supportsIPv6 ? "IPv6" : nil,
+                path.supportsDNS ? "DNS" : nil,
+                path.isExpensive ? "Expensive" : nil,
+                path.isConstrained ? "Constrained" : nil
+            ].compactMap { $0 }.joined(separator: ", ")
+            let observation = Observation(at: Date(), status: status, interfaces: names, capabilities: capabilities)
+            DispatchQueue.main.async {
+                self?.update(online: online, interfaces: names)
+                self?.observation = observation
+                NotificationCenter.default.post(name: Self.observedPath, object: observation)
+            }
         }
         monitor.start(queue: DispatchQueue(label: "com.jupiterjvck.iterminal.network", qos: .utility))
         wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
