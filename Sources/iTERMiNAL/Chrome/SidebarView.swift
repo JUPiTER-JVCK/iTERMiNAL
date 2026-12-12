@@ -42,7 +42,8 @@ struct SidebarView: View {
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 1) {
-                    SidebarActionRow(icon: "square.and.pencil", title: "New terminal", shortcutHint: "⌘T") {
+                    SidebarActionRow(icon: "square.and.pencil", title: "New terminal",
+                                     shortcutHint: ShortcutCatalog.hint(for: "tab.new")) {
                         store.newTab()
                         dismissIfFloating()
                     }
@@ -278,7 +279,8 @@ struct SidebarView: View {
                 renameText = workspace.name
                 renamingWorkspace = workspace
             },
-            onDelete: { store.deleteWorkspace(workspace) }
+            onDelete: { store.deleteWorkspace(workspace) },
+            onAccent: { store.setAccent($0, for: workspace) }
         )
         // A terminal dropped on a space's own row goes last in it.
         .reportsDropSlot(SidebarDropSlot(space: workspace.id, before: nil, mark: .outline))
@@ -530,6 +532,7 @@ struct SidebarRowContent: View {
     var isActive = false
     var isHovering = false
 
+    @EnvironmentObject private var settings: AppSettings
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.appThemeID) private var appThemeID
 
@@ -558,12 +561,12 @@ struct SidebarRowContent: View {
         .padding(.horizontal, 9)
         // Fixed height rather than padding arithmetic: the reference app
         // sits on a 34pt rhythm and text metrics vary by label.
-        .frame(height: 34)
+        .frame(height: settings.interfaceDensity.actionRowHeight)
         .background(
             // The resting fill is the same colour at no opacity rather than
             // `Color.clear`: fading from transparent black can pass through a
             // grey on the way to a light tint.
-            RoundedRectangle(cornerRadius: 7, style: .continuous)
+            RoundedRectangle(cornerRadius: ChromeCorner.field, style: .continuous)
                 .fill(isActive ? theme.surface : theme.surface.opacity(isHovering ? 0.6 : 0))
         )
         .animation(Motion.hover, value: isHovering)
@@ -686,7 +689,7 @@ private struct SidebarNoteRow: View {
             .padding(.horizontal, 9)
             .frame(height: 38)
             .background(
-                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                RoundedRectangle(cornerRadius: ChromeCorner.field, style: .continuous)
                     .fill(theme.surface.opacity(hovering ? 0.6 : 0))
             )
             .contentShape(Rectangle())
@@ -710,19 +713,20 @@ private struct WorkspaceFolderRow: View {
     let onNewTab: () -> Void
     let onRename: () -> Void
     let onDelete: () -> Void
+    let onAccent: (String?) -> Void
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.appThemeID) private var appThemeID
-    @State private var hovering = false
+    @EnvironmentObject private var settings: AppSettings
 
     var body: some View {
         let theme = Theme.current(for: colorScheme, themeID: appThemeID)
-        HStack(spacing: 6) {
+        HStack(spacing: settings.interfaceDensity.rowSpacing) {
             Button(action: onToggle) {
-                HStack(spacing: 6) {
+                HStack(spacing: settings.interfaceDensity.rowSpacing) {
                     Image(systemName: isExpanded ? "folder" : "folder.fill")
                         .font(.system(size: 11))
-                        .foregroundStyle(IdentityPalette.color(for: workspace.id))
+                        .foregroundStyle(workspace.accentID.flatMap(Accents.named)?.color ?? IdentityPalette.color(for: workspace.id))
                     Text(workspace.name)
                         .font(.system(size: 12, weight: .medium))
                         .lineLimit(1)
@@ -732,27 +736,34 @@ private struct WorkspaceFolderRow: View {
             }
             .buttonStyle(.plain)
 
-            if hovering {
-                Menu {
-                    Button("New Tab Here", action: onNewTab)
-                    Button("Rename Space…", action: onRename)
-                    Divider()
-                    Button("Delete Space", role: .destructive, action: onDelete)
-                } label: {
-                    Image(systemName: "ellipsis")
-                        .font(.system(size: 10))
+            Menu {
+                Button("New Tab Here", action: onNewTab)
+                Button("Rename Space…", action: onRename)
+                Menu("Space Accent") {
+                    Picker("Space Accent", selection: Binding(
+                        get: { workspace.accentID.flatMap(Accents.named)?.id },
+                        set: onAccent
+                    )) {
+                        Text("Inherit App Accent").tag(String?.none)
+                        ForEach(Accents.all) { accent in
+                            Text(accent.name).tag(Optional(accent.id))
+                        }
+                    }
                 }
-                .menuStyle(.borderlessButton)
-                .menuIndicator(.hidden)
-                .fixedSize()
-                .transition(.opacity)
+                Divider()
+                Button("Delete Space", role: .destructive, action: onDelete)
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 10))
             }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .accessibilityLabel("Space actions")
         }
-        .animation(Motion.hover, value: hovering)
         .foregroundStyle(theme.textPrimary)
         .padding(.horizontal, WindowChrome.sidebarContentInset)
-        .frame(height: 30)
-        .onHover { hovering = $0 }
+        .frame(height: settings.interfaceDensity.workspaceRowHeight)
     }
 }
 
@@ -776,9 +787,10 @@ private struct SidebarTabRow: View {
         // A real Button for the row — it keeps keyboard activation and the
         // VoiceOver button role — with the pin and close controls overlaid
         // as siblings rather than nested inside its label.
+        let accent = (store.workspace(containingTab: tab.id)?.accentID).flatMap(Accents.named)?.color ?? settings.accentColor
         ZStack(alignment: .trailing) {
             Button(action: onSelect) {
-                HStack(spacing: 6) {
+                HStack(spacing: settings.interfaceDensity.rowSpacing) {
                     if let session = tab.primarySession {
                         SessionRowContent(
                             tab: tab,
@@ -795,19 +807,30 @@ private struct SidebarTabRow: View {
                 }
                 .padding(.leading, indented ? 22 : 9)
                 .padding(.trailing, 9)
-                .frame(height: 30)
+                .frame(height: settings.interfaceDensity.workspaceRowHeight)
                 .background(
                     // The open tab is washed in the accent rather than a grey:
                     // it is the one row that says where you are, and the one
                     // place the chosen accent shows in the list.
-                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    RoundedRectangle(cornerRadius: ChromeCorner.field, style: .continuous)
                         .fill(isSelected
-                              ? settings.accentColor.opacity(colorScheme == .dark ? 0.2 : 0.14)
+                              ? accent.opacity(colorScheme == .dark ? 0.2 : 0.14)
                               : theme.surface.opacity(hovering ? 0.5 : 0))
                 )
+                .overlay(alignment: .leading) {
+                    if isSelected {
+                        Capsule()
+                            .fill(theme.textPrimary.opacity(0.65))
+                            .frame(width: 2, height: 12)
+                            .padding(.leading, 2)
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
+                    }
+                }
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .accessibilityAddTraits(isSelected ? .isSelected : [])
 
             if hovering {
                 HStack(spacing: 2) {
@@ -818,7 +841,7 @@ private struct SidebarTabRow: View {
                     ) {
                         store.togglePin(tab)
                     }
-                    RowIconButton(icon: "xmark", help: "Close tab", theme: theme) {
+                    RowIconButton(icon: "xmark", help: isSelected ? ShortcutCatalog.tooltip("Close tab", shortcut: "tab.close") : "Close tab", theme: theme) {
                         store.closeTab(tab)
                     }
                 }
@@ -894,14 +917,10 @@ private struct SessionRowContent: View {
     var body: some View {
         let theme = Theme.current(for: colorScheme, themeID: appThemeID)
         HStack(spacing: 6) {
-            ZStack {
-                if let color = activityDotColor {
-                    Circle()
-                        .fill(color)
-                        .frame(width: 6, height: 6)
-                }
-            }
-            .frame(width: 8)
+            SessionActivityMark(
+                needsAttention: session.needsAttention,
+                isActive: session.isRunning && store.selectedTabID != tab.id
+            )
 
             Image(systemName: glyph)
                 .font(.system(size: 10))
@@ -924,7 +943,12 @@ private struct SessionRowContent: View {
             // the parent overlays as siblings — they cannot live here without
             // nesting a Button inside the row's own Button.
             if !isHovering {
-                if let note = session.statusNote {
+                if let status = session.connectionPresentation, status != .unknown {
+                    Text(status.rawValue)
+                        .font(.system(size: 10))
+                        .foregroundStyle(theme.textSecondary)
+                        .lineLimit(1)
+                } else if let note = session.statusNote {
                     Text(note)
                         .font(.system(size: 10))
                         .foregroundStyle(.secondary)
@@ -942,11 +966,13 @@ private struct SessionRowContent: View {
             }
         }
         .help(tooltip)
+        .accessibilityValue(sessionStatusValue(session))
     }
 
     /// What the row's icon shows: the session's state when there is one worth
     /// showing, and otherwise where it runs.
     private var glyph: String {
+        if let status = session.connectionPresentation { return status.symbol }
         if session.statusNote != nil { return "moon.zzz" }
         if session.failedCommandNote != nil { return "exclamationmark.triangle" }
         return session.isRemote ? "network" : "terminal"
@@ -966,22 +992,9 @@ private struct SessionRowContent: View {
         return text == "now" ? nil : text
     }
 
-    /// Amber dot = this pane asked for you (bell / OSC). Blue dot = a live
-    /// process in a tab you're not currently looking at.
-    ///
-    /// Two different signals, so two different colours: attention was
-    /// deliberately kept distinct from activity at the engine level, and
-    /// painting both the same blue threw that distinction away at the one
-    /// place the user actually sees it. Attention wins when both apply — it is
-    /// the one asking for a response.
-    private var activityDotColor: Color? {
-        if session.needsAttention { return Color(hex: 0xF59E0B) }
-        if session.isRunning && store.selectedTabID != tab.id { return Color(hex: 0x3B82F6) }
-        return nil
-    }
-
     private var tooltip: String {
         var parts = [session.abbreviatedDirectory]
+        if let status = session.connectionPresentation { parts.append(status.rawValue) }
         if let branch = session.gitBranch { parts.append("⎇ " + branch) }
         return parts.joined(separator: "  ")
     }
@@ -1008,19 +1021,16 @@ private struct SidebarPaneRow: View {
 
     var body: some View {
         let theme = Theme.current(for: colorScheme, themeID: appThemeID)
+        let accent = (workspace.accentID).flatMap(Accents.named)?.color ?? settings.accentColor
         ZStack(alignment: .trailing) {
             Button(action: onSelect) {
-                HStack(spacing: 6) {
-                    ZStack {
-                        if let color = dotColor {
-                            Circle()
-                                .fill(color)
-                                .frame(width: 6, height: 6)
-                        }
-                    }
-                    .frame(width: 8)
+                HStack(spacing: settings.interfaceDensity.rowSpacing) {
+                    SessionActivityMark(
+                        needsAttention: session.needsAttention,
+                        isActive: session.isRunning && store.selectedTabID != tab.id
+                    )
 
-                    Image(systemName: session.isRemote ? "network" : "terminal")
+                    Image(systemName: session.connectionPresentation?.symbol ?? "terminal")
                         .font(.system(size: 10))
                         .foregroundStyle(isSelected ? theme.textPrimary : theme.textSecondary)
                         .frame(width: 14)
@@ -1034,19 +1044,30 @@ private struct SidebarPaneRow: View {
                 // Further in than a tab's row: it belongs to the tab above it.
                 .padding(.leading, 34)
                 .padding(.trailing, 9)
-                .frame(height: 30)
+                .frame(height: settings.interfaceDensity.workspaceRowHeight)
                 .background(
-                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    RoundedRectangle(cornerRadius: ChromeCorner.field, style: .continuous)
                         .fill(isSelected
-                              ? settings.accentColor.opacity(colorScheme == .dark ? 0.2 : 0.14)
+                              ? accent.opacity(colorScheme == .dark ? 0.2 : 0.14)
                               : theme.surface.opacity(hovering ? 0.5 : 0))
                 )
+                .overlay(alignment: .leading) {
+                    if isSelected {
+                        Capsule()
+                            .fill(theme.textPrimary.opacity(0.65))
+                            .frame(width: 2, height: 12)
+                            .padding(.leading, 2)
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
+                    }
+                }
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .accessibilityAddTraits(isSelected ? .isSelected : [])
 
             if hovering {
-                RowIconButton(icon: "xmark", help: "Close pane", theme: theme) {
+                RowIconButton(icon: "xmark", help: isSelected ? ShortcutCatalog.tooltip("Close pane", shortcut: "pane.close") : "Close pane", theme: theme) {
                     store.stopTask(RunningTask(session: session, origin: .tab(tab, workspace)))
                 }
                 .padding(.trailing, 7)
@@ -1078,7 +1099,8 @@ private struct SidebarPaneRow: View {
                 }
                 .onEnded { _ in drag.ended(store: store) }
         )
-        .help(session.abbreviatedDirectory)
+        .help([session.abbreviatedDirectory, session.connectionPresentation?.rawValue].compactMap { $0 }.joined(separator: " · "))
+        .accessibilityValue(sessionStatusValue(session))
     }
 
     /// The slot just after this pane's tab, marked only on the last pane so the
@@ -1093,11 +1115,38 @@ private struct SidebarPaneRow: View {
 
     /// Amber when this pane asked for you, blue when it is busy in a tab you are
     /// not looking at — the same two signals a tab's row gives.
-    private var dotColor: Color? {
-        if session.needsAttention { return Color(hex: 0xF59E0B) }
-        if session.isRunning && store.selectedTabID != tab.id { return Color(hex: 0x3B82F6) }
-        return nil
+
+}
+
+private struct SessionActivityMark: View {
+    let needsAttention: Bool
+    let isActive: Bool
+
+    var body: some View {
+        ZStack {
+            if needsAttention {
+                Image(systemName: "exclamationmark.diamond.fill")
+                    .font(.system(size: 9))
+                    .foregroundStyle(.orange)
+            } else if isActive {
+                Circle()
+                    .fill(Color(hex: 0x3B82F6))
+                    .frame(width: 6, height: 6)
+            }
+        }
+        .frame(width: 9)
+        .accessibilityHidden(true)
     }
+}
+
+private func sessionStatusValue(_ session: TerminalSession) -> String {
+    var values: [String] = []
+    if session.needsAttention { values.append("Needs attention") }
+    if let status = session.connectionPresentation { values.append(status.rawValue) }
+    else if let note = session.statusNote { values.append(note) }
+    else if session.isRunning { values.append("Running") }
+    if let failed = session.failedCommandNote { values.append(failed) }
+    return values.joined(separator: ", ")
 }
 
 /// A compact trailing action inside a sidebar row.
@@ -1107,16 +1156,17 @@ struct RowIconButton: View {
     let theme: Theme
     let action: () -> Void
 
+    @EnvironmentObject private var settings: AppSettings
     @State private var hovering = false
 
     var body: some View {
         Button(action: action) {
-            Image(systemName: icon)
+            Image(systemName: ChromeSymbol.available(icon, fallback: "circle"))
                 .font(.system(size: 9, weight: .semibold))
                 .foregroundStyle(hovering ? theme.textPrimary : theme.textSecondary)
-                .frame(width: 18, height: 18)
+                .frame(width: settings.interfaceDensity.actionTarget, height: settings.interfaceDensity.actionTarget)
                 .background(
-                    RoundedRectangle(cornerRadius: 5, style: .continuous)
+                    RoundedRectangle(cornerRadius: ChromeCorner.button, style: .continuous)
                         .fill(theme.surfaceHover.opacity(hovering ? 1 : 0))
                 )
                 .contentShape(Rectangle())
@@ -1125,6 +1175,7 @@ struct RowIconButton: View {
         .animation(Motion.hover, value: hovering)
         .onHover { hovering = $0 }
         .help(help)
+        .accessibilityLabel(help)
     }
 }
 
@@ -1158,7 +1209,7 @@ private struct SidebarRecentRow: View {
             .padding(.trailing, 8)
             .padding(.vertical, 4)
             .background(
-                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                RoundedRectangle(cornerRadius: ChromeCorner.field, style: .continuous)
                     .fill(theme.surface.opacity(hovering ? 0.5 : 0))
             )
             .contentShape(Rectangle())
@@ -1186,36 +1237,44 @@ private struct SidebarStatusRow: View {
 
     var body: some View {
         let theme = Theme.current(for: colorScheme, themeID: appThemeID)
+        let apiRunning = settings.localAPIEnabled && !settings.apiEmergencyStopped && LocalAPIServer.shared.isRunning
+        let apiStatus = apiRunning ? "Local scripting API is listening" : "Local scripting API is off"
         VStack(spacing: 0) {
             FadedDivider()
             HStack(spacing: 8) {
                 SettingsLink {
                     HStack(spacing: 8) {
-                        // The API's on/off state keeps a home in this dot
-                        // rather than a line of text, leaving the row for
-                        // numbers that actually change.
-                        Circle()
-                            .fill(settings.localAPIEnabled ? settings.accentColor : theme.textSecondary.opacity(0.35))
-                            .frame(width: 7, height: 7)
-                            .help(settings.localAPIEnabled
-                                  ? "Local scripting API is listening"
-                                  : "Local scripting API is off")
+                        Image(systemName: apiRunning ? "checkmark.circle.fill" : "minus.circle")
+                            .font(.system(size: 9))
+                            .foregroundStyle(apiRunning ? Color.green : theme.textSecondary)
+                            .help(apiStatus)
+                            .accessibilityLabel(apiStatus)
 
-                        HStack(spacing: 8) {
-                            MetricReadout(label: "CPU", value: metrics.cpuText, theme: theme)
-                            MetricReadout(label: "RAM", value: metrics.memoryText, theme: theme)
+                        ViewThatFits(in: .horizontal) {
+                            HStack(spacing: 8) {
+                                MetricReadout(label: "CPU", value: metrics.cpuText, theme: theme)
+                                MetricReadout(label: "RAM", value: metrics.memoryText, theme: theme)
+                            }
+                            .fixedSize()
+                            Text("\(metrics.cpuText) · \(metrics.memoryText)")
+                                .font(.system(size: 10, weight: .medium))
+                                .foregroundStyle(theme.textSecondary)
+                                .monospacedDigit()
+                                .fixedSize()
+                                .accessibilityLabel("CPU \(metrics.cpuText), RAM \(metrics.memoryText)")
+                            Image(systemName: "gauge")
+                                .font(.system(size: 10))
+                                .foregroundStyle(theme.textSecondary)
+                                .accessibilityLabel("CPU \(metrics.cpuText), RAM \(metrics.memoryText)")
                         }
-                        // Spelt out, because the bottom strip shows a second
-                        // pair of numbers under the same two labels and these
-                        // are not measuring the same thing.
-                        .help("iTERMiNAL's own CPU and memory. The machine's are in the bottom right.")
+                        .help("iTERMiNAL CPU \(metrics.cpuText) · RAM \(metrics.memoryText)")
                     }
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .help("Open Settings")
+                .help(ShortcutCatalog.tooltip("Open Settings", shortcut: "settings.open"))
 
-                Spacer()
+                Spacer(minLength: 6)
 
                 Button {
                     store.showShortcuts()
@@ -1225,7 +1284,7 @@ private struct SidebarStatusRow: View {
                         .foregroundStyle(theme.textSecondary)
                 }
                 .buttonStyle(.plain)
-                .help("Keyboard shortcuts (⌘/)")
+                .help(ShortcutCatalog.tooltip("Keyboard shortcuts", shortcut: "shortcuts.open"))
                 .accessibilityLabel("Keyboard shortcuts")
             }
             .padding(.horizontal, WindowChrome.sidebarContentInset)

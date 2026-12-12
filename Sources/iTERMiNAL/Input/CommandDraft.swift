@@ -64,6 +64,7 @@ struct CommandDraft: Equatable {
     /// Everything the check found that is a warning or worse.
     var problems: [CommandExplainer.Issue]
     var risk: CommandExplainer.RiskAssessment
+    var effects: CommandExplainer.EffectReview
 
     init(_ text: String, context: CommandExplainer.Context = CommandExplainer.Context()) {
         self.init(CommandExplainer.explain(text, context: context))
@@ -76,6 +77,7 @@ struct CommandDraft: Equatable {
         self.sentence = e.sentence
         self.problems = e.issues.filter { $0.level != .info }
         self.risk = e.risk
+        self.effects = e.effects
         self.stages = e.stages.map { st in
             let roles = st.rows.filter { $0.kind == .arg }
             return Stage(

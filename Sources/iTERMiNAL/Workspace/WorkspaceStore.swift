@@ -602,6 +602,17 @@ final class WorkspaceStore: ObservableObject {
         workspaces.first { $0.tabs.contains { $0.id == tabID } }
     }
 
+    func setAccent(_ id: String?, for workspace: Workspace) {
+        guard workspace.accentID != id else { return }
+        workspace.accentID = id
+        objectWillChange.send()
+        scheduleSave()
+    }
+
+    func workspaceAccent(forSession id: UUID) -> AccentOption? {
+        paneLocation(ofSessionID: id)?.workspace.accentID.flatMap(Accents.named)
+    }
+
     var focusedSession: TerminalSession? {
         if let focusedSessionID,
            let session = session(withID: focusedSessionID) {
@@ -990,7 +1001,7 @@ final class WorkspaceStore: ObservableObject {
 
         if leaf === source.tab.root {
             source.workspace.tabs.removeAll { $0 === source.tab }
-            EventBus.shared.publish(APIEvent("tab.closed", ["tab": source.tab.id.uuidString]))
+            EventBus.shared.publish(APIEvent("tab.closed", ["tab": source.tab.id.uuidString], workspaceID: source.workspace.id))
             removeIfEmpty(source.workspace)
         } else if let parent = source.tab.root.parent(of: leaf),
                   case .split(let axis, var children) = parent.content {
@@ -1154,7 +1165,7 @@ final class WorkspaceStore: ObservableObject {
         rememberClosed(tab)
         tab.root.allSessions().forEach { $0.terminate() }
         workspace.tabs.removeAll { $0 === tab }
-        EventBus.shared.publish(APIEvent("tab.closed", ["tab": tab.id.uuidString]))
+        EventBus.shared.publish(APIEvent("tab.closed", ["tab": tab.id.uuidString], workspaceID: workspace.id))
         if selectedTabID == tab.id {
             selectedTabID = workspace.tabs.last?.id ?? workspaces.flatMap(\.tabs).last?.id
         }
@@ -1374,7 +1385,7 @@ final class WorkspaceStore: ObservableObject {
             guard let workspace = workspace(containingTab: tab.id) else { return }
             session.terminate()
             workspace.tabs.removeAll { $0 === tab }
-            EventBus.shared.publish(APIEvent("tab.closed", ["tab": tab.id.uuidString]))
+            EventBus.shared.publish(APIEvent("tab.closed", ["tab": tab.id.uuidString], workspaceID: workspace.id))
             if selectedTabID == tab.id {
                 selectedTabID = workspace.tabs.last?.id ?? workspaces.flatMap(\.tabs).last?.id
             }
@@ -2089,7 +2100,7 @@ final class WorkspaceStore: ObservableObject {
             // The shell was the whole tab, so the tab goes with it. Same
             // outcome as closing that pane, except the shell lives on.
             workspace.tabs.removeAll { $0 === tab }
-            EventBus.shared.publish(APIEvent("tab.closed", ["tab": tab.id.uuidString]))
+            EventBus.shared.publish(APIEvent("tab.closed", ["tab": tab.id.uuidString], workspaceID: workspace.id))
             if selectedTabID == tab.id {
                 selectedTabID = workspace.tabs.last?.id ?? workspaces.flatMap(\.tabs).last?.id
             }

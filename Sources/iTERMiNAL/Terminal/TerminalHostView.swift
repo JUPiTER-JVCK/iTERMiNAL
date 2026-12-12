@@ -6,6 +6,8 @@ import SwiftTerm
 /// in sync with settings and routing keyboard focus to the focused pane.
 struct TerminalHostView: NSViewRepresentable {
     let session: TerminalSession
+    /// A change of focus is an input so SwiftUI updates already-mounted terminals.
+    let wantsKeyboardFocus: Bool
     @EnvironmentObject private var settings: AppSettings
     @Environment(\.colorScheme) private var colorScheme
 
@@ -23,9 +25,17 @@ struct TerminalHostView: NSViewRepresentable {
         let terminal = session.engine.view
         let container = TerminalContainerView(terminal: terminal)
         let sessionID = session.id
-        DispatchQueue.main.async {
-            if WorkspaceStore.shared.focusedSessionID == sessionID {
-                terminal.window?.makeFirstResponder(terminal)
+        container.onWindowAttached = { [weak container] in
+            // A split or pop-out can mount after SwiftUI's initial update.
+            DispatchQueue.main.async {
+                guard let container, WorkspaceStore.shared.focusedSessionID == sessionID,
+                      let window = container.window, container.terminal.window === window,
+                      container.terminal.superview === container else { return }
+                // AppKit can still have the responder from the layout being
+                // replaced. Keep a field editor if the user is typing in it.
+                guard !(window.firstResponder is NSTextView),
+                      window.firstResponder !== container.terminal else { return }
+                window.makeFirstResponder(container.terminal)
             }
         }
         return container
@@ -43,16 +53,16 @@ struct TerminalHostView: NSViewRepresentable {
         // happens in the case it exists for — the view not being in a window
         // yet — because that is exactly when `window` is nil and neither test
         // below short-circuits.
-        if WorkspaceStore.shared.focusedSessionID != sessionID { return }
+        if !wantsKeyboardFocus { return }
         if let window = terminal.window, window.firstResponder === terminal { return }
         DispatchQueue.main.async {
             guard WorkspaceStore.shared.focusedSessionID == sessionID,
-                  let window = terminal.window,
+                  let window = terminal.window, terminal.superview === nsView,
                   window.firstResponder !== terminal else { return }
             // Claim focus only from the window itself or another terminal —
             // never from a text field the user is typing in (composer, URL bar).
             let responder = window.firstResponder
-            guard responder === window || responder is LocalProcessTerminalView else { return }
+            guard responder == nil || responder === window || responder is LocalProcessTerminalView else { return }
             window.makeFirstResponder(terminal)
         }
     }
@@ -134,6 +144,13 @@ final class TerminalContainerView: NSView {
     /// The tint over the frost, across the padding and the terminal. Nil while
     /// the background is solid.
     private var ringTint: RingTintView?
+
+    var onWindowAttached: (() -> Void)?
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if window != nil { onWindowAttached?() }
+    }
 
     init(terminal: NSView) {
         self.terminal = terminal

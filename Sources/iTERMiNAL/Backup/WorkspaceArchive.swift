@@ -94,6 +94,7 @@ struct PreferencesArchive: Codable {
     var frameCornerRadius: Double?
     var frameGap: Double?
     var frameShowsBorder: Bool?
+    var interfaceDensity: String?
     var uiFontDesign: String?
     var connections: [SSHConnection]
 
@@ -147,6 +148,7 @@ struct PreferencesArchive: Codable {
         frameCornerRadius = settings.frameCornerRadius
         frameGap = settings.frameGap
         frameShowsBorder = settings.frameShowsBorder
+        interfaceDensity = settings.interfaceDensity.rawValue
         uiFontDesign = settings.uiFontDesign.rawValue
         // Whether scripts may run commands on a host is this Mac's decision and
         // stays here: an archive says false for every host.
@@ -251,6 +253,9 @@ struct PreferencesArchive: Codable {
         }
         if let frameGap { settings.frameGap = FrameStyle.clamp(frameGap, to: FrameStyle.gapRange) }
         if let frameShowsBorder { settings.frameShowsBorder = frameShowsBorder }
+        if let interfaceDensity, let density = InterfaceDensity(rawValue: interfaceDensity) {
+            settings.interfaceDensity = density
+        }
         if let uiFontDesign, let design = FrameFontDesign(rawValue: uiFontDesign) {
             settings.uiFontDesign = design
         }

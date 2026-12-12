@@ -696,6 +696,17 @@ final class TerminalSession: ObservableObject, Identifiable {
         return true
     }
 
+    var connectionPresentation: ConnectionPresentation? {
+        guard isRemote else { return nil }
+        if localNetworkBlocked { return .denied }
+        if let plan = reconnectPlan { return plan.waitingForNetwork ? .offline : .retrying }
+        if launchError != nil || endProblem != nil { return .failed }
+        // A running PTY proves the client started. Authentication can still be pending.
+        if isRunning { return .unknown }
+        if awaitingImportAnswer || awaitingAgentAnswer { return .awaitingApproval }
+        return hasStarted ? .disconnected : .unknown
+    }
+
     /// Short status for the sidebar: nil while healthy.
     var statusNote: String? {
         if launchError != nil { return "failed" }

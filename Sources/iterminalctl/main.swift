@@ -10,9 +10,7 @@ import Darwin
 //   iterminalctl browser.screenshot path=~/shot.png
 //   iterminalctl exec web1 uptime
 //
-// The app must have the API enabled (Settings → Security). Authentication
-// uses the token file the app writes alongside the socket, readable only by
-// this user.
+// Configure client credentials in iTERMiNAL → Settings → Security.
 
 let supportDirectory = FileManager.default
     .urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -33,7 +31,15 @@ func usage() -> Never {
     iterminalctl — control a running iTERMiNAL
 
     Usage:
-      iterminalctl <command> [key=value ...] [--raw] [--follow] [--socket PATH] [--token VALUE]
+      iterminalctl <command> [key=value ...] [--raw] [--follow] [--socket PATH] [--client UUID | --keychain | --token-stdin | --token VALUE] [--no-keychain-prompt]
+
+    Read a client credential from Keychain with --client UUID. Use --keychain
+    for the shared credential, or --token-stdin to pass a token through a pipe.
+    macOS may ask you to allow the installed CLI to read the Keychain item.
+    Use --no-keychain-prompt when a script must fail if interaction is needed.
+    With no credential option, the CLI tries the optional shared token file
+    and then the shared Keychain item. A custom --socket requires an explicit
+    credential; use --token-stdin to avoid putting it in the process arguments.
 
     Run a command on a saved host, with no terminal:
       iterminalctl exec [--timeout SECONDS] HOST COMMAND [ARG ...]
@@ -68,7 +74,25 @@ guard !arguments.isEmpty else { usage() }
 
 var command: String?
 var params: [String: Any] = [:]
-var explicitToken: String?
+enum CredentialSource {
+    case explicit(String)
+    case standardInput
+    case keychain(String)
+}
+
+var credentialSource: CredentialSource?
+var customSocket = false
+var allowKeychainPrompt = true
+
+func useCredential(_ source: CredentialSource) {
+    guard credentialSource == nil else { fail("Choose one credential option.") }
+    credentialSource = source
+}
+
+func clientCredential(_ value: String) {
+    guard let id = UUID(uuidString: value) else { fail("--client needs a client UUID.") }
+    useCredential(.keychain(KeychainStore.apiClientAccount(id)))
+}
 
 // `exec` is its own small grammar, not key=value.
 var execMode = false
@@ -90,10 +114,21 @@ if arguments.first == "exec" {
             guard let value = rest.first else { fail("--socket needs a path") }
             rest.removeFirst()
             socketPath = value
+            customSocket = true
         case "--token":
             guard let value = rest.first else { fail("--token needs a value") }
             rest.removeFirst()
-            explicitToken = value
+            useCredential(.explicit(value))
+        case "--token-stdin":
+            useCredential(.standardInput)
+        case "--no-keychain-prompt":
+            allowKeychainPrompt = false
+        case "--keychain":
+            useCredential(.keychain(KeychainStore.apiSharedAccount))
+        case "--client":
+            guard let value = rest.first else { fail("--client needs a client UUID.") }
+            rest.removeFirst()
+            clientCredential(value)
         default:
             fail("Unknown option \(first) for exec")
         }
@@ -128,10 +163,21 @@ while index < arguments.count {
         index += 1
         guard index < arguments.count else { fail("--socket needs a path") }
         socketPath = arguments[index]
+        customSocket = true
     case "--token":
         index += 1
         guard index < arguments.count else { fail("--token needs a value") }
-        explicitToken = arguments[index]
+        useCredential(.explicit(arguments[index]))
+    case "--token-stdin":
+        useCredential(.standardInput)
+    case "--no-keychain-prompt":
+        allowKeychainPrompt = false
+    case "--keychain":
+        useCredential(.keychain(KeychainStore.apiSharedAccount))
+    case "--client":
+        index += 1
+        guard index < arguments.count else { fail("--client needs a client UUID.") }
+        clientCredential(arguments[index])
     default:
         if command == nil {
             command = argument
@@ -168,16 +214,31 @@ guard let command else { usage() }
 // MARK: - Token
 
 let token: String
-if let explicitToken {
-    token = explicitToken
-} else if let stored = try? String(contentsOfFile: tokenPath, encoding: .utf8) {
-    token = stored.trimmingCharacters(in: .whitespacesAndNewlines)
-} else {
-    fail("""
-    Could not read the API token at \(tokenPath).
-    Enable the local API in iTERMiNAL → Settings → Security, or pass --token.
-    """)
+switch credentialSource {
+case .explicit(let supplied):
+    token = supplied
+case .standardInput:
+    // The client credential is at most 128 bytes. Keep piped input bounded.
+    let input = FileHandle.standardInput.readData(ofLength: 130)
+    guard input.count < 130, let value = String(data: input, encoding: .utf8) else {
+        fail("Expected one API token on standard input.")
+    }
+    token = value.trimmingCharacters(in: .whitespacesAndNewlines)
+case .keychain(let account):
+    let result = KeychainStore.read(account, allowInteraction: allowKeychainPrompt)
+    guard let stored = result.value else { fail("macOS did not provide the API credential from Keychain (status \(result.status)).") }
+    token = stored
+case nil:
+    guard !customSocket else { fail("Provide an explicit credential for a custom socket.") }
+    if let stored = try? String(contentsOfFile: tokenPath, encoding: .utf8) {
+        token = stored.trimmingCharacters(in: .whitespacesAndNewlines)
+    } else if let stored = KeychainStore.get(KeychainStore.apiSharedAccount, allowInteraction: allowKeychainPrompt) {
+        token = stored
+    } else {
+        fail("Enable the local API in Settings → Security and choose a credential.")
+    }
 }
+guard !token.isEmpty, token.utf8.count <= 128 else { fail("The API credential has an invalid length.") }
 
 // MARK: - Connect
 
@@ -314,6 +375,7 @@ if rawOutput {
        let text = String(data: data, encoding: .utf8) {
         print(text)
     }
+    if (response["ok"] as? Bool) != true { exit(execMode ? 125 : 1) }
 } else if (response["ok"] as? Bool) == true {
     if execMode { finishExec(response["result"] as? [String: Any] ?? [:]) }
     render(response["result"] as? [String: Any] ?? [:])

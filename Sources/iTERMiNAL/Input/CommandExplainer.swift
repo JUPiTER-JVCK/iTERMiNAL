@@ -101,6 +101,45 @@ enum CommandExplainer {
         var unassessed: [String]
     }
 
+    enum Effect: String, CaseIterable, Equatable {
+        case informational = "Informational"
+        case readOnly = "Read-only"
+        case modification = "Modification"
+        case elevated = "Elevated"
+        case network = "Network"
+        case destructive = "Destructive"
+    }
+
+    struct EffectFinding: Equatable {
+        var effect: Effect
+        var reason: String
+        /// UTF-16 offsets in the original command.
+        var range: Range<Int>
+    }
+
+    struct EffectReview: Equatable {
+        enum Coverage: Equatable {
+            case checked, partial, skipped, unavailable
+        }
+
+        var coverage: Coverage
+        var findings: [EffectFinding] = []
+        var coverageReason: String? = nil
+
+        var labels: [String] {
+            Effect.allCases.filter { effect in findings.contains { $0.effect == effect } }.map(\.rawValue)
+        }
+
+        var summary: String {
+            switch coverage {
+            case .checked: return labels.joined(separator: " · ")
+            case .partial, .skipped, .unavailable:
+                let status = coverage == .skipped ? "Analysis skipped" : "Effects unknown"
+                return (labels + [status]).joined(separator: " · ")
+            }
+        }
+    }
+
     /// Before and after of a `chmod`, as nine read/write/run bits.
     struct ChmodLens: Equatable {
         var before: [Bool]
@@ -143,6 +182,7 @@ enum CommandExplainer {
         var placeholders: [(name: String, range: Range<Int>)]
         var issues: [Issue]
         var risk: RiskAssessment
+        var effects: EffectReview
     }
 
     /// What the caller knows about the world the line would run in.
@@ -177,7 +217,8 @@ enum CommandExplainer {
             lens: lens(parsed, context),
             placeholders: placeholders(in: text),
             issues: issues(parsed, notes: notes),
-            risk: assessment(parsed, notes: notes))
+            risk: assessment(parsed, notes: notes),
+            effects: reviewEffects(parsed, notes: notes))
     }
 
     // MARK: Lexer
@@ -330,9 +371,9 @@ enum CommandExplainer {
 
     // MARK: Parse into stages
 
-    private static let prefixWords: Set<String> = ["sudo", "time", "nohup", "nice", "env", "command", "exec"]
+    private static let prefixWords: Set<String> = ["sudo", "doas", "time", "nohup", "nice", "env", "command", "exec"]
     /// The wrapper words that take flags of their own before the command they run.
-    private static let wrappersWithFlags: Set<String> = ["sudo", "time", "nice"]
+    private static let wrappersWithFlags: Set<String> = ["sudo", "doas", "time", "nice"]
 
     private static func parse(_ text: String, context: Context) -> Parsed {
         let (words, unterminated) = lex(text)
@@ -426,7 +467,8 @@ enum CommandExplainer {
                     let f = ws[wi]
                     stage.prefixes.append(f)
                     wi += 1
-                    if own.contains(where: { $0.takesSeparateValue && $0.names.contains(f.value) }), wi < ws.count {
+                    if wi < ws.count, (p.value == "doas" && f.value == "-u"
+                        || own.contains(where: { $0.takesSeparateValue && $0.names.contains(f.value) })) {
                         stage.prefixes.append(ws[wi])
                         wi += 1
                     }
@@ -1352,6 +1394,142 @@ enum CommandExplainer {
             if let c = st.command, st.spec == nil, !st.commandIsPlaceholder, !unassessed.contains(c) { unassessed.append(c) }
         }
         return RiskAssessment(level: reasons.first?.risk ?? .normal, reasons: reasons, unassessed: unassessed)
+    }
+
+    /// A bounded composer call can use the shared parser without building the full explanation.
+    static func reviewEffects(_ text: String) -> EffectReview {
+        let parsed = parse(text, context: Context())
+        return reviewEffects(parsed, notes: notes(parsed))
+    }
+
+    private static func isDryRun(_ stage: Stage) -> Bool {
+        let command = stage.command
+        let subcommand = stage.subcommand?.names.first
+        guard command == "rsync" || command == "git" && ["push", "clean"].contains(subcommand ?? "") else {
+            return false
+        }
+        return stage.has("-n", "--dry-run")
+    }
+
+    static func isGitDryRun(_ arguments: [String]) -> Bool {
+        guard arguments.contains(where: { $0.hasPrefix("-") && $0.contains("n") }) else { return false }
+        let source = "git " + arguments.map(shellQuote).joined(separator: " ")
+        return parse(source, context: Context()).stages.first.map(isDryRun) == true
+    }
+
+    private static func reviewEffects(_ parsed: Parsed, notes: [Note]) -> EffectReview {
+        let readCommands: Set<String> = ["ls", "cat", "head", "tail", "wc", "grep", "stat", "du", "df", "pwd", "cut"]
+        let informationCommands: Set<String> = ["echo", "true", "false", "uname", "whoami", "id"]
+        let modifyingCommands: Set<String> = ["cp", "mv", "mkdir", "touch", "chmod", "chown", "chgrp", "tee", "rmdir", "rm"]
+        let communicatingCommands: Set<String> = ["curl", "wget", "fetch", "ssh", "scp", "sftp", "ping", "dig", "host", "nslookup"]
+        var findings: [EffectFinding] = []
+        var reads: [EffectFinding] = []
+        var covered = 0
+        let syntax = AutoPairing.scan(parsed.text)
+        var incomplete = parsed.unterminated != nil || parsed.dangling != nil
+            || syntax.endsWithBackslash || !syntax.open.isEmpty || syntax.state == .backtick
+            || parsed.text.contains(where: \.isNewline)
+        let stages = parsed.stages.filter { !$0.words.isEmpty || !$0.redirects.isEmpty }
+        for stage in stages {
+            func add(_ effect: Effect, _ reason: String, _ range: Range<Int>) {
+                let finding = EffectFinding(effect: effect, reason: reason, range: range)
+                if !findings.contains(finding) { findings.append(finding) }
+            }
+
+            var writes = false
+            for redirect in stage.redirects {
+                if redirect.missing { incomplete = true }
+                guard let target = redirect.word, redirect.op.contains(">"),
+                      !["/dev/null", "/dev/stdout", "/dev/stderr", "/dev/tty"].contains(target.value) else { continue }
+                writes = true
+                add(.modification, "This redirection writes output.", redirect.range)
+            }
+            guard let word = stage.commandWord, !stage.commandIsPlaceholder else {
+                incomplete = true
+                continue
+            }
+            let command = (word.value as NSString).lastPathComponent
+            let commandRange = word.start..<word.end
+            for prefix in stage.prefixes where ["sudo", "doas"].contains(prefix.value) {
+                add(.elevated, "This wrapper requests elevated privileges.", prefix.start..<prefix.end)
+            }
+            if command == "sudo" || command == "doas" {
+                add(.elevated, "This command can request elevated privileges.", commandRange)
+            }
+
+            let subcommand = stage.subcommand?.names.first
+            let dryRun = isDryRun(stage)
+            let reasons = notes.filter { $0.stage == stage.index && $0.risk == .destructive }
+            let removes = ["rm", "rmdir"].contains(command) && !stage.positional.isEmpty
+                || command == "find" && stage.has("-delete")
+                || command == "git" && subcommand == "branch" && stage.has("-D", "-d", "--delete")
+            if !dryRun && (removes || !reasons.isEmpty) {
+                add(.destructive, reasons.first?.text ?? "This command can permanently remove its targets.", commandRange)
+            }
+
+            let gitWrites = command == "git" && ["add", "commit", "reset", "restore", "checkout", "switch", "merge", "rebase", "clean", "pull", "fetch", "clone", "push"].contains(subcommand ?? "")
+            let findWrites = command == "find" && (stage.has("-delete", "-fprint", "-fprint0", "-fprintf"))
+            let curlWrites = command == "curl" && stage.has("-o", "--output", "-O", "--remote-name")
+            let downloadWrites = command == "wget" || command == "fetch"
+            if !dryRun && (modifyingCommands.contains(command) || gitWrites || findWrites || curlWrites || downloadWrites
+                           || command == "rsync" || command == "sed" && stage.has("-i")
+                           || command == "sort" && stage.has("-o", "--output")
+                           || command == "dd" && stage.positional.contains(where: { $0.value.hasPrefix("of=") })
+                           || !reasons.isEmpty && ["dd", "diskutil", "mkfs", "newfs"].contains(command)) {
+                add(.modification, "This command can modify files, devices or repository state.", commandRange)
+                writes = true
+            }
+
+            let remoteGit = command == "git" && ["push", "pull", "fetch", "clone", "ls-remote"].contains(subcommand ?? "")
+            let remoteCopy = command == "rsync" && stage.positional.contains { $0.value.contains(":") }
+            let curlMayUseNetwork = command != "curl" || stage.positional.contains {
+                !$0.value.lowercased().hasPrefix("file://")
+            } || stage.has("--config", "-K", "--url")
+            if communicatingCommands.contains(command) && curlMayUseNetwork || remoteGit || remoteCopy {
+                add(.network, "This invocation can communicate with another endpoint.", commandRange)
+            }
+
+            let dynamicWords = stage.words + stage.redirects.compactMap(\.word)
+            let hasDynamicShellSyntax = dynamicWords.contains { word in
+                let literal = word.raw.hasPrefix("'") && word.raw.hasSuffix("'") && word.raw.count > 1
+                return !literal && ["$(", "${", "`"].contains { word.raw.contains($0) }
+            } || stage.redirects.contains { redirect in
+                redirect.word?.raw.hasPrefix("(") == true
+            }
+            let opaqueOperation = ["ssh", "sed"].contains(command)
+                || command == "curl" && stage.has("--config", "-K")
+            let incompleteStage = hasDynamicShellSyntax || opaqueOperation || !stage.unknown.isEmpty
+                || stage.prefixes.contains { $0.value == "env" || $0.value == "exec" }
+                || stage.rows.contains { $0.missingValue || $0.placeholder != nil }
+                || stage.words.contains { !$0.quoted && ["(", ")", "{", "}"].contains($0.value) }
+                || stage.redirects.contains { $0.missing }
+            let commandIsKnown = stage.spec != nil || informationCommands.contains(command)
+            let localRead = readCommands.contains(command) && commandIsKnown && !writes
+            let localInfo = informationCommands.contains(command) && !writes
+            if dryRun {
+                add(.informational, "Dry run previews the operation.", stage.range)
+            } else if localInfo {
+                add(.informational, "This command displays information or returns a status.", commandRange)
+            }
+            if localRead && !incompleteStage {
+                reads.append(EffectFinding(effect: .readOnly, reason: "This stage reads or lists information.", range: commandRange))
+            }
+            if !incompleteStage && (localRead || localInfo || dryRun || writes && commandIsKnown || remoteGit
+                                    || communicatingCommands.contains(command) && commandIsKnown) {
+                covered += 1
+            }
+            if incompleteStage { incomplete = true }
+        }
+        let fullyChecked = !incomplete && !stages.isEmpty && covered == stages.count
+        let mutatingEffects: Set<Effect> = [.modification, .network, .destructive]
+        if fullyChecked && !reads.isEmpty && !findings.contains(where: { mutatingEffects.contains($0.effect) })
+            && reads.count == stages.count {
+            findings.append(contentsOf: reads)
+        }
+        if fullyChecked { return EffectReview(coverage: .checked, findings: findings) }
+        if stages.isEmpty { return EffectReview(coverage: .unavailable, coverageReason: "Enter a shell command to review its effects.") }
+        return EffectReview(coverage: covered == 0 && findings.isEmpty ? .unavailable : .partial,
+                            findings: findings, coverageReason: "Some syntax, options or command effects could not be checked.")
     }
 
     // MARK: Quoting

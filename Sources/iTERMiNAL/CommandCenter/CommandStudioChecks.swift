@@ -13,6 +13,7 @@ struct StudioRiskBanner: View {
             let risk = model.draft.risk
             let tint: Color = risk.level == .destructive ? .red : (risk.level == .careful ? .orange : theme.textSecondary)
             let unread = model.draft.uncheckedParts
+            let effects = model.draft.effects
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 6) {
                     Image(systemName: risk.level == .normal ? "info.circle" : "exclamationmark.triangle.fill")
@@ -21,7 +22,17 @@ struct StudioRiskBanner: View {
                 }
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(tint)
-                ForEach(Array(risk.reasons.enumerated()), id: \.offset) { _, reason in
+                if !effects.summary.isEmpty {
+                    line(effects.summary, tint)
+                    ForEach(Array(effects.findings.enumerated()), id: \.offset) { _, finding in
+                        line("\(finding.effect.rawValue) · \(finding.reason)", theme.textPrimary)
+                    }
+                    if let reason = effects.coverageReason { line(reason, theme.textSecondary) }
+                }
+                let additionalReasons = risk.reasons.filter { reason in
+                    !effects.findings.contains { $0.reason == reason.text }
+                }
+                ForEach(Array(additionalReasons.enumerated()), id: \.offset) { _, reason in
                     line(reason.text, theme.textPrimary)
                 }
                 if !unread.isEmpty {
