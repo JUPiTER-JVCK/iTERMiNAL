@@ -38,7 +38,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         case .composer: return "The floating command box: size, fill, and which shell it runs."
         case .terminal: return "Colors, font, cursor, scrollback, and rendering."
         case .browser: return "The browser panel's homepage."
-        case .commandCenter: return "Search mode, the Workbench, Ask AI, and the rail button for the Command Center panel."
+        case .commandCenter: return "Search mode, the Workbench, Ask AI, and the rail button for Command Studio."
         case .files: return "What the file browser shows, and the folder it opens on."
         case .http: return "Requests, IP lookup, the site explorer, and downloads for the HTTP client panel."
         case .connections: return "Saved SSH hosts, SSH keys, tunnels, and the machines on your network."

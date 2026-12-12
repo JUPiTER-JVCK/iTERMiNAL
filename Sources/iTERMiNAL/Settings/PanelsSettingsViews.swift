@@ -20,7 +20,7 @@ struct BrowserSettingsView: View {
     }
 }
 
-/// Settings → Command Center.
+/// Settings → Command Studio.
 struct CommandCenterSettingsView: View {
     @EnvironmentObject private var settings: AppSettings
     @ObservedObject private var commandCenter = CommandCenterStore.shared
@@ -49,7 +49,7 @@ struct CommandCenterSettingsView: View {
                     .foregroundStyle(.secondary)
             }
             Section("Rail") {
-                Toggle("Pin Command Center to the rail", isOn: Binding(
+                Toggle("Pin Command Studio to the rail", isOn: Binding(
                     get: { settings.pinnedRailItems.contains(.commandCenter) },
                     set: { pinned in
                         if pinned != settings.pinnedRailItems.contains(.commandCenter) {

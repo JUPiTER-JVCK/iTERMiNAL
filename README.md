@@ -285,7 +285,7 @@ A tour of the app in thirty-four pictures, in five groups.
   down to grey, so they tell apart without standing out. The program's name
   sits at the end of the line; click it, or press ⌥⌘/, for the full list, which
   you can search (Return types the first key found), and for a typed command a
-  link to its Command Center page. A program with no keys listed but a Command Center
+  link to its Command Studio page. A program with no keys listed but a Command Studio
   page — docker, say — opens that page instead. While the [site
   explorer](#site-explorer)'s prompt has the keyboard the line lists its
   commands instead, in the same way: see there.
@@ -431,7 +431,7 @@ A tour of the app in thirty-four pictures, in five groups.
   left edge frame the content, which sits in a rounded card. The rail always
   holds Home and Workspaces, and by default a button for each of Tasks, the
   Browser, Files, Notes, the HTTP client and #HEX. A `···` menu lists every
-  panel that can be pinned — those six, Automations, Skills, the Command Center,
+  panel that can be pinned — those six, Automations, Skills, Command Studio,
   superfile, btop, Bytes, Environment, Data and Containers — each with a
   pin that puts its icon on the rail or takes it off. Every panel is also in
   the panels menu at the top right. The Workspaces panel opens beside the
@@ -590,11 +590,18 @@ A tour of the app in thirty-four pictures, in five groups.
   The Activity list is kept in memory and names rules and tabs, never output or
   commands. Rules stay on this Mac and are not in exported snapshots. Design:
   [`docs/design/automations.md`](docs/design/automations.md).
-- **Command Center** — a panel on the right, from the rail's `···` menu (pin it to
-  the rail, or open it from the panels menu or the command palette): programs on the left and, for the one you
-  pick, its flags and the commands people reach for, each with a line on what it
-  does. 224 programs have pages written for this app, for the BSD versions of the
-  tools macOS ships; for any other program the **Manual** section shows the manual
+- **Command Studio** — a panel on the right, from the rail's `···` menu (pin it to
+  the rail, or open it from the panels menu or the command palette). **Reference**
+  shows program flags and examples. **Build** gives the workbench the full panel,
+  **Explain** breaks down the draft, and **Validate** shows its risks and checks
+  and can jump to the text that needs editing. These views share the same draft.
+  **Learn** grades a `grep` exercise against a simulated log. **History** shows
+  recent completed commands from the focused local zsh session when Shell
+  Integration is enabled. It shows the command's first line, exit status, and
+  duration. **Saved** uses the same skills as the Skills panel and can save the
+  draft or open the reference page for a skill's command.
+  224 programs have pages written for this app,
+  for the BSD versions of the tools macOS ships; for any other program the **Manual** section shows the manual
   page installed on this Mac. The **Flags** list is the table the composer
   completes from when you press Tab, so a flag is written down once: it covers
   223 tools, among them the macOS network and system ones (`ipconfig`,
@@ -1084,7 +1091,7 @@ A tour of the app in thirty-four pictures, in five groups.
   is not animated.
 - **Settings for everything** — grouped as Workspace (General, Appearance,
   Terminal — theme, font, cursor, scrollback, GPU — and Composer), Panels (a
-  page for each panel with settings of its own: Browser, Command Center,
+  page for each panel with settings of its own: Browser, Command Studio,
   Files, and HTTP Client), and System (Connections, Security, AI, Backup, Shortcuts, and
   Advanced), all applying live.
 - **AI assistant** — type `@ai …` in the composer to ask an OpenAI-compatible
@@ -2263,7 +2270,7 @@ Sources/
 │   │                shared-sign-in control socket, jump hosts and agent
 │   │                forwarding (what a saved host adds to an ssh command line)
 │   ├── Remote/      Proxmox VE client, Bonjour discovery, remote services
-│   ├── CommandCenter/  the Command Center page: the hand-written pages and their parser,
+│   ├── CommandCenter/  Command Studio: the hand-written pages and their parser,
 │   │                search by letters and by meaning, the
 │   │                optional assistant question, the reader of the manual
 │   │                pages on this Mac — Foundation-only apart from the page
@@ -2328,14 +2335,14 @@ and the composer's **+** menu (while the composer is a terminal, not a chat).
   recursively, uses `sudo`, pipes a download into a shell, overwrites a file,
   force-pushes, or similar carries a short plain warning. No warning does not
   mean safe; it only reads for a few well-known dangers.
-- **The Command Center's Ask AI.** On the Command Center page, **Ask AI** uses the same
+- **Command Studio's Ask AI.** In Reference, **Ask AI** uses the same
   endpoint, and only when you press it. A sheet names the host ("stays on this
   Mac" for a loopback model) and can show every character first. It sends what you
   typed in the search field — keys and passwords masked, cut at 300 characters —
   and the 40 commands the page's own search found closest, one line each, cut at
   160 characters a field. Nothing from your terminal is in it. The assistant is
   asked to answer with the numbers of the commands that fit, and the page shows
-  those lines as they are in the Command Center: a number that is not on the list is
+  those lines as they are in Command Studio: a number that is not on the list is
   dropped, and nothing in the answer is run. If none fit, one button puts your
   question in the composer as an `@ai` request, which sends nothing until you
   press Return.

@@ -375,7 +375,7 @@ struct SidePanelContent: View {
         case .skills:
             SkillsView()
         case .commandCenter:
-            CommandCenterView()
+            CommandCenterView(workbench: store.commandStudioWorkbench)
         case .environment:
             EnvironmentPanelView()
         case .data:

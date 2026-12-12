@@ -16,7 +16,7 @@ struct QuickReferenceContent {
 
     /// How the strip is set up around what it shows: which prefix keys are
     /// set, whether the shell's own keys are wanted at a prompt, and which
-    /// programs the Command Center has a page for.
+    /// programs Command Studio has a page for.
     struct Context {
         /// The prefix key the person set, for a multiplexer whose own one it
         /// replaces: tmux's ⌃B, screen's ⌃A.
@@ -35,9 +35,9 @@ struct QuickReferenceContent {
     var prefixes: [ProgramKeySection: String] = [:]
     /// For a command being typed: every flag or subcommand there is for it.
     var commandEntries: [SpecEntry] = []
-    /// The command being typed, for opening its Command Center page.
+    /// The command being typed, for opening its Command Studio page.
     var command: String?
-    /// A program with no keys listed that the Command Center has a page for: its
+    /// A program with no keys listed that Command Studio has a page for: its
     /// name opens that page.
     var commandCenterName: String?
     /// A word after the hints, when there are none to click.
@@ -144,7 +144,7 @@ struct QuickReferenceContent {
             return QuickReferenceContent(
                 source: source, badge: name ?? "running", hints: hints, sections: [],
                 commandCenterName: commandCenter,
-                note: commandCenter == nil ? "No keys listed for it" : "No keys listed — its name opens the Command Center"
+                note: commandCenter == nil ? "No keys listed for it" : "No keys listed — its name opens Command Studio"
             )
         }
     }
@@ -351,7 +351,7 @@ private struct QuickReferenceSessionStrip: View {
                 name: content.badge, theme: theme,
                 action: content.hasFullList || content.commandCenterName != nil ? { open(content) } : nil,
                 help: content.hasFullList ? "All \(content.noun) for \(content.badge) (⌥⌘/)"
-                    : "Examples for \(content.badge) in the Command Center"
+                    : "Examples for \(content.badge) in Command Studio"
             )
             // Above the line, over the terminal: the line is at the window's
             // bottom. Shown by AppKit, which keeps to the edge it is given:
@@ -422,7 +422,7 @@ private struct QuickReferenceSessionStrip: View {
     }
 
     /// The program's name was clicked, or ⌥⌘/ pressed: the full list, or for
-    /// a program with none, its Command Center page.
+    /// a program with none, its Command Studio page.
     private func open(_ content: QuickReferenceContent) {
         if store.quickReferenceListPending { store.quickReferenceListPending = false }
         if content.hasFullList {
@@ -433,13 +433,13 @@ private struct QuickReferenceSessionStrip: View {
         }
     }
 
-    /// Opens the Command Center on a program, found by its name so its page is the
+    /// Opens Command Studio on a program, found by its name so its page is the
     /// first in the list.
     private func commandCenterOpener(for name: String?) -> (() -> Void)? {
         guard let name else { return nil }
         return {
             showAll = false
-            CommandCenterStore.shared.query = name
+            CommandCenterStore.shared.showReference(for: name)
             store.openPanel(.commandCenter)
         }
     }
@@ -736,7 +736,7 @@ private struct QuickReferenceFullList: View {
                 FadedDivider()
                 HStack {
                     Spacer()
-                    Button("Examples in the Command Center", action: openCommandCenter)
+                    Button("Examples in Command Studio", action: openCommandCenter)
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 10)

@@ -19,6 +19,8 @@ final class WorkbenchModel: ObservableObject {
     @Published var expanded = false
     /// The blueprint row under the pointer, to light up its words in the command.
     @Published var hotRow: String?
+    /// The token selected in Build or Explain, until the draft changes.
+    @Published var selectedTokenRange: Range<Int>?
     /// The `{{placeholder}}` being filled in, by position.
     @Published var fillIndex: Int?
 
@@ -41,6 +43,7 @@ final class WorkbenchModel: ObservableObject {
         explanation = e
         draft = CommandDraft(e)
         pipelines = CommandSimulator.simulate(e)
+        selectedTokenRange = nil
         if let i = fillIndex, i >= e.placeholders.count { fillIndex = nil }
     }
 
@@ -202,11 +205,13 @@ struct WorkbenchDock: View {
     let showsBlueprint: Bool
     /// False while the panel is still sliding in: the panes' room is kept, but left empty.
     let settled: Bool
+    let standaloneBuild: Bool
     let onInsert: (String) -> Void
 
     private enum Mode: Hashable { case build, explain, preview }
 
     @State private var mode = Mode.build
+    @State private var standaloneMode = Mode.build
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage(WorkbenchModel.collapsedKey) private var collapsed = false
     @AppStorage("cheatsheet.workbench.height") private var height = 380.0
@@ -216,46 +221,54 @@ struct WorkbenchDock: View {
     private var x: CommandExplainer.Explanation { model.explanation }
 
     private var sideBySide: Bool { width >= 720 }
+    private var fillsPage: Bool { standaloneBuild || model.expanded }
+    private var isCollapsed: Bool { !standaloneBuild && collapsed }
 
     /// The modes on offer where only one pane fits, or where Explain has no column.
     private var modes: [(value: Mode, label: String)] {
         var out: [(value: Mode, label: String)] = [(.build, "Build")]
-        if !showsBlueprint { out.append((.explain, "Explain")) }
+        if !showsBlueprint, !standaloneBuild { out.append((.explain, "Explain")) }
         if !sideBySide { out.append((.preview, "Preview")) }
         return out
     }
 
     /// The pane the picker is on; a mode no longer on offer falls back to Build.
-    private var shown: Mode { modes.contains { $0.value == mode } ? mode : .build }
+    private var shown: Mode {
+        let selected = standaloneBuild ? standaloneMode : mode
+        return modes.contains { $0.value == selected } ? selected : .build
+    }
 
     private var picker: some View {
         StudioSegments(title: "Workbench view", options: modes,
-                       selection: Binding(get: { shown }, set: { mode = $0 }), theme: theme)
+                       selection: Binding(get: { shown }, set: { newMode in
+                           if standaloneBuild { standaloneMode = newMode } else { mode = newMode }
+                       }), theme: theme)
     }
 
     private var headerHeight: CGFloat { showsBlueprint && sideBySide ? 14 : 24 }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if !model.expanded { grip }
-            StudioCommandBar(model: model, theme: theme, collapsed: $collapsed, narrow: width < 560, onInsert: onInsert)
-                .padding(.top, model.expanded ? 8 : 0)
+            if !fillsPage { grip }
+            StudioCommandBar(model: model, theme: theme, collapsed: $collapsed, narrow: width < 560,
+                             showsLayoutControls: !standaloneBuild, onInsert: onInsert)
+                .padding(.top, fillsPage ? 8 : 0)
                 .focusSection()
-            if !collapsed {
+            if !isCollapsed {
                 fills
                 FadedDivider()
                 ZStack(alignment: .topLeading) {
                     if settled { panes } else { Color.clear }
                 }
-                    .frame(height: model.expanded ? nil : CGFloat(height))
-                    .frame(maxHeight: model.expanded ? .infinity : nil)
+                    .frame(height: fillsPage ? nil : CGFloat(height))
+                    .frame(maxHeight: fillsPage ? .infinity : nil)
             }
         }
         .buttonStyle(StudioButtonStyle(theme: theme))
         .background(theme.sidebar)
         .environment(\.studioCompact, !sideBySide)
         // Escape gives the page back.
-        .onExitCommand { model.expanded = false }
+        .onExitCommand(perform: standaloneBuild ? nil : { model.expanded = false })
     }
 
     @ViewBuilder
@@ -288,7 +301,16 @@ struct WorkbenchDock: View {
     }
 
     private var buildPane: some View {
-        ScrollView { CommandBuilder(model: model, theme: theme, accent: accent).padding(16).frame(maxWidth: .infinity, alignment: .leading) }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 10) {
+                if standaloneBuild, !model.text.isEmpty {
+                    CommandTokenLine(model: model, theme: theme, accent: accent)
+                }
+                CommandBuilder(model: model, theme: theme, accent: accent)
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
     }
 
     private var explainPane: some View {
@@ -389,7 +411,7 @@ struct WorkbenchDock: View {
     // The two headers stay put while their panes scroll.
     private var builderHeader: some View {
         HStack(spacing: 8) {
-            if showsBlueprint {
+            if showsBlueprint || standaloneBuild {
                 Text("VISUAL COMMAND BUILDER").font(.system(size: 10, weight: .semibold)).tracking(0.6)
                     .foregroundStyle(theme.textSecondary).lineLimit(1)
                     .accessibilityAddTraits(.isHeader)

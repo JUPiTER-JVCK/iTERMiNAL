@@ -178,6 +178,9 @@ struct RunningTask: Identifiable {
 final class WorkspaceStore: ObservableObject {
     static let shared = WorkspaceStore()
 
+    /// Docking can replace the panel view while a command is being drafted.
+    @MainActor private(set) lazy var commandStudioWorkbench = WorkbenchModel()
+
     @Published var workspaces: [Workspace] = []
     @Published var selectedTabID: UUID? {
         didSet {

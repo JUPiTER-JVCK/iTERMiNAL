@@ -56,6 +56,24 @@ enum CommandSimulator {
         var redirect: (op: String, file: String)?
     }
 
+    /// The first Studio lesson, graded against the same fixture the simulator reads.
+    static func checkLogLesson(_ text: String) -> (passed: Bool, feedback: String, output: [String]) {
+        let command = CommandExplainer.explain(text)
+        guard command.stages.count == 1, command.links.isEmpty,
+              let stage = command.stages.first, stage.command == "grep", stage.redirects.isEmpty,
+              stage.positional.last?.value == "server.log",
+              !command.issues.contains(where: { $0.level == .danger }) else {
+            return (false, "Use grep to select the ERROR lines from server.log.", [])
+        }
+        guard let result = simulate(command).first?.stages.first, result.status == .ok,
+              result.sample == nil, result.unshown.isEmpty, result.err.isEmpty else {
+            return (false, "Try an option and pattern supported by the preview.", [])
+        }
+        let expected = log.components(separatedBy: "\n").filter { $0.split(separator: " ").dropFirst(2).first == "ERROR" }
+        let passed = result.out == expected
+        return (passed, passed ? "Correct. Only the ERROR lines are shown." : "The output should contain every ERROR line and only those lines.", result.out)
+    }
+
     /// Runs each pipeline of the line over the made-up folder.
     static func simulate(_ explanation: CommandExplainer.Explanation) -> [Pipeline] {
         var groups: [(stages: [CommandExplainer.Stage], link: String?)] = []

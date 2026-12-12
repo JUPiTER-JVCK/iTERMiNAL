@@ -288,8 +288,27 @@ enum ShellIntegration {
         var seconds: Double?
     }
 
-    /// Follows the marks of one shell: when a command began, and so how long it
-    /// ran when it ended.
+    /// A completed command from the current shell session. The hook supplies a
+    /// bounded first-line preview for display.
+    struct CommandBlock: Identifiable, Equatable {
+        static let limit = 100
+        let id = UUID()
+        let preview: String
+        let exitCode: Int?
+        let seconds: Double
+        let finishedAt: Date
+
+        init?(signedLine: String?, finish: Finished, at date: Date) {
+            guard let signedLine, let first = signedLine.first, !first.isWhitespace,
+                  let seconds = finish.seconds else { return nil }
+            preview = signedLine
+            exitCode = finish.exitCode
+            self.seconds = seconds
+            finishedAt = date
+        }
+    }
+
+    /// Follows the marks of one shell to measure a command's duration.
     struct CommandTracker {
         private(set) var runningSince: Date?
 

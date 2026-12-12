@@ -33,7 +33,7 @@ enum RailItem: String, CaseIterable, Identifiable {
         case .tasks: return "Tasks"
         case .automations: return "Automations"
         case .skills: return "Skills"
-        case .commandCenter: return "Command Center"
+        case .commandCenter: return "Command Studio"
         case .superfile: return "superfile"
         case .btop: return "btop"
         case .byteTools: return "Bytes"

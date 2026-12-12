@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// What the Command Center page shows: the library, what has been typed in the
+/// What Command Studio page shows: the library, what has been typed in the
 /// search field, what that found, and which program is open.
 ///
 /// Held for the life of the app, so the page opens where it was left. The pages
@@ -52,11 +52,13 @@ final class CommandCenterStore: ObservableObject {
 
     @Published var query = "" {
         didSet {
-            if query != oldValue { startSearch() }
+            guard query != oldValue else { return }
+            linkedProgram = nil
+            startSearch()
         }
     }
     /// Letters, words, or whichever the text looks like.
-    /// Remembered between launches; Settings → Command Center changes it too.
+    /// Remembered between launches; Settings → Command Studio changes it too.
     @Published var mode = UserDefaults.standard.string(forKey: CommandCenterStore.modeKey)
         .flatMap(CommandCenterSearchMode.init(rawValue:)) ?? .auto {
         didSet {
@@ -66,6 +68,7 @@ final class CommandCenterStore: ObservableObject {
         }
     }
     @Published var selectedProgram: String?
+    @Published private(set) var referenceRequest = UUID()
     /// The programs in the list: best match first while searching; otherwise A to Z.
     @Published private(set) var rows: [Row] = []
     @Published private(set) var result = CommandCenterSearchResult()
@@ -76,6 +79,7 @@ final class CommandCenterStore: ObservableObject {
     private var generation = 0
     private var token = CommandCenterSearchToken()
     private var askTask: Task<Void, Never>?
+    private var linkedProgram: String?
 
     init(library: CommandCenterLibrary = CommandCenterCurated.library) {
         self.library = library
@@ -111,6 +115,15 @@ final class CommandCenterStore: ObservableObject {
     }
 
     // MARK: Selection
+
+    /// Opens Reference even if Studio is already showing another section, or the same query.
+    func showReference(for program: String) {
+        guard positions[program] != nil else { return }
+        query = program
+        linkedProgram = program
+        selectedProgram = program
+        referenceRequest = UUID()
+    }
 
     /// Moves the open program up or down the list, stopping at its ends.
     func moveSelection(by delta: Int) {
@@ -161,7 +174,7 @@ final class CommandCenterStore: ObservableObject {
             )
         }
         // As in fzf, the best match is the one under the cursor.
-        selectedProgram = rows.first?.name
+        selectedProgram = linkedProgram ?? rows.first?.name
     }
 
     // MARK: The manual on this Mac
@@ -243,7 +256,7 @@ final class CommandCenterStore: ObservableObject {
                 if let request = CommandCenterAskRequest.make(question: question, candidates: entries, baseURL: baseURL) {
                     self.ask = .confirming(request)
                 } else {
-                    self.ask = .failed("Nothing in the Command Center comes close to that, so there is nothing for the assistant to choose from.")
+                    self.ask = .failed("Nothing in Command Studio comes close to that, so there is nothing for the assistant to choose from.")
                 }
             }
         }

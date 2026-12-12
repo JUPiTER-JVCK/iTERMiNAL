@@ -7,6 +7,7 @@ struct PaletteAction: Identifiable {
     let subtitle: String
     let systemImage: String
     let shortcut: String?
+    let searchAliases: [String]
     let perform: () -> Void
 
     init(
@@ -15,6 +16,7 @@ struct PaletteAction: Identifiable {
         subtitle: String = "",
         systemImage: String,
         shortcut: String? = nil,
+        searchAliases: [String] = [],
         perform: @escaping () -> Void
     ) {
         self.id = id
@@ -22,6 +24,7 @@ struct PaletteAction: Identifiable {
         self.subtitle = subtitle
         self.systemImage = systemImage
         self.shortcut = shortcut
+        self.searchAliases = searchAliases
         self.perform = perform
     }
 }
@@ -160,7 +163,10 @@ struct CommandPaletteView: View {
         // actions, which have the first say.
         let found = FileSearch.parse(trimmed).filesOnly
             ? []
-            : actions.filter { Self.matches(query: trimmed, in: $0.title + " " + $0.subtitle) }
+            : actions.filter { action in
+                Self.matches(query: trimmed, in: action.title + " " + action.subtitle)
+                    || action.searchAliases.contains { Self.matches(query: trimmed, in: $0) }
+            }
         return found + fileActions()
     }
 
@@ -470,9 +476,10 @@ struct CommandPaletteView: View {
         })
         actions.append(PaletteAction(
             id: "commandcenter.open",
-            title: "Command Center",
+            title: RailItem.commandCenter.title,
             subtitle: "Flags and examples for common commands",
-            systemImage: "text.book.closed"
+            systemImage: RailItem.commandCenter.icon,
+            searchAliases: ["Command Center"]
         ) {
             store.openPanel(.commandCenter)
         })

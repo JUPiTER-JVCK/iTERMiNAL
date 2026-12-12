@@ -6,7 +6,7 @@ import Foundation
 /// It never runs anything and never fails on a half-typed line. It reads the flag
 /// tables in `CommandSpecs` for what a flag means, and takes a program's one-line
 /// summary and what it knows about files from the caller, so it has no view of the
-/// Command Center's data or the disk. A port of the mock in docs/design/command-center-workbench-mock
+/// Command Studio's data or the disk. A port of the mock in docs/design/command-center-workbench-mock
 /// (engine.js), which is the reference for the wording.
 enum CommandExplainer {
 
@@ -28,7 +28,7 @@ enum CommandExplainer {
         var missingValue = false
         /// `-3` standing for `-n 3`.
         var shorthand = false
-        /// A command word that is on no Command Center page and has no flag table.
+        /// A command word that is on no Command Studio page and has no flag table.
         var unknownTool = false
         /// The name inside `{{name}}`, for an argument still to be filled in.
         var placeholder: String?
@@ -84,6 +84,9 @@ enum CommandExplainer {
         var text: String
         /// About flags that do not go together, or one that needs another.
         var isCompatibility = false
+        /// UTF-16 range in the draft the issue describes.
+        var sourceRange: Range<Int>? = nil
+        var replacement: String? = nil
     }
 
     /// What the whole command, read together, is known to risk.
@@ -188,7 +191,7 @@ enum CommandExplainer {
     /// What the caller knows about the world the line would run in.
     struct Context {
         var spec: (String) -> CommandSpec?
-        /// A program's one-line summary from its Command Center page.
+        /// A program's one-line summary from its Command Studio page.
         var summary: (String) -> String?
         /// Mode string (`rw-r--r--`) and whether it is a folder, for a file the caller knows about.
         var file: (String) -> (mode: String, isDirectory: Bool)?
@@ -700,7 +703,7 @@ enum CommandExplainer {
             if stage.commandIsPlaceholder { label = "Your command goes here" }
             else if let summary { label = summary }
             else if stage.spec != nil { label = "A tool with a flag table" }
-            else { label = "Not on a Command Center page yet" }
+            else { label = "Not on a Command Studio page yet" }
             let i = add(.command, cw.start, cw.end, cw.raw, label)
             rows[i].unknownTool = summary == nil && stage.spec == nil && !stage.commandIsPlaceholder
         }
@@ -1239,66 +1242,77 @@ enum CommandExplainer {
         guard !t.isEmpty else { return [] }
         var out: [Issue] = []
         var seen = Set<String>()
-        func add(_ level: NoteLevel, _ s: String, compatibility: Bool = false) {
-            if seen.insert(s).inserted { out.append(Issue(level: level, text: s, isCompatibility: compatibility)) }
+        func add(_ level: NoteLevel, _ s: String, range: Range<Int>? = nil,
+                 replacement: String? = nil, compatibility: Bool = false) {
+            if seen.insert(s).inserted {
+                out.append(Issue(level: level, text: s, isCompatibility: compatibility,
+                                 sourceRange: range, replacement: replacement))
+            }
         }
-        if hasOpenQuote(t) { add(.danger, "A quote is opened and never closed.") }
-        if let op = ["&&", "||", "|"].first(where: { t.hasSuffix($0) }) {
-            add(.danger, "The line ends with \(op), and nothing follows it.")
+        if let quote = danglingQuote(in: parsed.text) {
+            add(.danger, "A quote is opened and never closed.", range: quote.offset..<parsed.text.utf16.count)
+        }
+        if let link = parsed.dangling, ["&&", "||", "|"].contains(link.op) {
+            add(.danger, "The line ends with \(link.op), and nothing follows it.", range: link.range, replacement: "")
         }
         for st in parsed.stages {
             for row in st.rows {
-                if row.missingValue { add(.danger, "\(row.text) needs a value.") }
+                if row.missingValue { add(.danger, "\(row.text) needs a value.", range: row.range) }
                 if row.kind == .unknown && row.text.hasPrefix("-") {
-                    add(.warn, "\(row.text) is not a flag \(st.command ?? "this program") lists.")
+                    add(.warn, "\(row.text) is not a flag \(st.command ?? "this program") lists.", range: row.range)
                 }
-                if row.unknownTool { add(.info, "\(row.text) is not in the Command Center, so its flags cannot be checked.") }
-                if let name = row.placeholder { add(.warn, "Fill in {{\(name)}} before running.") }
+                if row.unknownTool { add(.info, "\(row.text) is not in Command Studio, so its flags cannot be checked.", range: row.range) }
             }
             for u in st.uses where !u.synthetic && !u.missingValue {
-                if let problem = valueProblem(u, in: st, text: parsed.text) { add(problem.level, problem.text) }
+                if let problem = valueProblem(u, in: st, text: parsed.text) {
+                    let range = u.valueWord.map { $0.start..<$0.end } ?? (u.start..<u.end)
+                    add(problem.level, problem.text, range: range)
+                }
             }
-            for found in compatibility(st) { add(found.level, found.text, compatibility: true) }
+            for found in compatibility(st) { add(found.level, found.text, range: found.range, compatibility: true) }
             // A plain argument is held to the kind its slot names, as a flag's value is.
             // Slot kinds are only ever written in the table, so a mismatch is an error.
             for (i, w) in st.positional.enumerated() {
                 guard let slot = argSlot(st, i), !isPlaceholder(w.value),
                       !w.value.contains("$"), !w.value.contains("`"),
                       let wrong = mismatch(w.value, slot.kind, named: "“\(slot.role)”") else { continue }
-                add(.danger, wrong)
+                add(.danger, wrong, range: w.start..<w.end)
             }
             // A plain argument the table says is a pattern is read by the program, not the shell.
             for (i, w) in st.positional.enumerated() {
                 guard let slot = argSlot(st, i), slot.kind == .regex || slot.kind == .glob,
                       !w.quoted, !w.raw.contains("\\"), !isPlaceholder(w.value), !w.value.contains("$"), !w.value.contains("`"),
                       w.value.contains(where: { "*?[".contains($0) }) else { continue }
-                add(.warn, unexpandedPattern(w.value, command: st.command))
+                add(.warn, unexpandedPattern(w.value, command: st.command), range: w.start..<w.end,
+                    replacement: shellQuote(w.value))
             }
         }
-        // A value still to be filled in leaves the line unfinished wherever it sits, a flag's
-        // included. One already said for its word above is not said twice.
-        for p in placeholders(in: parsed.text) { add(.warn, "Fill in {{\(p.name)}} before running.") }
-        for n in notes where n.level != .info { add(n.level, n.text) }
+        // Include placeholders embedded in a token as well as standalone ones.
+        for p in placeholders(in: parsed.text) { add(.warn, "Fill in {{\(p.name)}} before running.", range: p.range) }
+        for n in notes where n.level != .info {
+            add(n.level, n.text, range: parsed.stages.first { $0.index == n.stage }?.range)
+        }
         return out
     }
 
     /// Flags that do not go together, and flags that need another, as the table says. Each pair is
     /// said once, in the order the two were typed.
-    private static func compatibility(_ st: Stage) -> [(level: NoteLevel, text: String)] {
+    private static func compatibility(_ st: Stage) -> [(level: NoteLevel, text: String, range: Range<Int>)] {
         let uses = st.uses.filter { !$0.synthetic || $0.shorthand }
-        var out: [(level: NoteLevel, text: String)] = []
+        var out: [(level: NoteLevel, text: String, range: Range<Int>)] = []
         for (i, a) in uses.enumerated() {
             for b in uses.dropFirst(i + 1) where a.entry.names != b.entry.names && a.entry.excludes(b.entry) {
+                let range = min(a.start, b.start)..<max(a.end, b.end)
                 let refused = a.entry.conflicts.contains { b.entry.names.contains($0) }
                     || b.entry.conflicts.contains { a.entry.names.contains($0) }
                 if refused {
-                    out.append((.danger, "\(st.command ?? "This program") does not take \(a.typed) and \(b.typed) together."))
+                    out.append((.danger, "\(st.command ?? "This program") does not take \(a.typed) and \(b.typed) together.", range))
                 } else {
-                    out.append((.warn, "\(a.typed) and \(b.typed) do not combine: only one of them takes effect."))
+                    out.append((.warn, "\(a.typed) and \(b.typed) do not combine: only one of them takes effect.", range))
                 }
             }
             if !a.entry.requires.isEmpty, !st.hasAny(a.entry.requires) {
-                out.append((.danger, "\(a.typed) needs \(either(a.entry.requires)) as well."))
+                out.append((.danger, "\(a.typed) needs \(either(a.entry.requires)) as well.", a.start..<a.end))
             }
         }
         return out
@@ -1368,16 +1382,18 @@ enum CommandExplainer {
         return !after.contains { $0 == "'" || $0 == "\"" || $0 == "\\" }
     }
 
-    private static func hasOpenQuote(_ s: String) -> Bool { openQuote(in: s) != nil }
-
     /// The quote still open at the end of `s`, if one is: `'` or `"`.
-    private static func openQuote(in s: String) -> Character? {
-        var open: Character?
+    private static func openQuote(in s: String) -> Character? { danglingQuote(in: s)?.character }
+
+    private static func danglingQuote(in s: String) -> (character: Character, offset: Int)? {
+        var open: (character: Character, offset: Int)?
         var escaped = false
+        var offset = 0
         for c in s {
+            defer { offset += c.utf16.count }
             if escaped { escaped = false; continue }
-            if c == "\\" && open != "'" { escaped = true; continue }
-            if let q = open { if c == q { open = nil } } else if c == "\"" || c == "'" { open = c }
+            if c == "\\" && open?.character != "'" { escaped = true; continue }
+            if let q = open { if c == q.character { open = nil } } else if c == "\"" || c == "'" { open = (c, offset) }
         }
         return open
     }
