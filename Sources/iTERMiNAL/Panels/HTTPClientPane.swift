@@ -59,6 +59,7 @@ final class HTTPClientModel: ObservableObject, Identifiable {
     /// The Lookup tab: names, addresses and, if allowed, where an address is.
     /// Rebuilt by asking, like the explorer.
     let lookup = IPLookupModel()
+    let networkInspector = NetworkInspectorModel()
 
     /// The response read into lists, tables and queries (the Extract tab).
     /// Like the explorer, it is rebuilt by asking and is not saved with a layout.
@@ -220,6 +221,7 @@ final class HTTPClientModel: ObservableObject, Identifiable {
                 guard !Task.isCancelled else { return }
                 self.lastRequestedURL = spec.url
                 self.lastResponse = response
+                self.networkInspector.recordHTTP(response)
                 self.lastFormatted = formatted
                 self.extraction.attach(response)
                 // A page fetched here counts as one the person fetched: if it
@@ -239,6 +241,7 @@ final class HTTPClientModel: ObservableObject, Identifiable {
                 guard !Task.isCancelled else { return }
                 let clientError = (error as? HTTPClientError) ?? .transport(error.localizedDescription)
                 self.lastError = clientError
+                self.networkInspector.recordHTTPFailure()
                 self.recordHistory(spec: recorded, statusCode: nil, errorDescription: clientError.errorDescription)
             }
             self.isSending = false
@@ -727,7 +730,7 @@ struct HTTPClientPaneView: View {
             case .explore:
                 SiteExplorerView(explorer: model.explorer)
             case .lookup:
-                IPLookupView(model: model.lookup)
+                NetworkInspectorView(model: model.networkInspector, lookup: model.lookup, response: model.lastResponse)
             }
         }
         .background(theme.background)
@@ -762,10 +765,10 @@ struct HTTPClientPaneView: View {
                 items: [
                     (HTTPPaneMode.request, "Request"),
                     (HTTPPaneMode.explore, "Explore"),
-                    (HTTPPaneMode.lookup, "Lookup")
+                    (HTTPPaneMode.lookup, "Network Inspector")
                 ]
             )
-            .help("Request: build and send one request · Explore: walk the paths a site publishes, like a directory · Lookup: what a name or an address is, and where")
+            .help("Request: build and send one request · Explore: walk the paths a site publishes, like a directory · Network Inspector: endpoint and local network details")
             Spacer(minLength: 0)
             PopOutButton()
                 .foregroundStyle(.secondary)
