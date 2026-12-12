@@ -10,11 +10,12 @@ enum DNSRecordQuery {
         var records: [[UInt8]] = []
         var finished = false
         var wanted: UInt16 = 0
+        var complete = false
+        var truncated = false
     }
 
-    /// Each record's data, in wire form, for `DNSRecord.parse`. Empty when there
-    /// are none, or the time ran out.
-    static func records(_ name: String, type: UInt16, timeout: TimeInterval = 5) -> [[UInt8]] {
+    /// Wire records and whether the resolver completed this record type.
+    private static func records(_ name: String, type: UInt16, timeout: TimeInterval = 5) -> (wire: [[UInt8]], complete: Bool) {
         let box = Box()
         box.wanted = type
         let context = Unmanaged.passRetained(box)
@@ -26,16 +27,25 @@ enum DNSRecordQuery {
             let box = Unmanaged<Box>.fromOpaque(context).takeUnretainedValue()
             // No such record, or no such name: an answer, and the end of it.
             if error != DNSServiceErrorType(kDNSServiceErr_NoError) {
+                box.complete = error == DNSServiceErrorType(kDNSServiceErr_NoSuchRecord)
+                    || error == DNSServiceErrorType(kDNSServiceErr_NoSuchName)
                 box.finished = true
                 return
             }
             // With intermediates asked for, a CNAME on the way comes too; only
             // the type asked about is kept.
-            if flags & DNSServiceFlags(kDNSServiceFlagsAdd) != 0, rrtype == box.wanted, let data, box.records.count < 64 {
-                let bytes = UnsafeRawBufferPointer(start: data, count: Int(length))
-                box.records.append(Array(bytes))
+            if flags & DNSServiceFlags(kDNSServiceFlagsAdd) != 0, rrtype == box.wanted, let data {
+                if box.records.count < 64 {
+                    let bytes = UnsafeRawBufferPointer(start: data, count: Int(length))
+                    box.records.append(Array(bytes))
+                } else {
+                    box.truncated = true
+                }
             }
-            if flags & DNSServiceFlags(kDNSServiceFlagsMoreComing) == 0 { box.finished = true }
+            if flags & DNSServiceFlags(kDNSServiceFlagsMoreComing) == 0 {
+                box.complete = true
+                box.finished = true
+            }
         }
 
         let started = DNSServiceQueryRecord(
@@ -48,11 +58,11 @@ enum DNSRecordQuery {
             callback,
             context.toOpaque()
         )
-        guard started == DNSServiceErrorType(kDNSServiceErr_NoError), let service else { return [] }
+        guard started == DNSServiceErrorType(kDNSServiceErr_NoError), let service else { return ([], false) }
         defer { DNSServiceRefDeallocate(service) }
 
         let descriptor = DNSServiceRefSockFD(service)
-        guard descriptor >= 0 else { return [] }
+        guard descriptor >= 0 else { return ([], false) }
 
         let deadline = Date().addingTimeInterval(timeout)
         while !box.finished {
@@ -65,20 +75,29 @@ enum DNSRecordQuery {
                 guard DNSServiceProcessResult(service) == DNSServiceErrorType(kDNSServiceErr_NoError) else { break }
             }
         }
-        return box.records
+        return (box.records, box.complete && !box.truncated)
     }
 
     /// Every type Lookup shows, asked at once, each decoded.
-    static func all(_ name: String) -> [(type: DNSRecord.RecordType, records: [DNSRecord])] {
+    struct Reading {
+        var groups: [(type: DNSRecord.RecordType, records: [DNSRecord])]
+        var complete: Bool
+    }
+
+    static func all(_ name: String) -> Reading {
         let types = DNSRecord.RecordType.allCases
-        var results = [[DNSRecord]](repeating: [], count: types.count)
+        var results = Array(repeating: (records: [DNSRecord](), complete: false), count: types.count)
         let lock = NSLock()
         DispatchQueue.concurrentPerform(iterations: types.count) { index in
-            let found = records(name, type: types[index].rawValue).compactMap { DNSRecord.parse(type: types[index].rawValue, rdata: $0) }
+            let result = records(name, type: types[index].rawValue)
+            let found = result.wire.compactMap { DNSRecord.parse(type: types[index].rawValue, rdata: $0) }
             lock.lock()
-            results[index] = found
+            results[index] = (found, result.complete && found.count == result.wire.count)
             lock.unlock()
         }
-        return zip(types, results).filter { !$0.1.isEmpty }.map { ($0.0, $0.1) }
+        return Reading(
+            groups: zip(types, results).filter { !$0.1.records.isEmpty }.map { ($0.0, $0.1.records) },
+            complete: results.allSatisfy { $0.complete }
+        )
     }
 }

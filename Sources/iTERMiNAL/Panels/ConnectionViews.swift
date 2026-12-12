@@ -174,6 +174,11 @@ struct CertificateChainView: View {
             ForEach(Array(certificates.enumerated()), id: \.offset) { index, certificate in
                 certificateRow(certificate, index: index, theme: theme)
             }
+            if let last = certificates.last, last.issuer != last.subject {
+                Text("The final certificate’s issuer is outside the displayed chain.")
+                    .font(.system(size: 11))
+                    .foregroundStyle(theme.textSecondary)
+            }
             if undecodable > 0 {
                 Text("\(undecodable) more could not be read.")
                     .font(.system(size: 11))

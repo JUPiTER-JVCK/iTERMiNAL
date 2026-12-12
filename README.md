@@ -1848,9 +1848,9 @@ It listens on this Mac's loopback only, fails rather than reusing a port that
 is already in use, and ends when you stop it or quit the app; it is not
 restarted if the connection drops, and the list says so.
 
-### Lookup (in the HTTP client)
+### Network Inspector (in the HTTP client)
 
-The HTTP client's **Lookup** tab shows what this Mac's own resolver says about
+In **Network Inspector → Endpoint**, look up what this Mac's resolver says about
 a name or an address: the addresses behind a name, the name behind an address,
 and what kind each is (public, private, loopback, link-local, shared
 address space). For a *public* address it can also say where it is — but that
@@ -1861,7 +1861,7 @@ that takes the address in its URL can be put in its place). Only the address
 is sent — never the name you typed — and a private, loopback or reserved
 address is never sent at all.
 
-For a name, Lookup also lists its **DNS records** — A, AAAA, CNAME, NS, MX,
+For a name, the inspector also lists its **DNS records** — A, AAAA, CNAME, NS, MX,
 TXT, SOA, SRV, CAA and HTTPS/SVCB, with an HTTPS record's ALPN, port, address
 hints and whether it offers Encrypted Client Hello — asked of the same resolver
 in the same way. **Check Certificate** makes a TLS handshake with the name, on
@@ -1869,6 +1869,20 @@ in the same way. **Check Certificate** makes a TLS handshake with the name, on
 of it, with no request sent. A certificate the system refuses is shown and the
 handshake ends there; nothing is ever accepted that the system would not accept,
 so an expired or self-signed certificate can be looked at, never used.
+
+Use **Save DNS Baseline** to compare a lookup with a later one for the same
+name. The inspector keeps one baseline in memory and shows additions and
+removals once both lookups are complete. **Show last HTTP connection** reuses
+the request’s recorded timings and certificates. **IP / CIDR** opens the
+existing IPv4 and IPv6 calculator, with shortcuts from lookup and HTTP
+connection addresses.
+
+**This Mac** shows the current macOS network path and timestamped snapshots of
+interfaces, routes, neighbor caches, and the connections visible to this
+account. Refresh reads OS state without probing endpoints or resolving names.
+**History** can retain up to 100 observations in memory for this pane, including
+macOS path updates and results from requests you make in its HTTP client.
+Recording is off by default.
 
 ### Remote ports
 
