@@ -1,5 +1,59 @@
 import SwiftUI
 
+struct StudioValidation: View {
+    @ObservedObject var model: WorkbenchModel
+    let theme: Theme
+    let accent: Color
+    @State private var selectedRange: Range<Int>?
+    @State private var replacement = ""
+    @FocusState private var editingSource: Bool
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 10) {
+                    if model.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        Text("Type a command to check its structure, options, and requirements.")
+                            .foregroundStyle(theme.textSecondary)
+                    } else {
+                        CommandTokenLine(model: model, theme: theme, accent: accent, selectedRange: selectedRange)
+                            .id("validation-source")
+                        if let range = selectedRange {
+                            TextField("Replacement text", text: $replacement)
+                                .textFieldStyle(.roundedBorder)
+                                .font(.system(.body, design: .monospaced))
+                                .focused($editingSource)
+                                .onAppear { editingSource = true }
+                                .onSubmit { apply(range) }
+                            HStack {
+                                Button("Apply Edit") { apply(range) }
+                                Button("Cancel") { selectedRange = nil }
+                            }
+                        }
+                        StudioRiskBanner(model: model, theme: theme)
+                        StudioChecks(model: model, theme: theme) { issue in
+                            guard let range = issue.sourceRange else { return }
+                            let source = model.text as NSString
+                            guard !range.isEmpty, range.lowerBound >= 0, range.upperBound <= source.length else { return }
+                            replacement = issue.replacement ?? source.substring(with: NSRange(range))
+                            selectedRange = range
+                            proxy.scrollTo("validation-source", anchor: .top)
+                        }
+                    }
+                }
+                .padding(16)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+        .onChange(of: model.text) { _, _ in selectedRange = nil }
+    }
+
+    private func apply(_ range: Range<Int>) {
+        model.replace(range, with: replacement)
+        selectedRange = nil
+    }
+}
+
 // What the Studio has found about the line: the risk reading with its reasons, and the checks sorted
 // by what each is about. Read from the text and from what is on disk; nothing is run.
 
@@ -49,6 +103,7 @@ struct StudioRiskBanner: View {
 struct StudioChecks: View {
     @ObservedObject var model: WorkbenchModel
     let theme: Theme
+    var editSource: ((CommandExplainer.Issue) -> Void)? = nil
 
     var body: some View {
         if !model.text.trimmingCharacters(in: .whitespaces).isEmpty {
@@ -85,8 +140,15 @@ struct StudioChecks: View {
             }
             ForEach(Array(found.enumerated()), id: \.offset) { _, issue in
                 let tint: Color = issue.level == .danger ? .red : (issue.level == .warn ? .orange : theme.textSecondary)
-                row(issue.level == .danger ? "xmark.octagon.fill" : (issue.level == .warn ? "exclamationmark.triangle.fill" : "info.circle"),
-                    tint, issue.text, said: issue.level == .danger ? "Error: " : (issue.level == .warn ? "Warning: " : ""))
+                HStack(alignment: .top, spacing: 6) {
+                    row(issue.level == .danger ? "xmark.octagon.fill" : (issue.level == .warn ? "exclamationmark.triangle.fill" : "info.circle"),
+                        tint, issue.text, said: issue.level == .danger ? "Error: " : (issue.level == .warn ? "Warning: " : ""))
+                    if let editSource, let range = issue.sourceRange, !range.isEmpty {
+                        Button("Edit Source") { editSource(issue) }
+                            .controlSize(.small)
+                            .accessibilityLabel("Edit source for \(issue.text)")
+                    }
+                }
             }
         }
     }

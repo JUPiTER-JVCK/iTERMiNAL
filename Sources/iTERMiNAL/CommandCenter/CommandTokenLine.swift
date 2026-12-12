@@ -8,6 +8,7 @@ struct CommandTokenLine: View {
     @ObservedObject var model: WorkbenchModel
     let theme: Theme
     let accent: Color
+    var selectedRange: Range<Int>? = nil
 
     /// The piece being inspected: where it starts, so that editing its value keeps it open and
     /// taking it out does not hand the popover to its neighbour.
@@ -33,7 +34,10 @@ struct CommandTokenLine: View {
             word(token, tint: theme.textSecondary)
         } else {
             let spot = Spot(start: token.range.lowerBound, kind: token.row?.kind)
-            Button { inspected = spot } label: { word(token, tint: tint(token)) }
+            Button {
+                model.selectedTokenRange = token.range
+                inspected = spot
+            } label: { word(token, tint: tint(token)) }
                 .buttonStyle(.plain)
                 .onHover { inside in
                     guard let id = token.row?.id else { return }
@@ -42,6 +46,7 @@ struct CommandTokenLine: View {
                 .help(token.row?.label ?? "What joins these two steps")
                 .accessibilityLabel(token.text)
                 .accessibilityHint(token.row?.label ?? "What joins these two steps")
+                .accessibilityAddTraits(isSelected(token) ? .isSelected : [])
                 .popover(isPresented: Binding(
                     get: { inspected == spot },
                     set: { if !$0, inspected == spot { inspected = nil } }
@@ -52,7 +57,7 @@ struct CommandTokenLine: View {
     }
 
     private func word(_ token: CommandDraft.Token, tint: Color) -> some View {
-        let lit = token.row != nil && model.hotRow == token.row?.id
+        let lit = isSelected(token) || (token.row != nil && model.hotRow == token.row?.id)
         return Text(token.text)
             .font(.system(size: 13, design: .monospaced))
             .foregroundStyle(tint)
@@ -61,6 +66,10 @@ struct CommandTokenLine: View {
             .fixedSize(horizontal: false, vertical: true)
             .background(RoundedRectangle(cornerRadius: 3).fill(lit ? accent.opacity(0.28) : Color.clear))
             .contentShape(Rectangle())
+    }
+
+    private func isSelected(_ token: CommandDraft.Token) -> Bool {
+        (selectedRange ?? model.selectedTokenRange)?.overlaps(token.range) == true
     }
 
     private func tint(_ token: CommandDraft.Token) -> Color {

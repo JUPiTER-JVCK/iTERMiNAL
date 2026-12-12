@@ -8948,7 +8948,7 @@ func checkPanelOrder() {
     let menu = RailItem.pinnableByTitle
     check(menu.count == RailItem.pinnable.count && Set(menu) == Set(RailItem.pinnable),
           "the menu lists every item that can be pinned, once each")
-    check(menu.map(\.title) == ["#HEX", "Automations", "Browser", "btop", "Bytes", "Command Center", "Containers", "Data", "Environment", "Files", "HTTP Client", "Notes", "Skills", "superfile", "Tasks"],
+    check(menu.map(\.title) == ["#HEX", "Automations", "Browser", "btop", "Bytes", "Command Studio", "Containers", "Data", "Environment", "Files", "HTTP Client", "Notes", "Skills", "superfile", "Tasks"],
           "the \"···\" menu lists the panels by name")
     check(RailPins.decode(["tasks", "browser", "automations"]) == [.tasks, .browser, .automations],
           "pinned buttons keep the order they were pinned in, not the menu's")
@@ -20927,8 +20927,25 @@ func checkPathMark() {
     var tracker = ShellIntegration.CommandTracker()
     _ = tracker.handle(.commandStart, at: Date())
     check(tracker.handle(.path("/bin"), at: Date()) == nil && tracker.runningSince != nil, "PATH says nothing about a command's start or end")
+    let ended = Date()
+    let finish = ShellIntegration.Finished(exitCode: 7, seconds: 2)
+    let block = ShellIntegration.CommandBlock(signedLine: "echo fixture", finish: finish, at: ended)
+    check(block?.preview == "echo fixture" && block?.exitCode == 7 && block?.seconds == 2 && block?.finishedAt == ended,
+          "a live command block preserves the shell's preview and result")
+    check(ShellIntegration.CommandBlock(signedLine: " echo private", finish: finish, at: ended) == nil
+          && ShellIntegration.CommandBlock(signedLine: nil, finish: finish, at: ended) == nil
+          && ShellIntegration.CommandBlock(signedLine: "echo fixture", finish: .init(exitCode: 0, seconds: nil), at: ended) == nil,
+          "history omits private commands and incomplete shell boundaries")
 }
 checkPathMark()
+
+let logLesson = CommandSimulator.checkLogLesson("grep ERROR server.log")
+check(logLesson.passed && !logLesson.output.isEmpty && logLesson.output.allSatisfy { $0.contains(" ERROR ") },
+      "the Studio lesson grades the simulated log output")
+check(!CommandSimulator.checkLogLesson("grep INFO server.log").passed
+      && !CommandSimulator.checkLogLesson("grep ERROR server.log > copy.log").passed
+      && !CommandSimulator.checkLogLesson("grep ERROR server.log | head -1").passed,
+      "the lesson rejects the wrong output and commands that redirect or add stages")
 
 // TLS and DNS in the HTTP client (HTTP/X509Certificate.swift, ConnectionInspection.swift): certificates
 // made with openssl read back field by field, RFC 6125 name matching, notes on security headers that
@@ -21606,12 +21623,15 @@ func checkCommandMetadata() {
     check(X.explain("").issues.isEmpty && X.explain("   ").issues.isEmpty, "an empty line has no issues")
     check(issues("echo 'hi").contains("A quote is opened and never closed."), "an open quote")
     check(!issues("echo 'it'\\''s'").contains("A quote is opened and never closed."), "a closed one")
-    check(X.explain("ls |").issues.first == X.Issue(level: .danger, text: "The line ends with |, and nothing follows it."), "a line that ends at a pipe: \(issues("ls |"))")
+    check(X.explain("ls |").issues.first == X.Issue(level: .danger, text: "The line ends with |, and nothing follows it.", sourceRange: 3..<4, replacement: ""), "a line that ends at a pipe: \(issues("ls |"))")
     check(!issues("ls ;").contains { $0.hasPrefix("The line ends with") }, "a ; at the end is fine")
-    check(X.explain("grep -e").issues.contains(X.Issue(level: .danger, text: "-e needs a value.")), "a flag missing its value: \(issues("grep -e"))")
-    check(X.explain("ls -Z").issues.contains(X.Issue(level: .warn, text: "-Z is not a flag ls lists.")), "a flag the tool does not list: \(issues("ls -Z"))")
-    check(X.explain("nonesuch -x").issues.contains(X.Issue(level: .info, text: "nonesuch is not in the Command Center, so its flags cannot be checked.")), "a tool not in the table")
-    check(X.explain("cat {{file}}").issues.contains(X.Issue(level: .warn, text: "Fill in {{file}} before running.")), "a placeholder still to fill in")
+    check(X.explain("grep -e").issues.contains(X.Issue(level: .danger, text: "-e needs a value.", sourceRange: 5..<7)), "a flag missing its value: \(issues("grep -e"))")
+    check(X.explain("ls -Z").issues.contains(X.Issue(level: .warn, text: "-Z is not a flag ls lists.", sourceRange: 3..<5)), "a flag the tool does not list: \(issues("ls -Z"))")
+    check(X.explain("nonesuch -x").issues.contains(X.Issue(level: .info, text: "nonesuch is not in Command Studio, so its flags cannot be checked.", sourceRange: 0..<8)), "a tool not in the table")
+    check(X.explain("cat {{file}}").issues.contains(X.Issue(level: .warn, text: "Fill in {{file}} before running.", sourceRange: 4..<12)), "a placeholder still to fill in")
+    let unicodeDraft = "echo 😀 'unfinished"
+    check(X.explain(unicodeDraft).issues.first?.sourceRange == 8..<unicodeDraft.utf16.count,
+          "an open quote points to its UTF-16 range even after an emoji")
     check(X.explain("rm -rf x").issues.contains { $0.level == .danger && $0.text.hasPrefix("rm -rf deletes") }, "a note that is not just information is an issue")
     check(!X.explain("sed -i '' s/a/b/ f").issues.contains { $0.text.hasPrefix("sed -i '' edits") }, "an information note is not")
 
@@ -21838,7 +21858,7 @@ func checkCommandEdgeCases() {
           "the inner command is not assessed, and the line says so rather than looking clean")
 
     // A command the table does not know is said to be unknown, never read as if it were understood.
-    check(X.explain("nonesuch -x").issues.contains(X.Issue(level: .info, text: "nonesuch is not in the Command Center, so its flags cannot be checked.")),
+    check(X.explain("nonesuch -x").issues.contains(X.Issue(level: .info, text: "nonesuch is not in Command Studio, so its flags cannot be checked.", sourceRange: 0..<8)),
           "an unknown command is named as unknown")
 }
 checkCommandEdgeCases()

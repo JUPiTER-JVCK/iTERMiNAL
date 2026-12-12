@@ -1,7 +1,7 @@
 import SwiftUI
 import AppKit
 
-/// The Command Center page: programs on the left, and for the one chosen its flags
+/// Command Studio: programs on the left, and for the one chosen its flags
 /// and the commands people reach for.
 ///
 /// Typing in the search field narrows the list to the programs that match, best
@@ -13,12 +13,14 @@ struct CommandCenterView: View {
     @EnvironmentObject private var settings: AppSettings
     @EnvironmentObject private var workspace: WorkspaceStore
     @ObservedObject private var commandCenter = CommandCenterStore.shared
-    @StateObject private var workbench = WorkbenchModel()
+    @ObservedObject var workbench: WorkbenchModel
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.appThemeID) private var appThemeID
     @Environment(\.openSettings) private var openSettings
 
     @FocusState private var searchFocused: Bool
+    @State private var section = Section.reference
+    @State private var lessonAnswer = ""
     @State private var copiedKey: String?
     @State private var showAllExamples = false
     @State private var expandedSubcommands: Set<String> = []
@@ -35,6 +37,16 @@ struct CommandCenterView: View {
     private static let chevronColumn: CGFloat = 16
     private static let blueprintWidth: CGFloat = 380
     private static let detailTop = "command-center-detail-top"
+
+    private enum Section: String, CaseIterable {
+        case reference = "Reference"
+        case build = "Build"
+        case explain = "Explain"
+        case validate = "Validate"
+        case learn = "Learn"
+        case history = "History"
+        case saved = "Saved"
+    }
 
     /// Wide enough for the Blueprint to have a column. When not, the workbench offers it as a mode.
     private var showsBlueprint: Bool { width >= 880 }
@@ -56,41 +68,33 @@ struct CommandCenterView: View {
     private var page: some View {
         let theme = Theme.current(for: colorScheme, themeID: appThemeID)
         return VStack(alignment: .leading, spacing: 0) {
-            // Expanded, the workbench has the page to itself.
-            if !workbench.expanded {
-                askPanel(theme: theme)
-                HStack(spacing: 0) {
-                    programColumn(theme: theme)
-                        .frame(width: programWidth)
-                        .focusSection()
-                    FadedDivider(axis: .vertical)
-                    detail(theme: theme)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                        .focusSection()
-                    if showsBlueprint {
-                        FadedDivider(axis: .vertical)
-                        blueprintColumn(theme: theme)
-                    }
+            ViewThatFits(in: .horizontal) {
+                StudioSegments(title: "Command Studio view",
+                               options: Section.allCases.map { (value: $0, label: $0.rawValue) },
+                               selection: $section, theme: theme)
+                Picker("Command Studio view", selection: $section) {
+                    ForEach(Section.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                 }
-                FadedDivider()
+                .pickerStyle(.menu)
+                .labelsHidden()
             }
-            HStack(alignment: .top, spacing: 0) {
-                WorkbenchDock(model: workbench, theme: theme, accent: settings.accentColor,
-                              width: width - (workbench.expanded && showsBlueprint ? Self.blueprintWidth + 1 : 0),
-                              showsBlueprint: showsBlueprint, settled: settled) { text in
-                    workspace.insertIntoComposer(text)
-                }
-                // The Blueprint stays beside the workbench when the page above it is put away.
-                if workbench.expanded, showsBlueprint {
-                    FadedDivider(axis: .vertical)
-                    blueprintColumn(theme: theme)
-                }
-            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            FadedDivider()
+            sectionContent(theme: theme)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         // Before the sheet, which keeps the system's buttons.
         .buttonStyle(StudioButtonStyle(theme: theme))
         .onAppear {
+            searchFocused = section == .reference && !workbench.expanded
+        }
+        .onChange(of: section) { _, newSection in
+            searchFocused = newSection == .reference && !workbench.expanded
+        }
+        .onChange(of: commandCenter.referenceRequest) { _, _ in
+            workbench.expanded = false
+            section = .reference
             searchFocused = true
         }
         .task {
@@ -110,6 +114,72 @@ struct CommandCenterView: View {
             }
         )) {
             CommandCenterAskSheet(commandCenter: commandCenter)
+        }
+    }
+
+    @ViewBuilder
+    private func sectionContent(theme: Theme) -> some View {
+        switch section {
+        case .reference, .build:
+            let standaloneBuild = section == .build
+            let fillsPage = standaloneBuild || workbench.expanded
+            let showsSideBlueprint = !standaloneBuild && showsBlueprint
+            if !fillsPage {
+                askPanel(theme: theme)
+                HStack(spacing: 0) {
+                    programColumn(theme: theme)
+                        .frame(width: programWidth)
+                        .focusSection()
+                    FadedDivider(axis: .vertical)
+                    detail(theme: theme)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                        .focusSection()
+                    if showsSideBlueprint {
+                        FadedDivider(axis: .vertical)
+                        blueprintColumn(theme: theme)
+                    }
+                }
+                FadedDivider()
+            }
+            HStack(alignment: .top, spacing: 0) {
+                WorkbenchDock(model: workbench, theme: theme, accent: settings.accentColor,
+                              width: width - (fillsPage && showsSideBlueprint ? Self.blueprintWidth + 1 : 0),
+                              showsBlueprint: showsSideBlueprint, settled: settled,
+                              standaloneBuild: standaloneBuild, onInsert: workspace.insertIntoComposer)
+                if fillsPage, showsSideBlueprint {
+                    FadedDivider(axis: .vertical)
+                    blueprintColumn(theme: theme)
+                }
+            }
+        case .explain, .validate:
+            StudioCommandBar(model: workbench, theme: theme, collapsed: .constant(false),
+                             showsLayoutControls: false, onInsert: workspace.insertIntoComposer)
+                .padding(.top, 8)
+                .focusSection()
+            FadedDivider()
+            if section == .explain {
+                ScrollView {
+                    BlueprintPanel(model: workbench, theme: theme, accent: settings.accentColor)
+                        .padding(16)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .focusSection()
+            } else {
+                StudioValidation(model: workbench, theme: theme, accent: settings.accentColor)
+                    .focusSection()
+            }
+        case .learn:
+            StudioLearn(answer: $lessonAnswer, theme: theme)
+        case .history:
+            if let session = workspace.focusedSession {
+                StudioHistory(session: session, theme: theme)
+            } else {
+                Text("Focus a terminal to see its command history.")
+                    .foregroundStyle(theme.textSecondary)
+                    .padding(16)
+            }
+        case .saved:
+            SkillsView(studio: .init(draft: workbench.text, openReference: commandCenter.showReference))
         }
     }
 
@@ -260,7 +330,7 @@ struct CommandCenterView: View {
                 HStack(spacing: 8) {
                     Image(systemName: "sparkles")
                         .foregroundStyle(theme.textSecondary)
-                    Text(picks.isEmpty ? "The assistant found nothing in the Command Center that answers that." : "Picked by the assistant")
+                    Text(picks.isEmpty ? "The assistant found nothing in Command Studio that answers that." : "Picked by the assistant")
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(theme.textPrimary)
                     Spacer(minLength: 0)
@@ -904,7 +974,7 @@ private struct CommandCenterAskSheet: View {
             Text("Ask the assistant")
                 .font(.headline)
 
-            Text("It is given your question and the commands this Command Center found closest, and chooses among them. It is not asked to write a command. Nothing is sent until you press Ask.")
+            Text("It is given your question and the commands Command Studio found closest, and chooses among them. It is not asked to write a command. Nothing is sent until you press Ask.")
                 .font(.system(size: 11))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)

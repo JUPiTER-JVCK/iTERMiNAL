@@ -71,6 +71,9 @@ final class TerminalSession: ObservableObject, Identifiable {
     /// What the last command did, when this shell reports it (Settings →
     /// Terminal → Shell integration). Cleared when the next command starts.
     @Published private(set) var lastCommandResult: CommandResult?
+    /// The latest completed blocks from this live shell, newest first.
+    @Published private(set) var commandBlocks: [ShellIntegration.CommandBlock] = []
+    var reportsCommandHistory: Bool { shellIntegrationActive }
     /// The shell's PATH as its own hook last reported it, after its startup
     /// files — only from a zsh with shell integration, and only PATH.
     @Published private(set) var livePath: String?
@@ -92,6 +95,7 @@ final class TerminalSession: ObservableObject, Identifiable {
     /// program. Only this is what an automation's command pattern is matched
     /// against. Cleared when the prompt comes back.
     private var signedCommandLine: String?
+    private var pendingCommandLine: String?
     /// The kernel's last answer about this terminal's foreground group, reused
     /// between keystrokes rather than asked again for each one.
     private var lastForeground: ActiveProgram.ForegroundGroup?
@@ -500,13 +504,24 @@ final class TerminalSession: ObservableObject, Identifiable {
         // front changes.
         refreshActiveProgram()
         // A command is starting: whatever the last one did is no longer the news.
-        if case .commandStart = mark { lastCommandResult = nil }
+        if case .commandStart = mark {
+            lastCommandResult = nil
+            signedCommandLine = pendingCommandLine
+            pendingCommandLine = nil
+        }
         let now = Date()
         guard let finished = commandTracker.handle(mark, at: now) else {
-            if case .promptStart = mark { signedCommandLine = nil }
+            if case .promptStart = mark {
+                signedCommandLine = nil
+                pendingCommandLine = nil
+            }
             return
         }
         lastCommandResult = CommandResult(exitCode: finished.exitCode, seconds: finished.seconds, finishedAt: now)
+        if let block = ShellIntegration.CommandBlock(signedLine: signedCommandLine, finish: finished, at: now) {
+            commandBlocks.insert(block, at: 0)
+            if commandBlocks.count > ShellIntegration.CommandBlock.limit { commandBlocks.removeLast() }
+        }
         announceIfLong(finished)
         // The status and how long it took — never the command line, which
         // stays where a typed line stays.
@@ -532,7 +547,7 @@ final class TerminalSession: ObservableObject, Identifiable {
     /// anywhere a typed line is not.
     private func noteShellCommandLine(_ line: String) {
         programLine = line
-        signedCommandLine = line
+        pendingCommandLine = line
         if let label = EnteredLine.label(for: line) { lastCommand = label }
     }
 
@@ -781,6 +796,9 @@ final class TerminalSession: ObservableObject, Identifiable {
             launchError = nil
             shellIntegrationActive = configuration.shellIntegration
             commandTracker = ShellIntegration.CommandTracker()
+            signedCommandLine = nil
+            pendingCommandLine = nil
+            commandBlocks = []
             lastCommandResult = nil
             // Before ssh connects, so macOS has its question up — if it still
             // has one to ask — rather than refusing the connection unasked.

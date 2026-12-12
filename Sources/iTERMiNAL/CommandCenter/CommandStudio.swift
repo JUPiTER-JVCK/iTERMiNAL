@@ -9,6 +9,7 @@ struct StudioCommandBar: View {
     @Binding var collapsed: Bool
     /// Too narrow for the word beside the arrow.
     var narrow = false
+    var showsLayoutControls = true
     let onInsert: (String) -> Void
 
     @State private var copied = false
@@ -17,24 +18,7 @@ struct StudioCommandBar: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Button {
-                collapsed.toggle()
-                if collapsed { model.expanded = false }
-            } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: collapsed ? "chevron.right" : "chevron.down")
-                        .font(.system(size: 9, weight: .semibold))
-                        .frame(width: 10)
-                    if !narrow { Text("Workbench").font(.system(size: 12, weight: .semibold)) }
-                }
-                .foregroundStyle(theme.textPrimary)
-                .frame(width: narrow ? 18 : 100, height: 24, alignment: .leading)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .help(collapsed ? "Open the workbench" : "Close the workbench")
-            .accessibilityLabel("Workbench")
-            .accessibilityValue(collapsed ? "closed" : "open")
+            if showsLayoutControls { collapseButton }
             // Between the label and the field, so it clears what is typed. Its room is kept when
             // there is nothing to clear, so the field does not move as you type.
             Button {
@@ -58,7 +42,7 @@ struct StudioCommandBar: View {
                 .onSubmit { onInsert(model.text) }
                 // The field takes Escape for itself, so the dock never hears it from here.
                 .onKeyPress(.escape) {
-                    guard model.expanded else { return .ignored }
+                    guard showsLayoutControls, model.expanded else { return .ignored }
                     model.expanded = false
                     return .handled
                 }
@@ -68,7 +52,7 @@ struct StudioCommandBar: View {
                 .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(theme.background))
                 .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(theme.surfaceBorder))
             // Closed, the pane headers that carry these are out of sight.
-            if collapsed, !isEmpty {
+            if showsLayoutControls, collapsed, !isEmpty {
                 VStack(alignment: .leading, spacing: 2) {
                     StudioRisk(model: model, theme: theme)
                     StudioCheck(model: model, theme: theme)
@@ -82,6 +66,27 @@ struct StudioCommandBar: View {
         .padding(.horizontal, 16)
         .padding(.top, 2)
         .padding(.bottom, 10)
+    }
+
+    private var collapseButton: some View {
+        Button {
+            collapsed.toggle()
+            if collapsed { model.expanded = false }
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: collapsed ? "chevron.right" : "chevron.down")
+                    .font(.system(size: 9, weight: .semibold))
+                    .frame(width: 10)
+                if !narrow { Text("Workbench").font(.system(size: 12, weight: .semibold)) }
+            }
+            .foregroundStyle(theme.textPrimary)
+            .frame(width: narrow ? 18 : 100, height: 24, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(collapsed ? "Open the workbench" : "Close the workbench")
+        .accessibilityLabel("Workbench")
+        .accessibilityValue(collapsed ? "closed" : "open")
     }
 
     /// Copy, Insert and Expand, drawn as the window bar's buttons are.
@@ -99,11 +104,13 @@ struct StudioCommandBar: View {
                           help: "Insert into the composer's input. It is not run.",
                           isActive: false) { onInsert(model.text) }
                 .disabled(isEmpty)
-            BarIconButton(icon: model.expanded ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
-                          help: model.expanded ? "Shrink the workbench back to the bottom of the page" : "Fill the page with the workbench",
-                          isActive: model.expanded) {
-                if !model.expanded { collapsed = false }
-                model.expanded.toggle()
+            if showsLayoutControls {
+                BarIconButton(icon: model.expanded ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
+                              help: model.expanded ? "Shrink the workbench back to the bottom of the page" : "Fill the page with the workbench",
+                              isActive: model.expanded) {
+                    if !model.expanded { collapsed = false }
+                    model.expanded.toggle()
+                }
             }
         }
     }
