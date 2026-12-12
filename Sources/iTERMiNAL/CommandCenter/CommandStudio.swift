@@ -119,11 +119,13 @@ struct StudioRisk: View {
             let level = model.draft.risk.level
             let tint: Color = level == .destructive ? .red : (level == .careful ? .orange : theme.textSecondary)
             let reasons = model.draft.risk.reasons.map(\.text)
-            Text(words)
+            let effects = model.draft.effects
+            let labels = effects.summary.isEmpty ? words : effects.summary
+            Text(labels)
                 .foregroundStyle(tint)
                 .lineLimit(1)
                 .help(reasons.isEmpty ? "Read from the text of the command. It is not a promise that the command is harmless." : reasons.joined(separator: "\n"))
-                .accessibilityLabel("Risk: \(words)")
+                .accessibilityLabel("Command risk. \(words). \(effects.summary)")
         }
     }
 }
