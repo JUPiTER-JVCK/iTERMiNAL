@@ -538,6 +538,9 @@ final class WorkspaceStore: ObservableObject {
     }
 
     private var pendingSave: DispatchWorkItem?
+    private var usesTemporaryLayout = false
+    private var protectsUnreadableState = false
+    @Published private(set) var stateSaveIssue: String?
 
     private let stateURL: URL = {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -547,11 +550,13 @@ final class WorkspaceStore: ObservableObject {
     }()
 
     private init() {
-        if !(AppSettings.shared.restoreSession && restore()) {
+        usesTemporaryLayout = !AppSettings.shared.restoreSession
+        if usesTemporaryLayout {
+            stateSaveIssue = "This launch uses temporary spaces. Your previous spaces are preserved. Export this layout to keep it."
+            bootstrap()
+        } else if !restore() {
             bootstrap()
         }
-        // Covers the launch that skipped restore entirely: Recents is empty,
-        // so every transcript on disk is orphaned.
         pruneOrphanedTranscripts()
         pruneOrphanedHTTPHistory()
     }
@@ -1077,36 +1082,31 @@ final class WorkspaceStore: ObservableObject {
         scheduleSave()
     }
 
-    /// Drops transcripts with no Recents entry left to belong to.
-    ///
-    /// Closing a session prunes as it goes, but that is not the only way the
-    /// list changes: importing an archive replaces it wholesale, and a launch
-    /// that skips restore starts from an empty one. Without a sweep on those
-    /// paths, transcripts for entries the user can no longer see would sit on
-    /// disk indefinitely — which for terminal output is the one outcome worth
-    /// designing against.
+    private var canPruneSavedData: Bool {
+        !usesTemporaryLayout && !protectsUnreadableState &&
+            !UnreadableState.isKept(in: stateURL.deletingLastPathComponent())
+    }
+
+    /// A temporary layout or recovery checkpoint may still refer to these files.
     func pruneOrphanedTranscripts() {
-        guard !unreadableStateIsKept else { return }
+        guard canPruneSavedData else { return }
         TranscriptStore.pruneAll(keeping: Set(recentSessions.map(\.id)))
     }
 
-    /// HTTP history is keyed by pane, and a pane that no longer exists can't
-    /// be reached to read or clear it. Sweeps on launch and after an import —
-    /// the two points where the set of panes changes wholesale. Built from
-    /// the panes in the layout rather than `allHTTPClients()`, which would
-    /// instantiate the side panel's lazy model just to read its ID.
     func pruneOrphanedHTTPHistory() {
-        guard !unreadableStateIsKept else { return }
+        guard canPruneSavedData else { return }
         var live = Set(workspaces.flatMap { $0.tabs.flatMap { $0.root.allHTTPClients() } }.map(\.id))
         live.insert(HTTPClientModel.sidePanelHistoryID)
         HTTPHistoryStore.pruneAll(keeping: live)
-        // A pane's draft is as unreachable as its history once the pane is gone.
         HTTPDraftStore.pruneAll(keeping: live)
     }
 
     func clearRecents() {
+        let clearedIDs = recentSessions.map(\.id)
         recentSessions.removeAll()
-        TranscriptStore.pruneAll(keeping: [])
+        if canPruneSavedData {
+            clearedIDs.forEach { TranscriptStore.remove(for: $0) }
+        }
         scheduleSave()
     }
 
@@ -1159,8 +1159,7 @@ final class WorkspaceStore: ObservableObject {
         if recentSessions.count > Self.maxRecentSessions {
             recentSessions.removeLast(recentSessions.count - Self.maxRecentSessions)
         }
-        // An entry pushed off the end takes its transcript with it.
-        TranscriptStore.pruneAll(keeping: Set(recentSessions.map(\.id)))
+        pruneOrphanedTranscripts()
     }
 
     func closeTab(_ tab: WorkspaceTab) {
@@ -2177,6 +2176,7 @@ final class WorkspaceStore: ObservableObject {
     /// for exporting a portable snapshot.
     func currentSnapshot() -> AppStateSnapshot {
         AppStateSnapshot(
+            schemaVersion: AppStateSnapshot.currentVersion,
             workspaces: workspaces.map { $0.snapshot() },
             selectedTabID: selectedTabID,
             recents: recentSessions,
@@ -2273,14 +2273,41 @@ final class WorkspaceStore: ObservableObject {
         }
     }
 
-    /// Replaces every workspace with the contents of a snapshot, shutting down
-    /// the processes that belonged to the outgoing layout.
-    ///
-    /// This is the Import path and it is destructive by design — the user
-    /// clicked a button and the sheet says so. Nothing else in the app calls
-    /// it, and nothing should: the sibling that existed for a background sync
-    /// to apply a remote layout went away with CloudKit, along with the
-    /// live-session guard it needed to avoid killing shells mid-build.
+    /// Checkpoint the previous layout and stage the imported state before
+    /// replacing live sessions or preferences. Recovery files also pin history.
+    func prepareSnapshotImport(_ snapshot: AppStateSnapshot) throws {
+        try snapshot.validateVersion()
+        guard !protectsUnreadableState else {
+            throw CocoaError(.fileWriteNoPermission, userInfo: [
+                NSLocalizedDescriptionKey: "Import would replace an unreadable workspace state. Move the original state file to a recovery location and relaunch first."
+            ])
+        }
+        let previous: Data?
+        if usesTemporaryLayout {
+            do {
+                let savedData = try Data(contentsOf: stateURL)
+                try JSONDecoder().decode(AppStateSnapshot.self, from: savedData).validateVersion()
+                previous = savedData
+            } catch let error as CocoaError where error.code == .fileReadNoSuchFile || error.code == .fileNoSuchFile {
+                previous = nil
+            }
+        } else {
+            previous = try encodedState(currentSnapshot())
+        }
+        if let previous {
+            let backup = stateURL.deletingLastPathComponent().appendingPathComponent(
+                "\(UnreadableState.beforeImportPrefix)\(UUID().uuidString).json"
+            )
+            try previous.write(to: backup, options: .atomic)
+        }
+        var imported = snapshot
+        imported.schemaVersion = AppStateSnapshot.currentVersion
+        try encodedState(imported).write(to: stateURL, options: .atomic)
+        usesTemporaryLayout = false
+        stateSaveIssue = nil
+    }
+
+    /// Replaces the live layout after the import checkpoint has been saved.
     func applySnapshot(_ snapshot: AppStateSnapshot) {
         terminateAllSessions()
         // Notes are not in a snapshot and not tied to a space, so an import
@@ -2294,8 +2321,6 @@ final class WorkspaceStore: ObservableObject {
         // password. The state file is written again either way: below, or by
         // the new tab `bootstrap` opens.
         recentSessions = Self.vetted(snapshot.recents ?? []).recents
-        pruneOrphanedTranscripts()
-        pruneOrphanedHTTPHistory()
         if workspaces.isEmpty {
             bootstrap()
             return
@@ -2309,46 +2334,50 @@ final class WorkspaceStore: ObservableObject {
         saveNow()
     }
 
+    private func encodedState(_ snapshot: AppStateSnapshot) throws -> Data {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        return try encoder.encode(snapshot)
+    }
+
     func saveNow() {
-        // A queued debounced save is redundant once we save here, and letting
-        // it fire later is worse than redundant during an import: adopting a
-        // snapshot rebuilds the dock, each dock session calls scheduleSave,
-        // and that work item lands a second later on top of what was just
-        // written.
         pendingSave?.cancel()
         pendingSave = nil
-        let snapshot = currentSnapshot()
+        guard !usesTemporaryLayout, !protectsUnreadableState else { return }
         do {
-            let encoder = JSONEncoder()
-            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-            let data = try encoder.encode(snapshot)
-            try data.write(to: stateURL, options: .atomic)
+            try encodedState(currentSnapshot()).write(to: stateURL, options: .atomic)
+            stateSaveIssue = nil
         } catch {
-            NSLog("Failed to save workspace state: \(error.localizedDescription)")
+            stateSaveIssue = "Couldn’t save workspace state: \(error.localizedDescription)"
+            NSLog("%@", stateSaveIssue ?? "")
         }
     }
 
     private func restore() -> Bool {
-        // No file is a first launch. One that is there but cannot be read, or
-        // will not decode — a newer build's, say — is kept rather than saved
-        // over by the new layout that follows: see `UnreadableState`.
-        guard FileManager.default.fileExists(atPath: stateURL.path) else { return false }
-        guard let data = try? Data(contentsOf: stateURL),
-              let snapshot = try? JSONDecoder().decode(AppStateSnapshot.self, from: data) else {
-            keepUnreadableState()
+        let snapshot: AppStateSnapshot
+        do {
+            let data = try Data(contentsOf: stateURL)
+            snapshot = try JSONDecoder().decode(AppStateSnapshot.self, from: data)
+            try snapshot.validateVersion()
+        } catch let error as CocoaError where error.code == .fileReadNoSuchFile || error.code == .fileNoSuchFile {
+            return false
+        } catch {
+            protectsUnreadableState = true
+            stateSaveIssue = "The saved workspace state could not be read. Its files are preserved and workspace autosave is paused. \(error.localizedDescription)"
             return false
         }
-        guard !snapshot.workspaces.isEmpty else { return false }
 
         workspaces = snapshot.workspaces.map { Workspace(snapshot: $0) }
         let recents = Self.vetted(snapshot.recents ?? [])
         recentSessions = recents.recents
-        // The file still holds the old titles until it is next written.
         if recents.renamed { scheduleSave() }
-        pruneOrphanedTranscripts()
-        let allTabs = workspaces.flatMap(\.tabs)
-        guard !allTabs.isEmpty else { return false }
+        guard !workspaces.isEmpty else {
+            protectsUnreadableState = true
+            stateSaveIssue = "The saved layout has no spaces. Its files are preserved and workspace autosave is paused."
+            return false
+        }
 
+        let allTabs = workspaces.flatMap(\.tabs)
         let restoredSelection = snapshot.selectedTabID.flatMap { id in
             allTabs.first { $0.id == id }?.id
         }
@@ -2356,23 +2385,6 @@ final class WorkspaceStore: ObservableObject {
         focusedSessionID = selectedTab?.root.firstTerminal()?.id
         applyPanelSnapshot(snapshot.panels)
         return true
-    }
-
-    /// Moves a state file this build cannot read out of the way of the save
-    /// that follows a fresh start, keeping it beside where it was.
-    private func keepUnreadableState() {
-        if let kept = UnreadableState.keep(stateURL) {
-            NSLog("Workspace state could not be read by this build; kept it as \(kept.lastPathComponent) and started a new layout.")
-        } else {
-            NSLog("Workspace state could not be read by this build, and could not be moved aside; the new layout will replace it.")
-        }
-    }
-
-    /// Whether a layout this build could not read is kept beside the state
-    /// file. While one is, transcripts and HTTP history are not pruned: they
-    /// may be that layout's.
-    private var unreadableStateIsKept: Bool {
-        UnreadableState.isKept(in: stateURL.deletingLastPathComponent())
     }
 
     func terminateAllSessions() {

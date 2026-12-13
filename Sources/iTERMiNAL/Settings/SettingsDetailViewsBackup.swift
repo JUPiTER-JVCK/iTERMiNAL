@@ -37,10 +37,12 @@ struct BackupSettingsView: View {
                     // the current one.
                     Button("Save Now") {
                         LocalStateStore.flush()
-                        savedMessage = "Saved to disk."
+                        savedMessage = store.stateSaveIssue == nil ? "Saved to disk." : nil
                     }
                 }
-                if let savedMessage {
+                if let problem = store.stateSaveIssue {
+                    Text(problem).foregroundStyle(.orange)
+                } else if let savedMessage {
                     Text(savedMessage)
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
@@ -56,7 +58,7 @@ struct BackupSettingsView: View {
                         WorkspaceArchiveIO.promptImport(store: store, settings: settings)
                     }
                 }
-                Text("A snapshot carries your spaces, tabs, split layout, and preferences — but no secrets. Importing replaces the current layout and closes the shells running under it.")
+                Text("A snapshot carries your spaces, tabs, split layout, and preferences — but no secrets. Importing keeps a recovery copy of the previous layout, then closes its running shells and opens the imported spaces.")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
