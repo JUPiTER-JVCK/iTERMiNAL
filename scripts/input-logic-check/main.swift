@@ -6270,6 +6270,54 @@ func checkModelsALocalServerOffers() {
 }
 checkModelsALocalServerOffers()
 
+// MARK: AI request review and wire format
+
+func checkAssistantRequestReview() throws {
+    let route = try AssistantRoute(baseURL: " HTTPS://api.anthropic.com:443/v1/chat/completions/ ", model: "  chosen-model ")
+    check(route.endpoint.baseURL.absoluteString == "https://api.anthropic.com/v1", "normalizes the review destination")
+    check(route.endpoint.chatURL.absoluteString == "https://api.anthropic.com/v1/chat/completions", "uses the reviewed chat path")
+    check(route.endpoint.modelsURL.absoluteString == "https://api.anthropic.com/v1/models", "uses the corresponding models path")
+    let loopback = try AssistantEndpoint("http://[::1]:11434/v1")
+    check(loopback.isLoopback && loopback.modelsURL.absoluteString == "http://[::1]:11434/v1/models", "bracketed IPv6 stays loopback")
+
+    for address in ["/v1", "ftp://localhost/v1", "https://user:secret@example.test/v1",
+                    "https://example.test/v1?token=secret", "https://example.test/v1#fragment"] {
+        check((try? AssistantEndpoint(address)) == nil, "rejects a destination with unsupported components")
+    }
+
+    let prepared = try AssistantRequest(route: route, messages: [
+        .init(role: "system", content: "Authorization: Bearer secret-value"),
+        .init(role: "user", content: "prior private message"),
+        .init(role: "assistant", content: "prior response"),
+        .init(role: "user", content: "\u{001B}[31mNeed help\u{001B}[0m"),
+    ], temperature: 0)
+    let approved = try prepared.excludingMessages(at: [1, 2])
+    let outgoing = approved.urlRequest(apiKey: "fixture-key")
+    let body = try JSONSerialization.jsonObject(with: outgoing.httpBody ?? Data()) as? [String: Any]
+    let messages = body?["messages"] as? [[String: String]]
+
+    check(approved.messages.map(\.content) == ["Authorization: [redacted]", "Need help"], "review shows masked text and the included turns")
+    check(messages?.compactMap { $0["content"] } == approved.messages.map(\.content), "wire messages match the approved preview")
+    check(outgoing.httpMethod == "POST" && outgoing.url == route.endpoint.chatURL, "wire route matches the reviewed destination")
+    check(outgoing.httpBody == approved.body && body?["model"] as? String == route.model, "dispatch uses the prepared bytes and model")
+    check(body?["temperature"] == nil && approved.temperature == nil, "keeps the provider's temperature behavior")
+    check(outgoing.value(forHTTPHeaderField: "Authorization") == "Bearer fixture-key" &&
+          !String(decoding: approved.body, as: UTF8.self).contains("fixture-key"), "credential goes only in its transport header")
+    check(approved.estimatedInputTokens < prepared.estimatedInputTokens, "estimate follows approved context")
+
+    let usage = try AssistantCompletion(data: Data(#"{"choices":[{"message":{"content":" answer "}}],"usage":{"prompt_tokens":5,"completion_tokens":2}}"#.utf8))
+    let missingUsage = try AssistantCompletion(data: Data(#"{"choices":[{"message":{"content":"answer"}}]}"#.utf8))
+    let incompatibleUsage = try AssistantCompletion(data: Data(#"{"choices":[{"message":{"content":"answer"}}],"usage":{"prompt_tokens":"unknown"}}"#.utf8))
+    check(usage.text == "answer" && usage.usage == .init(inputTokens: 5, outputTokens: 2), "reads actual tokens when available")
+    check(missingUsage.usage == nil && incompatibleUsage.usage == nil, "handles compatible responses without known usage")
+}
+
+do {
+    try checkAssistantRequestReview()
+} catch {
+    check(false, "assistant request review fixtures failed: \(error)")
+}
+
 // MARK: Bundled tools on PATH
 
 func checkBundledToolsOnPATH() {

@@ -620,8 +620,9 @@ struct ComposerBar: View {
         // What the terminal shows before the command, so an error already on
         // screen is not taken for this command's. Only if an offer could be
         // made at all.
-        let watching = settings.assistantOfferErrorHelp && ai.assistantIsConfigured()
         let target = store.composerDestinationSession
+        let workspaceID = store.assistantWorkspace(for: target?.id)?.id
+        let watching = settings.assistantOfferErrorHelp && ai.assistantIsConfigured(workspaceID: workspaceID, store: store)
         let baseline = watching ? (target?.captureScrollback(maxBytes: CommandOutcomeWatcher.captureBytes) ?? "") : ""
         // The composer's own shell prints into the transcript, so a command
         // sent to it brings a retracted one back. Another terminal prints in
@@ -637,7 +638,9 @@ struct ComposerBar: View {
         draft = ""
         if watching, let session = target ?? store.composerSession {
             outcome.start(session: session, command: command, baseline: baseline) { found in
-                withAnimation(Motion.banner) { ai.offer(found) }
+                var offer = found
+                offer.workspaceID = workspaceID
+                withAnimation(Motion.banner) { ai.offer(offer) }
             }
         }
     }
@@ -695,7 +698,10 @@ struct ComposerBar: View {
         guard let request = store.composerHelpPending else { return }
         store.composerHelpHandled = request.id
         withAnimation(Motion.banner) {
-            ai.requestHelp(request.kind, offer: nil, selection: request.selection, store: store, settings: settings)
+            ai.requestHelp(
+                request.kind, offer: nil, selection: request.selection, originatingWorkspaceID: request.workspaceID,
+                originatingSessionID: request.sessionID, store: store, settings: settings
+            )
         }
     }
 

@@ -27,9 +27,9 @@ final class CommandCenterStore: ObservableObject {
     enum AskState: Equatable {
         case idle
         /// Choosing which entries to offer it.
-        case preparing
+        case preparing(UUID)
         /// Waiting for the person to say yes to exactly this.
-        case confirming(CommandCenterAskRequest)
+        case confirming(CommandCenterAskRequest, workspaceID: UUID)
         case asking(question: String)
         case answered(question: String, picks: [CommandCenterAskRequest.Candidate])
         /// No assistant is set up, which is a thing to fix and not an error.
@@ -228,18 +228,26 @@ final class CommandCenterStore: ObservableObject {
     ///
     /// Whether an assistant is set up is looked up here, once, and not as the page
     /// is drawn: it reads the Keychain.
-    func beginAsk(baseURL: String) {
+    @MainActor
+    func beginAsk(workspaceID: UUID?) {
         guard isSearching else { return }
         switch ask {
         case .preparing, .asking: return
         default: break
         }
-        guard AssistantServiceProvider.current.isConfigured else {
-            ask = .notConfigured
+        guard let workspaceID else {
+            ask = .failed(AssistantError.workspaceUnavailable.localizedDescription)
             return
         }
+        let service = AssistantServiceProvider.service(for: workspaceID)
+        if let issue = service.configurationIssue {
+            setConfigurationIssue(issue)
+            return
+        }
+        guard let baseURL = try? service.endpoint().baseURL.absoluteString else { return }
         let question = trimmedQuery
-        ask = .preparing
+        let attempt = UUID()
+        ask = .preparing(attempt)
         let index = self.index
         let library = self.library
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
@@ -252,9 +260,9 @@ final class CommandCenterStore: ObservableObject {
                 return (program.name, example.description, example.command)
             }
             DispatchQueue.main.async {
-                guard let self, case .preparing = self.ask, self.trimmedQuery == question else { return }
+                guard let self, case .preparing(attempt) = self.ask, self.trimmedQuery == question else { return }
                 if let request = CommandCenterAskRequest.make(question: question, candidates: entries, baseURL: baseURL) {
-                    self.ask = .confirming(request)
+                    self.ask = .confirming(request, workspaceID: workspaceID)
                 } else {
                     self.ask = .failed("Nothing in Command Studio comes close to that, so there is nothing for the assistant to choose from.")
                 }
@@ -263,11 +271,12 @@ final class CommandCenterStore: ObservableObject {
     }
 
     /// Sends what `beginAsk` prepared, now that the person has seen it.
+    @MainActor
     func confirmAsk() {
-        guard case .confirming(let request) = ask else { return }
-        let service = AssistantServiceProvider.current
-        guard service.isConfigured else {
-            ask = .notConfigured
+        guard case .confirming(let request, let workspaceID) = ask else { return }
+        let service = AssistantServiceProvider.service(for: workspaceID)
+        if let issue = service.configurationIssue {
+            setConfigurationIssue(issue)
             return
         }
         ask = .asking(question: request.question)
@@ -297,6 +306,14 @@ final class CommandCenterStore: ObservableObject {
     }
 
     /// Stops asking, or drops the answer, and goes back to the search.
+    private func setConfigurationIssue(_ issue: any Error) {
+        if case AssistantError.notConfigured = issue {
+            ask = .notConfigured
+        } else {
+            ask = .failed(issue.localizedDescription)
+        }
+    }
+
     func cancelAsk() {
         askTask?.cancel()
         askTask = nil

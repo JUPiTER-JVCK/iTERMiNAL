@@ -1,12 +1,22 @@
 import Foundation
 
-/// Picks the active `AssistantService` the way Settings chooses a sync engine:
-/// configured OpenAI-compatible client, otherwise the null seam.
 enum AssistantServiceProvider {
-    /// Shared OpenAI-compatible client; reads live settings and keychain.
-    static let openAICompatible = OpenAICompatibleAssistant()
-
-    static var current: AssistantService {
-        openAICompatible.isConfigured ? openAICompatible : NullAssistantService.shared
+    @MainActor
+    static func service(for workspaceID: UUID?, in store: WorkspaceStore = .shared) -> OpenAICompatibleAssistant {
+        let settings = AppSettings.shared
+        return OpenAICompatibleAssistant(scope: { access in
+            guard let workspace = store.workspaces.first(where: { $0.id == workspaceID }) else { return nil }
+            return access.localOnly ? "\(workspace.name) · Local-only AI" : workspace.name
+        }, recordUsage: { usage in
+            if let workspaceID { settings.assistantLastUsage[workspaceID] = usage }
+        }) {
+            guard let workspaceID, store.workspaces.contains(where: { $0.id == workspaceID }) else {
+                throw AssistantError.workspaceUnavailable
+            }
+            if let policy = try settings.assistantWorkspacePolicy(for: workspaceID) {
+                return try policy.access()
+            }
+            return try AssistantAccess(baseURL: settings.assistantBaseURL, model: settings.assistantModel)
+        }
     }
 }

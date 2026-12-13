@@ -17,17 +17,12 @@ enum LocalModels {
     /// `{base}/models` for a base URL on this Mac, or nil for anything else.
     static func listURL(baseURL: String) -> URL? {
         let trimmed = baseURL.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard var components = URLComponents(string: trimmed),
-              let scheme = components.scheme?.lowercased(), scheme == "http" || scheme == "https",
-              let host = components.host?.trimmingCharacters(in: CharacterSet(charactersIn: "[]")),
-              AssistantDestination.isLoopback(host: host),
-              components.user == nil, components.password == nil else { return nil }
-        var path = components.path
-        while path.hasSuffix("/") { path.removeLast() }
-        components.path = path + "/models"
+        guard var components = URLComponents(string: trimmed) else { return nil }
         components.query = nil
         components.fragment = nil
-        return components.url
+        guard let address = components.string,
+              let endpoint = try? AssistantEndpoint(address), endpoint.isLoopback else { return nil }
+        return endpoint.modelsURL
     }
 
     /// The model names in a reply, in the shape OpenAI-compatible servers and

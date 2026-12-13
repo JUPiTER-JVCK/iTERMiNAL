@@ -477,7 +477,8 @@ final class PageExtractionModel: ObservableObject {
 
     /// Opens the sheet that says what would be sent and where. Nothing is sent
     /// until the person presses Ask there.
-    func proposeAsk(settings: AppSettings, question: String? = nil) {
+    @MainActor
+    func proposeAsk(question: String? = nil) {
         guard let page = extraction?.page, assistant.phase != .asking else { return }
         // The addresses the page itself names: an answer's cells are addresses to
         // act on only if they are among these.
@@ -485,17 +486,22 @@ final class PageExtractionModel: ObservableObject {
         for table in [page.links, page.images, page.media, page.files, page.feeds, page.resources] {
             for row in table.rows { if let url = row.url { known.insert(url) } }
         }
-        askProposal = AskProposal(page: page, known: known, question: question ?? assistant.asked)
+        let workspaceID = WorkspaceStore.shared.assistantWorkspace(for: self)?.id
+        askProposal = AskProposal(page: page, known: known, question: question ?? assistant.asked, workspaceID: workspaceID)
     }
 
     /// Sends what the sheet showed: built again here from the same page and the
     /// same settings, so it is the same text.
+    @MainActor
     func confirmAsk(question: String) {
-        guard let proposal = askProposal,
-              let request = AIExtractionRequest.make(question: question, page: proposal.page, baseURL: AppSettings.shared.assistantBaseURL)
+        guard let proposal = askProposal else { return }
+        let service = AssistantServiceProvider.service(for: proposal.workspaceID)
+        guard let request = AIExtractionRequest.make(
+            question: question, page: proposal.page, baseURL: (try? service.endpoint().baseURL.absoluteString) ?? ""
+        )
         else { return }
         askProposal = nil
-        assistant.ask(request, known: proposal.known)
+        assistant.ask(request, known: proposal.known, workspaceID: proposal.workspaceID)
         select(.ask)
     }
 

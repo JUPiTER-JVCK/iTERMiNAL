@@ -121,7 +121,7 @@ struct ConsentPrompt: View {
                 .fixedSize(horizontal: false, vertical: true)
 
             HStack(spacing: 8) {
-                ChipButton(title: "Send", theme: theme, action: onSend)
+                ChipButton(title: "Review Request", theme: theme, action: onSend)
                 ChipButton(title: "Cancel", theme: theme, action: onCancel)
                 Button(showing ? "Hide what will be sent" : "Show what will be sent") { showing.toggle() }
                     .buttonStyle(.plain)

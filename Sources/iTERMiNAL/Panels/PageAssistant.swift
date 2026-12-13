@@ -11,6 +11,7 @@ struct AskProposal: Identifiable {
     /// be acted on as.
     var known: Set<String>
     var question: String
+    let workspaceID: UUID?
 }
 
 /// The assistant's answer about a page, and the asking of it.
@@ -49,13 +50,14 @@ final class PageAssistant: ObservableObject {
     }
 
     /// Sends `request` — which the person has seen, whole — and reads the reply.
-    func ask(_ request: AIExtractionRequest, known: Set<String>) {
+    @MainActor
+    func ask(_ request: AIExtractionRequest, known: Set<String>, workspaceID: UUID?) {
         task?.cancel()
         generation += 1
         let mine = generation
-        let service = AssistantServiceProvider.current
-        guard service.isConfigured else {
-            phase = .failed("The AI assistant isn't set up yet. Add a provider in Settings → AI.")
+        let service = AssistantServiceProvider.service(for: workspaceID)
+        if let issue = service.configurationIssue {
+            phase = .failed(issue.localizedDescription)
             return
         }
         asked = request.question
