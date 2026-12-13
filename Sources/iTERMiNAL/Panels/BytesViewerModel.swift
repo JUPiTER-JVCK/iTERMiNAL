@@ -290,8 +290,9 @@ final class BytesViewerModel: ObservableObject {
     /// The file the open one is compared with, byte for byte.
     @Published private(set) var compareURL: URL?
     @Published private(set) var comparison: CompareState = .idle
-    private var compareSource: FileByteSource?
+    private(set) var compareSource: FileByteSource?
     private var compareCancellation: ParseCancellation?
+    private var comparedOffset: Int64?
 
     // MARK: Bookmarks
 
@@ -315,6 +316,12 @@ final class BytesViewerModel: ObservableObject {
 
     @Published private(set) var selectionHashes: SelectionHashes?
     @Published private(set) var isHashing = false
+    @Published private(set) var wholeFileSHA256: String?
+    @Published private(set) var isHashingFile = false
+    private var fileHashCancellation: ParseCancellation?
+    @Published private(set) var evidence: EvidenceManifest?
+    @Published private(set) var evidencePackageURL: URL?
+    @Published private(set) var evidenceSignature: EvidenceSignature?
     /// The most bytes hashed at once: they are read into memory to be hashed.
     static let hashLimit: Int64 = 64 << 20
 
@@ -346,7 +353,7 @@ final class BytesViewerModel: ObservableObject {
     // MARK: Reading the state
 
     var hasFile: Bool { buffer != nil }
-    var fileName: String { fileURL?.lastPathComponent ?? "" }
+    var fileName: String { evidence?.record.name ?? fileURL?.lastPathComponent ?? "" }
     var length: Int64 { buffer?.length ?? 0 }
 
     /// The base the grid writes its cells in.
@@ -370,39 +377,72 @@ final class BytesViewerModel: ObservableObject {
     /// Shows `url`, or says why it cannot be shown. A file that is refused leaves
     /// the one that is open as it was.
     func open(url: URL) {
+        if EvidencePackage.containingPackage(url) != nil {
+            notice = "Open the evidence folder through the Evidence menu."
+            return
+        }
         switch FileByteSource.opening(path: url.path) {
-        case .success(let source):
-            isWritable = false
-            let writeRefusal = ByteFileSaver.captureWriteRefusal(source) ?? Self.writeRefusal(url)
-            buffer = ByteEditBuffer(source: source)
-            fileURL = url
-            refusal = nil
-            notice = nil
-            savedNote = nil
-            goToText = ""
-            readOnlyReason = writeRefusal
-            isWritable = readOnlyReason == nil
-            typing = ByteTyping()
-            typing.mode = editMode
-            typingCursor = nil
-            reparseWork?.cancel()
-            cancelFind()
-            findStatus = nil
-            lastMatch = nil
-            selection = ByteSelection(at: 0)
-            reveal = BytesRevealRequest(offset: 0, centered: false)
-            startStructure(source)
-            openedSource = source
-            resetPasses()
-            bookmarks = bookmarkStore.bookmarks(for: ByteBookmarks.fileKey(url))
-            selectionHashes = nil
-            startPassesForMode()
-        case .failure(let why):
-            refusal = BytesRefusal(name: url.lastPathComponent, why: why)
+        case .success(let source): show(source, url: url)
+        case .failure(let why): refusal = BytesRefusal(name: url.lastPathComponent, why: why)
         }
     }
 
+    func openEvidence(_ package: URL, manifest: EvidenceManifest, identity: FileIdentity) throws {
+        let url = EvidencePackage.payload(in: package)
+        let source = try FileByteSource.opening(path: url.path, allowEmpty: true, noFollow: true).get()
+        guard source.identity == identity, source.staleness() == .unchanged else {
+            throw EvidencePackage.Failure.changedSource
+        }
+        show(source, url: url, package: package, manifest: manifest)
+    }
+
+    func updateEvidence(_ manifest: EvidenceManifest, in package: URL) {
+        guard evidencePackageURL == package, evidence?.record.id == manifest.record.id else { return }
+        evidence = manifest
+    }
+
+    private func show(_ source: FileByteSource, url: URL, package: URL? = nil, manifest: EvidenceManifest? = nil) {
+        isWritable = false
+        resetFileHash()
+        evidence = manifest
+        evidencePackageURL = package
+        evidenceSignature = manifest.map {
+            EvidenceSignature.inspect(source, name: $0.record.name)
+        }
+        buffer = ByteEditBuffer(source: source)
+        fileURL = url
+        refusal = nil
+        notice = nil
+        savedNote = nil
+        goToText = ""
+        readOnlyReason = manifest == nil ? (ByteFileSaver.captureWriteRefusal(source) ?? Self.writeRefusal(url)) : "Preserved evidence is read-only in the byte viewer."
+        isWritable = readOnlyReason == nil
+        typing = ByteTyping()
+        typing.mode = editMode
+        typingCursor = nil
+        reparseWork?.cancel()
+        cancelFind()
+        findStatus = nil
+        lastMatch = nil
+        selection = source.count > 0 ? ByteSelection(at: 0) : nil
+        reveal = source.count > 0 ? BytesRevealRequest(offset: 0, centered: false) : nil
+        openedSource = source
+        startStructure(source)
+        resetPasses()
+        bookmarks = bookmarkStore.bookmarks(for: bookmarkKey(url))
+        selectionHashes = nil
+        startPassesForMode()
+    }
+
+    private func bookmarkKey(_ url: URL) -> String {
+        evidence.map { "evidence:" + $0.record.id.uuidString } ?? ByteBookmarks.fileKey(url)
+    }
+
     func close() {
+        resetFileHash()
+        evidence = nil
+        evidencePackageURL = nil
+        evidenceSignature = nil
         parseCancellation?.cancel()
         parseCancellation = nil
         openedSource = nil
@@ -448,6 +488,7 @@ final class BytesViewerModel: ObservableObject {
 
     /// Selects `new`, kept inside the file. This is what the dump calls, so the tree follows.
     func select(_ new: ByteSelection?) {
+        comparedOffset = nil
         selection = new?.limited(toLength: length)
         if mode == .structure { followSelection(scroll: true) }
     }
@@ -469,7 +510,7 @@ final class BytesViewerModel: ObservableObject {
         }
         var context = ParseContext()
         context.isCancelled = { token.isCancelled }
-        context.fileName = fileURL?.lastPathComponent
+        context.fileName = fileName
         let work = context
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let result = FormatRegistry.analyze(source, context: work)
@@ -657,7 +698,7 @@ final class BytesViewerModel: ObservableObject {
     }
 
     func compare(with url: URL) {
-        switch FileByteSource.opening(path: url.path) {
+        switch FileByteSource.opening(path: url.path, allowEmpty: true) {
         case .success(let source):
             compareSource = source
             compareURL = url
@@ -680,6 +721,7 @@ final class BytesViewerModel: ObservableObject {
     private func resetComparison() {
         compareCancellation?.cancel()
         compareCancellation = nil
+        comparedOffset = nil
         comparison = .idle
     }
 
@@ -709,13 +751,23 @@ final class BytesViewerModel: ObservableObject {
 
     /// Selects the next run of differences after the cursor, round to the first.
     func nextDifference() {
-        guard case .ready(let result) = comparison, let run = result.next(after: selection?.lowerBound ?? -1) else { return }
-        selectRange(offset: run.lowerBound, length: run.upperBound - run.lowerBound)
+        guard case .ready(let result) = comparison, let run = result.next(after: comparedOffset ?? selection?.lowerBound ?? -1) else { return }
+        showDifference(run)
     }
 
     func previousDifference() {
-        guard case .ready(let result) = comparison, let run = result.previous(before: selection?.lowerBound ?? 0) else { return }
-        selectRange(offset: run.lowerBound, length: run.upperBound - run.lowerBound)
+        guard case .ready(let result) = comparison, let run = result.previous(before: comparedOffset ?? selection?.lowerBound ?? 0) else { return }
+        showDifference(run)
+    }
+
+    func showDifference(_ run: Range<Int64>) {
+        comparedOffset = run.lowerBound
+        if run.lowerBound < length {
+            selectRange(offset: run.lowerBound, length: run.upperBound - run.lowerBound)
+        } else {
+            selection = nil
+            reveal = BytesRevealRequest(offset: run.lowerBound, centered: true)
+        }
     }
 
     // MARK: Bookmarks
@@ -764,23 +816,15 @@ final class BytesViewerModel: ObservableObject {
 
     private func saveBookmarks() {
         guard let url = fileURL else { return }
-        bookmarkStore.set(bookmarks, for: ByteBookmarks.fileKey(url))
+        bookmarkStore.set(bookmarks, for: bookmarkKey(url))
         ByteBookmarks.save(bookmarkStore, to: .standard)
     }
 
-    /// What the dump colours: the bookmarks, and in the Compare outlook the bytes that differ.
+    /// Bookmarks remain independent of transient comparisons.
     var gridMarks: [HexGridMark] {
-        var marks = ByteBookmarks.within(bookmarks, length: length).map {
+        ByteBookmarks.within(bookmarks, length: length).map {
             HexGridMark(range: $0.range, color: HexGridMark.color(ByteBookmarks.palette[$0.color % ByteBookmarks.palette.count]))
         }
-        if mode == .compare, case .ready(let result) = comparison {
-            let differs = HexGridMark.color(0xFF453A)
-            marks += result.runs.map { HexGridMark(range: $0, color: differs) }
-            if let extra = result.extra, extra.lowerBound < length {
-                marks.append(HexGridMark(range: extra, color: HexGridMark.color(0xFF9F0A)))
-            }
-        }
-        return marks
     }
 
     // MARK: Byte pairs
@@ -826,6 +870,39 @@ final class BytesViewerModel: ObservableObject {
     }
 
     // MARK: Hashing and sending the selection
+
+    /// Hash the saved file in bounded reads independently of any unsaved edits.
+    func hashWholeFile() {
+        guard let shared = openedSource, !isHashingFile else { return }
+        let token = ParseCancellation()
+        fileHashCancellation = token
+        wholeFileSHA256 = nil
+        isHashingFile = true
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let result = Result {
+                let source = try EvidencePackage.source(at: URL(fileURLWithPath: shared.path))
+                guard source.identity == shared.identity else { throw EvidencePackage.Failure.changedSource }
+                return try EvidencePackage.hash(source, cancelled: { token.isCancelled })
+            }
+            DispatchQueue.main.async {
+                guard let self, !token.isCancelled else { return }
+                self.resetFileHash()
+                switch result {
+                case .success(let digest): self.wholeFileSHA256 = digest
+                case .failure(let error): self.notice = "SHA-256 unavailable. \(error.localizedDescription)"
+                }
+            }
+        }
+    }
+
+    func dismissWholeFileHash() { wholeFileSHA256 = nil }
+
+    private func resetFileHash() {
+        fileHashCancellation?.cancel()
+        fileHashCancellation = nil
+        isHashingFile = false
+        wholeFileSHA256 = nil
+    }
 
     /// Hashes the selection in the background: MD5, SHA-1, SHA-256, SHA-512 and CRC-32.
     func hashSelection() {
@@ -892,6 +969,10 @@ final class BytesViewerModel: ObservableObject {
             panel.canCreateDirectories = true
             panel.message = "Save \(export.what.lowercased()) from \(fileName)"
             guard panel.runModal() == .OK, let url = panel.url else { return }
+            guard EvidencePackage.containingPackage(url) == nil else {
+                exportNote = "Choose an export location outside preserved evidence folders."
+                return
+            }
             // The bytes are read from the open file as they are written, so it cannot be written over with them.
             if let open = fileURL, url.resolvingSymlinksInPath().standardizedFileURL == open.resolvingSymlinksInPath().standardizedFileURL {
                 exportNote = "\(fileName) is the file these bytes are read from: save them under another name."
@@ -1030,7 +1111,7 @@ final class BytesViewerModel: ObservableObject {
     /// file as it is on disk, which is all the panel shows until it can edit; once it can, an edit
     /// will have to call `resetMap()` so the map is made again.
     private func startMapIfNeeded() {
-        guard case .idle = map, let shared = openedSource else { return }
+        guard case .idle = map, let shared = openedSource, length > 0 else { return }
         let token = ParseCancellation()
         mapCancellation = token
         map = .analysing(0)
@@ -1093,12 +1174,19 @@ final class BytesViewerModel: ObservableObject {
     /// Goes to what is typed in the "Go to offset" field.
     func goTo() {
         guard let buffer else { return }
-        switch OffsetExpression.resolve(goToText, cursor: selection?.head ?? 0, length: buffer.length) {
+        let inCompare = mode == .compare && compareSource != nil
+        let limit = inCompare ? max(buffer.length, compareSource?.count ?? 0) : buffer.length
+        let cursor = (inCompare ? comparedOffset : nil) ?? selection?.head ?? 0
+        switch OffsetExpression.resolve(goToText, cursor: cursor, length: limit) {
         case .success(let offset):
             notice = nil
-            selection = ByteSelection(at: offset)
-            reveal = BytesRevealRequest(offset: offset, centered: true)
-            if mode == .structure { followSelection(scroll: true) }
+            if inCompare {
+                showDifference(offset..<(offset + 1))
+            } else {
+                selection = ByteSelection(at: offset)
+                reveal = BytesRevealRequest(offset: offset, centered: true)
+                if mode == .structure { followSelection(scroll: true) }
+            }
         case .failure(let failure):
             notice = OffsetExpression.message(failure)
         }
@@ -1321,6 +1409,7 @@ final class BytesViewerModel: ObservableObject {
 
     /// The file is changed on disk; the panel now shows it as it is, from a new source, and the steps of undo are let go.
     private func didSave(method: ByteFileSaver.Method) {
+        resetFileHash()
         guard let url = fileURL else { return }
         switch FileByteSource.opening(path: url.path) {
         case .success(let fresh):
@@ -1347,7 +1436,7 @@ final class BytesViewerModel: ObservableObject {
 
     /// Drops the edits, and shows the file as it is on disk.
     func revert() {
-        guard let url = fileURL else { return }
+        guard isWritable, let url = fileURL else { return }
         open(url: url)
     }
 

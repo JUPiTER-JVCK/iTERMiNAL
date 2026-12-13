@@ -21,7 +21,7 @@ struct ByteComparison: Equatable {
         return longer > shorter ? shorter..<longer : nil
     }
 
-    var isIdentical: Bool { stoppedEarly == nil && runs.isEmpty && lengthA == lengthB }
+    var isIdentical: Bool { stoppedEarly == nil && differing == 0 && lengthA == lengthB }
 
     /// Every place to go to in turn: the runs, then what only the longer file has.
     var stops: [Range<Int64>] { runs + (extra.map { [$0] } ?? []) }

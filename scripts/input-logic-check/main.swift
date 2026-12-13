@@ -18166,8 +18166,8 @@ func checkWhatItSays() {
 
     let analysis = ByteMapAnalyzer.analyze(DataByteSource(Array("Hello, world! ".utf8) + [UInt8](repeating: 0, count: 50)))!
     check(analysis.cellLine(0) == "0x0 · 1 byte · text 100%", "a cell of the file: \(analysis.cellLine(0))")
-    check(analysis.windowLine(0) == "0x0 to 0x3F · entropy 1.45 bits per byte: very repetitive: padding, long runs or sparse data", "a window of the file: \(analysis.windowLine(0))")
-    check(analysis.summaryLine == "entropy 1.45 bits per byte over 64 bytes: very repetitive: padding, long runs or sparse data", "the whole file: \(analysis.summaryLine)")
+    check(analysis.windowLine(0) == "0x0 to 0x3F · 64 bytes · entropy 1.45 bits per byte: very repetitive: padding, long runs or sparse data", "a window of the file: \(analysis.windowLine(0))")
+    check(analysis.summaryLine == "entropy 1.45 bits per byte over 64 bytes: very repetitive: padding, long runs or sparse data · graph windows 64 bytes", "the whole file: \(analysis.summaryLine)")
     check(analysis.coverageNote == nil, "nothing to note when all of it was read")
     let sampledText = ByteMapAnalyzer.analyze(MapFormulaSource(count: 100_000), limits: { var l = ByteMapAnalyzer.Limits(); l.budget = 4096; l.sampleSize = 64; return l }())!
     check(sampledText.cellLine(3).contains("sampled 64 bytes") && sampledText.summaryLine.hasPrefix("Sampled: "), "a sampled file says so in each line: \(sampledText.cellLine(3))")
