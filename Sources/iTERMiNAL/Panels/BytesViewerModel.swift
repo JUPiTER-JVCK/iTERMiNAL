@@ -115,6 +115,11 @@ struct BytesRevealRequest: Equatable {
 /// Nothing is read until a file is opened, and opening one reads none of it: the
 /// grid asks for the few rows it is drawing.
 final class BytesViewerModel: ObservableObject {
+    private let persistsMode: Bool
+
+    init(persistsMode: Bool = true) {
+        self.persistsMode = persistsMode
+    }
     /// The file shown, or nil when there is none.
     @Published private(set) var fileURL: URL?
     /// Its bytes, with any edits over them. A value, so a change to it publishes.
@@ -327,7 +332,7 @@ final class BytesViewerModel: ObservableObject {
 
     @Published var mode: BytesMode = BytesViewerModel.storedMode() {
         didSet {
-            UserDefaults.standard.set(mode.rawValue, forKey: "bytes.mode")
+            if persistsMode { UserDefaults.standard.set(mode.rawValue, forKey: "bytes.mode") }
             if mode == .structure { followSelection(scroll: true) }
             startPassesForMode()
         }
@@ -394,6 +399,21 @@ final class BytesViewerModel: ObservableObject {
             throw EvidencePackage.Failure.changedSource
         }
         show(source, url: url, package: package, manifest: manifest)
+    }
+
+    func openEvidenceCitation(
+        _ package: URL, verified: EvidencePackage.VerifiedPayload, locator: EvidenceExcerptLocator
+    ) throws {
+        let record = verified.manifest.record
+        guard package.standardizedFileURL == verified.package,
+              locator.recordID == record.id, locator.sha256 == record.sha256,
+              locator.range.upperBound <= verified.source.count else { throw EvidencePackage.Failure.invalidRecord }
+        let url = EvidencePackage.payload(in: package)
+        let input = try FileByteSource.opening(path: url.path, allowEmpty: true, noFollow: true).get()
+        try verified.checkUnchanged(input)
+        mode = .hex
+        show(input, url: url, package: package, manifest: verified.manifest)
+        selectRange(offset: locator.range.lowerBound, length: locator.range.upperBound - locator.range.lowerBound)
     }
 
     func updateEvidence(_ manifest: EvidenceManifest, in package: URL) {

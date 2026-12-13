@@ -103,7 +103,7 @@ struct AssistantRequest {
     let reviewScope: String?
 
     init(route: AssistantRoute, messages: [Message], temperature: Double?, reviewScope: String? = nil) throws {
-        let sanitized = messages.map { Message(role: $0.role, content: Self.sanitize($0.content)) }
+        let sanitized = messages.map { Message(role: $0.role, content: Self.sanitizedContent($0.content)) }
         let resolvedTemperature = AssistantDestination.temperature(temperature, forBaseURL: route.endpoint.baseURL.absoluteString)
         try self.init(route: route, sanitized: sanitized, temperature: resolvedTemperature, reviewScope: reviewScope)
     }
@@ -122,12 +122,12 @@ struct AssistantRequest {
         let kept = messages.enumerated().compactMap { index, message -> Message? in
             guard !excluded.contains(index) else { return nil }
             guard let replacement = edited[index] else { return message }
-            return Message(role: message.role, content: Self.sanitize(replacement))
+            return Message(role: message.role, content: Self.sanitizedContent(replacement))
         }
         return try AssistantRequest(route: route, sanitized: kept, temperature: temperature, reviewScope: reviewScope)
     }
 
-    private static func sanitize(_ content: String) -> String {
+    static func sanitizedContent(_ content: String) -> String {
         SecretRedactor.redact(ContextSanitizer.stripANSI(content))
     }
 

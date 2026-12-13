@@ -170,6 +170,55 @@ final class AssistantPolicyTests: XCTestCase {
     }
 
     @MainActor
+    func testEvidenceSummarySendsOnlyApprovedSourcesAndCancelsEmptyReview() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        func excerpt(named name: String, text: String) throws -> EvidenceSummarySource {
+            let input = directory.appendingPathComponent(name)
+            let package = directory.appendingPathComponent(name + ".iterminal-evidence")
+            let bytes = Data(text.utf8)
+            try bytes.write(to: input)
+            let record = try EvidencePackage.capture(from: input, to: package, actor: "Fixture").record
+            let locator = try EvidenceExcerptLocator(record: record, range: 0..<Int64(bytes.count))
+            return try EvidenceSummarySource(package: package, locator: locator)
+        }
+
+        let kept = try excerpt(named: "kept-local-name", text: "selected callback")
+        let removed = try excerpt(named: "removed-local-name", text: "omitted content")
+        let plan = EvidenceSummaryPlan(sources: [kept, removed], focus: "Find the event")
+        let access = try AssistantAccess(baseURL: "http://127.0.0.1/v1", model: "fixture", localOnly: true)
+        let traffic = Traffic()
+        var excludeAll = false
+        let service = OpenAICompatibleAssistant(
+            review: { draft in
+                let approved = try draft.excludingMessages(at: excludeAll ? [1, 2] : [2])
+                _ = try EvidenceSummarySource.approved(plan.sources, in: approved)
+                return approved
+            },
+            session: { _ in traffic.session() },
+            access: { access }
+        )
+        _ = try await service.chat(system: EvidenceSummaryPlan.system, messages: plan.messages)
+        let body = try Traffic.body(of: XCTUnwrap(traffic.requests.first))
+        let wire = String(decoding: body, as: UTF8.self)
+        XCTAssertTrue(wire.contains(kept.id))
+        XCTAssertTrue(wire.contains("selected callback"))
+        XCTAssertTrue(wire.contains("Find the event"))
+        for omitted in [kept.name, kept.locator.sha256, kept.locator.recordID.uuidString,
+                        removed.id, "omitted content", directory.path] {
+            XCTAssertFalse(wire.contains(omitted))
+        }
+        excludeAll = true
+        do {
+            _ = try await service.chat(system: EvidenceSummaryPlan.system, messages: plan.messages)
+            XCTFail("No excerpts were approved.")
+        } catch EvidenceSummaryFailure.noApprovedSources {}
+        XCTAssertEqual(traffic.requests.count, 1)
+    }
+
+    @MainActor
     func testSuggestionEditorInsertionCanBeUndoneAndDoesNotSubmit() throws {
         let frame = NSRect(x: 0, y: 0, width: 300, height: 40)
         let window = NSWindow(contentRect: frame, styleMask: [.titled], backing: .buffered, defer: false)

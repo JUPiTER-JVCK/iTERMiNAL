@@ -6,12 +6,12 @@ enum AssistantServiceProvider {
         for workspaceID: UUID?,
         in store: WorkspaceStore = .shared,
         validateContext: @escaping () throws -> Void = {},
-        onApproval: @escaping (AssistantRequest) -> Void = { _ in }
+        onApproval: @escaping (AssistantRequest) throws -> Void = { _ in }
     ) -> OpenAICompatibleAssistant {
         let settings = AppSettings.shared
         return OpenAICompatibleAssistant(review: { draft in
             let approved = try await AssistantRequestReview.shared.review(draft)
-            onApproval(approved)
+            try onApproval(approved)
             return approved
         }, scope: { access in
             guard let workspace = store.workspaces.first(where: { $0.id == workspaceID }) else { return nil }

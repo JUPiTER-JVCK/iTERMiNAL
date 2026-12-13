@@ -305,15 +305,53 @@ enum EvidencePackage {
         return manifest
     }
 
-    static func verify(_ package: URL, cancelled: () -> Bool = { false },
-                       progress: (Double) -> Void = { _ in }) throws -> (EvidenceManifest, FileIdentity) {
+    struct VerifiedPayload {
+        let package: URL
+        let manifest: EvidenceManifest
+        let source: FileByteSource
+        fileprivate let status: stat
+
+        func checkUnchanged(_ input: FileByteSource? = nil) throws {
+            let input = input ?? source
+            guard input.identity == source.identity else { throw Failure.changedSource }
+            try EvidencePackage.check(input, against: status)
+        }
+
+        func read(_ range: Range<Int64>) throws -> Data {
+            guard !range.isEmpty, range.lowerBound >= 0, range.upperBound <= source.count else {
+                throw Failure.incompleteRead
+            }
+            try checkUnchanged()
+            let bytes = source.read(range)
+            guard Int64(bytes.count) == range.upperBound - range.lowerBound else { throw Failure.incompleteRead }
+            try checkUnchanged()
+            return Data(bytes)
+        }
+    }
+
+    static func verifiedPayload(
+        _ package: URL, expectedID: UUID? = nil, expectedSHA256: String? = nil,
+        cancelled: () -> Bool = { false }, progress: (Double) -> Void = { _ in }
+    ) throws -> VerifiedPayload {
         let manifest = try read(package)
+        guard expectedID.map({ $0 == manifest.record.id }) ?? true,
+              expectedSHA256.map({ $0 == manifest.record.sha256 }) ?? true else {
+            throw Failure.invalidRecord
+        }
         let input = try source(at: payload(in: package), noFollow: true)
-        guard input.count == manifest.record.metadata.bytes,
+        guard let status = input.fileStatus(), input.count == manifest.record.metadata.bytes,
               try hash(input, cancelled: cancelled, progress: { progress(Double($0) / Double(max(input.count, 1))) }) == manifest.record.sha256
         else { throw Failure.mismatch }
+        let verified = VerifiedPayload(package: package.standardizedFileURL, manifest: manifest, source: input, status: status)
+        try verified.checkUnchanged()
         progress(1)
-        return (manifest, input.identity)
+        return verified
+    }
+
+    static func verify(_ package: URL, cancelled: () -> Bool = { false },
+                       progress: (Double) -> Void = { _ in }) throws -> (EvidenceManifest, FileIdentity) {
+        let verified = try verifiedPayload(package, cancelled: cancelled, progress: progress)
+        return (verified.manifest, verified.source.identity)
     }
 
     static func transfer(in package: URL, actor: String, recipient: String, expectedID: UUID,
