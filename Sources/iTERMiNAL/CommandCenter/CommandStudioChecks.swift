@@ -40,8 +40,14 @@ struct StudioValidation: View {
                             selectedRange = range
                             proxy.scrollTo("validation-source", anchor: .top)
                         }
+                        HStack {
+                            Button("Session Prerequisites") { proxy.scrollTo("validation-prerequisites", anchor: .top) }
+                            Button("Target Comparison") { proxy.scrollTo("validation-comparison", anchor: .top) }
+                        }
                         StudioPrerequisites(stages: model.explanation.stages, session: session, theme: theme)
+                            .id("validation-prerequisites")
                         StudioComparison(stages: model.explanation.stages, theme: theme)
+                            .id("validation-comparison")
                     }
                 }
                 .padding(16)

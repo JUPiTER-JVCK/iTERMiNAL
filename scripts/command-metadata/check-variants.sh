@@ -52,6 +52,7 @@ case "$profile" in
     gnu|busybox)
         accepts 14 "$stat_command" -c %s "$input"
         rejects "$stat_command" -f %z "$input"
+        "$stat_command" -f "$input" >/dev/null
         ;;
 esac
 

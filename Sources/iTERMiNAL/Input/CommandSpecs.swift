@@ -218,6 +218,13 @@ struct CommandVariant: Equatable {
     var sourceRevision: String?
     var verificationDate: String?
     var testedRelease: String?
+    /// Observed results for a flag or an exact flag and value, e.g. -n=-1.
+    var flagFindings: [String: String] = [:]
+
+    func flagFinding(_ flag: String, value: String? = nil) -> String? {
+        if let value, let exact = flagFindings["\(flag)=\(value)"] { return exact }
+        return flagFindings[flag]
+    }
 }
 
 /// What the composer knows about one tool.
@@ -418,6 +425,19 @@ enum CommandSpecs {
                     continue
                 }
                 current!.variants.append(variant)
+
+            case "variant-flag":
+                guard let index = current?.variants.indices.last, parts.count == 2,
+                      argument.hasPrefix("-"), !argument.dropFirst().isEmpty,
+                      !argument.contains(where: \.isWhitespace), !parts[1].isEmpty else {
+                    problem("use `variant-flag -f[=value] | observed behavior` after a variant")
+                    continue
+                }
+                guard current!.variants[index].flagFindings[argument] == nil else {
+                    problem("the same flag or flag value is described twice for this variant")
+                    continue
+                }
+                current!.variants[index].flagFindings[argument] = parts[1]
 
             case "stream", "effect", "access":
                 guard let index = current?.variants.indices.last else {
@@ -1202,12 +1222,15 @@ enum CommandSpecs {
 
     cmd head
     variant macOS | BSD head | /usr/bin/head command fixtures | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    variant-flag -n=-1 | Negative count rejected in the tested release
     stream stdout | text | Prints leading lines from a named text file
     effect read | conditional | An operand names the input file
     variant Linux | GNU head | Debian bookworm-slim head command fixtures | revision: sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e | tested: coreutils 9.1 | verified: 2026-12-12
+    variant-flag -n=-1 | A count of -1 omits the final line
     stream stdout | text | Prints leading lines from a named text file
     effect read | conditional | An operand names the input file
     variant Linux | BusyBox head | BusyBox head applet command fixtures | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
+    variant-flag -n=-1 | A count of -1 omits the final line
     stream stdout | text | Prints leading lines from a named text file
     effect read | conditional | An operand names the input file
     arg | A file to read
@@ -1216,12 +1239,15 @@ enum CommandSpecs {
 
     cmd tail
     variant macOS | BSD tail | /usr/bin/tail command fixtures | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    variant-flag -r | Reverse line order verified
     stream stdout | text | Prints trailing lines from a named text file
     effect read | conditional | An operand names the input file
     variant Linux | GNU tail | Debian bookworm-slim tail command fixtures | revision: sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e | tested: coreutils 9.1 | verified: 2026-12-12
+    variant-flag -r | Flag rejected in the tested release
     stream stdout | text | Prints trailing lines from a named text file
     effect read | conditional | An operand names the input file
     variant Linux | BusyBox tail | BusyBox tail applet command fixtures | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
+    variant-flag -r | Flag rejected in the tested release
     stream stdout | text | Prints trailing lines from a named text file
     effect read | conditional | An operand names the input file
     arg | A file to read
@@ -1236,12 +1262,15 @@ enum CommandSpecs {
 
     cmd wc
     variant macOS | BSD wc | /usr/bin/wc command fixtures | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    variant-flag -l | Newline counting verified
     stream stdin | text | Text supplied through stdin in the fixture
     stream stdout | text | Prints a line count with -l on text from stdin
     variant Linux | GNU wc | Debian bookworm-slim wc command fixtures | revision: sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e | tested: coreutils 9.1 | verified: 2026-12-12
+    variant-flag -l | Newline counting verified
     stream stdin | text | Text supplied through stdin in the fixture
     stream stdout | text | Prints a line count with -l on text from stdin
     variant Linux | BusyBox wc | BusyBox wc applet command fixtures | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
+    variant-flag -l | Newline counting verified
     stream stdin | text | Text supplied through stdin in the fixture
     stream stdout | text | Prints a line count with -l on text from stdin
     arg | A file to read
@@ -1344,8 +1373,14 @@ enum CommandSpecs {
 
     cmd grep
     variant macOS | BSD grep | macOS grep(1), /usr/bin/grep --version and grep fixtures | revision: 25G342 | tested: 2.6.0-FreeBSD | verified: 2026-12-12
+    variant-flag -P | Perl patterns rejected in the tested release
+    variant-flag -x | Whole-line matching verified
     variant Linux | GNU grep | Debian bookworm-slim image grep --version and grep fixtures | revision: sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e | tested: 3.8 | verified: 2026-12-12
+    variant-flag -P | Perl patterns supported in the tested release
+    variant-flag -x | Whole-line matching verified
     variant Linux | BusyBox grep | BusyBox image banner and grep fixtures | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
+    variant-flag -P | Perl patterns rejected in the tested release
+    variant-flag -x | Whole-line matching verified
     arg | The pattern to look for | kind: regex | unless: -e, -f, --regexp=, --file=
     arg | A file to search
     opt | -i, --ignore-case | Ignore upper and lower case | group: Match
@@ -3595,8 +3630,14 @@ enum CommandSpecs {
 
     cmd stat
     variant macOS | BSD stat | macOS stat(1), /usr/bin/stat and stat fixtures | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    variant-flag -f | Uses a format string
+    variant-flag -c | Flag rejected in the tested release
     variant Linux | GNU stat | Debian bookworm-slim image stat --version and stat fixtures | revision: sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e | tested: coreutils 9.1 | verified: 2026-12-12
+    variant-flag -f | Reports filesystem status
+    variant-flag -c | Uses a format string
     variant Linux | BusyBox stat | BusyBox image banner and stat fixtures | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
+    variant-flag -f | Reports filesystem status
+    variant-flag -c | Uses a format string
     does | show details of a file
     arg | A file to describe | says: for {v}
     opt | -F | Mark each name by type: / * @ = |, in -l style | conflicts: -f, -r, -s, -x | says: marking each name by type

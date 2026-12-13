@@ -35,6 +35,28 @@ enum LocalNetworkSnapshot: String, CaseIterable, Identifiable {
         let at: Date
         let output: String
         let problem: String?
+
+        enum Status: String {
+            case current = "Current snapshot"
+            case stale = "Stale snapshot"
+            case partial = "Partial snapshot"
+            case denied = "Permission denied"
+            case unavailable = "Snapshot unavailable"
+        }
+
+        func status(at now: Date, pathObservedAt: Date? = nil) -> Status {
+            if let problem, output.isEmpty {
+                let reason = problem.lowercased()
+                if reason.contains("permission denied") || reason.contains("operation not permitted") {
+                    return .denied
+                }
+                return .unavailable
+            }
+            if now.timeIntervalSince(at) >= 5 * 60 || pathObservedAt.map({ $0 > at }) == true {
+                return .stale
+            }
+            return problem == nil ? .current : .partial
+        }
     }
 
     func read() -> Reading {

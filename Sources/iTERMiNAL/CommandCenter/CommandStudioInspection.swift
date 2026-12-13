@@ -123,25 +123,26 @@ enum StudioTarget: String, CaseIterable {
         }
     }
 
-    /// The variant fixtures in scripts/command-metadata/check-variants.sh establish only these cases.
-    func compatibility(for stage: CommandExplainer.Stage) -> [String] {
-        let uses = stage.uses.filter { !$0.synthetic || $0.shorthand }.map { $0.entry.names[0] }
-        let unknowns = stage.unknown.map { String($0.value.split(separator: "=", maxSplits: 1).first ?? "") }
+    func compatibility(for stage: CommandExplainer.Stage, variant: CommandVariant?) -> [String] {
+        let uses = stage.uses.filter { !$0.synthetic || $0.shorthand }.map { use in
+            (use.typed, use.value)
+        }
+        let unknowns: [(String, String?)] = stage.unknown.map { token in
+            let parts = token.value.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
+            return (String(parts.first ?? ""), parts.count == 2 ? String(parts[1]) : nil)
+        }
         var seen: Set<String> = []
-        return (uses + unknowns).filter { seen.insert($0).inserted }.map { flag in
-            let finding: String?
-            switch (stage.command, flag) {
-            case ("grep", "-P"): finding = self == .gnu ? "Perl patterns supported in the tested release" : "Perl patterns rejected in the tested release"
-            case ("grep", "-x"): finding = "Whole-line matching verified"
-            case ("stat", "-f"): finding = self == .bsd ? "Uses a format string" : "Treats the option as filesystem mode rather than BSD formatting"
-            case ("stat", "-c"): finding = self == .bsd ? "Flag rejected in the tested release" : "Uses a format string"
-            case ("head", "-n") where stage.value("-n") == "-1":
-                finding = self == .bsd ? "Negative count rejected in the tested release" : "A count of -1 omits the final line"
-            case ("tail", "-r"): finding = self == .bsd ? "Reverse line order verified" : "Flag rejected in the tested release"
-            case ("wc", "-l"): finding = "Newline counting verified"
-            default: finding = nil
+        return (uses + unknowns).compactMap { flag, value in
+            if let value {
+                let key = "\(flag)=\(value)"
+                if let finding = variant?.flagFindings[key] {
+                    guard seen.insert(key).inserted else { return nil }
+                    return "\(key) · \(finding)"
+                }
             }
-            return "\(flag) · \(finding ?? "Compatibility unverified for this target")"
+            guard seen.insert(flag).inserted else { return nil }
+            let finding = variant?.flagFinding(flag) ?? "Compatibility unverified for this target"
+            return "\(flag) · \(finding)"
         }
     }
 }
@@ -188,11 +189,16 @@ struct StudioComparison: View {
                 Text("Tested release · \(variant.testedRelease ?? "Unknown")")
                 if let minimum = variant.minimumVersion { Text("Minimum documented version · \(minimum)") }
                 if let maximum = variant.maximumVersion { Text("Maximum documented version · \(maximum)") }
+                if let date = variant.verificationDate { Text("Verified · \(date)") }
+                if let revision = variant.sourceRevision {
+                    Text("Source revision · \(revision)").textSelection(.enabled)
+                }
                 Text(variant.source).foregroundStyle(theme.textSecondary).textSelection(.enabled)
+                variantBehavior(variant.behavior)
             } else {
                 Text("Implementation and version unverified").foregroundStyle(theme.textSecondary)
             }
-            ForEach(Array(target.compatibility(for: stage).enumerated()), id: \.offset) { _, finding in
+            ForEach(Array(target.compatibility(for: stage, variant: variant).enumerated()), id: \.offset) { _, finding in
                 Text(finding).fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -200,6 +206,23 @@ struct StudioComparison: View {
         .padding(8)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(theme.surface, in: RoundedRectangle(cornerRadius: 8))
+    }
+
+    @ViewBuilder
+    private func variantBehavior(_ behavior: CommandBehavior) -> some View {
+        ForEach(CommandBehavior.Stream.allCases, id: \.rawValue) { stream in
+            ForEach(Array((behavior.streams[stream] ?? []).enumerated()), id: \.offset) { _, reading in
+                Text("\(stream.rawValue) · \(reading.format.rawValue)\(reading.condition.map { " · " + $0 } ?? "")")
+            }
+        }
+        ForEach(CommandBehavior.Effect.allCases, id: \.rawValue) { effect in
+            if let reading = behavior.effects[effect] {
+                Text("\(effect.rawValue.capitalized) · \(reading.occurrence.rawValue)\(reading.detail.map { " · " + $0 } ?? "")")
+            }
+        }
+        if let access = behavior.access {
+            Text("Access · \(access.level.rawValue)\(access.detail.map { " · " + $0 } ?? "")")
+        }
     }
 }
 
@@ -227,6 +250,10 @@ private struct StudioSessionPrerequisites: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("Session prerequisites").font(.headline).accessibilityAddTraits(.isHeader)
+            Text(session.isRemote
+                 ? "Remote executables are unchecked."
+                 : "Checks executables using the focused session’s reported directory and PATH.")
+                .font(.caption).foregroundStyle(theme.textSecondary)
             ForEach(stages, id: \.index) { stage in
                 let name = stage.commandWord?.value
                 Text("Step \(stage.index + 1) · \(name ?? "Unresolved executable")")
