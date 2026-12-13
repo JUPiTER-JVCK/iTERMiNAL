@@ -402,6 +402,7 @@ final class BytesViewerModel: ObservableObject {
     }
 
     private func show(_ source: FileByteSource, url: URL, package: URL? = nil, manifest: EvidenceManifest? = nil) {
+        isWritable = false
         resetFileHash()
         evidence = manifest
         evidencePackageURL = package
@@ -414,7 +415,7 @@ final class BytesViewerModel: ObservableObject {
         notice = nil
         savedNote = nil
         goToText = ""
-        readOnlyReason = manifest == nil ? Self.writeRefusal(url) : "Preserved evidence is read-only in the byte viewer."
+        readOnlyReason = manifest == nil ? (ByteFileSaver.captureWriteRefusal(source) ?? Self.writeRefusal(url)) : "Preserved evidence is read-only in the byte viewer."
         isWritable = readOnlyReason == nil
         typing = ByteTyping()
         typing.mode = editMode
@@ -1392,7 +1393,8 @@ final class BytesViewerModel: ObservableObject {
 
     /// Saves now, on this thread, for a quit that is waiting on it. Nil when it worked, else why not.
     func saveNow() -> String? {
-        guard isWritable, let buffer, let source = openedSource, buffer.isDirty else { return nil }
+        guard let buffer, let source = openedSource, buffer.isDirty else { return nil }
+        guard isWritable else { return readOnlyReason ?? "The file is read-only." }
         // Two saves of one file at once would each take the other's work for someone else's.
         guard !isSaving else { return "\(fileName) is still being saved. Try again in a moment." }
         do {
@@ -1411,6 +1413,8 @@ final class BytesViewerModel: ObservableObject {
         guard let url = fileURL else { return }
         switch FileByteSource.opening(path: url.path) {
         case .success(let fresh):
+            readOnlyReason = ByteFileSaver.captureWriteRefusal(fresh) ?? Self.writeRefusal(url)
+            isWritable = readOnlyReason == nil
             buffer = ByteEditBuffer(source: fresh)
             openedSource = fresh
             typing = ByteTyping()

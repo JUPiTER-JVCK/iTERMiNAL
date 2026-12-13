@@ -248,6 +248,7 @@ private final class SizeLimitingRedirectRunner: NSObject, URLSessionDataDelegate
 
     /// Each hop's protocol, TLS, address and timings.
     func urlSession(_ session: URLSession, task: URLSessionTask, didFinishCollecting metrics: URLSessionTaskMetrics) {
+        connection.measuredTaskDuration = metrics.taskInterval.duration
         connection.hops = metrics.transactionMetrics.map { t in
             ConnectionDetails.Hop(
                 url: t.request.url?.absoluteString ?? "",
@@ -260,7 +261,7 @@ private final class SizeLimitingRedirectRunner: NSObject, URLSessionDataDelegate
                 reusedConnection: t.isReusedConnection,
                 proxy: t.isProxyConnection,
                 timing: .from(
-                    fetchStart: t.fetchStartDate, dnsStart: t.domainLookupStartDate, dnsEnd: t.domainLookupEndDate,
+                    origin: metrics.taskInterval.start, dnsStart: t.domainLookupStartDate, dnsEnd: t.domainLookupEndDate,
                     connectStart: t.connectStartDate, connectEnd: t.connectEndDate,
                     secureStart: t.secureConnectionStartDate, secureEnd: t.secureConnectionEndDate,
                     requestStart: t.requestStartDate, requestEnd: t.requestEndDate,

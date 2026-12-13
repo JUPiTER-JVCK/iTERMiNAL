@@ -1,0 +1,92 @@
+import Foundation
+import Network
+
+final class HTTPFixture {
+    private let listener: NWListener
+    private let queue = DispatchQueue(label: "test.step11.http")
+    private let lock = NSLock()
+    private var paths: [String] = []
+    private var readiness: Result<UInt16, Error>?
+    private var portWaiter: CheckedContinuation<UInt16, Error>?
+
+    init() throws {
+        let parameters = NWParameters.tcp
+        parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .any)
+        listener = try NWListener(using: parameters)
+        listener.stateUpdateHandler = { [weak self] state in
+            guard let self else { return }
+            switch state {
+            case .ready:
+                if let port = self.listener.port { self.setReady(.success(port.rawValue)) }
+            case .failed(let error): self.setReady(.failure(error))
+            default: break
+            }
+        }
+        listener.newConnectionHandler = { [weak self] connection in
+            guard let self else { connection.cancel(); return }
+            connection.start(queue: self.queue)
+            self.receive(connection, previous: Data())
+        }
+        listener.start(queue: queue)
+    }
+
+    var requests: [String] {
+        lock.lock()
+        defer { lock.unlock() }
+        return paths
+    }
+
+    func port() async throws -> UInt16 {
+        try await withCheckedThrowingContinuation { continuation in
+            queue.async {
+                if let readiness = self.readiness { continuation.resume(with: readiness) }
+                else { self.portWaiter = continuation }
+            }
+        }
+    }
+
+    func stop() { listener.cancel() }
+    deinit { listener.cancel() }
+
+    private func setReady(_ result: Result<UInt16, Error>) {
+        readiness = result
+        portWaiter?.resume(with: result)
+        portWaiter = nil
+    }
+
+    private func receive(_ connection: NWConnection, previous: Data) {
+        connection.receive(minimumIncompleteLength: 1, maximumLength: 8192) { [weak self] data, _, complete, error in
+            guard let self, error == nil else { connection.cancel(); return }
+            let bytes = previous + (data ?? Data())
+            let header = String(decoding: bytes, as: UTF8.self)
+            if header.contains("\r\n\r\n"), let path = header.split(separator: " ").dropFirst().first {
+                self.respond(connection, path: String(path))
+            } else if complete || bytes.count >= 65_536 {
+                connection.cancel()
+            } else {
+                self.receive(connection, previous: bytes)
+            }
+        }
+    }
+
+    private func respond(_ connection: NWConnection, path: String) {
+        lock.lock()
+        paths.append(path)
+        lock.unlock()
+        var headers = "HTTP/1.1 200 OK\r\n"
+        let body: Data
+        switch path {
+        case "/redirect":
+            headers = "HTTP/1.1 302 Found\r\nLocation: /text\r\n"
+            body = Data()
+        case "/binary":
+            headers += "Content-Type: application/octet-stream\r\n"
+            body = Data(repeating: 0xff, count: 65_537)
+        default:
+            headers += "Content-Type: text/plain\r\nX-Repeat: one\r\nX-Repeat: two\r\n"
+            body = Data("hello".utf8)
+        }
+        headers += "Content-Length: \(body.count)\r\nConnection: close\r\n\r\n"
+        connection.send(content: Data(headers.utf8) + body, completion: .contentProcessed { _ in connection.cancel() })
+    }
+}

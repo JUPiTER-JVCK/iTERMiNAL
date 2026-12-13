@@ -45,15 +45,17 @@ final class ProxmoxBrowserModel: ObservableObject {
 
         let client = ProxmoxClient(host: host)
         do {
-            let found = try await client.discover()
+            let resources = try await client.discoverResources()
+            ProxmoxInventory.shared.record(resources, for: host)
             guard hostID == host.id else { return }
+            let found = resources.guests
             guests = found
             let running = found.filter(\.isRunning).count
             status = found.isEmpty
                 ? "Connected. This cluster reports no VMs or containers."
                 : "\(found.count) found, \(running) running."
-            if let partial = client.lastPartialFailureDescription {
-                status += " Some guests could not be listed: \(partial)"
+            if !resources.missingLists.isEmpty {
+                status += " Some guest lists were unavailable: \(resources.missingLists.joined(separator: ", "))."
             }
         } catch {
             guard hostID == host.id else { return }

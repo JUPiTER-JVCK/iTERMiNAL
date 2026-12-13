@@ -195,6 +195,7 @@ targets:
     scheme:
       testTargets:
         - EvidenceTests
+        - NetworkingTests
 
   EvidenceTests:
     type: bundle.unit-test
@@ -209,6 +210,19 @@ targets:
         SWIFT_VERSION: "5.0"
         CODE_SIGN_IDENTITY: "-"
 
+
+  NetworkingTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - Tests/Networking
+    dependencies:
+      - target: iTERMiNAL
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_VERSION: "5.0"
+        CODE_SIGN_IDENTITY: "-"
 
   iterminalctl:
     type: tool

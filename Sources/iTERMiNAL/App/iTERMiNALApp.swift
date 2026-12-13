@@ -142,6 +142,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // The scripting API only listens when the user has enabled it.
         APIAccess.shared.startOrStop()
         // Forwards a person marked "start when iTERMiNAL opens".
+        NetworkHealth.shared.startIfEnabled()
         SavedTunnelRunner.shared.startAutomatic(settings: AppSettings.shared)
         // The Automations panel's scheduled rules run from launch.
         AutomationEngine.shared.start()

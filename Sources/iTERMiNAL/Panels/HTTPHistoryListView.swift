@@ -90,6 +90,7 @@ struct HTTPHistoryListView: View {
                 HTTPHistoryRow(entry: entry, theme: theme)
                     .tag(entry.id)
                     .contentShape(Rectangle())
+                    .help("Saved request and status. The response body and headers are unavailable in history.")
                     .gesture(TapGesture(count: 2).onEnded { model.loadFromHistory(entry) })
                     .simultaneousGesture(TapGesture().onEnded { selection = entry.id })
                     .contextMenu {

@@ -15,6 +15,7 @@ final class TerminalSession: ObservableObject, Identifiable {
     @Published private(set) var currentDirectory: String
     @Published private(set) var gitBranch: String?
     @Published private(set) var isRunning = false
+    @Published private(set) var launchedForwards: [PortForward] = []
     @Published private(set) var lastExitCode: Int32?
     /// Set when the session could not be launched at all (missing binary,
     /// deleted connection) — distinct from a process that ran and exited.
@@ -871,6 +872,7 @@ final class TerminalSession: ObservableObject, Identifiable {
             if let connection, LocalNetwork.isLocal(host: connection.host) {
                 LocalNetworkPermission.ask()
             }
+            launchedForwards = connection?.transport == .ssh ? connection?.forwards.filter(\.isValid) ?? [] : []
             engine.start(configuration)
             launchedAt = Date()
             isRunning = true
@@ -1077,6 +1079,7 @@ final class TerminalSession: ObservableObject, Identifiable {
         recording.stop()
         // Before the guard: a tab closed while it waits to reconnect must not.
         endedByUser = true
+        NetworkHealth.shared.sessionClosed(id)
         cancelAutoReconnect()
         guard hasStarted, isRunning else { return }
         engine.terminate()
@@ -1106,6 +1109,7 @@ final class TerminalSession: ObservableObject, Identifiable {
         )
         switch decision {
         case .retry(let delay, let attempt):
+            NetworkHealth.shared.reconnectWaiting(id)
             reconnectAttempts = attempt
             reconnectNote = nil
             if NetworkWatch.shared.isOnline {
@@ -1419,6 +1423,7 @@ extension TerminalSession: TerminalEngineDelegate {
 
     func engineProcessTerminated(exitCode: Int32?) {
         isRunning = false
+        if isRemote { TunnelManager.shared.reapClosedSharedTunnels() }
         retainInterruptedCommand(at: Date())
         recording.stop()
         refreshActiveProgram()
