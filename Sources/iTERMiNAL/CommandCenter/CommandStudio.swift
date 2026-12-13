@@ -9,32 +9,17 @@ struct StudioCommandBar: View {
     @Binding var collapsed: Bool
     /// Too narrow for the word beside the arrow.
     var narrow = false
+    var showsLayoutControls = true
     let onInsert: (String) -> Void
 
     @State private var copied = false
+    @FocusState private var commandFocused: Bool
 
     private var isEmpty: Bool { model.text.trimmingCharacters(in: .whitespaces).isEmpty }
 
     var body: some View {
         HStack(spacing: 10) {
-            Button {
-                collapsed.toggle()
-                if collapsed { model.expanded = false }
-            } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: collapsed ? "chevron.right" : "chevron.down")
-                        .font(.system(size: 9, weight: .semibold))
-                        .frame(width: 10)
-                    if !narrow { Text("Workbench").font(.system(size: 12, weight: .semibold)) }
-                }
-                .foregroundStyle(theme.textPrimary)
-                .frame(width: narrow ? 18 : 100, height: 24, alignment: .leading)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .help(collapsed ? "Open the workbench" : "Close the workbench")
-            .accessibilityLabel("Workbench")
-            .accessibilityValue(collapsed ? "closed" : "open")
+            if showsLayoutControls { collapseButton }
             // Between the label and the field, so it clears what is typed. Its room is kept when
             // there is nothing to clear, so the field does not move as you type.
             Button {
@@ -53,12 +38,26 @@ struct StudioCommandBar: View {
             .accessibilityLabel("Clear command")
             TextField("Type a command, or press Build on any example", text: $model.text)
                 .textFieldStyle(.plain)
+                .focused($commandFocused)
+                .onAppear { commandFocused = model.editorFocus == .command }
+                .onChange(of: model.editorFocusRequest) { _, _ in
+                    if model.editorFocus == .command { commandFocused = true }
+                }
+                .onChange(of: commandFocused) { _, focused in
+                    if focused { model.editorFocus = .command }
+                }
+                .onKeyPress(characters: CharacterSet(charactersIn: "zZ")) { press in
+                    guard press.modifiers == .command || press.modifiers == [.command, .shift] else { return .ignored }
+                    if press.modifiers.contains(.shift) { model.draftUndo.redo() }
+                    else { model.draftUndo.undo() }
+                    return .handled
+                }
                 .font(.system(size: 13, weight: .medium, design: .monospaced))
                 .autocorrectionDisabled()
                 .onSubmit { onInsert(model.text) }
                 // The field takes Escape for itself, so the dock never hears it from here.
                 .onKeyPress(.escape) {
-                    guard model.expanded else { return .ignored }
+                    guard showsLayoutControls, model.expanded else { return .ignored }
                     model.expanded = false
                     return .handled
                 }
@@ -68,7 +67,7 @@ struct StudioCommandBar: View {
                 .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(theme.background))
                 .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(theme.surfaceBorder))
             // Closed, the pane headers that carry these are out of sight.
-            if collapsed, !isEmpty {
+            if showsLayoutControls, collapsed, !isEmpty {
                 VStack(alignment: .leading, spacing: 2) {
                     StudioRisk(model: model, theme: theme)
                     StudioCheck(model: model, theme: theme)
@@ -84,9 +83,41 @@ struct StudioCommandBar: View {
         .padding(.bottom, 10)
     }
 
+    private var collapseButton: some View {
+        Button {
+            collapsed.toggle()
+            if collapsed { model.expanded = false }
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: collapsed ? "chevron.right" : "chevron.down")
+                    .font(.system(size: 9, weight: .semibold))
+                    .frame(width: 10)
+                if !narrow { Text("Workbench").font(.system(size: 12, weight: .semibold)) }
+            }
+            .foregroundStyle(theme.textPrimary)
+            .frame(width: narrow ? 18 : 100, height: 24, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(collapsed ? "Open the workbench" : "Close the workbench")
+        .accessibilityLabel("Workbench")
+        .accessibilityValue(collapsed ? "closed" : "open")
+    }
+
     /// Copy, Insert and Expand, drawn as the window bar's buttons are.
     private var actions: some View {
         HStack(spacing: 2) {
+            Menu {
+                Button("Undo Draft Edit") { model.draftUndo.undo() }
+                    .disabled(!model.draftUndo.canUndo)
+                Button("Redo Draft Edit") { model.draftUndo.redo() }
+                    .disabled(!model.draftUndo.canRedo)
+            } label: {
+                Image(systemName: "arrow.uturn.backward")
+                    .accessibilityLabel("Draft undo and redo")
+            }
+            .menuStyle(.borderlessButton)
+            .fixedSize()
             BarIconButton(icon: copied ? "checkmark" : "doc.on.doc",
                           help: copied ? "Copied" : "Copy this command",
                           isActive: copied) {
@@ -99,11 +130,13 @@ struct StudioCommandBar: View {
                           help: "Insert into the composer's input. It is not run.",
                           isActive: false) { onInsert(model.text) }
                 .disabled(isEmpty)
-            BarIconButton(icon: model.expanded ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
-                          help: model.expanded ? "Shrink the workbench back to the bottom of the page" : "Fill the page with the workbench",
-                          isActive: model.expanded) {
-                if !model.expanded { collapsed = false }
-                model.expanded.toggle()
+            if showsLayoutControls {
+                BarIconButton(icon: model.expanded ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
+                              help: model.expanded ? "Shrink the workbench back to the bottom of the page" : "Fill the page with the workbench",
+                              isActive: model.expanded) {
+                    if !model.expanded { collapsed = false }
+                    model.expanded.toggle()
+                }
             }
         }
     }
@@ -119,11 +152,13 @@ struct StudioRisk: View {
             let level = model.draft.risk.level
             let tint: Color = level == .destructive ? .red : (level == .careful ? .orange : theme.textSecondary)
             let reasons = model.draft.risk.reasons.map(\.text)
-            Text(words)
+            let effects = model.draft.effects
+            let labels = effects.summary.isEmpty ? words : effects.summary
+            Text(labels)
                 .foregroundStyle(tint)
                 .lineLimit(1)
                 .help(reasons.isEmpty ? "Read from the text of the command. It is not a promise that the command is harmless." : reasons.joined(separator: "\n"))
-                .accessibilityLabel("Risk: \(words)")
+                .accessibilityLabel("Command risk. \(words). \(effects.summary)")
         }
     }
 }

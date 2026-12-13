@@ -34,12 +34,15 @@ final class SavedTunnelRunner: ObservableObject {
 
     /// Main-thread only.
     private var processes: [UUID: Process] = [:]
-    /// Tunnels stopped on purpose, so their ending is not reported as a failure.
-    private var stopping: Set<UUID> = []
+    private var starting: [UUID: TunnelLaunch] = [:]
 
     private let queue = DispatchQueue(label: "com.jupiterjvck.iterminal.savedtunnels", qos: .utility)
 
-    private init() {}
+    private let sshExecutable: () -> String?
+
+    init(sshExecutable: @escaping () -> String? = { SessionLaunch.resolveExecutable("ssh") }) {
+        self.sshExecutable = sshExecutable
+    }
 
     func state(of id: UUID) -> State { states[id] ?? .stopped }
 
@@ -75,7 +78,7 @@ final class SavedTunnelRunner: ObservableObject {
             states[tunnel.id] = .failed("This forward can't be used.")
             return
         }
-        guard let ssh = SessionLaunch.resolveExecutable("ssh") else {
+        guard let ssh = sshExecutable() else {
             states[tunnel.id] = .failed("Couldn't find ssh on this Mac.")
             return
         }
@@ -88,31 +91,29 @@ final class SavedTunnelRunner: ObservableObject {
         }
 
         states[tunnel.id] = .starting
-        stopping.remove(tunnel.id)
+        let launch = TunnelLaunch()
+        starting[tunnel.id] = launch
         let id = tunnel.id
         let host = connection.host
         queue.async { [weak self] in
-            let outcome = Self.launch(ssh: ssh, arguments: arguments, listening: listening, host: host)
+            let outcome = Self.launch(ssh: ssh, arguments: arguments, listening: listening, host: host, launch: launch)
             DispatchQueue.main.async {
-                guard let self else { return }
-                // Stopped while it was starting.
-                if self.stopping.contains(id) {
-                    if case .success(let process) = outcome, process.isRunning { process.terminate() }
-                    self.stopping.remove(id)
-                    self.states[id] = .stopped
+                guard let self, self.starting[id] === launch else {
+                    launch.cancel()
                     return
                 }
+                self.starting[id] = nil
                 switch outcome {
                 case .failure(let error):
                     self.states[id] = .failed(error.message)
                 case .success(let process):
                     self.processes[id] = process
                     self.states[id] = .running
-                    process.terminationHandler = { [weak self] _ in
-                        DispatchQueue.main.async { self?.ended(id) }
+                    process.terminationHandler = { [weak self] ended in
+                        DispatchQueue.main.async { self?.ended(id, process: ended) }
                     }
                     // It may have ended between starting and being recorded.
-                    if !process.isRunning { self.ended(id) }
+                    if !process.isRunning { self.ended(id, process: process) }
                 }
             }
         }
@@ -126,7 +127,8 @@ final class SavedTunnelRunner: ObservableObject {
         ssh: String,
         arguments: [String],
         listening: Int?,
-        host: String
+        host: String,
+        launch: TunnelLaunch
     ) -> Result<Process, PortToolError> {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: ssh)
@@ -145,7 +147,7 @@ final class SavedTunnelRunner: ObservableObject {
             }
         }
         do {
-            try process.run()
+            try launch.run(process)
         } catch {
             errorPipe.fileHandleForReading.readabilityHandler = nil
             return .failure(PortToolError("Couldn't start ssh."))
@@ -153,7 +155,7 @@ final class SavedTunnelRunner: ObservableObject {
 
         let started = Date()
         let deadline = started.addingTimeInterval(20)
-        while Date() < deadline {
+        while Date() < deadline, !launch.isCancelled {
             if !process.isRunning {
                 errorPipe.fileHandleForReading.readabilityHandler = nil
                 let text = captured.value
@@ -175,44 +177,24 @@ final class SavedTunnelRunner: ObservableObject {
             }
             Thread.sleep(forTimeInterval: 0.25)
         }
-        process.terminate()
+        launch.cancel()
         errorPipe.fileHandleForReading.readabilityHandler = nil
         return .failure(PortToolError("\(host) didn't answer in time."))
     }
 
-    /// A running tunnel's ssh ended. Reported as a failure unless it was stopped
-    /// on purpose.
-    private func ended(_ id: UUID) {
+    private func ended(_ id: UUID, process: Process) {
+        guard processes[id] === process else { return }
         processes[id] = nil
-        if stopping.remove(id) != nil {
-            states[id] = .stopped
-        } else if state(of: id) == .running {
-            states[id] = .failed("The connection ended. Start it again to reopen it.")
-        }
+        states[id] = .failed("The connection ended. Start it again to reopen it.")
     }
 
-    // MARK: Stopping
-
     func stop(_ id: UUID) {
-        switch state(of: id) {
-        case .starting:
-            stopping.insert(id)
-        case .running:
-            stopping.insert(id)
-            if let process = processes[id], process.isRunning {
-                process.terminate()
-            } else {
-                ended(id)
-            }
-        case .stopped, .failed:
-            states[id] = .stopped
-        }
+        starting.removeValue(forKey: id)?.cancel()
+        if let process = processes.removeValue(forKey: id), process.isRunning { process.terminate() }
+        states[id] = .stopped
     }
 
     func stopAll() {
-        for (id, process) in processes where process.isRunning {
-            stopping.insert(id)
-            process.terminate()
-        }
+        for id in Set(processes.keys).union(starting.keys) { stop(id) }
     }
 }

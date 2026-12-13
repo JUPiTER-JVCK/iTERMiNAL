@@ -28,6 +28,15 @@ final class AppSettings: ObservableObject {
 
     private let defaults = UserDefaults.standard
 
+    @Published var shortcutOverrides: [String: String] {
+        didSet {
+            guard shortcutOverrides != oldValue else { return }
+            defaults.set(shortcutOverrides, forKey: ShortcutCatalog.overridesKey)
+            let previous = oldValue
+            AppMenuShortcuts.refresh(previous: previous, current: shortcutOverrides)
+        }
+    }
+
     // MARK: General
     @Published var launchAtLogin: Bool {
         didSet {
@@ -68,6 +77,9 @@ final class AppSettings: ObservableObject {
     /// The app theme (`AppThemes`): what the chrome looks like in light and in
     /// dark. Which of the two is showing is still `theme`'s to say.
     @Published var appThemeID: String { didSet { defaults.set(appThemeID, forKey: "appThemeID") } }
+    @Published var interfaceDensity: InterfaceDensity {
+        didSet { defaults.set(interfaceDensity.rawValue, forKey: "interfaceDensity") }
+    }
     @Published var accentID: String { didSet { defaults.set(accentID, forKey: "accentID") } }
     @Published var backgroundOpacity: Double { didSet { defaults.set(backgroundOpacity, forKey: "backgroundOpacity") } }
     /// The reference app draws a flat sidebar; macOS vibrancy is offered as
@@ -371,7 +383,26 @@ final class AppSettings: ObservableObject {
     @Published var localAPIEnabled: Bool {
         didSet {
             defaults.set(localAPIEnabled, forKey: "localAPIEnabled")
-            LocalAPIServer.shared.applyEnabledState(localAPIEnabled)
+            APIAccess.shared.startOrStop()
+        }
+    }
+    @Published var apiWriteTokenMirror: Bool {
+        didSet {
+            defaults.set(apiWriteTokenMirror, forKey: "apiWriteTokenMirror")
+            APIAccess.shared.updateMirror()
+        }
+    }
+    @Published var apiAllowSharedControl: Bool {
+        didSet {
+            defaults.set(apiAllowSharedControl, forKey: "apiAllowSharedControl")
+            APIAccess.shared.sharedScopeChanged()
+        }
+    }
+    @Published var apiEmergencyStopped: Bool {
+        didSet {
+            defaults.set(apiEmergencyStopped, forKey: "apiEmergencyStopped")
+            APIAccess.shared.startOrStop()
+            AutomationEngine.shared.applyEmergencyStop()
         }
     }
     @Published var apiAllowBrowserControl: Bool { didSet { defaults.set(apiAllowBrowserControl, forKey: "apiAllowBrowserControl") } }
@@ -379,10 +410,44 @@ final class AppSettings: ObservableObject {
 
     // MARK: Assistant
     /// OpenAI-compatible API root (no trailing `/chat/completions` required).
-    /// Non-secret; the API key lives in the keychain under `assistant.apiKey`
-    /// (`assistant.apiKey.anthropic` when this is Anthropic's address).
+    /// The default endpoint and model for workspaces without an override.
     @Published var assistantBaseURL: String { didSet { defaults.set(assistantBaseURL, forKey: "assistantBaseURL") } }
     @Published var assistantModel: String { didSet { defaults.set(assistantModel, forKey: "assistantModel") } }
+    @Published private var assistantWorkspacePolicies: [String: Data] {
+        didSet { defaults.set(assistantWorkspacePolicies, forKey: "assistantWorkspacePolicies") }
+    }
+    @Published var assistantLastUsage: [UUID: AssistantCompletion.Usage] = [:]
+
+    func assistantWorkspacePolicy(for workspaceID: UUID) throws -> AssistantWorkspacePolicy? {
+        guard let data = assistantWorkspacePolicies[workspaceID.uuidString] else { return nil }
+        return try JSONDecoder().decode(AssistantWorkspacePolicy.self, from: data)
+    }
+
+    func setAssistantWorkspacePolicy(_ policy: AssistantWorkspacePolicy?, for workspaceID: UUID) throws {
+        assistantWorkspacePolicies[workspaceID.uuidString] = try policy.map { try JSONEncoder().encode($0) }
+    }
+    func withImportedAssistantPolicies(
+        _ archived: [String: AssistantWorkspacePolicy]?, workspaceIDs: [UUID], apply: () throws -> Void
+    ) throws {
+        let previous = assistantWorkspacePolicies
+        var updated = previous
+        let encoder = JSONEncoder()
+        for id in workspaceIDs {
+            let existing = try assistantWorkspacePolicy(for: id)
+            let policy = AssistantWorkspacePolicy.afterImport(
+                archived: archived?[id.uuidString], existing: existing, legacyArchive: archived == nil
+            )
+            updated[id.uuidString] = try policy.map { try encoder.encode($0) }
+        }
+        assistantWorkspacePolicies = updated
+        do {
+            try apply()
+        } catch {
+            assistantWorkspacePolicies = previous
+            throw error
+        }
+    }
+
     @Published var assistantIncludeCwd: Bool { didSet { defaults.set(assistantIncludeCwd, forKey: "assistantIncludeCwd") } }
     /// Off by default, unlike the other context switches. This one uploads the
     /// visible screen to a third party, and the screen may be showing the
@@ -471,6 +536,10 @@ final class AppSettings: ObservableObject {
     }
 
     private init() {
+        let savedShortcuts = defaults.dictionary(forKey: ShortcutCatalog.overridesKey) as? [String: String] ?? [:]
+        let validShortcuts = ShortcutCatalog.validatedOverrides(savedShortcuts)
+        shortcutOverrides = validShortcuts
+        if validShortcuts != savedShortcuts { defaults.set(validShortcuts, forKey: ShortcutCatalog.overridesKey) }
         launchAtLogin = defaults.bool(forKey: "launchAtLogin")
         restoreSession = defaults.object(forKey: "restoreSession") as? Bool ?? true
         showMenuBarItem = defaults.bool(forKey: "showMenuBarItem")
@@ -483,6 +552,7 @@ final class AppSettings: ObservableObject {
 
         theme = ThemeChoice(rawValue: defaults.string(forKey: "theme") ?? "") ?? .system
         appThemeID = defaults.string(forKey: "appThemeID") ?? AppThemes.defaultID
+        interfaceDensity = InterfaceDensity(rawValue: defaults.string(forKey: "interfaceDensity") ?? "") ?? .regular
         accentID = defaults.string(forKey: "accentID") ?? Accents.defaultID
         backgroundOpacity = defaults.object(forKey: "backgroundOpacity") as? Double ?? 1.0
         sidebarTranslucent = defaults.bool(forKey: "sidebarTranslucent")
@@ -619,11 +689,15 @@ final class AppSettings: ObservableObject {
         railPanelPinned = defaults.object(forKey: "railPanelPinned") as? Bool ?? true
 
         localAPIEnabled = defaults.bool(forKey: "localAPIEnabled")
-        apiAllowBrowserControl = defaults.object(forKey: "apiAllowBrowserControl") as? Bool ?? true
-        apiAllowTerminalInput = defaults.object(forKey: "apiAllowTerminalInput") as? Bool ?? true
+        apiWriteTokenMirror = defaults.bool(forKey: "apiWriteTokenMirror")
+        apiAllowSharedControl = defaults.bool(forKey: "apiAllowSharedControl")
+        apiEmergencyStopped = defaults.bool(forKey: "apiEmergencyStopped")
+        apiAllowBrowserControl = defaults.bool(forKey: "apiAllowBrowserControl")
+        apiAllowTerminalInput = defaults.bool(forKey: "apiAllowTerminalInput")
 
         assistantBaseURL = defaults.string(forKey: "assistantBaseURL") ?? "https://api.openai.com/v1"
         assistantModel = defaults.string(forKey: "assistantModel") ?? "gpt-4o-mini"
+        assistantWorkspacePolicies = defaults.dictionary(forKey: "assistantWorkspacePolicies") as? [String: Data] ?? [:]
         assistantIncludeCwd = defaults.object(forKey: "assistantIncludeCwd") as? Bool ?? true
         assistantIncludeRecentOutput = defaults.object(forKey: "assistantIncludeRecentOutput") as? Bool ?? false
         assistantIncludeGitBranch = defaults.object(forKey: "assistantIncludeGitBranch") as? Bool ?? true
@@ -899,6 +973,7 @@ final class AppSettings: ObservableObject {
     }
 
     func resetToDefaults() {
+        shortcutOverrides = [:]
         launchAtLogin = false
         restoreSession = true
         showMenuBarItem = false
@@ -912,6 +987,7 @@ final class AppSettings: ObservableObject {
         theme = .system
         appThemeID = AppThemes.defaultID
         accentID = Accents.defaultID
+        interfaceDensity = .regular
         backgroundOpacity = 1.0
         resetFrame()
         uiFontDesign = .system
@@ -1000,7 +1076,9 @@ final class AppSettings: ObservableObject {
         httpCrawlDepth = 2
         httpCrawlDelay = 1
         localAPIEnabled = false
-        apiAllowBrowserControl = true
-        apiAllowTerminalInput = true
+        apiWriteTokenMirror = false
+        apiAllowSharedControl = false
+        apiAllowBrowserControl = false
+        apiAllowTerminalInput = false
     }
 }

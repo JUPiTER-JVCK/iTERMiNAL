@@ -55,36 +55,250 @@ if CommandLine.arguments.count == 2, CommandLine.arguments[1] == "--report-metad
     exit(0)
 }
 
+if CommandLine.arguments.count == 2, CommandLine.arguments[1] == "--example-fixtures" {
+    do {
+        let data = try JSONEncoder().encode(CommandExampleAudit.fixtures())
+        FileHandle.standardOutput.write(data)
+        exit(0)
+    } catch {
+        print("could not encode the example fixtures: \(error)")
+        exit(1)
+    }
+}
+
 func commandMetadataReport() -> String {
     var rows: [String] = []
+    var variantRows: [String] = []
+    var behaviorRows: [String] = []
+    var argumentExemptions: [String] = []
+    var noVariants = 0
     var unkinded = 0, noArgs = 0, noDoes = 0
+    var careful = 0, destructive = 0, flagClauses = 0, argClauses = 0
     for name in CommandSpecs.toolNames {
         guard let spec = CommandSpecs.spec(named: name) else { continue }
+        if spec.variants.isEmpty { noVariants += 1 }
+        for variant in spec.variants {
+            let operatingSystem = variant.operatingSystem ?? "unknown"
+            let implementation = variant.implementation ?? "unknown"
+            var columns = ["`\(name)`", operatingSystem, implementation]
+            columns.append(variant.minimumVersion ?? "unknown")
+            columns.append(variant.maximumVersion ?? "unknown")
+            columns.append(variant.source)
+            columns.append(variant.sourceRevision ?? "unknown")
+            columns.append(variant.testedRelease ?? "unknown")
+            columns.append(variant.verificationDate ?? "unknown")
+            variantRows.append("| " + columns.joined(separator: " | ") + " |")
+            let behavior = variant.behavior
+            if behavior != CommandBehavior() {
+                let streams = CommandBehavior.Stream.allCases.map { stream in
+                    behavior.streams[stream]?.map { entry in
+                        entry.condition.map { "\(entry.format.rawValue) — \($0)" } ?? entry.format.rawValue
+                    }.joined(separator: "<br>") ?? "unknown"
+                }
+                let effects = CommandBehavior.Effect.allCases.map { effect in
+                    guard let entry = behavior.effects[effect] else { return "unknown" }
+                    return entry.detail.map { "\(entry.occurrence.rawValue) — \($0)" } ?? entry.occurrence.rawValue
+                }
+                let access = behavior.access.map { entry in
+                    entry.detail.map { "\(entry.level.rawValue) — \($0)" } ?? entry.level.rawValue
+                } ?? "unknown"
+                var cells = Array(columns.prefix(3))
+                cells.append(contentsOf: streams)
+                cells.append(contentsOf: effects)
+                cells.append(access)
+                behaviorRows.append("| " + cells.map { $0.replacingOccurrences(of: "|", with: "\\|") }
+                    .joined(separator: " | ") + " |")
+            }
+        }
+        let options = spec.options + spec.subcommandOptions.values.flatMap { $0 }
+        let riskEntries = options + spec.subcommands
+        careful += riskEntries.filter { $0.risk == .careful }.count
+        destructive += riskEntries.filter { $0.risk == .destructive }.count
+        flagClauses += options.filter { $0.says != nil }.count
+        argClauses += spec.args.filter { $0.says != nil }.count
+
         var flags = spec.options.filter { $0.takesValue && $0.kind == nil }.map { "`\($0.names[0])`" }
         for sub in spec.subcommands {
             flags += (spec.subcommandOptions[sub.names[0]] ?? []).filter { $0.takesValue && $0.kind == nil }.map { "`\(sub.names[0]) \($0.names[0])`" }
         }
         unkinded += flags.count
-        if spec.args.isEmpty { noArgs += 1 }
+        if let reason = spec.noArgumentsReason {
+            argumentExemptions.append("| `\(name)` | \(reason.replacingOccurrences(of: "|", with: "\\|")) |")
+        }
+        let missingArguments = spec.args.isEmpty && spec.noArgumentsReason == nil
+        if missingArguments { noArgs += 1 }
         if spec.verb == nil { noDoes += 1 }
-        guard !flags.isEmpty || spec.args.isEmpty || spec.verb == nil else { continue }
-        rows.append("| `\(name)` | \(flags.isEmpty ? "—" : flags.joined(separator: ", ")) | \(spec.args.isEmpty ? "none" : "\(spec.args.count)") | \(spec.verb == nil ? "no" : "yes") |")
+        guard !flags.isEmpty || missingArguments || spec.verb == nil else { continue }
+        let arguments = missingArguments ? "unknown" : "\(spec.args.count)"
+        rows.append("| `\(name)` | \(flags.isEmpty ? "—" : flags.joined(separator: ", ")) | \(arguments) | \(spec.verb == nil ? "no" : "yes") |")
     }
+    let examples = CommandExampleAudit.fixtures()
+    let limitations = Dictionary(grouping: examples.flatMap(\.limitations), by: { $0 })
+    let limitationRows = limitations.keys.sorted().map { reason in
+        "| \(reason) | \(limitations[reason]?.count ?? 0) |"
+    }
+    let variantCoverage = noVariants == 0
+        ? "All \(CommandSpecs.toolNames.count) tools have at least one sourced variant record."
+        : "\(noVariants) tools have no sourced variant record."
     return """
-    # Command metadata not yet verified
+    # Command metadata coverage
 
     Generated by `input-logic-check --report-metadata`; regenerate it rather than editing it.
     A value flag with no `kind:` is read from its placeholder's name (a path or pattern at most, never a
-    number). A tool gains a `kind:` only after its macOS man page, and the tool itself, are checked
+    number). An explicit `kind:` is added after checking the macOS man page and the tool itself
     (sources: the apple-oss-distributions `file_cmds`, `text_cmds`, `shell_cmds`, `adv_cmds` repositories).
 
-    Of \(CommandSpecs.toolNames.count) tools: \(unkinded) value flags have no `kind:`, \(noArgs) tools have no `arg` lines and \(noDoes) have no `does` line.
+    Of \(CommandSpecs.toolNames.count) tools, \(unkinded) value flags have no `kind:`,
+    \(noArgs) tools have no `arg` lines or documented exemption, and \(noDoes) have no `does` line.
+
+    The table has \(careful) careful and \(destructive) destructive risk annotations across flag and
+    subcommand entries. It has explicit sentence clauses (`says:`) for \(flagClauses) flag entries and
+    \(argClauses) argument slots. These counts describe the table. The explainer also has rules in code,
+    so absent annotations leave the corresponding table coverage unknown.
 
     | Tool | Value flags with no `kind:` | `arg` lines | `does` |
     | --- | --- | --- | --- |
     \(rows.joined(separator: "\n"))
+
+    ### Intentional omissions
+
+    The following macOS definitions have no documented operands. Some other tools
+    handle argument roles or sentence templates in the explainer. The
+    [command metadata notes](command-metadata.md) document those fallbacks.
+
+    | Tool | Argument exemption |
+    | --- | --- |
+    \(argumentExemptions.joined(separator: "\n"))
+
+    ## Operating systems and implementations
+
+    \(variantCoverage)
+    Sources include executable and shell inventories, package file lists, and behavior fixtures.
+    An unknown bound leaves that end of the version range unverified.
+
+    | Tool | OS | Implementation | Min version | Max version | Source | Revision | Observed release | Verified |
+    | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+    \(variantRows.joined(separator: "\n"))
+
+    ## Streams, effects and access
+
+    \(behaviorRows.count) variant records describe at least one behavior. Missing entries are unknown.
+    Conditions describe observed modes. Commands may have other modes or effects.
+
+    | Tool | OS | Implementation | Stdin | Stdout | Stderr | Read | Write | Delete | Network | Access |
+    | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+    \(behaviorRows.joined(separator: "\n"))
+
+    ## Reference examples
+
+    CI checks zsh syntax for \(examples.count) curated examples with synthetic placeholders.
+    The table counts examples with constructs the workbench assesses only partially.
+    An example may appear under more than one limitation.
+
+    | Workbench limitation | Examples |
+    | --- | --- |
+    \(limitationRows.joined(separator: "\n"))
     """
 }
+
+func checkCommandVariants() {
+    let fixture = """
+    cmd tool
+    opt | -a | Everything
+    variant macOS | BSD | example manual | min: 2.9 | max: 2.10 | revision: sample | tested: 2.10 | verified: 2026-12-12
+    variant Linux | GNU | example release notes | min: 3.1.0 | max: 3.1
+    variant Linux | BusyBox | example applet list
+    variant FreeBSD | unknown | example manual
+    variant unknown | Other | example release notes
+    """
+    let parsed = CommandSpecs.parse(fixture)
+    check(parsed.problems.isEmpty, "variant fixture reads: \(parsed.problems)")
+    check(parsed.specs["tool"]?.variants == [
+        CommandVariant(operatingSystem: "macOS", implementation: "BSD", minimumVersion: "2.9",
+                       maximumVersion: "2.10", source: "example manual", sourceRevision: "sample",
+                       verificationDate: "2026-12-12", testedRelease: "2.10"),
+        CommandVariant(operatingSystem: "Linux", implementation: "GNU", minimumVersion: "3.1.0",
+                       maximumVersion: "3.1", source: "example release notes"),
+        CommandVariant(operatingSystem: "Linux", implementation: "BusyBox", source: "example applet list"),
+        CommandVariant(operatingSystem: "FreeBSD", source: "example manual"),
+        CommandVariant(implementation: "Other", source: "example release notes"),
+    ], "variants retain their own OS, implementation, version bounds and source")
+    check(parsed.specs["tool"]?.options.map(\.names) == [["-a"]], "a variant leaves the flags intact")
+    let unrecorded = CommandSpecs.parse("cmd tool\nopt | -a | Everything")
+    check(unrecorded.specs["tool"]?.variants == [], "a tool without evidence still has unknown variants")
+    let grep = CommandSpecs.spec(named: "grep")?.variants.first
+    check(grep?.implementation == "BSD grep" && grep?.operatingSystem == "macOS"
+            && grep?.minimumVersion == nil && grep?.maximumVersion == nil,
+          "an observed version leaves the release bounds unknown")
+
+    for malformed in [
+        "variant macOS | BSD | unknown",
+        "variant unknown | unknown | manual",
+        "variant macOS | unknown | manual | min: 2",
+        "variant macOS | BSD | manual | min: 2..1",
+        "variant macOS | BSD | manual | min: 2.10 | max: 2.9",
+        "variant macOS | BSD | manual | min: 2 | min: 3",
+        "variant macOS | BSD | manual | :",
+        "variant macOS | BSD | manual | verified: 2026-02-30",
+        "variant macOS | BSD | manual | tested: 1 | tested: 2",
+        "variant macOS | BSD | manual\nvariant macOS | BSD | another manual",
+    ] {
+        let parsed = CommandSpecs.parse("cmd tool\nopt | -a | Everything\n" + malformed)
+        check(!parsed.problems.isEmpty, "reject invalid variants: \(malformed)")
+    }
+    check(CommandSpecs.spec(named: "pwd")?.noArgumentsReason != nil, "a sourced no-argument exemption is recorded")
+    let conflicting = CommandSpecs.parse("cmd tool\nno-args | manual\narg | An operand")
+    check(!conflicting.problems.isEmpty, "an argument definition cannot be exempted at the same time")
+}
+checkCommandVariants()
+
+func checkVariantBehavior() {
+    let spec = """
+    cmd tool
+    opt | -a | Everything
+    variant macOS | BSD | sample manual
+    stream stdin | bytes | With -a
+    stream stdout | text | Default output
+    stream stdout | json | With -a
+    effect delete | conditional | When empty
+    access | resource | Write access to the parent
+    variant Linux | GNU | sample manual
+    stream stdout | none
+    """
+    let parsed = CommandSpecs.parse(spec)
+    let behaviors = parsed.specs["tool"]?.variants.map(\.behavior) ?? []
+    check(parsed.problems.isEmpty && behaviors.count == 2, "variant behavior parses: \(parsed.problems)")
+    check(behaviors.first?.streams[.stdout] == [.init(format: .text, condition: "Default output"),
+                                               .init(format: .json, condition: "With -a")],
+          "one stream can have several typed, conditional formats")
+    check(behaviors.first?.streams[.stderr] == nil && behaviors.last?.streams[.stdout]?.first?.format == .some(.none),
+          "an unknown stream stays distinct from an explicitly unused stream")
+    check(behaviors.first?.effects[.delete] == .init(occurrence: .conditional, detail: "When empty")
+            && behaviors.last?.effects.isEmpty == true, "effects belong to the variant that declares them")
+    check(behaviors.first?.access == .init(level: .resource, detail: "Write access to the parent"),
+          "resource access keeps the required permission")
+    check(!CommandSpecs.parse("cmd tool\nopt | -a | Everything\nstream stdin | bytes").problems.isEmpty,
+          "behavior requires a preceding variant")
+    for invalid in ["stream stderr | bogus", "stream stdout | text", "effect network | conditional",
+                    "effect read | sometimes", "access elevated | elevated"] {
+        check(!CommandSpecs.parse(spec + "\n" + invalid).problems.isEmpty, "reject invalid behavior: \(invalid)")
+    }
+    let curl = CommandSpecs.spec(named: "curl")?.variants.first?.behavior
+    check(curl?.effects[.network]?.occurrence == .conditional && curl?.effects[.write] == nil,
+          "a network record does not infer the command's filesystem effects")
+}
+checkVariantBehavior()
+
+func checkCommandExampleFixtures() {
+    let fixtures = CommandExampleAudit.fixtures()
+    check(fixtures.count == CommandCenterCurated.library.programs.map(\.examples.count).reduce(0, +),
+          "every curated example has a fixture")
+    check(fixtures.allSatisfy { CommandCenterCommand.placeholders(in: $0.command).isEmpty },
+          "all curated example placeholders have been filled")
+    check(fixtures.contains(where: { $0.command.hasPrefix("diff <(") && $0.limitations.contains("Process substitution") }),
+          "the reference audit reports process substitution")
+}
+checkCommandExampleFixtures()
 
 // MARK: Tokenizer
 
@@ -1815,6 +2029,13 @@ func checkShellIntegration() {
     check(ours("E;\(nonce);caf\\xc3\\xa9") == .commandLine("café"), "lowercase hex reads the same")
     check(ours("E;\(nonce);a\\x09b") == .commandLine("a b"), "a tab is read as a space")
     check(ours("C") == .commandStart && ours("D;3") == .commandFinished(exitCode: 3), "the other marks read the same with a code")
+    func live(_ text: String) -> ShellIntegration.Mark? {
+        ShellIntegration.parseLive(Array(text.utf8)[...], nonce: nonce)
+    }
+    check(live("A;\(nonce)") == .promptStart && live("C;\(nonce)") == .commandStart
+          && live("D;\(nonce);7") == .commandFinished(exitCode: 7), "live command boundaries carry the launch code")
+    check(["A", "C", "D;0", "D;\(nonce)extra;0", "D;wrong;0", "D;\(nonce);-1"].allSatisfy { live($0) == nil },
+          "live parsing rejects unsigned, foreign and malformed boundaries")
     let longest = "E;\(nonce);" + String(repeating: "\\xF0\\x9F\\x98\\x80", count: 1000)
     check(ours(longest) == .commandLine(String(repeating: "\u{1F600}", count: 1000)),
           "the longest the hook sends, a thousand characters of four bytes each, fits")
@@ -1913,7 +2134,8 @@ func checkShellIntegration() {
     }
     let script = files[0].contents
     check(script.contains("ITERMINAL_ZDOTDIR_ORIG") && script.contains("builtin source"), ".zshenv hands ZDOTDIR back and loads theirs")
-    check(script.contains("633;C\\a") && script.contains("633;D;") && script.contains("633;A\\a"), "and says what the app reads: C, D;status, A")
+    check(["633;C'", "633;D'", "633;A'"].allSatisfy { script.contains($0) },
+          "the wrapper emits all three boundary types")
     check(script.contains("emulate -L zsh") && script.contains("precmd_functions") && script.contains("preexec_functions"), "from zsh's own option defaults, through the hook arrays")
     check(!script.contains("]7;") && !script.contains("]133;"), "and nothing else: no OSC 7, no OSC 133")
     // The command line goes only with the code, and the code goes no further.
@@ -4954,6 +5176,14 @@ func checkKeyboardShortcuts() {
     let takenByMacOS = all.filter { $0.source == .bound }.flatMap(\.chords).filter { standardMenuChords.contains($0) }
     check(takenByMacOS.isEmpty,
           "a shortcut we bind is one a standard macOS menu item holds, so it arrives with no key: \(takenByMacOS.map(\.display))")
+    let custom = Chord("8", [.command, .option])
+    let saved = ["tab.new": custom.overrideValue!]
+    check(ShortcutCatalog.resolvedChord(for: "tab.new", overrides: saved) == custom
+          && ShortcutCatalog.resolvedChord(for: "tab.new", overrides: [:]) == Chord("t", .command),
+          "an override round-trips and resetting resolves the catalog default")
+    check(ShortcutCatalog.conflict(for: custom, id: "split.right", overrides: saved) != nil
+          && ShortcutCatalog.conflict(for: Chord("c", .command), id: "tab.new", overrides: [:]) != nil,
+          "a reassignment cannot shadow another override or standard Copy")
 
     // Search.
     func found(_ query: String) -> [String] { ShortcutCatalog.groups(matching: query).flatMap(\.entries).map(\.id) }
@@ -4991,6 +5221,8 @@ func checkKeyboardShortcuts() {
         // `.cancelAction` and `.defaultAction` are Esc and Return for a dialog's
         // buttons: not a chord anyone needs listed.
         let dialogCall = try! NSRegularExpression(pattern: #"\.keyboardShortcut\(\s*\.(?:cancelAction|defaultAction)\s*\)"#)
+        let catalogCall = try! NSRegularExpression(pattern: #"\.keyboardShortcut\(settings\.menuShortcut\("([A-Za-z0-9.]+)"\)\)"#)
+        var usedEditableIDs: [String] = []
 
         func chords(inSource source: String) -> (chords: [Chord], calls: Int, understood: Int) {
             // Comments mention the call without making it.
@@ -5016,6 +5248,15 @@ func checkKeyboardShortcuts() {
                     bad += 1
                 }
             }
+            for match in catalogCall.matches(in: code, range: whole) {
+                let id = text.substring(with: match.range(at: 1))
+                if ShortcutCatalog.editableMenuIDs.contains(id), let chord = ShortcutCatalog.defaultChord(for: id) {
+                    found.append(chord)
+                    usedEditableIDs.append(id)
+                } else {
+                    bad += 1
+                }
+            }
             let calls = code.components(separatedBy: ".keyboardShortcut(").count - 1
             let understood = bad == 0 ? found.count + dialogCall.numberOfMatches(in: code, range: whole) : -1
             return (found, calls, understood)
@@ -5034,6 +5275,9 @@ func checkKeyboardShortcuts() {
         }
         check(misread.isEmpty, "a .keyboardShortcut( call this check cannot read in \(misread.sorted()) — teach the check about it, or list the shortcut by hand")
         check(!bound.isEmpty, "the app's shortcuts were found")
+        check(usedEditableIDs.count == ShortcutCatalog.editableMenuIDs.count
+              && Set(usedEditableIDs) == ShortcutCatalog.editableMenuIDs,
+              "every editable shortcut has one catalog-driven menu item")
 
         let listed = Set(all.filter { $0.source == .bound }.flatMap(\.chords))
         let inCode = Set(bound)
@@ -6025,6 +6269,54 @@ func checkModelsALocalServerOffers() {
     check(names(#"{"data":[{"id":"<script>alert(1)</script>"}]}"#) == ["<script>alert(1)</script>"], "a name is only text; the menu shows it as such")
 }
 checkModelsALocalServerOffers()
+
+// MARK: AI request review and wire format
+
+func checkAssistantRequestReview() throws {
+    let route = try AssistantRoute(baseURL: " HTTPS://api.anthropic.com:443/v1/chat/completions/ ", model: "  chosen-model ")
+    check(route.endpoint.baseURL.absoluteString == "https://api.anthropic.com/v1", "normalizes the review destination")
+    check(route.endpoint.chatURL.absoluteString == "https://api.anthropic.com/v1/chat/completions", "uses the reviewed chat path")
+    check(route.endpoint.modelsURL.absoluteString == "https://api.anthropic.com/v1/models", "uses the corresponding models path")
+    let loopback = try AssistantEndpoint("http://[::1]:11434/v1")
+    check(loopback.isLoopback && loopback.modelsURL.absoluteString == "http://[::1]:11434/v1/models", "bracketed IPv6 stays loopback")
+
+    for address in ["/v1", "ftp://localhost/v1", "https://user:secret@example.test/v1",
+                    "https://example.test/v1?token=secret", "https://example.test/v1#fragment"] {
+        check((try? AssistantEndpoint(address)) == nil, "rejects a destination with unsupported components")
+    }
+
+    let prepared = try AssistantRequest(route: route, messages: [
+        .init(role: "system", content: "Authorization: Bearer secret-value"),
+        .init(role: "user", content: "prior private message"),
+        .init(role: "assistant", content: "prior response"),
+        .init(role: "user", content: "\u{001B}[31mNeed help\u{001B}[0m"),
+    ], temperature: 0)
+    let approved = try prepared.excludingMessages(at: [1, 2])
+    let outgoing = approved.urlRequest(apiKey: "fixture-key")
+    let body = try JSONSerialization.jsonObject(with: outgoing.httpBody ?? Data()) as? [String: Any]
+    let messages = body?["messages"] as? [[String: String]]
+
+    check(approved.messages.map(\.content) == ["Authorization: [redacted]", "Need help"], "review shows masked text and the included turns")
+    check(messages?.compactMap { $0["content"] } == approved.messages.map(\.content), "wire messages match the approved preview")
+    check(outgoing.httpMethod == "POST" && outgoing.url == route.endpoint.chatURL, "wire route matches the reviewed destination")
+    check(outgoing.httpBody == approved.body && body?["model"] as? String == route.model, "dispatch uses the prepared bytes and model")
+    check(body?["temperature"] == nil && approved.temperature == nil, "keeps the provider's temperature behavior")
+    check(outgoing.value(forHTTPHeaderField: "Authorization") == "Bearer fixture-key" &&
+          !String(decoding: approved.body, as: UTF8.self).contains("fixture-key"), "credential goes only in its transport header")
+    check(approved.estimatedInputTokens < prepared.estimatedInputTokens, "estimate follows approved context")
+
+    let usage = try AssistantCompletion(data: Data(#"{"choices":[{"message":{"content":" answer "}}],"usage":{"prompt_tokens":5,"completion_tokens":2}}"#.utf8))
+    let missingUsage = try AssistantCompletion(data: Data(#"{"choices":[{"message":{"content":"answer"}}]}"#.utf8))
+    let incompatibleUsage = try AssistantCompletion(data: Data(#"{"choices":[{"message":{"content":"answer"}}],"usage":{"prompt_tokens":"unknown"}}"#.utf8))
+    check(usage.text == "answer" && usage.usage == .init(inputTokens: 5, outputTokens: 2), "reads actual tokens when available")
+    check(missingUsage.usage == nil && incompatibleUsage.usage == nil, "handles compatible responses without known usage")
+}
+
+do {
+    try checkAssistantRequestReview()
+} catch {
+    check(false, "assistant request review fixtures failed: \(error)")
+}
 
 // MARK: Bundled tools on PATH
 
@@ -8023,9 +8315,38 @@ func checkExplainingASelection() {
     check(selected.preview.contains("Selected text:\n") && !selected.preview.contains("Output:\n"), "the preview is headed Selected text")
     check(output.preview.contains("Output:\n") && !output.preview.contains("Selected text:"), "and the others are still headed Output")
     check(!selected.output.contains(secret) && !selected.preview.contains(secret), "a key in a selection is masked before it is shown or sent")
+    let longSelection = String(repeating: "chosen line\n", count: 900)
+    let exactSelection = ErrorHelpRequest.make(
+        kind: .explainSelection, command: nil, rawOutput: longSelection, baseURL: "https://a.b"
+    )
+    check(exactSelection.output == longSelection, "an explicit terminal selection keeps its start and end")
     check(selected.consentMessage.contains("2 lines of selected text") && selected.consentMessage.contains("api.openai.com"), "the question names what and where: \(selected.consentMessage)")
     check(selected.command == nil && selected.workingDirectory == nil && selected.gitBranch == nil, "a selection carries no command or folder of its own")
 }
+
+func checkAssistantTerminalExcerpt() {
+    let sessionID = UUID()
+    let finish = ShellIntegration.Finished(exitCode: 0, seconds: 0.1)
+    guard var block = ShellIntegration.CommandBlock(signedLine: "example", finish: finish, at: Date()) else {
+        check(false, "fixture command block")
+        return
+    }
+    block.output = "outside before\nselected 🧪\n\nselected two\noutside after"
+    block.outputTruncated = true
+    guard let selected = TerminalAIBlockExcerpt(sessionID: sessionID, block: block, firstLine: 2, lastLine: 4) else {
+        check(false, "retained selection fixture")
+        return
+    }
+    check(selected.text == "selected 🧪\n\nselected two" && selected.truncated, "preserves exactly the selected retained lines")
+    check(selected.matches(sessionID: sessionID, block: block), "the original block resolves")
+    check(!selected.matches(sessionID: UUID(), block: block), "a block cannot resolve across sessions")
+    check(TerminalAIBlockExcerpt(sessionID: sessionID, block: block, firstLine: 2, lastLine: 6) == nil, "out-of-bounds selections never expand")
+    check(!selected.matches(sessionID: sessionID, block: nil), "an evicted block cannot resolve")
+    block.output = nil
+    check(!selected.matches(sessionID: sessionID, block: block), "evicted output invalidates approval")
+}
+
+checkAssistantTerminalExcerpt()
 checkExplainingASelection()
 
 // MARK: Explaining a typed command
@@ -8672,8 +8993,9 @@ checkTheCommandCenter4()
 // MARK: Rail item for the Command Center
 
 func checkRailItemForTheCommandCenter() {
-    check(RailItem.commandCenter.isPinnable && !RailItem.defaultPinned.contains(.commandCenter),
-          "the Command Center can be pinned, and starts out under the menu")
+    check(RailItem.commandCenter.isPinnable && RailItem.defaultPinned.contains(.commandCenter),
+          "Command Studio is pinned by default for a new profile")
+    check(RailPins.decode(["tasks"]) == [.tasks], "existing rail pins do not gain Command Studio")
     check(RailPins.decode(["cheatsheet", "tasks", "cheatsheet", "bogus"]) == [.commandCenter, .tasks], "it is kept when pins are read back")
 }
 checkRailItemForTheCommandCenter()
@@ -8740,7 +9062,7 @@ func checkPanelOrder() {
     let menu = RailItem.pinnableByTitle
     check(menu.count == RailItem.pinnable.count && Set(menu) == Set(RailItem.pinnable),
           "the menu lists every item that can be pinned, once each")
-    check(menu.map(\.title) == ["#HEX", "Automations", "Browser", "btop", "Bytes", "Command Center", "Containers", "Data", "Environment", "Files", "HTTP Client", "Notes", "Skills", "superfile", "Tasks"],
+    check(menu.map(\.title) == ["#HEX", "Automations", "Browser", "btop", "Bytes", "Command Studio", "Containers", "Data", "Environment", "Files", "HTTP Client", "Notes", "Skills", "superfile", "Tasks"],
           "the \"···\" menu lists the panels by name")
     check(RailPins.decode(["tasks", "browser", "automations"]) == [.tasks, .browser, .automations],
           "pinned buttons keep the order they were pinned in, not the menu's")
@@ -17921,8 +18243,8 @@ func checkWhatItSays() {
 
     let analysis = ByteMapAnalyzer.analyze(DataByteSource(Array("Hello, world! ".utf8) + [UInt8](repeating: 0, count: 50)))!
     check(analysis.cellLine(0) == "0x0 · 1 byte · text 100%", "a cell of the file: \(analysis.cellLine(0))")
-    check(analysis.windowLine(0) == "0x0 to 0x3F · entropy 1.45 bits per byte: very repetitive: padding, long runs or sparse data", "a window of the file: \(analysis.windowLine(0))")
-    check(analysis.summaryLine == "entropy 1.45 bits per byte over 64 bytes: very repetitive: padding, long runs or sparse data", "the whole file: \(analysis.summaryLine)")
+    check(analysis.windowLine(0) == "0x0 to 0x3F · 64 bytes · entropy 1.45 bits per byte: very repetitive: padding, long runs or sparse data", "a window of the file: \(analysis.windowLine(0))")
+    check(analysis.summaryLine == "entropy 1.45 bits per byte over 64 bytes: very repetitive: padding, long runs or sparse data · graph windows 64 bytes", "the whole file: \(analysis.summaryLine)")
     check(analysis.coverageNote == nil, "nothing to note when all of it was read")
     let sampledText = ByteMapAnalyzer.analyze(MapFormulaSource(count: 100_000), limits: { var l = ByteMapAnalyzer.Limits(); l.budget = 4096; l.sampleSize = 64; return l }())!
     check(sampledText.cellLine(3).contains("sampled 64 bytes") && sampledText.summaryLine.hasPrefix("Sampled: "), "a sampled file says so in each line: \(sampledText.cellLine(3))")
@@ -20719,8 +21041,27 @@ func checkPathMark() {
     var tracker = ShellIntegration.CommandTracker()
     _ = tracker.handle(.commandStart, at: Date())
     check(tracker.handle(.path("/bin"), at: Date()) == nil && tracker.runningSince != nil, "PATH says nothing about a command's start or end")
+    let ended = Date()
+    let finish = ShellIntegration.Finished(exitCode: 7, seconds: 2)
+    let block = ShellIntegration.CommandBlock(signedLine: "echo fixture", finish: finish, at: ended)
+    check(block?.preview == "echo fixture" && block?.exitCode == 7 && block?.seconds == 2 && block?.finishedAt == ended,
+          "a live command block preserves the shell's preview and result")
+    check(ShellIntegration.CommandBlock(signedLine: " echo private", finish: finish, at: ended) == nil
+          && ShellIntegration.CommandBlock(signedLine: nil, finish: finish, at: ended) == nil,
+          "history omits private commands and unsigned lines")
+    let unknown = ShellIntegration.CommandBlock(signedLine: "echo fixture", finish: .init(exitCode: nil, seconds: nil), at: ended)
+    check(unknown?.preview == "echo fixture" && unknown?.exitCode == nil && unknown?.seconds == nil,
+          "signed history preserves commands with unavailable result fields")
 }
 checkPathMark()
+
+let logLesson = CommandSimulator.checkLogLesson("grep ERROR server.log")
+check(logLesson.passed && !logLesson.output.isEmpty && logLesson.output.allSatisfy { $0.contains(" ERROR ") },
+      "the Studio lesson grades the simulated log output")
+check(!CommandSimulator.checkLogLesson("grep INFO server.log").passed
+      && !CommandSimulator.checkLogLesson("grep ERROR server.log > copy.log").passed
+      && !CommandSimulator.checkLogLesson("grep ERROR server.log | head -1").passed,
+      "the lesson rejects the wrong output and commands that redirect or add stages")
 
 // TLS and DNS in the HTTP client (HTTP/X509Certificate.swift, ConnectionInspection.swift): certificates
 // made with openssl read back field by field, RFC 6125 name matching, notes on security headers that
@@ -21398,12 +21739,15 @@ func checkCommandMetadata() {
     check(X.explain("").issues.isEmpty && X.explain("   ").issues.isEmpty, "an empty line has no issues")
     check(issues("echo 'hi").contains("A quote is opened and never closed."), "an open quote")
     check(!issues("echo 'it'\\''s'").contains("A quote is opened and never closed."), "a closed one")
-    check(X.explain("ls |").issues.first == X.Issue(level: .danger, text: "The line ends with |, and nothing follows it."), "a line that ends at a pipe: \(issues("ls |"))")
+    check(X.explain("ls |").issues.first == X.Issue(level: .danger, text: "The line ends with |, and nothing follows it.", sourceRange: 3..<4, replacement: ""), "a line that ends at a pipe: \(issues("ls |"))")
     check(!issues("ls ;").contains { $0.hasPrefix("The line ends with") }, "a ; at the end is fine")
-    check(X.explain("grep -e").issues.contains(X.Issue(level: .danger, text: "-e needs a value.")), "a flag missing its value: \(issues("grep -e"))")
-    check(X.explain("ls -Z").issues.contains(X.Issue(level: .warn, text: "-Z is not a flag ls lists.")), "a flag the tool does not list: \(issues("ls -Z"))")
-    check(X.explain("nonesuch -x").issues.contains(X.Issue(level: .info, text: "nonesuch is not in the Command Center, so its flags cannot be checked.")), "a tool not in the table")
-    check(X.explain("cat {{file}}").issues.contains(X.Issue(level: .warn, text: "Fill in {{file}} before running.")), "a placeholder still to fill in")
+    check(X.explain("grep -e").issues.contains(X.Issue(level: .danger, text: "-e needs a value.", sourceRange: 5..<7)), "a flag missing its value: \(issues("grep -e"))")
+    check(X.explain("ls -Z").issues.contains(X.Issue(level: .warn, text: "-Z is not a flag ls lists.", sourceRange: 3..<5)), "a flag the tool does not list: \(issues("ls -Z"))")
+    check(X.explain("nonesuch -x").issues.contains(X.Issue(level: .info, text: "nonesuch is not in Command Studio, so its flags cannot be checked.", sourceRange: 0..<8)), "a tool not in the table")
+    check(X.explain("cat {{file}}").issues.contains(X.Issue(level: .warn, text: "Fill in {{file}} before running.", sourceRange: 4..<12)), "a placeholder still to fill in")
+    let unicodeDraft = "echo 😀 'unfinished"
+    check(X.explain(unicodeDraft).issues.first?.sourceRange == 8..<unicodeDraft.utf16.count,
+          "an open quote points to its UTF-16 range even after an emoji")
     check(X.explain("rm -rf x").issues.contains { $0.level == .danger && $0.text.hasPrefix("rm -rf deletes") }, "a note that is not just information is an issue")
     check(!X.explain("sed -i '' s/a/b/ f").issues.contains { $0.text.hasPrefix("sed -i '' edits") }, "an information note is not")
 
@@ -21630,7 +21974,7 @@ func checkCommandEdgeCases() {
           "the inner command is not assessed, and the line says so rather than looking clean")
 
     // A command the table does not know is said to be unknown, never read as if it were understood.
-    check(X.explain("nonesuch -x").issues.contains(X.Issue(level: .info, text: "nonesuch is not in the Command Center, so its flags cannot be checked.")),
+    check(X.explain("nonesuch -x").issues.contains(X.Issue(level: .info, text: "nonesuch is not in Command Studio, so its flags cannot be checked.", sourceRange: 0..<8)),
           "an unknown command is named as unknown")
 }
 checkCommandEdgeCases()
@@ -22794,7 +23138,7 @@ func checkRiskParity() {
         ("git push -f", .destructive, ["Overwrites history on the remote."]),
         ("git push origin +main", .destructive, ["Overwrites history on the remote."]),
         ("git push --force-with-lease", .careful, []),
-        ("git push --force --dry-run", .normal, ["Overwrites history on the remote."]),
+        ("git push --force --dry-run", .normal, []),
         ("git reset --hard", .destructive, ["Throws away uncommitted changes."]),
         ("git clean -fd", .destructive, ["Deletes files git is not tracking."]),
         ("git clean -n", .normal, []),
@@ -22826,6 +23170,53 @@ func checkRiskParity() {
     }
 }
 checkRiskParity()
+
+func checkCommandEffects() {
+    typealias Effect = CommandExplainer.Effect
+    func assess(_ command: String) -> CommandExplainer.EffectReview { CommandNotes.effects(for: command) }
+    func tags(_ command: String) -> Set<Effect> { Set(assess(command).findings.map(\.effect)) }
+
+    check(tags("ls | wc -l") == [.readOnly] && assess("ls | wc -l").coverage == .checked,
+          "read-only requires affirmative evidence for each stage")
+    check(!tags("ls | made-up-tool").contains(.readOnly) && assess("ls | made-up-tool").coverage == .partial,
+          "an unfamiliar pipeline stage blocks a read-only conclusion")
+    check(assess("made-up-tool").coverage == .unavailable && assess("sh -c 'echo test'").coverage != .checked,
+          "unknown commands and nested shell text stay unchecked")
+    check(assess("ls |").coverage == .partial && !tags("ls $(pwd)").contains(.readOnly),
+          "unfinished input and nested commands stay unchecked")
+    check(!tags("ls <(pwd)").contains(.readOnly) && !tags("ls > $(pwd)").contains(.readOnly),
+          "dynamic redirections block a read-only conclusion")
+    check(tags("ssh example.test").contains(.network) && assess("ssh example.test").coverage == .partial,
+          "SSH communication is known while the remote shell is opaque")
+    check(tags("sudo rm notes.txt") == [.elevated, .modification, .destructive],
+          "plain deletion combines with elevation and modification")
+    check(tags("doas -u user rm notes.txt").contains(.destructive) && tags("doas rm notes.txt").contains(.elevated),
+          "doas retains the wrapped command's effects")
+    check(tags("echo hi") == [.informational] && tags("echo hi >> output") == [.modification],
+          "informational commands and append redirections are distinguished")
+    check(tags("git push --force --dry-run") == [.informational, .network],
+          "a dry-run push may communicate without changing the remote")
+    check(tags("git clean -nf") == [.informational] && CommandRisk.warnings(for: "git clean -nf").isEmpty,
+          "dry run suppresses deletion warnings for git clean")
+    check(!CommandRisk.warnings(for: "git push -f -- --dry-run").isEmpty,
+          "an operand named --dry-run cannot silence the warning")
+    check(!tags("curl file:///tmp/example").contains(.network) && tags("curl https://example.test").contains(.network),
+          "curl network effects depend on the target")
+    let unicode = "echo 😀; sudo rm notes.txt"
+    let ranges = assess(unicode).findings.map {
+        (unicode as NSString).substring(with: NSRange(location: $0.range.lowerBound, length: $0.range.count))
+    }
+    check(ranges.contains("sudo") && ranges.contains("rm"), "effect ranges index the original UTF-16 text")
+    for length in 1_999...2_001 {
+        let ascii = "echo " + String(repeating: "x", count: length - 5)
+        let unicode = "echo 😀" + String(repeating: "x", count: length - 7)
+        check((assess(ascii).coverage == .skipped) == (length > 2_000),
+              "ASCII boundary at \(length) UTF-16 units")
+        check((assess(unicode).coverage == .skipped) == (length > 2_000),
+              "Unicode boundary at \(length) UTF-16 units")
+    }
+}
+checkCommandEffects()
 
 func checkSystemRisks() {
     func risk(_ line: String) -> Risk { CommandExplainer.explain(line).risk.level }
@@ -23060,6 +23451,13 @@ func checkChecksAndTokens() {
     check(field("ls | grep x", "x")?.stage == 1, "in the right step")
     check(field("grep x f", "grep") == nil && field("nonesuch -a", "-a") == nil, "a command, or a tool the table lacks, has none")
 }
+let findLesson = CommandSimulator.checkFindCountLesson(CommandSimulator.findCountExample)
+check(findLesson.passed && findLesson.output.first.flatMap({ Int($0.trimmingCharacters(in: .whitespaces)) }) ?? 0 > 0,
+      "the Studio lesson counts matching files in the synthetic fixture")
+check(!CommandSimulator.checkFindCountLesson("find . -type f -name '*.txt' -print0 | wc -l").passed
+      && !CommandSimulator.checkFindCountLesson("find . -type f -name '*.txt' | wc -l > count").passed,
+      "the file-count lesson rejects NUL-delimited output and redirects")
+
 checkChecksAndTokens()
 
 // MARK: The command simulator
@@ -23777,6 +24175,28 @@ func checkCodeExport() {
     check(HTTPCodeExport.Language.allCases.map(\.title) == ["Python (requests)", "JavaScript (fetch)", "Go (net/http)", "Swift (URLSession)"], "the languages, as the menu lists them")
 }
 checkCodeExport()
+
+func checkVisualDesignMetrics() {
+    let regular = InterfaceDensity.regular
+    let compact = InterfaceDensity.compact
+    check(regular.actionRowHeight == 34 && regular.workspaceRowHeight == 30,
+          "regular preserves the established sidebar row rhythm")
+    check(compact.actionRowHeight < regular.actionRowHeight && compact.workspaceRowHeight < regular.workspaceRowHeight,
+          "compact reduces chrome height")
+    for density in InterfaceDensity.allCases {
+        check(density.actionTarget >= 22 && density.actionTarget <= density.workspaceRowHeight,
+              "row actions remain usable and stay within the row")
+        check(density.rowSpacing > 0 && InterfaceDensity(rawValue: density.rawValue) == density,
+              "density has a stable preference value")
+    }
+    check(ShortcutCatalog.tooltip("New terminal", shortcut: "tab.new") == "New terminal (⌘T)",
+          "tooltip renders the catalog’s current binding")
+    check(ShortcutCatalog.tooltip("Close pane", shortcut: "pane.close") == "Close pane (⇧⌘W)",
+          "pane tooltip uses the same binding as the shortcut catalog")
+    check(ShortcutCatalog.tooltip("Some action", shortcut: "missing") == "Some action",
+          "an unbound action can retain its description")
+}
+checkVisualDesignMetrics()
 
 print("\(checks - failures)/\(checks) checks passed")
 exit(failures == 0 ? 0 : 1)

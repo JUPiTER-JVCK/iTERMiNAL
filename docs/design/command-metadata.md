@@ -16,6 +16,8 @@ none of them should decide a command's meaning on its own.
 | Flags that need or rule out each other (`requires:`, `conflicts:`, `overrides:`) | `opt`, `sopt` | validator, the form |
 | How a tool reads in a sentence (`does`, `says:`) | `does`, `opt`, `arg` | explainer |
 | Where the command a tool runs starts (`runs`): `xargs grep -s`, `ssh host ls -l` | `runs` | explainer, Tab completion |
+| Sourced OS and implementation observations | `variant` | coverage report |
+| Stream formats, file and network effects, typical permissions | `stream`, `effect`, `access` | coverage report |
 
 `CommandSpecs.problems` must be empty; the harness enforces it.
 
@@ -72,7 +74,58 @@ quotes, with only `"` and `\` escaped inside double quotes. That escaping also r
 ## What has not been checked
 
 [command-metadata-coverage.md](command-metadata-coverage.md) lists value flags with no `kind:` and tools
-with no `arg` or `does` lines.
+with no `arg` or `does` lines. Use `no-args | source or rationale` for an intentionally
+empty operand model. Argument roles for `ls`, `git`, and `scp` depend on the invocation
+and are described by `CommandExplainer.positionalRole`. The explainer also owns the
+sentence clauses listed in the check below.
+
+## Variant behavior
+
+A tool may have multiple `variant OS | implementation | source` lines, one for each
+OS and implementation pair. Use `unknown` for an unverified OS or implementation.
+Identify the source by manual, binary or fixture and record its build, commit
+or image digest with `revision:`. Use `verified: YYYY-MM-DD` for the date examined
+and `tested:` for the observed implementation release. For a bundled binary
+without its own release identifier, use the operating-system release.
+Add `min:` or `max:` only when the source establishes an inclusive bound on the
+implementation's version. A single observed version leaves both bounds unknown.
+
+The catalog inventory checks macOS system executables and zsh built-ins, the
+pinned Debian and BusyBox images, and third-party executables or Debian package
+file lists where needed. These sources establish availability for the recorded
+release. The stream, effect and access rows use separate behavior evidence.
+
+The behavior lines apply to the preceding variant.
+
+- Write a stream as `stream stdin | bytes | condition`, using `stdin`, `stdout`, or
+  `stderr`. The formats are `none`, `bytes`, `text`, `json`, and `unknown`. Give a
+  stream one unconditional format or list its formats under distinct conditions.
+  Unlisted streams and modes are unknown.
+- Write an effect as `effect read | conditional | condition`. The effect kinds are
+  `read`, `write`, `delete`, and `network`. Each can be `none`, `expected`, or
+  `conditional`. File effects cover resources the command opens or mutates directly.
+  Shell redirection is described by the streams it routes. Network effects describe
+  direct IP communication. A missing effect stays unknown.
+- Write access as `access | resource | required permission`. Use `ordinary` for
+  normal user access, `resource` when access depends on a named resource, and
+  `elevated` when the documented operation typically requires elevation.
+  This field describes the requirement. The caller's identity and actual permissions
+  depend on the invocation.
+
+## Example and variant checks
+
+The reference audit fills placeholders using the workbench's quoting logic,
+then passes each fixture to zsh in syntax-check mode. CI identifies individual
+examples with workbench limitations. A syntax pass covers shell grammar.
+
+The variant fixtures use temporary input files and check the same operations
+against macOS BSD, GNU and BusyBox. The common `grep -x` case passes everywhere.
+The tested GNU `grep` accepts `-P`, while the tested BSD and BusyBox versions
+reject it. The tested BSD `stat` uses `-f %z` for file size, while GNU and
+BusyBox use `-c %s`. GNU and BusyBox accept `head -n -1` to omit the final
+line. BSD rejects that count and accepts `tail -r` to reverse the lines.
+The tested GNU and BusyBox versions reject `tail -r`. CI runs the Linux
+fixtures in the images recorded in the coverage report.
 
 ## Clauses still written in code
 

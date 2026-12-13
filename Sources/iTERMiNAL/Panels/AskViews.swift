@@ -24,11 +24,13 @@ struct AskAssistantSheet: View {
         "Dates and what happens on each",
     ]
 
+    private var service: OpenAICompatibleAssistant { AssistantServiceProvider.service(for: proposal.workspaceID) }
+
     private var request: AIExtractionRequest? {
-        AIExtractionRequest.make(question: question, page: proposal.page, baseURL: settings.assistantBaseURL)
+        AIExtractionRequest.make(question: question, page: proposal.page, baseURL: (try? service.endpoint().baseURL.absoluteString) ?? "")
     }
 
-    private var isConfigured: Bool { AssistantServiceProvider.current.isConfigured }
+    private var isConfigured: Bool { service.isConfigured }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -97,7 +99,7 @@ struct AskAssistantSheet: View {
                 Spacer()
                 Button("Cancel") { extraction.askProposal = nil }
                     .keyboardShortcut(.cancelAction)
-                Button("Ask") { extraction.confirmAsk(question: question) }
+                Button("Review Request") { extraction.confirmAsk(question: question) }
                     .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)
                     .disabled(request == nil || !isConfigured)
@@ -148,7 +150,7 @@ struct AskResultView: View {
                         .buttonStyle(.plain)
                         .font(.system(size: 11, weight: .medium))
                 } else {
-                    Button("Ask Again…") { extraction.proposeAsk(settings: settings, question: assistant.asked) }
+                    Button("Ask Again…") { extraction.proposeAsk(question: assistant.asked) }
                         .buttonStyle(.plain)
                         .font(.system(size: 11, weight: .medium))
                     Button("Clear") { assistant.reset() }

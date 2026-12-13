@@ -29,7 +29,10 @@ final class SFTPFileSystemProvider: FileSystemProvider {
 
     private let queue: DispatchQueue
 
-    init(connection: SSHConnection) {
+    private let apiAuthorization: (() -> Bool)?
+
+    init(connection: SSHConnection, apiAuthorization: (() -> Bool)? = nil) {
+        self.apiAuthorization = apiAuthorization
         self.connection = connection
         queue = DispatchQueue(
             label: "com.jupiterjvck.iterminal.files.sftp.\(connection.id.uuidString)",
@@ -52,12 +55,13 @@ final class SFTPFileSystemProvider: FileSystemProvider {
         // So macOS asks for the Local Network permission, if it still has to,
         // before sftp is refused without it (see `LocalNetworkPermission`).
         if LocalNetwork.isLocal(host: connection.host) {
-            DispatchQueue.main.async { LocalNetworkPermission.ask() }
+            DispatchQueue.main.async {
+                if self.apiAuthorization?() != false { LocalNetworkPermission.ask() }
+            }
         }
         // `pwd` resolves ".", "..", and "~" to a concrete path for the UI.
         let script = ["cd \(quotedPath)", "pwd", showHidden ? "ls -la" : "ls -l"]
-        run(script) { [weak self] result in
-            guard let self else { return }
+        run(script) { result in
             switch result {
             case .success(let output):
                 let resolved = Self.parseWorkingDirectory(output) ?? path
@@ -70,25 +74,51 @@ final class SFTPFileSystemProvider: FileSystemProvider {
     }
 
     func download(_ remotePath: String, to localURL: URL, completion: @escaping (Result<URL, Error>) -> Void) {
-        guard let quotedRemote = Self.quote(remotePath),
-              let quotedLocal = Self.quote(localURL.path) else {
-            completion(.failure(FileProviderError.unusablePath(remotePath)))
-            return
-        }
-        run(["get \(quotedRemote) \(quotedLocal)"], timeout: 300) { result in
-            completion(result.map { _ in localURL })
+        do {
+            let staged = try StagedFileTransfer(to: localURL)
+            guard let quotedRemote = Self.quote(remotePath), let quotedLocal = Self.quote(staged.file.path) else {
+                staged.cleanUp()
+                completion(.failure(FileProviderError.unusablePath(remotePath)))
+                return
+            }
+            run(["get \(quotedRemote) \(quotedLocal)"], timeout: 300) { result in
+                defer { staged.cleanUp() }
+                completion(result.flatMap { _ in Result {
+                    try staged.publish()
+                    return localURL
+                } })
+            }
+        } catch {
+            completion(.failure(error))
         }
     }
 
     func upload(_ localURL: URL, toDirectory remoteDirectory: String, completion: @escaping (Result<String, Error>) -> Void) {
         let destination = joinPath(remoteDirectory, localURL.lastPathComponent)
+        let staging = joinPath(remoteDirectory, ".iterminal-transfer-\(UUID().uuidString)")
         guard let quotedLocal = Self.quote(localURL.path),
-              let quotedRemote = Self.quote(destination) else {
+              let quotedRemote = Self.quote(destination),
+              let quotedStaging = Self.quote(staging),
+              let quotedPayload = Self.quote(joinPath(staging, "payload")) else {
             completion(.failure(FileProviderError.unusablePath(destination)))
             return
         }
-        run(["put \(quotedLocal) \(quotedRemote)"], timeout: 300) { result in
-            completion(result.map { _ in destination })
+        // OpenSSH rename can replace the destination. Hard-link publication
+        // fails on a collision and keeps partial uploads out of the final path.
+        run(["mkdir \(quotedStaging)"]) { created in
+            guard case .success = created else {
+                completion(created.map { _ in destination })
+                return
+            }
+            self.run(["chmod 700 \(quotedStaging)", "put \(quotedLocal) \(quotedPayload)", "ln \(quotedPayload) \(quotedRemote)"], timeout: 300) { result in
+                self.run(["-rm \(quotedPayload)", "-rmdir \(quotedStaging)"]) { _ in
+                    completion(result.map { _ in destination }.mapError { error in
+                        FileProviderError.commandFailed(
+                            "Couldn’t upload “\(localURL.lastPathComponent)”. The destination must be new and the server must support SFTP hard links. \(error.localizedDescription)"
+                        )
+                    })
+                }
+            }
         }
     }
 
@@ -180,7 +210,11 @@ final class SFTPFileSystemProvider: FileSystemProvider {
             }
 
             do {
-                try process.run()
+                if let authorized = self.apiAuthorization {
+                    try APIProcessStart.run(process, authorized: authorized)
+                } else {
+                    try process.run()
+                }
             } catch {
                 finish(.failure(error))
                 return

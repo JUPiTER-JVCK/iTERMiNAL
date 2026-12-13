@@ -72,7 +72,7 @@ struct PageExtractView: View {
             // of looking at a list: it opens a sheet that says what it will do.
             if result.page != nil {
                 Button {
-                    extraction.proposeAsk(settings: settings)
+                    extraction.proposeAsk()
                 } label: {
                     Label("Ask…", systemImage: "sparkles")
                         .font(.system(size: 11, weight: .medium))

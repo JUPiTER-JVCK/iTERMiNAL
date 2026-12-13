@@ -9,6 +9,9 @@ struct GeneralSettingsView: View {
             Section("Startup") {
                 Toggle("Launch at login", isOn: $settings.launchAtLogin)
                 Toggle("Restore spaces on launch", isOn: $settings.restoreSession)
+                Text("When off, the next launch uses temporary spaces and keeps your saved layout and history.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
             }
             Section("Menu bar") {
                 Toggle("Show in menu bar", isOn: $settings.showMenuBarItem)
@@ -110,6 +113,16 @@ struct AppearanceSettingsView: View {
                 )
                 AppThemePicker()
                 Text("A theme sets the colours of the window, its panels and its menus, in light and in dark; Appearance still decides which of the two you see. A terminal set to Match app theme takes the theme's own colour scheme.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+            Section("Interface density") {
+                Picker("Density", selection: $settings.interfaceDensity) {
+                    ForEach(InterfaceDensity.allCases, id: \.self) { density in
+                        Text(density.title).tag(density)
+                    }
+                }
+                Text("Changes spacing in the Spaces sidebar. Terminal padding and workspace frame settings are adjusted separately.")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }

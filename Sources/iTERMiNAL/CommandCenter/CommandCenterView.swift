@@ -1,7 +1,7 @@
 import SwiftUI
 import AppKit
 
-/// The Command Center page: programs on the left, and for the one chosen its flags
+/// Command Studio: programs on the left, and for the one chosen its flags
 /// and the commands people reach for.
 ///
 /// Typing in the search field narrows the list to the programs that match, best
@@ -13,12 +13,19 @@ struct CommandCenterView: View {
     @EnvironmentObject private var settings: AppSettings
     @EnvironmentObject private var workspace: WorkspaceStore
     @ObservedObject private var commandCenter = CommandCenterStore.shared
-    @StateObject private var workbench = WorkbenchModel()
+    @ObservedObject var workbench: WorkbenchModel
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.appThemeID) private var appThemeID
     @Environment(\.openSettings) private var openSettings
 
     @FocusState private var searchFocused: Bool
+    @AppStorage("studio.explanationDepth") private var depth = StudioDepth.guided
+    @AppStorage("studio.savedExamples") private var savedExampleData = Data()
+    @State private var savedTab = false
+    private var section: StudioSection {
+        get { workbench.section }
+        nonmutating set { workbench.section = newValue }
+    }
     @State private var copiedKey: String?
     @State private var showAllExamples = false
     @State private var expandedSubcommands: Set<String> = []
@@ -56,41 +63,55 @@ struct CommandCenterView: View {
     private var page: some View {
         let theme = Theme.current(for: colorScheme, themeID: appThemeID)
         return VStack(alignment: .leading, spacing: 0) {
-            // Expanded, the workbench has the page to itself.
-            if !workbench.expanded {
-                askPanel(theme: theme)
-                HStack(spacing: 0) {
-                    programColumn(theme: theme)
-                        .frame(width: programWidth)
-                        .focusSection()
-                    FadedDivider(axis: .vertical)
-                    detail(theme: theme)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                        .focusSection()
-                    if showsBlueprint {
-                        FadedDivider(axis: .vertical)
-                        blueprintColumn(theme: theme)
-                    }
+            HStack(spacing: 6) {
+                layoutControls
+                Spacer(minLength: 0)
+                Picker("Explanation depth", selection: $depth) {
+                    ForEach(StudioDepth.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                 }
-                FadedDivider()
+                .labelsHidden()
+                .fixedSize()
+                .help("Choose how much detail explanations show")
             }
-            HStack(alignment: .top, spacing: 0) {
-                WorkbenchDock(model: workbench, theme: theme, accent: settings.accentColor,
-                              width: width - (workbench.expanded && showsBlueprint ? Self.blueprintWidth + 1 : 0),
-                              showsBlueprint: showsBlueprint, settled: settled) { text in
-                    workspace.insertIntoComposer(text)
+            .padding(.horizontal, 12)
+            .padding(.top, 6)
+            ViewThatFits(in: .horizontal) {
+                StudioSegments(title: "Command Studio view",
+                               options: StudioSection.allCases.map { (value: $0, label: $0.rawValue) },
+                               selection: $workbench.section, theme: theme)
+                Picker("Command Studio view", selection: $workbench.section) {
+                    ForEach(StudioSection.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                 }
-                // The Blueprint stays beside the workbench when the page above it is put away.
-                if workbench.expanded, showsBlueprint {
-                    FadedDivider(axis: .vertical)
-                    blueprintColumn(theme: theme)
-                }
+                .pickerStyle(.menu)
+                .labelsHidden()
             }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            FadedDivider()
+            sectionContent(theme: theme)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         // Before the sheet, which keeps the system's buttons.
         .buttonStyle(StudioButtonStyle(theme: theme))
+        .environment(\.studioDepth, depth)
         .onAppear {
+            searchFocused = section == .reference && !workbench.expanded
+                && (workbench.editorFocus == nil || workbench.editorFocus == .search)
+        }
+        .onChange(of: workbench.editorFocusRequest) { _, _ in
+            if workbench.editorFocus == .search, section == .reference, !workbench.expanded {
+                searchFocused = true
+            }
+        }
+        .onChange(of: searchFocused) { _, focused in
+            if focused { workbench.editorFocus = .search }
+        }
+        .onChange(of: section) { _, newSection in
+            searchFocused = newSection == .reference && !workbench.expanded
+        }
+        .onChange(of: commandCenter.referenceRequest) { _, _ in
+            workbench.expanded = false
+            section = .reference
             searchFocused = true
         }
         .task {
@@ -110,6 +131,103 @@ struct CommandCenterView: View {
             }
         )) {
             CommandCenterAskSheet(commandCenter: commandCenter)
+        }
+    }
+
+    private var layoutControls: some View {
+        let full = workspace.arrangement(of: .commandCenter) == .fillWindow
+        return Button(full ? "Return to Inspector" : "Open Full Workspace",
+                      systemImage: full ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right") {
+            if full {
+                workspace.setArrangement(workbench.priorArrangement, for: .commandCenter)
+            } else {
+                workbench.priorArrangement = workspace.arrangement(of: .commandCenter)
+                workspace.setArrangement(.fillWindow, for: .commandCenter)
+            }
+            workbench.editorFocusRequest += 1
+        }
+        .controlSize(.small)
+    }
+
+    @ViewBuilder
+    private func sectionContent(theme: Theme) -> some View {
+        switch section {
+        case .reference, .build:
+            let standaloneBuild = section == .build
+            let fillsPage = standaloneBuild || workbench.expanded
+            let showsSideBlueprint = !standaloneBuild && showsBlueprint
+            if !fillsPage {
+                askPanel(theme: theme)
+                HStack(spacing: 0) {
+                    programColumn(theme: theme)
+                        .frame(width: programWidth)
+                        .focusSection()
+                    FadedDivider(axis: .vertical)
+                    detail(theme: theme)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                        .focusSection()
+                    if showsSideBlueprint {
+                        FadedDivider(axis: .vertical)
+                        blueprintColumn(theme: theme)
+                    }
+                }
+                FadedDivider()
+            }
+            HStack(alignment: .top, spacing: 0) {
+                WorkbenchDock(model: workbench, theme: theme, accent: settings.accentColor,
+                              width: width - (fillsPage && showsSideBlueprint ? Self.blueprintWidth + 1 : 0),
+                              showsBlueprint: showsSideBlueprint, settled: settled,
+                              standaloneBuild: standaloneBuild, onInsert: workspace.insertIntoComposer)
+                if fillsPage, showsSideBlueprint {
+                    FadedDivider(axis: .vertical)
+                    blueprintColumn(theme: theme)
+                }
+            }
+        case .explain, .validate:
+            StudioCommandBar(model: workbench, theme: theme, collapsed: .constant(false),
+                             showsLayoutControls: false, onInsert: workspace.insertIntoComposer)
+                .padding(.top, 8)
+                .focusSection()
+            FadedDivider()
+            if section == .explain {
+                ScrollView {
+                    BlueprintPanel(model: workbench, theme: theme, accent: settings.accentColor)
+                        .padding(16)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .focusSection()
+            } else {
+                StudioValidation(model: workbench, theme: theme, accent: settings.accentColor, session: workspace.focusedSession)
+                    .focusSection()
+            }
+        case .learn:
+            StudioLearn(model: workbench, theme: theme)
+        case .history:
+            if let session = workspace.focusedSession {
+                TerminalBlockList(session: session)
+            } else {
+                Text("Focus a terminal to see its command history.")
+                    .foregroundStyle(theme.textSecondary)
+                    .padding(16)
+            }
+        case .saved:
+            HStack {
+                Picker("Saved view", selection: $savedTab) {
+                    Text("Skills").tag(false)
+                    Text("Favorites").tag(true)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+            }
+            .padding(12)
+            if savedTab {
+                StudioFavorites(data: $savedExampleData, theme: theme) { item in
+                    workbench.set(item.command)
+                    section = .build
+                }
+            } else {
+                SkillsView(studio: .init(draft: workbench.text, openReference: commandCenter.showReference))
+            }
         }
     }
 
@@ -142,7 +260,7 @@ struct CommandCenterView: View {
                                theme: theme)
                 .help("Letters finds what contains them in order, as fzf does: gitcm finds git commit -m. Words finds what a sentence means: undo my last commit. Auto decides from what you typed.")
                 Button {
-                    commandCenter.beginAsk(baseURL: settings.assistantBaseURL)
+                    commandCenter.beginAsk(workspaceID: workspace.currentWorkspace?.id)
                 } label: {
                     Image(systemName: "sparkles")
                 }
@@ -260,7 +378,7 @@ struct CommandCenterView: View {
                 HStack(spacing: 8) {
                     Image(systemName: "sparkles")
                         .foregroundStyle(theme.textSecondary)
-                    Text(picks.isEmpty ? "The assistant found nothing in the Command Center that answers that." : "Picked by the assistant")
+                    Text(picks.isEmpty ? "The assistant found nothing in Command Studio that answers that." : "Picked by the assistant")
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(theme.textPrimary)
                     Spacer(minLength: 0)
@@ -819,6 +937,7 @@ struct CommandCenterView: View {
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 HStack(spacing: 10) {
+                    StudioFavoriteButton(data: $savedExampleData, example: example, theme: theme)
                     Button("Build") { workbench.set(example.command) }
                         .controlSize(.small)
                         .help("Open this in the Workbench to see it explained")
@@ -904,12 +1023,12 @@ private struct CommandCenterAskSheet: View {
             Text("Ask the assistant")
                 .font(.headline)
 
-            Text("It is given your question and the commands this Command Center found closest, and chooses among them. It is not asked to write a command. Nothing is sent until you press Ask.")
+            Text("It is given your question and the commands Command Studio found closest, and chooses among them. It is not asked to write a command. Nothing is sent until you press Ask.")
                 .font(.system(size: 11))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
 
-            if case .confirming(let request) = commandCenter.ask {
+            if case .confirming(let request, _) = commandCenter.ask {
                 Text(request.consentMessage)
                     .font(.system(size: 12))
                     .fixedSize(horizontal: false, vertical: true)
@@ -937,7 +1056,7 @@ private struct CommandCenterAskSheet: View {
                 Spacer()
                 Button("Cancel") { commandCenter.cancelAsk() }
                     .keyboardShortcut(.cancelAction)
-                Button("Ask") { commandCenter.confirmAsk() }
+                Button("Review Request") { commandCenter.confirmAsk() }
                     .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)
             }

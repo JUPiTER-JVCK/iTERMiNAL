@@ -6,7 +6,7 @@ import Foundation
 /// It never runs anything and never fails on a half-typed line. It reads the flag
 /// tables in `CommandSpecs` for what a flag means, and takes a program's one-line
 /// summary and what it knows about files from the caller, so it has no view of the
-/// Command Center's data or the disk. A port of the mock in docs/design/command-center-workbench-mock
+/// Command Studio's data or the disk. A port of the mock in docs/design/command-center-workbench-mock
 /// (engine.js), which is the reference for the wording.
 enum CommandExplainer {
 
@@ -28,7 +28,7 @@ enum CommandExplainer {
         var missingValue = false
         /// `-3` standing for `-n 3`.
         var shorthand = false
-        /// A command word that is on no Command Center page and has no flag table.
+        /// A command word that is on no Command Studio page and has no flag table.
         var unknownTool = false
         /// The name inside `{{name}}`, for an argument still to be filled in.
         var placeholder: String?
@@ -84,6 +84,9 @@ enum CommandExplainer {
         var text: String
         /// About flags that do not go together, or one that needs another.
         var isCompatibility = false
+        /// UTF-16 range in the draft the issue describes.
+        var sourceRange: Range<Int>? = nil
+        var replacement: String? = nil
     }
 
     /// What the whole command, read together, is known to risk.
@@ -99,6 +102,45 @@ enum CommandExplainer {
         /// Commands in the line that are not in the table of tools, so nothing
         /// is known about what they do.
         var unassessed: [String]
+    }
+
+    enum Effect: String, CaseIterable, Equatable {
+        case informational = "Informational"
+        case readOnly = "Read-only"
+        case modification = "Modification"
+        case elevated = "Elevated"
+        case network = "Network"
+        case destructive = "Destructive"
+    }
+
+    struct EffectFinding: Equatable {
+        var effect: Effect
+        var reason: String
+        /// UTF-16 offsets in the original command.
+        var range: Range<Int>
+    }
+
+    struct EffectReview: Equatable {
+        enum Coverage: Equatable {
+            case checked, partial, skipped, unavailable
+        }
+
+        var coverage: Coverage
+        var findings: [EffectFinding] = []
+        var coverageReason: String? = nil
+
+        var labels: [String] {
+            Effect.allCases.filter { effect in findings.contains { $0.effect == effect } }.map(\.rawValue)
+        }
+
+        var summary: String {
+            switch coverage {
+            case .checked: return labels.joined(separator: " · ")
+            case .partial, .skipped, .unavailable:
+                let status = coverage == .skipped ? "Analysis skipped" : "Effects unknown"
+                return (labels + [status]).joined(separator: " · ")
+            }
+        }
     }
 
     /// Before and after of a `chmod`, as nine read/write/run bits.
@@ -143,12 +185,13 @@ enum CommandExplainer {
         var placeholders: [(name: String, range: Range<Int>)]
         var issues: [Issue]
         var risk: RiskAssessment
+        var effects: EffectReview
     }
 
     /// What the caller knows about the world the line would run in.
     struct Context {
         var spec: (String) -> CommandSpec?
-        /// A program's one-line summary from its Command Center page.
+        /// A program's one-line summary from its Command Studio page.
         var summary: (String) -> String?
         /// Mode string (`rw-r--r--`) and whether it is a folder, for a file the caller knows about.
         var file: (String) -> (mode: String, isDirectory: Bool)?
@@ -177,7 +220,8 @@ enum CommandExplainer {
             lens: lens(parsed, context),
             placeholders: placeholders(in: text),
             issues: issues(parsed, notes: notes),
-            risk: assessment(parsed, notes: notes))
+            risk: assessment(parsed, notes: notes),
+            effects: reviewEffects(parsed, notes: notes))
     }
 
     // MARK: Lexer
@@ -330,9 +374,9 @@ enum CommandExplainer {
 
     // MARK: Parse into stages
 
-    private static let prefixWords: Set<String> = ["sudo", "time", "nohup", "nice", "env", "command", "exec"]
+    private static let prefixWords: Set<String> = ["sudo", "doas", "time", "nohup", "nice", "env", "command", "exec"]
     /// The wrapper words that take flags of their own before the command they run.
-    private static let wrappersWithFlags: Set<String> = ["sudo", "time", "nice"]
+    private static let wrappersWithFlags: Set<String> = ["sudo", "doas", "time", "nice"]
 
     private static func parse(_ text: String, context: Context) -> Parsed {
         let (words, unterminated) = lex(text)
@@ -426,7 +470,8 @@ enum CommandExplainer {
                     let f = ws[wi]
                     stage.prefixes.append(f)
                     wi += 1
-                    if own.contains(where: { $0.takesSeparateValue && $0.names.contains(f.value) }), wi < ws.count {
+                    if wi < ws.count, (p.value == "doas" && f.value == "-u"
+                        || own.contains(where: { $0.takesSeparateValue && $0.names.contains(f.value) })) {
                         stage.prefixes.append(ws[wi])
                         wi += 1
                     }
@@ -658,7 +703,7 @@ enum CommandExplainer {
             if stage.commandIsPlaceholder { label = "Your command goes here" }
             else if let summary { label = summary }
             else if stage.spec != nil { label = "A tool with a flag table" }
-            else { label = "Not on a Command Center page yet" }
+            else { label = "Not on a Command Studio page yet" }
             let i = add(.command, cw.start, cw.end, cw.raw, label)
             rows[i].unknownTool = summary == nil && stage.spec == nil && !stage.commandIsPlaceholder
         }
@@ -1197,66 +1242,77 @@ enum CommandExplainer {
         guard !t.isEmpty else { return [] }
         var out: [Issue] = []
         var seen = Set<String>()
-        func add(_ level: NoteLevel, _ s: String, compatibility: Bool = false) {
-            if seen.insert(s).inserted { out.append(Issue(level: level, text: s, isCompatibility: compatibility)) }
+        func add(_ level: NoteLevel, _ s: String, range: Range<Int>? = nil,
+                 replacement: String? = nil, compatibility: Bool = false) {
+            if seen.insert(s).inserted {
+                out.append(Issue(level: level, text: s, isCompatibility: compatibility,
+                                 sourceRange: range, replacement: replacement))
+            }
         }
-        if hasOpenQuote(t) { add(.danger, "A quote is opened and never closed.") }
-        if let op = ["&&", "||", "|"].first(where: { t.hasSuffix($0) }) {
-            add(.danger, "The line ends with \(op), and nothing follows it.")
+        if let quote = danglingQuote(in: parsed.text) {
+            add(.danger, "A quote is opened and never closed.", range: quote.offset..<parsed.text.utf16.count)
+        }
+        if let link = parsed.dangling, ["&&", "||", "|"].contains(link.op) {
+            add(.danger, "The line ends with \(link.op), and nothing follows it.", range: link.range, replacement: "")
         }
         for st in parsed.stages {
             for row in st.rows {
-                if row.missingValue { add(.danger, "\(row.text) needs a value.") }
+                if row.missingValue { add(.danger, "\(row.text) needs a value.", range: row.range) }
                 if row.kind == .unknown && row.text.hasPrefix("-") {
-                    add(.warn, "\(row.text) is not a flag \(st.command ?? "this program") lists.")
+                    add(.warn, "\(row.text) is not a flag \(st.command ?? "this program") lists.", range: row.range)
                 }
-                if row.unknownTool { add(.info, "\(row.text) is not in the Command Center, so its flags cannot be checked.") }
-                if let name = row.placeholder { add(.warn, "Fill in {{\(name)}} before running.") }
+                if row.unknownTool { add(.info, "\(row.text) is not in Command Studio, so its flags cannot be checked.", range: row.range) }
             }
             for u in st.uses where !u.synthetic && !u.missingValue {
-                if let problem = valueProblem(u, in: st, text: parsed.text) { add(problem.level, problem.text) }
+                if let problem = valueProblem(u, in: st, text: parsed.text) {
+                    let range = u.valueWord.map { $0.start..<$0.end } ?? (u.start..<u.end)
+                    add(problem.level, problem.text, range: range)
+                }
             }
-            for found in compatibility(st) { add(found.level, found.text, compatibility: true) }
+            for found in compatibility(st) { add(found.level, found.text, range: found.range, compatibility: true) }
             // A plain argument is held to the kind its slot names, as a flag's value is.
             // Slot kinds are only ever written in the table, so a mismatch is an error.
             for (i, w) in st.positional.enumerated() {
                 guard let slot = argSlot(st, i), !isPlaceholder(w.value),
                       !w.value.contains("$"), !w.value.contains("`"),
                       let wrong = mismatch(w.value, slot.kind, named: "“\(slot.role)”") else { continue }
-                add(.danger, wrong)
+                add(.danger, wrong, range: w.start..<w.end)
             }
             // A plain argument the table says is a pattern is read by the program, not the shell.
             for (i, w) in st.positional.enumerated() {
                 guard let slot = argSlot(st, i), slot.kind == .regex || slot.kind == .glob,
                       !w.quoted, !w.raw.contains("\\"), !isPlaceholder(w.value), !w.value.contains("$"), !w.value.contains("`"),
                       w.value.contains(where: { "*?[".contains($0) }) else { continue }
-                add(.warn, unexpandedPattern(w.value, command: st.command))
+                add(.warn, unexpandedPattern(w.value, command: st.command), range: w.start..<w.end,
+                    replacement: shellQuote(w.value))
             }
         }
-        // A value still to be filled in leaves the line unfinished wherever it sits, a flag's
-        // included. One already said for its word above is not said twice.
-        for p in placeholders(in: parsed.text) { add(.warn, "Fill in {{\(p.name)}} before running.") }
-        for n in notes where n.level != .info { add(n.level, n.text) }
+        // Include placeholders embedded in a token as well as standalone ones.
+        for p in placeholders(in: parsed.text) { add(.warn, "Fill in {{\(p.name)}} before running.", range: p.range) }
+        for n in notes where n.level != .info {
+            add(n.level, n.text, range: parsed.stages.first { $0.index == n.stage }?.range)
+        }
         return out
     }
 
     /// Flags that do not go together, and flags that need another, as the table says. Each pair is
     /// said once, in the order the two were typed.
-    private static func compatibility(_ st: Stage) -> [(level: NoteLevel, text: String)] {
+    private static func compatibility(_ st: Stage) -> [(level: NoteLevel, text: String, range: Range<Int>)] {
         let uses = st.uses.filter { !$0.synthetic || $0.shorthand }
-        var out: [(level: NoteLevel, text: String)] = []
+        var out: [(level: NoteLevel, text: String, range: Range<Int>)] = []
         for (i, a) in uses.enumerated() {
             for b in uses.dropFirst(i + 1) where a.entry.names != b.entry.names && a.entry.excludes(b.entry) {
+                let range = min(a.start, b.start)..<max(a.end, b.end)
                 let refused = a.entry.conflicts.contains { b.entry.names.contains($0) }
                     || b.entry.conflicts.contains { a.entry.names.contains($0) }
                 if refused {
-                    out.append((.danger, "\(st.command ?? "This program") does not take \(a.typed) and \(b.typed) together."))
+                    out.append((.danger, "\(st.command ?? "This program") does not take \(a.typed) and \(b.typed) together.", range))
                 } else {
-                    out.append((.warn, "\(a.typed) and \(b.typed) do not combine: only one of them takes effect."))
+                    out.append((.warn, "\(a.typed) and \(b.typed) do not combine: only one of them takes effect.", range))
                 }
             }
             if !a.entry.requires.isEmpty, !st.hasAny(a.entry.requires) {
-                out.append((.danger, "\(a.typed) needs \(either(a.entry.requires)) as well."))
+                out.append((.danger, "\(a.typed) needs \(either(a.entry.requires)) as well.", a.start..<a.end))
             }
         }
         return out
@@ -1326,16 +1382,18 @@ enum CommandExplainer {
         return !after.contains { $0 == "'" || $0 == "\"" || $0 == "\\" }
     }
 
-    private static func hasOpenQuote(_ s: String) -> Bool { openQuote(in: s) != nil }
-
     /// The quote still open at the end of `s`, if one is: `'` or `"`.
-    private static func openQuote(in s: String) -> Character? {
-        var open: Character?
+    private static func openQuote(in s: String) -> Character? { danglingQuote(in: s)?.character }
+
+    private static func danglingQuote(in s: String) -> (character: Character, offset: Int)? {
+        var open: (character: Character, offset: Int)?
         var escaped = false
+        var offset = 0
         for c in s {
+            defer { offset += c.utf16.count }
             if escaped { escaped = false; continue }
-            if c == "\\" && open != "'" { escaped = true; continue }
-            if let q = open { if c == q { open = nil } } else if c == "\"" || c == "'" { open = c }
+            if c == "\\" && open?.character != "'" { escaped = true; continue }
+            if let q = open { if c == q.character { open = nil } } else if c == "\"" || c == "'" { open = (c, offset) }
         }
         return open
     }
@@ -1352,6 +1410,142 @@ enum CommandExplainer {
             if let c = st.command, st.spec == nil, !st.commandIsPlaceholder, !unassessed.contains(c) { unassessed.append(c) }
         }
         return RiskAssessment(level: reasons.first?.risk ?? .normal, reasons: reasons, unassessed: unassessed)
+    }
+
+    /// A bounded composer call can use the shared parser without building the full explanation.
+    static func reviewEffects(_ text: String) -> EffectReview {
+        let parsed = parse(text, context: Context())
+        return reviewEffects(parsed, notes: notes(parsed))
+    }
+
+    private static func isDryRun(_ stage: Stage) -> Bool {
+        let command = stage.command
+        let subcommand = stage.subcommand?.names.first
+        guard command == "rsync" || command == "git" && ["push", "clean"].contains(subcommand ?? "") else {
+            return false
+        }
+        return stage.has("-n", "--dry-run")
+    }
+
+    static func isGitDryRun(_ arguments: [String]) -> Bool {
+        guard arguments.contains(where: { $0.hasPrefix("-") && $0.contains("n") }) else { return false }
+        let source = "git " + arguments.map(shellQuote).joined(separator: " ")
+        return parse(source, context: Context()).stages.first.map(isDryRun) == true
+    }
+
+    private static func reviewEffects(_ parsed: Parsed, notes: [Note]) -> EffectReview {
+        let readCommands: Set<String> = ["ls", "cat", "head", "tail", "wc", "grep", "stat", "du", "df", "pwd", "cut"]
+        let informationCommands: Set<String> = ["echo", "true", "false", "uname", "whoami", "id"]
+        let modifyingCommands: Set<String> = ["cp", "mv", "mkdir", "touch", "chmod", "chown", "chgrp", "tee", "rmdir", "rm"]
+        let communicatingCommands: Set<String> = ["curl", "wget", "fetch", "ssh", "scp", "sftp", "ping", "dig", "host", "nslookup"]
+        var findings: [EffectFinding] = []
+        var reads: [EffectFinding] = []
+        var covered = 0
+        let syntax = AutoPairing.scan(parsed.text)
+        var incomplete = parsed.unterminated != nil || parsed.dangling != nil
+            || syntax.endsWithBackslash || !syntax.open.isEmpty || syntax.state == .backtick
+            || parsed.text.contains(where: \.isNewline)
+        let stages = parsed.stages.filter { !$0.words.isEmpty || !$0.redirects.isEmpty }
+        for stage in stages {
+            func add(_ effect: Effect, _ reason: String, _ range: Range<Int>) {
+                let finding = EffectFinding(effect: effect, reason: reason, range: range)
+                if !findings.contains(finding) { findings.append(finding) }
+            }
+
+            var writes = false
+            for redirect in stage.redirects {
+                if redirect.missing { incomplete = true }
+                guard let target = redirect.word, redirect.op.contains(">"),
+                      !["/dev/null", "/dev/stdout", "/dev/stderr", "/dev/tty"].contains(target.value) else { continue }
+                writes = true
+                add(.modification, "This redirection writes output.", redirect.range)
+            }
+            guard let word = stage.commandWord, !stage.commandIsPlaceholder else {
+                incomplete = true
+                continue
+            }
+            let command = (word.value as NSString).lastPathComponent
+            let commandRange = word.start..<word.end
+            for prefix in stage.prefixes where ["sudo", "doas"].contains(prefix.value) {
+                add(.elevated, "This wrapper requests elevated privileges.", prefix.start..<prefix.end)
+            }
+            if command == "sudo" || command == "doas" {
+                add(.elevated, "This command can request elevated privileges.", commandRange)
+            }
+
+            let subcommand = stage.subcommand?.names.first
+            let dryRun = isDryRun(stage)
+            let reasons = notes.filter { $0.stage == stage.index && $0.risk == .destructive }
+            let removes = ["rm", "rmdir"].contains(command) && !stage.positional.isEmpty
+                || command == "find" && stage.has("-delete")
+                || command == "git" && subcommand == "branch" && stage.has("-D", "-d", "--delete")
+            if !dryRun && (removes || !reasons.isEmpty) {
+                add(.destructive, reasons.first?.text ?? "This command can permanently remove its targets.", commandRange)
+            }
+
+            let gitWrites = command == "git" && ["add", "commit", "reset", "restore", "checkout", "switch", "merge", "rebase", "clean", "pull", "fetch", "clone", "push"].contains(subcommand ?? "")
+            let findWrites = command == "find" && (stage.has("-delete", "-fprint", "-fprint0", "-fprintf"))
+            let curlWrites = command == "curl" && stage.has("-o", "--output", "-O", "--remote-name")
+            let downloadWrites = command == "wget" || command == "fetch"
+            if !dryRun && (modifyingCommands.contains(command) || gitWrites || findWrites || curlWrites || downloadWrites
+                           || command == "rsync" || command == "sed" && stage.has("-i")
+                           || command == "sort" && stage.has("-o", "--output")
+                           || command == "dd" && stage.positional.contains(where: { $0.value.hasPrefix("of=") })
+                           || !reasons.isEmpty && ["dd", "diskutil", "mkfs", "newfs"].contains(command)) {
+                add(.modification, "This command can modify files, devices or repository state.", commandRange)
+                writes = true
+            }
+
+            let remoteGit = command == "git" && ["push", "pull", "fetch", "clone", "ls-remote"].contains(subcommand ?? "")
+            let remoteCopy = command == "rsync" && stage.positional.contains { $0.value.contains(":") }
+            let curlMayUseNetwork = command != "curl" || stage.positional.contains {
+                !$0.value.lowercased().hasPrefix("file://")
+            } || stage.has("--config", "-K", "--url")
+            if communicatingCommands.contains(command) && curlMayUseNetwork || remoteGit || remoteCopy {
+                add(.network, "This invocation can communicate with another endpoint.", commandRange)
+            }
+
+            let dynamicWords = stage.words + stage.redirects.compactMap(\.word)
+            let hasDynamicShellSyntax = dynamicWords.contains { word in
+                let literal = word.raw.hasPrefix("'") && word.raw.hasSuffix("'") && word.raw.count > 1
+                return !literal && ["$(", "${", "`"].contains { word.raw.contains($0) }
+            } || stage.redirects.contains { redirect in
+                redirect.word?.raw.hasPrefix("(") == true
+            }
+            let opaqueOperation = ["ssh", "sed"].contains(command)
+                || command == "curl" && stage.has("--config", "-K")
+            let incompleteStage = hasDynamicShellSyntax || opaqueOperation || !stage.unknown.isEmpty
+                || stage.prefixes.contains { $0.value == "env" || $0.value == "exec" }
+                || stage.rows.contains { $0.missingValue || $0.placeholder != nil }
+                || stage.words.contains { !$0.quoted && ["(", ")", "{", "}"].contains($0.value) }
+                || stage.redirects.contains { $0.missing }
+            let commandIsKnown = stage.spec != nil || informationCommands.contains(command)
+            let localRead = readCommands.contains(command) && commandIsKnown && !writes
+            let localInfo = informationCommands.contains(command) && !writes
+            if dryRun {
+                add(.informational, "Dry run previews the operation.", stage.range)
+            } else if localInfo {
+                add(.informational, "This command displays information or returns a status.", commandRange)
+            }
+            if localRead && !incompleteStage {
+                reads.append(EffectFinding(effect: .readOnly, reason: "This stage reads or lists information.", range: commandRange))
+            }
+            if !incompleteStage && (localRead || localInfo || dryRun || writes && commandIsKnown || remoteGit
+                                    || communicatingCommands.contains(command) && commandIsKnown) {
+                covered += 1
+            }
+            if incompleteStage { incomplete = true }
+        }
+        let fullyChecked = !incomplete && !stages.isEmpty && covered == stages.count
+        let mutatingEffects: Set<Effect> = [.modification, .network, .destructive]
+        if fullyChecked && !reads.isEmpty && !findings.contains(where: { mutatingEffects.contains($0.effect) })
+            && reads.count == stages.count {
+            findings.append(contentsOf: reads)
+        }
+        if fullyChecked { return EffectReview(coverage: .checked, findings: findings) }
+        if stages.isEmpty { return EffectReview(coverage: .unavailable, coverageReason: "Enter a shell command to review its effects.") }
+        return EffectReview(coverage: covered == 0 && findings.isEmpty ? .unavailable : .partial,
+                            findings: findings, coverageReason: "Some syntax, options or command effects could not be checked.")
     }
 
     // MARK: Quoting

@@ -5,16 +5,13 @@ import SwiftUI
 struct AISettingsView: View {
     @EnvironmentObject private var settings: AppSettings
 
-    @State private var apiKeyDraft = ""
-    @State private var keyMessage: String?
+    @EnvironmentObject private var store: WorkspaceStore
+
     @State private var providerPreset: AssistantProvider = .openai
-    @State private var localModels: [String] = []
-    @State private var localModelsNote: String?
-    @State private var loadingModels = false
 
     var body: some View {
         Form {
-            Section("Provider") {
+            Section("App default provider") {
                 // The setter, not an onChange, does the work: only a pick made
                 // here rewrites the address and model. Syncing the picker to a
                 // URL that was loaded or edited must not touch either.
@@ -37,25 +34,17 @@ struct AISettingsView: View {
 
                 TextField("Model", text: $settings.assistantModel)
 
-                // Only a server on this Mac is asked, for its list and nothing else.
-                if let listURL = LocalModels.listURL(baseURL: settings.assistantBaseURL) {
-                    HStack {
-                        Button("List Models") { fetchLocalModels(listURL) }
-                            .disabled(loadingModels)
-                        if !localModels.isEmpty {
-                            Menu("Choose…") {
-                                ForEach(localModels, id: \.self) { name in
-                                    Button(name) { settings.assistantModel = name }
-                                }
-                            }
-                            .fixedSize()
-                        }
+                if let workspace = store.currentWorkspace,
+                   (try? settings.assistantWorkspacePolicy(for: workspace.id)) == nil,
+                   let endpoint = try? AssistantEndpoint(settings.assistantBaseURL),
+                   LocalModels.listURL(baseURL: settings.assistantBaseURL) != nil {
+                    AssistantModelPicker(workspaceID: workspace.id, endpoint: endpoint) { name in
+                        guard store.currentWorkspace?.id == workspace.id,
+                              (try? settings.assistantWorkspacePolicy(for: workspace.id)) == nil,
+                              (try? AssistantEndpoint(settings.assistantBaseURL)) == endpoint else { return }
+                        settings.assistantModel = name
                     }
-                    if let localModelsNote {
-                        Text(localModelsNote)
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                    }
+                    .id(endpoint.baseURL.absoluteString + workspace.id.uuidString)
                 }
                 Text("OpenAI-compatible chat completions at `{base}/chat/completions`. Point the base URL at Ollama or any compatible proxy for local models.")
                     .font(.subheadline)
@@ -72,31 +61,13 @@ struct AISettingsView: View {
                 }
             }
 
-            Section("API key") {
-                if hasSavedKey {
-                    LabeledContent("Status", value: "Key saved in keychain")
-                } else if OpenAICompatibleAssistant.isLocalHost(settings.assistantBaseURL) {
-                    LabeledContent("Status", value: "Not required for localhost")
-                } else {
-                    LabeledContent("Status", value: "Not set")
-                }
-
-                SecureField("API key", text: $apiKeyDraft)
-                HStack {
-                    Button("Save Key") { saveKey() }
-                        .disabled(apiKeyDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    Button("Clear Key", role: .destructive) { clearKey() }
-                        .disabled(!hasSavedKey)
-                }
-                if let keyMessage {
-                    Text(keyMessage)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                } else {
-                    Text(keyHelp)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                }
+            if let endpoint = try? AssistantEndpoint(settings.assistantBaseURL) {
+                AssistantCredentialFields(title: "App default API key", endpoint: endpoint)
+                    .id(endpoint.baseURL)
+            }
+            if let workspace = store.currentWorkspace {
+                WorkspaceAISettingsView(workspace: workspace)
+                    .id(workspace.id)
             }
 
             Section("Context") {
@@ -121,22 +92,20 @@ struct AISettingsView: View {
                     .foregroundStyle(.secondary)
             }
 
-            Section("Asking from the HTTP client and Command Center") {
+            Section("Asking from the HTTP client and Command Studio") {
                 Text("In the HTTP client's Extract tab, Ask… sends the text of the page you have in hand, its address and title, and what you asked for, to the same endpoint — after a sheet that says where it goes and can show every character. Keys and passwords are masked first (best effort, and nothing else is, so don't send a private page), the text is cut at 12,000 characters, and the answer comes back as a table of text that is only ever shown: nothing in it is run, opened or fetched.")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
 
-                Text("In the Command Center, Ask AI sends what you typed in its search field and the 40 commands the Command Center found closest, one line each, to the same endpoint — after a sheet that says where it goes and can show every character. Keys and passwords in what you typed are masked first, nothing from your terminal is included, and the assistant is asked to choose among those commands, not to write one: its answer is only ever shown, and nothing in it is run.")
+                Text("In Command Studio, Ask AI sends what you typed in its search field and the 40 commands Command Studio found closest, one line each, to the same endpoint — after a sheet that says where it goes and can show every character. Keys and passwords in what you typed are masked first, nothing from your terminal is included, and the assistant is asked to choose among those commands, not to write one: its answer is only ever shown, and nothing in it is run.")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
 
             Section("Privacy") {
-                Text("""
-                Prompts and the context toggles above go to the configured endpoint when you submit `@ai …` in the composer, and the command and output Explain / Fix it show go when you send them, and a web page's text goes when you press Ask on the sheet in Extract, and the Command Center's question and closest commands go when you press Ask on its sheet. Nothing is sent until an API key is saved (or the base URL is a localhost OpenAI-compatible server). Suggested commands are shown only — they can be put in the input to review and are never auto-executed.
-                """)
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
+                Text("Review each outgoing AI request before sending. The review shows the workspace’s resolved provider, model, endpoint and sanitized messages. Suggested commands are inserted only when you choose to insert them.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)
@@ -145,102 +114,14 @@ struct AISettingsView: View {
         }
     }
 
-    /// Asks the server on this Mac what models it has. No key is sent, a
-    /// redirect to anywhere else is refused, and the answer is only names.
-    private func fetchLocalModels(_ url: URL) {
-        loadingModels = true
-        localModelsNote = nil
-        Task {
-            var request = URLRequest(url: url)
-            request.timeoutInterval = 5
-            request.cachePolicy = .reloadIgnoringLocalCacheData
-            do {
-                let (data, response) = try await URLSession(configuration: .ephemeral)
-                    .data(for: request, delegate: NoRedirects())
-                let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-                let names = status == 200 ? LocalModels.parse(data) : []
-                await MainActor.run {
-                    localModels = names
-                    localModelsNote = status != 200
-                        ? "The server answered \(status), not a list."
-                        : names.isEmpty ? "The server listed no models." : "\(names.count) model\(names.count == 1 ? "" : "s") on this Mac."
-                    loadingModels = false
-                }
-            } catch {
-                await MainActor.run {
-                    localModels = []
-                    localModelsNote = "Couldn't reach a server at \(url.host ?? "this Mac"): is it running?"
-                    loadingModels = false
-                }
-            }
-        }
-    }
-
-    /// A pick from the preset menu: the address it fixes, and a model that
-    /// provider accepts when the field still holds another provider's stock one.
+    /// Selecting a preset sets the app defaults for workspaces that inherit them.
     private func choose(_ provider: AssistantProvider) {
         providerPreset = provider
-        // A key typed for the provider just left must not be saved under the
-        // one just chosen, and its "saved"/"cleared" note is no longer true.
-        apiKeyDraft = ""
-        keyMessage = nil
         if let url = provider.baseURL {
             settings.assistantBaseURL = url
         }
         if let model = provider.model(afterSwitchingFrom: settings.assistantModel) {
             settings.assistantModel = model
         }
-    }
-
-    /// The keychain item for the address in use: Claude's has its own, so a key
-    /// saved for another provider is neither shown as set here nor sent there.
-    private var keyAccount: String {
-        AssistantDestination.keyAccount(forBaseURL: settings.assistantBaseURL)
-    }
-
-    /// Built as a `String` first so the account name inside the backticks is
-    /// still read as Markdown code.
-    private var keyHelp: LocalizedStringKey {
-        let text = "The key is write-only: it lives in the keychain under `\(keyAccount)` and is never stored in preferences or export snapshots."
-        return LocalizedStringKey(text)
-    }
-
-    private var hasSavedKey: Bool {
-        let key = KeychainStore.get(keyAccount) ?? ""
-        return !key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-    }
-
-    private func saveKey() {
-        let trimmed = apiKeyDraft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
-        if KeychainStore.set(trimmed, for: keyAccount) {
-            apiKeyDraft = ""
-            keyMessage = "Key saved."
-        } else {
-            keyMessage = "Couldn't save the key to your keychain."
-        }
-    }
-
-    private func clearKey() {
-        // Report what actually happened. Claiming "Key cleared." regardless of
-        // the result left the Status row still reading "Key saved in keychain"
-        // right below it, and the user believing a credential was revoked when
-        // a locked keychain had refused.
-        let deleted = KeychainStore.delete(keyAccount)
-        apiKeyDraft = ""
-        keyMessage = deleted ? "Key cleared." : "Couldn't remove the key from your keychain."
-    }
-}
-
-/// Refuses every redirect: the list is asked of this Mac and nowhere else.
-private final class NoRedirects: NSObject, URLSessionTaskDelegate {
-    func urlSession(
-        _ session: URLSession,
-        task: URLSessionTask,
-        willPerformHTTPRedirection response: HTTPURLResponse,
-        newRequest request: URLRequest,
-        completionHandler: @escaping (URLRequest?) -> Void
-    ) {
-        completionHandler(nil)
     }
 }

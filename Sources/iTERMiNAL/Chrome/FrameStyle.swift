@@ -242,3 +242,20 @@ enum FrameStyle {
         return UInt32(body, radix: 16)
     }
 }
+
+/// Density changes chrome spacing while leaving terminal and frame adjustments independent.
+enum InterfaceDensity: String, CaseIterable {
+    case regular, compact
+
+    var title: String { self == .regular ? "Regular" : "Compact" }
+    var actionRowHeight: CGFloat { self == .regular ? 34 : 30 }
+    var workspaceRowHeight: CGFloat { self == .regular ? 30 : 26 }
+    var actionTarget: CGFloat { self == .regular ? 24 : 22 }
+    var rowSpacing: CGFloat { self == .regular ? 6 : 4 }
+}
+
+enum ChromeCorner {
+    static let button: CGFloat = 5
+    static let field: CGFloat = 7
+    static let panel: CGFloat = 10
+}

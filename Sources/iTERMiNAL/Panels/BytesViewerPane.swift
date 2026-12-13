@@ -10,14 +10,27 @@ import UniformTypeIdentifiers
 /// the rows on screen do not need: a 4 GB video opens as fast as a note.
 struct BytesViewerPaneView: View {
     @ObservedObject var model: BytesViewerModel
+    var citationOnly = false
     @EnvironmentObject private var settings: AppSettings
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.appThemeID) private var appThemeID
     @State private var isDropTargeted = false
+    @State private var showsEvidence = false
     @FocusState private var findFocused: Bool
 
-    var body: some View {
+    @ViewBuilder var body: some View {
         let theme = Theme.current(for: colorScheme, themeID: appThemeID)
+        if citationOnly {
+            if let buffer = model.buffer {
+                dump(buffer: buffer, theme: theme)
+                    .background(theme.background)
+            }
+        } else {
+            fullPane(theme: theme)
+        }
+    }
+
+    private func fullPane(theme: Theme) -> some View {
         VStack(spacing: 0) {
             if let buffer = model.buffer {
                 header(theme: theme)
@@ -36,6 +49,21 @@ struct BytesViewerPaneView: View {
                 }
                 if let hashes = model.selectionHashes {
                     hashStrip(hashes, theme: theme)
+                }
+                if let digest = model.wholeFileSHA256 {
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack {
+                            Text("Saved file SHA-256 (excluding unsaved edits)")
+                                .font(.system(size: 11, weight: .medium))
+                            Spacer()
+                            Button("Dismiss", action: model.dismissWholeFileHash).buttonStyle(.plain)
+                        }
+                        Text(digest).font(.system(size: 10, design: .monospaced)).textSelection(.enabled)
+                        Text("A hash alone does not establish authenticity or custody.")
+                            .font(.system(size: 10))
+                    }
+                    .foregroundStyle(theme.textSecondary)
+                    .padding(10)
                 }
                 outlook(buffer: buffer, theme: theme)
                 FadedDivider()
@@ -58,6 +86,7 @@ struct BytesViewerPaneView: View {
             }
         }
         .background(theme.background)
+        .sheet(isPresented: $showsEvidence) { EvidenceSheet(model: model) }
         .overlay(dropOutline)
         .onDrop(of: [.fileURL], isTargeted: $isDropTargeted) { providers in
             openDropped(providers)
@@ -122,15 +151,16 @@ struct BytesViewerPaneView: View {
     private func dump(buffer: ByteEditBuffer, theme: Theme) -> some View {
         HexGridView(
             buffer: buffer,
-            radix: model.radix,
-            bytesPerRow: model.bytesPerRow,
-            showsText: model.showsText,
+            radix: model.mode == .compare ? .hex : model.radix,
+            bytesPerRow: model.mode == .compare ? 0 : model.bytesPerRow,
+            showsText: model.mode == .compare ? false : model.showsText,
             selection: model.selection,
             reveal: model.reveal,
             style: gridStyle(theme: theme),
             onSelect: { model.select($0) },
             onCopy: { model.copySelection(as: .spacedHex) },
             onFind: { command in
+                guard !citationOnly else { return }
                 switch command {
                 case .show:
                     model.showFind()
@@ -140,7 +170,7 @@ struct BytesViewerPaneView: View {
                 }
             },
             isEditable: model.isWritable,
-            takesHexDigits: model.radix == .hex,
+            takesHexDigits: model.radix == .hex || model.mode == .compare,
             takesBits: model.radix == .binary,
             bitColumn: model.bitColumn,
             onEdit: { edit in
@@ -156,7 +186,8 @@ struct BytesViewerPaneView: View {
                 case .save: model.save()
                 }
             },
-            marks: model.gridMarks
+            marks: model.gridMarks,
+            pairedSource: model.mode == .compare ? model.compareSource : nil
         )
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Bytes of \(model.fileName)")
@@ -180,6 +211,10 @@ struct BytesViewerPaneView: View {
                 .frame(maxWidth: 300)
             Button("Open File…", action: chooseFile)
                 .buttonStyle(.bordered)
+            Button("Evidence…") { showsEvidence = true }
+            if let notice = model.notice {
+                Text(notice).font(.callout).foregroundStyle(theme.textSecondary)
+            }
             if let refusal = model.refusal {
                 Text(refusal.message)
                     .font(.system(size: 11))
@@ -491,6 +526,15 @@ struct BytesViewerPaneView: View {
             .disabled(model.selection == nil)
             .help("Bookmark the selection")
             .accessibilityLabel("Bookmark the selection")
+            Menu {
+                Button("Evidence…") { showsEvidence = true }
+                Button(model.isHashingFile ? "Hashing file…" : "SHA-256 of Saved File") { model.hashWholeFile() }
+                    .disabled(model.isHashingFile)
+            } label: {
+                Text("Evidence").font(.system(size: 11))
+            }
+            .menuStyle(.borderlessButton)
+            .fixedSize()
             Menu {
                 Button(model.isHashing ? "Hashing…" : "Hash the selection") { model.hashSelection() }
                     .disabled(model.isHashing)

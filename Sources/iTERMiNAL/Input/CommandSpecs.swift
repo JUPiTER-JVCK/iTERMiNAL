@@ -175,9 +175,56 @@ struct ArgSlot: Equatable {
     var says: String? = nil
 }
 
+/// Command behavior recorded for one implementation. A missing entry is unknown.
+struct CommandBehavior: Equatable {
+    enum Stream: String, CaseIterable { case stdin, stdout, stderr }
+    enum Format: String { case none, bytes, text, json, unknown }
+
+    struct StreamCase: Equatable {
+        var format: Format
+        /// Nil describes the stream for every invocation.
+        var condition: String?
+    }
+
+    enum Effect: String, CaseIterable { case read, write, delete, network }
+    enum Occurrence: String { case none, expected, conditional }
+
+    struct EffectCase: Equatable {
+        var occurrence: Occurrence
+        var detail: String?
+    }
+
+    enum AccessLevel: String { case ordinary, resource, elevated }
+
+    struct Access: Equatable {
+        var level: AccessLevel
+        var detail: String?
+    }
+
+    var streams: [Stream: [StreamCase]] = [:]
+    var effects: [Effect: EffectCase] = [:]
+    var access: Access?
+}
+
+/// Evidence about one implementation on one operating system. Missing facts are unknown.
+struct CommandVariant: Equatable {
+    var operatingSystem: String?
+    var implementation: String?
+    /// Inclusive versions of the implementation.
+    var minimumVersion: String?
+    var maximumVersion: String?
+    var source: String
+    var behavior = CommandBehavior()
+    var sourceRevision: String?
+    var verificationDate: String?
+    var testedRelease: String?
+}
+
 /// What the composer knows about one tool.
 struct CommandSpec: Equatable {
     var name: String
+    /// Observed variants for reference and coverage reporting.
+    var variants: [CommandVariant] = []
     /// The tool's own flags. For a tool with subcommands these are the ones
     /// that come before the subcommand: `git -C dir status`.
     var options: [SpecEntry] = []
@@ -187,6 +234,8 @@ struct CommandSpec: Equatable {
     /// What its plain arguments are, in order. Empty for a tool whose arguments
     /// are named in code (`CommandExplainer.positionalRole`).
     var args: [ArgSlot] = []
+    /// The documented reason a positional argument definition is unnecessary.
+    var noArgumentsReason: String?
     /// What the tool does, as the start of a sentence ("find files and folders"). A tool that has
     /// one gets its sentence from this, its arguments' and its flags' `says`; one that has not
     /// keeps the plain description the explainer falls back to.
@@ -224,6 +273,15 @@ struct CommandSpec: Equatable {
 ///     opt | NAMES | DESCRIPTION         a flag of the tool
 ///     sub NAMES | DESCRIPTION           a subcommand
 ///     sopt SUBS | NAMES | DESCRIPTION   a flag of those subcommands
+///     variant OS | IMPLEMENTATION | SOURCE | min: VERSION | max: VERSION
+///     no-args | SOURCE OR RATIONALE
+///     stream stdin | FORMAT | CONDITION
+///     effect read | OCCURRENCE | DETAIL
+///     access | LEVEL | DETAIL
+///
+/// A variant records evidence for the OS and implementation. Either can be `unknown`.
+/// Optional bounds are inclusive dotted implementation versions. An omitted bound is unknown.
+/// Use `revision:`, `verified:` and `tested:` for the evidence build, date and release.
 ///
 /// `NAMES` are comma-separated. `-m <message>` takes the next word as its value;
 /// `--author=<pattern>` takes it after the `=`.
@@ -287,6 +345,9 @@ enum CommandSpecs {
             if spec.runsAt != nil && !spec.subcommands.isEmpty {
                 problems.append("\(spec.name): `runs` is for a tool with no subcommands")
             }
+            if spec.noArgumentsReason != nil && (!spec.args.isEmpty || !spec.subcommands.isEmpty || spec.runsAt != nil) {
+                problems.append("\(spec.name): `no-args` conflicts with arguments, subcommands or `runs`")
+            }
             // A flag named here that the tool does not have would never be seen, and the
             // slot would always be there.
             let flags = Set(spec.options.flatMap(\.names) + spec.subcommandOptions.values.flatMap { $0.flatMap(\.names) })
@@ -326,7 +387,7 @@ enum CommandSpecs {
             // that contains a colon is never mistaken for one.
             let fixedParts: Int
             switch directive {
-            case "opt", "sopt": fixedParts = 3
+            case "opt", "sopt", "variant": fixedParts = 3
             case "sub", "arg", "does", "runs": fixedParts = 2
             default: fixedParts = allParts.count
             }
@@ -342,6 +403,37 @@ enum CommandSpecs {
                 }
                 if specs[argument] != nil { problem("\(argument) is described twice") }
                 current = CommandSpec(name: argument)
+
+            case "variant":
+                guard current != nil, parts.count == 3, !argument.isEmpty else {
+                    problem("a variant line is `variant OS | implementation | source`, inside a cmd")
+                    continue
+                }
+                guard let variant = parseVariant(os: argument, implementation: parts[1], source: parts[2],
+                                                 bounds: attributes, problem: problem) else { continue }
+                if current!.variants.contains(where: {
+                    $0.operatingSystem == variant.operatingSystem && $0.implementation == variant.implementation
+                }) {
+                    problem("the same OS and implementation are described twice")
+                    continue
+                }
+                current!.variants.append(variant)
+
+            case "stream", "effect", "access":
+                guard let index = current?.variants.indices.last else {
+                    problem("a \(directive) line needs a preceding variant in the same cmd")
+                    continue
+                }
+                applyBehavior(directive, argument: argument, parts: Array(parts.dropFirst()),
+                              to: &current!.variants[index].behavior, problem: problem)
+
+            case "no-args":
+                guard current != nil, argument.isEmpty, parts.count == 2, !parts[1].isEmpty,
+                      current!.noArgumentsReason == nil else {
+                    problem("give one `no-args | source or rationale` inside a cmd")
+                    continue
+                }
+                current!.noArgumentsReason = parts[1]
 
             case "opt":
                 guard current != nil, parts.count == 3, argument.isEmpty else {
@@ -429,6 +521,115 @@ enum CommandSpecs {
         }
         finish()
         return (specs, problems)
+    }
+
+    private static func applyBehavior(_ directive: String, argument: String, parts: [String],
+                                      to behavior: inout CommandBehavior, problem: (String) -> Void) {
+        guard (1...2).contains(parts.count), let value = parts.first, !value.isEmpty else {
+            problem("a \(directive) line needs a value and can have one condition or detail")
+            return
+        }
+        let detail = parts.count == 2 ? parts[1] : nil
+        guard detail != "" else {
+            problem("omit an empty condition or detail")
+            return
+        }
+        switch directive {
+        case "stream":
+            guard let stream = CommandBehavior.Stream(rawValue: argument),
+                  let format = CommandBehavior.Format(rawValue: value) else {
+                problem("use stdin, stdout or stderr with format none, bytes, text, json or unknown")
+                return
+            }
+            let existing = behavior.streams[stream] ?? []
+            guard !existing.contains(where: { $0.condition == nil || detail == nil || $0.condition == detail }) else {
+                problem("use one unconditional stream format or distinct conditions")
+                return
+            }
+            behavior.streams[stream, default: []].append(.init(format: format, condition: detail))
+        case "effect":
+            guard let effect = CommandBehavior.Effect(rawValue: argument),
+                  let occurrence = CommandBehavior.Occurrence(rawValue: value),
+                  behavior.effects[effect] == nil, occurrence != .conditional || detail != nil else {
+                problem("record each effect once as none, expected or conditional with a condition")
+                return
+            }
+            behavior.effects[effect] = .init(occurrence: occurrence, detail: detail)
+        default: // access
+            guard argument.isEmpty, let level = CommandBehavior.AccessLevel(rawValue: value), behavior.access == nil else {
+                problem("record access once as ordinary, resource or elevated")
+                return
+            }
+            behavior.access = .init(level: level, detail: detail)
+        }
+    }
+
+    private static func parseVariant(os: String, implementation: String, source: String, bounds: [String],
+                                     problem: (String) -> Void) -> CommandVariant? {
+        let os = os.trimmingCharacters(in: .whitespaces)
+        let implementation = implementation.trimmingCharacters(in: .whitespaces)
+        let source = source.trimmingCharacters(in: .whitespaces)
+        guard !os.isEmpty, !implementation.isEmpty, !source.isEmpty, source != "unknown",
+              os != "unknown" || implementation != "unknown" else {
+            problem("a variant needs a source and at least one known fact about its OS or implementation")
+            return nil
+        }
+        var versions: [String: (text: String, components: [Int])] = [:]
+        var provenance: [String: String] = [:]
+        for bound in bounds {
+            let parts = bound.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false)
+            guard parts.count == 2 else {
+                problem("a variant attribute is a `key: value` part")
+                return nil
+            }
+            let key = String(parts[0])
+            let value = parts[1].trimmingCharacters(in: .whitespaces)
+            if ["revision", "verified", "tested"].contains(key) {
+                guard !value.isEmpty, provenance[key] == nil else {
+                    problem("give one nonempty value for `\(key):`")
+                    return nil
+                }
+                if key == "verified" {
+                    let formatter = ISO8601DateFormatter()
+                    formatter.formatOptions = [.withFullDate]
+                    guard let date = formatter.date(from: value), formatter.string(from: date) == value else {
+                        problem("a verification date uses YYYY-MM-DD")
+                        return nil
+                    }
+                }
+                provenance[key] = value
+                continue
+            }
+            guard key == "min" || key == "max", implementation != "unknown" else {
+                problem("a known implementation can have `min:` and `max:` version bounds")
+                return nil
+            }
+            guard versions[key] == nil else {
+                problem("the `\(key):` implementation version is given twice")
+                return nil
+            }
+            let segments = value.split(separator: ".", omittingEmptySubsequences: false)
+            var components = segments.compactMap { segment in
+                segment.utf8.allSatisfy { (48...57).contains($0) } ? Int(segment) : nil
+            }
+            guard !components.isEmpty, components.count == segments.count else {
+                problem("an implementation version uses dot-separated whole numbers")
+                return nil
+            }
+            while components.last == 0 { components.removeLast() }
+            versions[key] = (value, components)
+        }
+        let minimum = versions["min"]
+        let maximum = versions["max"]
+        if let minimum, let maximum, maximum.components.lexicographicallyPrecedes(minimum.components) {
+            problem("the maximum implementation version precedes the minimum")
+            return nil
+        }
+        return CommandVariant(operatingSystem: os == "unknown" ? nil : os,
+                              implementation: implementation == "unknown" ? nil : implementation,
+                              minimumVersion: minimum?.text, maximumVersion: maximum?.text, source: source,
+                              sourceRevision: provenance["revision"], verificationDate: provenance["verified"],
+                              testedRelease: provenance["tested"])
     }
 
     /// Reads the trailing `key: value` parts of a line into the entry. A part
@@ -632,8 +833,8 @@ enum CommandSpecs {
     private static let text = """
     # --- git -----------------------------------------------------------------
     cmd git
-    opt | -C <path> | Run as if git was started in this folder
-    opt | -c <name=value> | Set a configuration value for this command
+    opt | -C <path> | Run as if git was started in this folder | kind: folder
+    opt | -c <name=value> | Set a configuration value for this command | kind: text
     opt | --version | Show the git version
     opt | --help | Show help
     opt | --no-pager | Do not pipe output through a pager
@@ -677,7 +878,7 @@ enum CommandSpecs {
     sopt add | -f, --force | Allow adding ignored files
     sopt add | -v, --verbose | Show each file as it is added
     sopt add | -N, --intent-to-add | Record that a file will be added later
-    sopt commit | -m <message>, --message=<message> | Use this commit message
+    sopt commit | -m <message>, --message=<message> | Use this commit message | kind: text
     sopt commit | -a, --all | Stage every modified tracked file first
     sopt commit | --amend | Replace the last commit
     sopt commit | --no-edit | Keep the existing message (with --amend)
@@ -706,11 +907,11 @@ enum CommandSpecs {
     sopt fetch | -t, --tags | Fetch all tags
     sopt fetch | --depth=<n> | Limit the history fetched
     sopt fetch | -v, --verbose | Show more detail
-    sopt checkout | -b <branch> | Create a branch and switch to it
-    sopt checkout | -B <branch> | Create or reset a branch and switch to it
+    sopt checkout | -b <branch> | Create a branch and switch to it | kind: text
+    sopt checkout | -B <branch> | Create or reset a branch and switch to it | kind: text
     sopt checkout | -f, --force | Throw away local changes
     sopt checkout | --detach | Detach HEAD at the commit
-    sopt switch | -c <branch>, --create <branch> | Create a branch and switch to it
+    sopt switch | -c <branch>, --create <branch> | Create a branch and switch to it | kind: text
     sopt switch | -d, --detach | Detach HEAD at the commit
     sopt switch | -f, --force | Throw away local changes
     sopt branch | -a, --all | List local and remote branches
@@ -729,10 +930,10 @@ enum CommandSpecs {
     sopt log | -p, --patch | Show the changes in each commit
     sopt log | --stat | Show which files changed and by how much
     sopt log | -n <number>, --max-count=<number> | Limit the number of commits | kind: signed-number
-    sopt log | --author=<pattern> | Only commits by matching authors
-    sopt log | --since=<date> | Only commits after the date
-    sopt log | --until=<date> | Only commits before the date
-    sopt log | --grep=<pattern> | Only commits whose message matches
+    sopt log | --author=<pattern> | Only commits by matching authors | kind: text
+    sopt log | --since=<date> | Only commits after the date | kind: text
+    sopt log | --until=<date> | Only commits before the date | kind: text
+    sopt log | --grep=<pattern> | Only commits whose message matches | kind: text
     sopt log | --follow | Follow a file across renames
     sopt log | --no-merges | Hide merge commits
     sopt log | --decorate | Show branch and tag names
@@ -771,16 +972,16 @@ enum CommandSpecs {
     sopt reset | --hard | Discard all uncommitted changes
     sopt restore | -S, --staged | Restore the index (unstage)
     sopt restore | -W, --worktree | Restore the working tree files (the default)
-    sopt restore | -s <tree>, --source=<tree> | Restore from this commit
-    sopt clone | --depth=<n> | Copy only this many commits
-    sopt clone | -b <branch>, --branch=<branch> | Check out this branch
+    sopt restore | -s <tree>, --source=<tree> | Restore from this commit | kind: text
+    sopt clone | --depth=<n> | Copy only this many commits | kind: number
+    sopt clone | -b <branch>, --branch=<branch> | Check out this branch | kind: text
     sopt clone | --recursive, --recurse-submodules | Also clone submodules
     sopt clone | --single-branch | Clone only one branch
     sopt clone | --bare | Make a bare repository
     sopt tag | -a, --annotate | Make an annotated tag
     sopt tag | -d, --delete | Delete a tag
     sopt tag | -l, --list | List tags
-    sopt tag | -m <message>, --message=<message> | Use this tag message
+    sopt tag | -m <message>, --message=<message> | Use this tag message | kind: text
     sopt tag | -f, --force | Replace an existing tag
     sopt remote | -v, --verbose | Show the URLs
     sopt show | --stat | Show which files changed and by how much
@@ -800,7 +1001,7 @@ enum CommandSpecs {
     sopt revert | -n, --no-commit | Apply without committing
     sopt revert | --continue | Resume after resolving conflicts
     sopt revert | --abort | Stop and go back to how it was
-    sopt blame | -L <range> | Only these lines (start,end)
+    sopt blame | -L <range> | Only these lines (start,end) | kind: text
     sopt blame | -w | Ignore white space changes
     sopt grep | -n, --line-number | Show line numbers
     sopt grep | -i, --ignore-case | Ignore upper and lower case
@@ -832,6 +1033,7 @@ enum CommandSpecs {
     opt | --icase-pathspecs | Match paths ignoring capitals
     opt | --list-cmds=<groups> | List commands in these groups | kind: text
     opt | --attr-source=<tree> | Read attributes from this commit | kind: text
+    variant macOS | Apple Git | /usr/bin/git --version and isolated repository fixtures | revision: 25G342 | tested: 2.50.1 (Apple Git-155) | verified: 2026-12-12
 
     # --- files and text ------------------------------------------------------
     cmd ls
@@ -881,6 +1083,9 @@ enum CommandSpecs {
     opt | --color=<when> | Colorize: always, auto or never | kind: choice always=colorize-always auto=colorize-on-terminal never=no-colour
     opt | -% | Mark files that are stored only in the cloud
     opt | -, | With -l, group digits in file sizes
+    variant macOS | macOS bundled ls | macOS runtime image executable /bin/ls | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    variant Linux | Debian coreutils ls | Debian bookworm-slim /usr/bin/ls and dpkg package inventory | revision: sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e | tested: coreutils 9.1-1 | verified: 2026-12-12
+    variant Linux | BusyBox ls | BusyBox image applet inventory | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
 
     cmd cp
     arg | What to copy
@@ -902,6 +1107,9 @@ enum CommandSpecs {
     opt | -S | Do not keep the holes in sparse files
     opt | -s | Make symbolic links instead of copying
     opt | -X | Leave out extended attributes and resource forks
+    variant macOS | macOS bundled cp | macOS runtime image executable /bin/cp | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    variant Linux | Debian coreutils cp | Debian bookworm-slim /usr/bin/cp and dpkg package inventory | revision: sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e | tested: coreutils 9.1-1 | verified: 2026-12-12
+    variant Linux | BusyBox cp | BusyBox image applet inventory | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
 
     cmd mv
     arg | What to move
@@ -911,6 +1119,9 @@ enum CommandSpecs {
     opt | -n | Never overwrite an existing file | overrides: -f, -i
     opt | -v | Show each file as it is moved
     opt | -h | Replace a link to a folder instead of moving into it
+    variant macOS | macOS bundled mv | macOS runtime image executable /bin/mv | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    variant Linux | Debian coreutils mv | Debian bookworm-slim /usr/bin/mv and dpkg package inventory | revision: sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e | tested: coreutils 9.1-1 | verified: 2026-12-12
+    variant Linux | BusyBox mv | BusyBox image applet inventory | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
 
     cmd rm
     arg | What to delete
@@ -923,12 +1134,26 @@ enum CommandSpecs {
     opt | -P | Has no effect; kept for compatibility
     opt | -x | Stay on the same volume when removing folders
     opt | -W | Try to bring back a deleted file (rarely supported)
+    variant macOS | macOS bundled rm | macOS runtime image executable /bin/rm | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    variant Linux | Debian coreutils rm | Debian bookworm-slim /usr/bin/rm and dpkg package inventory | revision: sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e | tested: coreutils 9.1-1 | verified: 2026-12-12
+    variant Linux | BusyBox rm | BusyBox image applet inventory | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
 
     cmd mkdir
+    variant macOS | BSD mkdir | macOS mkdir(1) and /bin/mkdir | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    stream stdin | none
+    stream stdout | text | -v lists newly created directories
+    stream stdout | none | Ordinary creation without -v
+    stream stderr | text | Reports errors
+    effect write | conditional | Creates missing directories when permissions allow
+    effect delete | none
+    effect network | none
+    access | resource | Write and search access to the parent directory for creation
     arg | The folder to make
     opt | -p | Make parent folders as needed
     opt | -m <mode> | Set the mode of the new folder | kind: text
     opt | -v | Show each folder as it is made
+    variant Linux | Debian coreutils mkdir | Debian bookworm-slim /usr/bin/mkdir and dpkg package inventory | revision: sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e | tested: coreutils 9.1-1 | verified: 2026-12-12
+    variant Linux | BusyBox mkdir | BusyBox image applet inventory | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
 
     cmd ln
     does | make a link
@@ -944,8 +1169,21 @@ enum CommandSpecs {
     opt | -h | Do not follow the target if it is a symbolic link
     opt | -n | Same as -h
     opt | -w | Warn if the link will point at nothing
+    variant macOS | macOS bundled ln | macOS runtime image executable /bin/ln | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    variant Linux | Debian coreutils ln | Debian bookworm-slim /usr/bin/ln and dpkg package inventory | revision: sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e | tested: coreutils 9.1-1 | verified: 2026-12-12
+    variant Linux | BusyBox ln | BusyBox image applet inventory | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
 
     cmd cat
+    variant macOS | BSD cat | macOS cat(1) and /bin/cat | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    stream stdin | bytes | No operands, or an operand is a single dash
+    stream stdin | none | All operands name input paths
+    stream stdout | bytes
+    stream stderr | text | Reports errors
+    effect read | conditional | An operand names an input file
+    effect write | none | Output goes to the inherited stdout
+    effect delete | none
+    effect network | none | Unix-domain socket operands use local IPC
+    access | resource | Named inputs require permission to open them
     arg | A file to read
     opt | -n | Number every line
     opt | -b | Number the lines that are not blank
@@ -955,13 +1193,37 @@ enum CommandSpecs {
     opt | -t | Show tabs as ^I (implies -v)
     opt | -u | Do not buffer the output
     opt | -l | Lock the output while writing to it
+    variant Linux | GNU cat | Debian bookworm-slim cat command fixtures | revision: sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e | tested: coreutils 9.1 | verified: 2026-12-12
+    stream stdout | text | Copies the contents of a named text file
+    effect read | conditional | An operand names the input file
+    variant Linux | BusyBox cat | BusyBox cat applet command fixtures | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
+    stream stdout | text | Copies the contents of a named text file
+    effect read | conditional | An operand names the input file
 
     cmd head
+    variant macOS | BSD head | /usr/bin/head command fixtures | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    stream stdout | text | Prints leading lines from a named text file
+    effect read | conditional | An operand names the input file
+    variant Linux | GNU head | Debian bookworm-slim head command fixtures | revision: sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e | tested: coreutils 9.1 | verified: 2026-12-12
+    stream stdout | text | Prints leading lines from a named text file
+    effect read | conditional | An operand names the input file
+    variant Linux | BusyBox head | BusyBox head applet command fixtures | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
+    stream stdout | text | Prints leading lines from a named text file
+    effect read | conditional | An operand names the input file
     arg | A file to read
     opt | -n <count>, --lines=<count> | Number of lines to show | kind: number | conflicts: -c
     opt | -c <bytes>, --bytes=<bytes> | Number of bytes to show | kind: number
 
     cmd tail
+    variant macOS | BSD tail | /usr/bin/tail command fixtures | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    stream stdout | text | Prints trailing lines from a named text file
+    effect read | conditional | An operand names the input file
+    variant Linux | GNU tail | Debian bookworm-slim tail command fixtures | revision: sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e | tested: coreutils 9.1 | verified: 2026-12-12
+    stream stdout | text | Prints trailing lines from a named text file
+    effect read | conditional | An operand names the input file
+    variant Linux | BusyBox tail | BusyBox tail applet command fixtures | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
+    stream stdout | text | Prints trailing lines from a named text file
+    effect read | conditional | An operand names the input file
     arg | A file to read
     opt | -n <count>, --lines=<count> | Number of lines to show | kind: text
     opt | -c <bytes>, --bytes=<bytes> | Number of bytes to show | kind: text
@@ -973,6 +1235,15 @@ enum CommandSpecs {
     opt | -v, --verbose | Always print file name headers
 
     cmd wc
+    variant macOS | BSD wc | /usr/bin/wc command fixtures | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    stream stdin | text | Text supplied through stdin in the fixture
+    stream stdout | text | Prints a line count with -l on text from stdin
+    variant Linux | GNU wc | Debian bookworm-slim wc command fixtures | revision: sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e | tested: coreutils 9.1 | verified: 2026-12-12
+    stream stdin | text | Text supplied through stdin in the fixture
+    stream stdout | text | Prints a line count with -l on text from stdin
+    variant Linux | BusyBox wc | BusyBox wc applet command fixtures | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
+    stream stdin | text | Text supplied through stdin in the fixture
+    stream stdout | text | Prints a line count with -l on text from stdin
     arg | A file to read
     opt | -l | Count lines
     opt | -w | Count words
@@ -982,6 +1253,15 @@ enum CommandSpecs {
     opt | -L | Show the length of the longest line
 
     cmd sort
+    variant macOS | BSD sort | /usr/bin/sort command fixtures | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    stream stdout | text | Prints the sorted lines of a named text file
+    effect read | conditional | An operand names the input file
+    variant Linux | GNU sort | Debian bookworm-slim sort command fixtures | revision: sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e | tested: coreutils 9.1 | verified: 2026-12-12
+    stream stdout | text | Prints the sorted lines of a named text file
+    effect read | conditional | An operand names the input file
+    variant Linux | BusyBox sort | BusyBox sort applet command fixtures | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
+    stream stdout | text | Prints the sorted lines of a named text file
+    effect read | conditional | An operand names the input file
     arg | A file to read
     opt | -n, --numeric-sort | Compare as numbers
     opt | -r, --reverse | Reverse the order
@@ -1058,8 +1338,14 @@ enum CommandSpecs {
     opt | -N, --new-file | Treat a missing file as empty
     opt | -P, --unidirectional-new-file | Treat a file missing from the first folder as empty
     opt | -s, --report-identical-files | Also say when files are the same
+    variant macOS | macOS bundled diff | macOS runtime image executable /usr/bin/diff | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    variant Linux | Debian diffutils diff | Debian bookworm-slim /usr/bin/diff and dpkg package inventory | revision: sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e | tested: diffutils 1:3.8-4 | verified: 2026-12-12
+    variant Linux | BusyBox diff | BusyBox image applet inventory | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
 
     cmd grep
+    variant macOS | BSD grep | macOS grep(1), /usr/bin/grep --version and grep fixtures | revision: 25G342 | tested: 2.6.0-FreeBSD | verified: 2026-12-12
+    variant Linux | GNU grep | Debian bookworm-slim image grep --version and grep fixtures | revision: sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e | tested: 3.8 | verified: 2026-12-12
+    variant Linux | BusyBox grep | BusyBox image banner and grep fixtures | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
     arg | The pattern to look for | kind: regex | unless: -e, -f, --regexp=, --file=
     arg | A file to search
     opt | -i, --ignore-case | Ignore upper and lower case | group: Match
@@ -1115,14 +1401,24 @@ enum CommandSpecs {
     opt | -X, --xz | Search inside xz files
 
     cmd sed
+    variant macOS | BSD sed | /usr/bin/sed command fixtures and sed(1) | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    stream stdout | text | Prints the selected substitution in the -n and p fixture
+    effect read | conditional | An operand names the input file
+    effect write | conditional | With -i or -I, edits named files and writes a backup when a suffix is given
+    variant Linux | GNU sed | Debian bookworm-slim sed command fixtures | revision: sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e | tested: 4.9 | verified: 2026-12-12
+    stream stdout | text | Prints the selected substitution in the -n and p fixture
+    effect read | conditional | An operand names the input file
+    variant Linux | BusyBox sed | BusyBox sed applet command fixtures | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
+    stream stdout | text | Prints the selected substitution in the -n and p fixture
+    effect read | conditional | An operand names the input file
     arg | The edit to apply | unless: -e, -f
     arg | A file to edit
-    opt | -i <suffix> | Edit files in place (macOS needs a suffix; use '' for none)
+    opt | -i <suffix> | Edit files in place (macOS needs a suffix; use '' for none) | kind: text
     opt | -E | Use extended regular expressions
     opt | -n | Only print what the script prints
-    opt | -e <script> | Add this script
-    opt | -f <file> | Read the script from a file
-    opt | -I <suffix> | Edit in place as one stream ('' for no backup) | risk: careful
+    opt | -e <script> | Add this script | kind: text
+    opt | -f <file> | Read the script from a file | kind: file
+    opt | -I <suffix> | Edit in place as one stream ('' for no backup) | risk: careful | kind: text
     opt | -r | Same as -E
     opt | -H | Turn on enhanced regular expression features
     opt | -a | Open files for w only when first written to
@@ -1200,6 +1496,9 @@ enum CommandSpecs {
     opt | -xattrname <name> | Has this extended attribute | kind: text
     opt | -false | Never matches
     opt | -true | Always matches
+    variant macOS | macOS bundled find | macOS runtime image executable /usr/bin/find | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    variant Linux | Debian findutils find | Debian bookworm-slim /usr/bin/find and dpkg package inventory | revision: sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e | tested: findutils 4.9.0-4 | verified: 2026-12-12
+    variant Linux | BusyBox find | BusyBox image applet inventory | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
 
     cmd tar
     does | work with an archive
@@ -1294,13 +1593,16 @@ enum CommandSpecs {
     opt | --xattrs | Keep extended attributes
     opt | -y | Compress with bzip2
     opt | -Z, --compress, --uncompress | Compress with the old compress format
+    variant macOS | macOS bundled tar | macOS runtime image executable /usr/bin/tar | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    variant Linux | Debian tar tar | Debian bookworm-slim /usr/bin/tar and dpkg package inventory | revision: sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e | tested: tar 1.34+dfsg-1.2+deb12u1 | verified: 2026-12-12
+    variant Linux | BusyBox tar | BusyBox image applet inventory | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
 
     cmd unzip
     does | unpack a zip archive
     arg | The archive to open | says: from {v}
     arg | What to extract | says: taking only {v}
     opt | -l | List what is in the archive | says: only listing what is inside
-    opt | -d <dir> | Extract into this folder | says: into {v}
+    opt | -d <dir> | Extract into this folder | says: into {v} | kind: folder
     opt | -o | Overwrite without asking | says: overwriting without asking
     opt | -n | Never overwrite existing files | says: never overwriting existing files
     opt | -q | Quiet | says: quietly
@@ -1315,6 +1617,8 @@ enum CommandSpecs {
     opt | -u | Update older files and add new ones | risk: careful
     opt | -v | List the contents in detail
     opt | -z | Show only the archive's comment
+    variant macOS | macOS bundled unzip | macOS runtime image executable /usr/bin/unzip | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    variant Linux | BusyBox unzip | BusyBox image applet inventory | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
 
     cmd du
     does | show how much space is used
@@ -1339,6 +1643,9 @@ enum CommandSpecs {
     opt | -r | Report unreadable folders (the default) | says: reporting unreadable folders
     opt | -t <threshold> | Hide entries below this size (negative: above) | kind: text | says: hiding entries below {v}
     opt | --si | Readable sizes in powers of 1000
+    variant macOS | macOS bundled du | macOS runtime image executable /usr/bin/du | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    variant Linux | Debian coreutils du | Debian bookworm-slim /usr/bin/du and dpkg package inventory | revision: sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e | tested: coreutils 9.1-1 | verified: 2026-12-12
+    variant Linux | BusyBox du | BusyBox image applet inventory | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
 
     cmd df
     does | show free space on disks
@@ -1361,6 +1668,9 @@ enum CommandSpecs {
     opt | -t <type> | Only file systems of this type | kind: text
     opt | -Y | Show each file system's type
     opt | -, | Group digits with thousands separators
+    variant macOS | macOS bundled df | macOS runtime image executable /bin/df | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    variant Linux | Debian coreutils df | Debian bookworm-slim /usr/bin/df and dpkg package inventory | revision: sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e | tested: coreutils 9.1-1 | verified: 2026-12-12
+    variant Linux | BusyBox df | BusyBox image applet inventory | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
 
     cmd jq
     does | filter JSON
@@ -1397,9 +1707,12 @@ enum CommandSpecs {
     opt | --build-configuration | Show how jq was built
     opt | -h, --help | Show help
     opt | --run-tests | Run tests from a file
+    variant macOS | macOS bundled jq | macOS runtime image executable /usr/bin/jq | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
 
     # --- network and remote --------------------------------------------------
     cmd curl
+    variant macOS | curl | /usr/bin/curl --version and --manual, local file and loopback fixtures | revision: 25G342 | tested: 8.7.1 | verified: 2026-12-12
+    effect network | conditional | A transfer uses a network protocol with an IP endpoint
     does | transfer data
     arg | The address (URL) | says: from {v}
     opt | -s, --silent | No progress meter or error messages | says: quietly
@@ -1693,6 +2006,7 @@ enum CommandSpecs {
     opt | -n | Read nothing from standard input (for background use) | says: reading no input
     opt | -s | Run a subsystem on the remote end (such as sftp) | says: as a subsystem
     opt | -w <tun[:tun]> | Forward a tunnel device | kind: text | says: with the tunnel {v}
+    variant macOS | macOS bundled ssh | macOS runtime image executable /usr/bin/ssh | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
 
     cmd scp
     does | copy files over ssh
@@ -1719,6 +2033,7 @@ enum CommandSpecs {
     opt | -S <program> | Connect with this program instead of ssh | kind: text
     opt | -T | Do not check that file names match the request | risk: careful
     opt | -X <option> | Pass an option to SFTP | kind: text
+    variant macOS | macOS bundled scp | macOS runtime image executable /usr/bin/scp | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
 
     cmd ssh-keygen
     does | work with ssh keys
@@ -1763,6 +2078,7 @@ enum CommandSpecs {
     opt | -Y <operation> | Sign or verify a file with a key | kind: text
     opt | -Z <cipher> | Cipher used to encrypt the private key | kind: text
     opt | -z <serial> | Serial number for a certificate | kind: text
+    variant macOS | macOS bundled ssh-keygen | macOS runtime image executable /usr/bin/ssh-keygen | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
 
     # --- macOS ---------------------------------------------------------------
     cmd open
@@ -1788,6 +2104,7 @@ enum CommandSpecs {
     opt | --stdin <path> | Feed the app's input from this file | kind: file
     opt | --stdout <path> | Send the app's output to this file | kind: file
     opt | --stderr <path> | Send the app's errors to this file | kind: file
+    variant macOS | macOS bundled open | macOS runtime image executable /usr/bin/open | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
 
     cmd defaults
     sub read | Print a setting, or all the settings of a domain
@@ -1812,6 +2129,7 @@ enum CommandSpecs {
     sopt write | -array-add | Add to the end of a list
     sopt write | -dict | Store as keys and values
     sopt write | -dict-add | Add keys and values
+    variant macOS | macOS bundled defaults | macOS runtime image executable /usr/bin/defaults | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
 
     # --- macOS system tools --------------------------------------------------
     # Written from Apple's published manual pages for these tools, and checked
@@ -1834,6 +2152,7 @@ enum CommandSpecs {
     sub waitall | Wait until every network service has finished configuring
     sub set | Give an interface a temporary configuration (needs root)
     sub setverbose | Turn verbose agent logging on or off (needs root)
+    variant macOS | macOS bundled ipconfig | macOS runtime image executable /usr/sbin/ipconfig | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
 
     cmd ifconfig
     does | show network interfaces
@@ -1870,6 +2189,8 @@ enum CommandSpecs {
     opt | -hostfilter <interface> | Accept any computer on a member | kind: text
     opt | -vlandev | Detach a virtual network from its port
     opt | -disableinput | Allow incoming traffic again
+    variant macOS | macOS bundled ifconfig | macOS runtime image executable /sbin/ifconfig | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    variant Linux | BusyBox ifconfig | BusyBox image applet inventory | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
 
     cmd networksetup
     opt | -listallnetworkservices | List every network service
@@ -1935,6 +2256,7 @@ enum CommandSpecs {
     opt | -version | Show the version
     opt | -help | List every command
     opt | -printcommands | List commands without descriptions
+    variant macOS | macOS bundled networksetup | macOS runtime image executable /usr/sbin/networksetup | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
 
     cmd scutil
     does | work with system network settings
@@ -1948,6 +2270,7 @@ enum CommandSpecs {
     opt | -W | With -r, keep watching and report changes | says: and watching for changes
     opt | -w <key> | Wait for a dynamic store key to appear | says: waiting for the key {v}
     opt | -t <seconds> | How long -w waits | says: for up to {v} seconds
+    variant macOS | macOS bundled scutil | macOS runtime image executable /usr/sbin/scutil | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
 
     cmd route
     opt | -n | Show addresses as numbers, without looking up names | says: with numeric addresses
@@ -1976,6 +2299,8 @@ enum CommandSpecs {
     opt | -proto1 | Set protocol flag 1
     opt | -proto2 | Set protocol flag 2
     opt | -llinfo | Translate addresses at the link layer
+    variant macOS | macOS bundled route | macOS runtime image executable /sbin/route | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    variant Linux | BusyBox route | BusyBox image applet inventory | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
 
     cmd arp
     does | work with the ARP table
@@ -1988,6 +2313,8 @@ enum CommandSpecs {
     opt | -l | Show link-layer reachability | says: with link-layer reachability
     opt | -x | Show the extended link-layer reachability | says: with extended reachability
     opt | -f <file> | Add the entries listed in a file | says: adding the entries in {v}
+    variant macOS | macOS bundled arp | macOS runtime image executable /usr/sbin/arp | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    variant Linux | BusyBox arp | BusyBox image applet inventory | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
 
     cmd netstat
     does | show network status
@@ -2015,6 +2342,8 @@ enum CommandSpecs {
     opt | -S | Show interface link status
     opt | -W | Do not cut addresses short
     opt | -x | Show extended link-layer information
+    variant macOS | macOS bundled netstat | macOS runtime image executable /usr/sbin/netstat | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    variant Linux | BusyBox netstat | BusyBox image applet inventory | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
 
     cmd traceroute
     does | trace the route to a host
@@ -2043,6 +2372,8 @@ enum CommandSpecs {
     opt | -t <tos> | Set the type of service | kind: number
     opt | -x | Switch checksum calculation on or off
     opt | -z <ms> | Pause this long between probes | kind: number
+    variant macOS | macOS bundled traceroute | macOS runtime image executable /usr/sbin/traceroute | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    variant Linux | BusyBox traceroute | BusyBox image applet inventory | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
 
     cmd pmset
     opt | -g | Show settings and state: try batt, log, assertions or sched | says: showing settings and state
@@ -2056,6 +2387,7 @@ enum CommandSpecs {
     sub repeat | Schedule a repeating sleep, wake or power on
     sub noidle | Keep the Mac from idle sleeping while this runs
     sub restoredefaults | Put every power setting back to its default
+    variant macOS | macOS bundled pmset | macOS runtime image executable /usr/bin/pmset | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
 
     cmd launchctl
     sub list | List the jobs that are loaded
@@ -2077,6 +2409,7 @@ enum CommandSpecs {
     sopt kickstart | -k | Kill the service first if it is running | says: killing it first if it is running
     sopt kickstart | -p | Print the process id afterwards | says: printing the process id
     sopt load, unload | -w | Also record that the job is enabled or disabled | says: recording that it is enabled or disabled
+    variant macOS | macOS bundled launchctl | macOS runtime image executable /bin/launchctl | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
 
     cmd mdutil
     does | manage Spotlight indexing
@@ -2093,6 +2426,7 @@ enum CommandSpecs {
     opt | -L <volume> | List what is in the index folder | kind: folder
     opt | -P <volume> | Print the index's settings for a volume | kind: folder
     opt | -X <volume> | Delete the index folder on a volume | kind: folder | risk: destructive
+    variant macOS | macOS bundled mdutil | macOS runtime image executable /usr/bin/mdutil | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
 
     cmd softwareupdate
     does | check for and install macOS updates
@@ -2110,6 +2444,7 @@ enum CommandSpecs {
     opt | --background | Check for updates in the background now
     opt | --fetch-full-installer | Download the full macOS installer
     opt | --schedule | Show whether automatic checks are on
+    variant macOS | macOS bundled softwareupdate | macOS runtime image executable /usr/sbin/softwareupdate | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
 
     cmd tmutil
     sub startbackup | Start a backup
@@ -2132,6 +2467,7 @@ enum CommandSpecs {
     sopt startbackup | -b, --block | Wait until the backup finishes | says: waiting until it finishes
     sopt addexclusion, removeexclusion | -p | A fixed path, whatever is there (needs root) | says: by a fixed path
     sopt addexclusion, removeexclusion | -v | A whole volume, tracked by its UUID (needs root) | says: as a whole volume
+    variant macOS | macOS bundled tmutil | macOS runtime image executable /usr/bin/tmutil | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
 
     cmd hdiutil
     sub attach | Mount a disk image
@@ -2174,6 +2510,7 @@ enum CommandSpecs {
     opt | -cacert <file> | Certificate authority to trust | kind: file
     opt | -insecurehttp | Do not check the server's certificate | risk: careful
     opt | -shadow <file> | Write changes to a separate shadow file | kind: file
+    variant macOS | macOS bundled hdiutil | macOS runtime image executable /usr/bin/hdiutil | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
 
     cmd plutil
     does | work with a property list
@@ -2192,18 +2529,20 @@ enum CommandSpecs {
     opt | -help | Show help
     opt | -n | With -extract raw, leave off the final newline
     opt | -e <extension> | Give converted files this extension | kind: text
+    variant macOS | macOS bundled plutil | macOS runtime image executable /usr/bin/plutil | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
 
     cmd xattr
     does | work with extended attributes
     opt | -l | Print the names and the values | says: listing names and values
-    opt | -p <name> | Print one attribute | says: printing {v}
-    opt | -w <name> | Set an attribute to the value that follows | says: setting {v}
-    opt | -d <name> | Delete one attribute | says: deleting {v}
+    opt | -p <name> | Print one attribute | says: printing {v} | kind: text
+    opt | -w <name> | Set an attribute to the value that follows | says: setting {v} | kind: text
+    opt | -d <name> | Delete one attribute | says: deleting {v} | kind: text
     opt | -c | Clear every attribute | says: clearing every attribute
     opt | -r | Go into folders | says: going into folders
     opt | -s | Act on a symbolic link itself, not what it points to | says: on the link itself
     opt | -v | Always print the file name | says: always printing file names
     opt | -x | Read and print values as hexadecimal | says: in hexadecimal
+    variant macOS | macOS bundled xattr | macOS runtime image executable /usr/bin/xattr | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
 
     cmd say
     does | speak text aloud
@@ -2216,6 +2555,7 @@ enum CommandSpecs {
     opt | --progress | Show a progress meter
     opt | -i, --interactive | Print the text and highlight words as they are spoken | says: highlighting words as they are spoken
     opt | -n <service>, --network-send=<service> | Send the speech over the network | kind: text
+    variant macOS | macOS bundled say | macOS runtime image executable /usr/bin/say | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
 
     cmd screencapture
     does | take a screenshot
@@ -2250,6 +2590,7 @@ enum CommandSpecs {
     opt | -k | Show clicks in the video
     opt | -U | Show the capture toolbar
     opt | -u | Show the editing interface afterwards
+    variant macOS | macOS bundled screencapture | macOS runtime image executable /usr/sbin/screencapture | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
 
     cmd sips
     does | change or inspect an image
@@ -2261,6 +2602,7 @@ enum CommandSpecs {
     opt | -f <direction>, --flip <direction> | Flip horizontally or vertically | says: flipped {v}
     opt | -c <height> <width>, --cropToHeightWidth <height> <width> | Crop to a height and width | says: cropped to {v}
     opt | -o <path>, --out <path> | Write the result here and leave the original alone | says: writing to {v}
+    variant macOS | macOS bundled sips | macOS runtime image executable /usr/bin/sips | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
 
     cmd diskutil
     sub list | List the disks and their partitions
@@ -2281,6 +2623,7 @@ enum CommandSpecs {
     sub apfs | Work with APFS containers and volumes
     sub listFilesystems | List the formats a disk can be given
     sopt list, info | -plist | Print as a property list | says: as a property list
+    variant macOS | macOS bundled diskutil | macOS runtime image executable /usr/sbin/diskutil | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
 
     cmd caffeinate
     does | keep the Mac awake
@@ -2292,6 +2635,7 @@ enum CommandSpecs {
     opt | -u | Say the user is active, which wakes the display | says: as if the user were active
     opt | -t <seconds> | Stop after this long | kind: number | says: for {v} seconds
     opt | -w <pid> | Stop when this process ends | kind: number | says: until process {v} ends
+    variant macOS | macOS bundled caffeinate | macOS runtime image executable /usr/bin/caffeinate | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
 
     # --- build tools ---------------------------------------------------------
     cmd make
@@ -2323,6 +2667,7 @@ enum CommandSpecs {
     opt | --no-print-directory | Do not say which folder it is working in
     opt | -W <file>, --what-if=<file> | Act as if this file had just changed | kind: file
     opt | --warn-undefined-variables | Warn about variables that were never set
+    variant macOS | macOS bundled make | macOS runtime image executable /usr/bin/make | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
 
     cmd swift
     opt | --version | Show the Swift version
@@ -2339,8 +2684,10 @@ enum CommandSpecs {
     sopt build | --build-tests | Build the test targets too | says: including the tests
     sopt test | --filter <regex> | Run only the tests that match | says: only the tests matching {v}
     sopt test | --parallel | Run tests in parallel | says: in parallel
+    variant macOS | macOS bundled swift | macOS runtime image executable /usr/bin/swift | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
 
     cmd cargo
+    variant Linux | Debian cargo | Debian bookworm amd64 package metadata and executable file list | revision: sha256:2b12583c9ed71fae0707f7e568afbc232bace5a9e25e94b3800480aa7d295c39 | tested: 0.66.0+ds1-1 | verified: 2026-12-12
     sub build, b | Compile the current package
     sub check, c | Check for errors without building
     sub run, r | Build and run the program
@@ -2380,6 +2727,7 @@ enum CommandSpecs {
     sopt new, init | --lib | Make a library | says: as a library
 
     cmd npm
+    variant macOS | npm CLI | /usr/local/bin/npm --version and launcher digest | revision: sha256:8e5f6f3429f8cdbe693cdc29904e9d5a7b127a494bd15c804bd54c7403bfcbe7 | tested: 11.20.0 | verified: 2026-12-12
     opt | -v, --version | Show the npm version
     opt | -h, --help | Show help
     sub install, i, add | Install packages
@@ -2417,6 +2765,7 @@ enum CommandSpecs {
     sopt publish | --dry-run | Show what would be published | says: as a dry run
 
     cmd brew
+    variant macOS | Homebrew | /usr/local/bin/brew --version and Homebrew checkout | revision: b8443ca5951c6e793802490f83ebfab3c45aa338 | tested: 7.0.19 | verified: 2026-12-12
     sub install | Install a formula or cask
     sub uninstall, remove, rm | Remove a formula or cask
     sub update | Fetch the latest Homebrew and formulae
@@ -2488,6 +2837,7 @@ enum CommandSpecs {
     opt | -h, --help | Show help
 
     cmd docker
+    variant macOS | Docker CLI | Docker Desktop bundled CLI --version | revision: c48360f | tested: 29.10.1 | verified: 2026-12-12
     opt | -v, --version | Show the Docker version
     opt | --help | Show help
     sub build | Build an image from a Dockerfile
@@ -2568,6 +2918,9 @@ enum CommandSpecs {
     opt | -i | Clear the inherited mark on access control entries
     opt | -I | Remove inherited access control entries
     opt | -N | Remove the whole access control list | risk: careful
+    variant macOS | macOS bundled chmod | macOS runtime image executable /bin/chmod | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    variant Linux | Debian coreutils chmod | Debian bookworm-slim /usr/bin/chmod and dpkg package inventory | revision: sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e | tested: coreutils 9.1-1 | verified: 2026-12-12
+    variant Linux | BusyBox chmod | BusyBox image applet inventory | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
     cmd chown
     does | change the owner
     arg | The new owner | says: to {v}
@@ -2581,6 +2934,9 @@ enum CommandSpecs {
     opt | -f | Do not report failures
     opt | -n | Read owner and group as numbers, without looking up names
     opt | -x | Stay on the same volume
+    variant macOS | macOS bundled chown | macOS runtime image executable /usr/sbin/chown | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    variant Linux | Debian coreutils chown | Debian bookworm-slim /usr/bin/chown and dpkg package inventory | revision: sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e | tested: coreutils 9.1-1 | verified: 2026-12-12
+    variant Linux | BusyBox chown | BusyBox image applet inventory | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
     cmd kill
     does | send a signal
     arg | A process ID | says: to process {v}
@@ -2597,6 +2953,10 @@ enum CommandSpecs {
     opt | -INT | Interrupt, as Control-C does | says: to interrupt it
     opt | -STOP | Pause the process | says: to pause it
     opt | -CONT | Resume a paused process | says: to resume it
+    variant macOS | macOS bundled kill | macOS runtime image executable /bin/kill | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    variant macOS | zsh builtin kill | /bin/zsh builtin table | revision: 25G342 | tested: zsh 5.9 | verified: 2026-12-12
+    variant Linux | dash builtin kill | Debian bookworm-slim /bin/sh command lookup and dash package inventory | revision: sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e | tested: dash 0.5.12-2 | verified: 2026-12-12
+    variant Linux | BusyBox kill | BusyBox image applet inventory | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
     cmd ps
     does | list processes
     opt | -A | Show every process | says: across the whole system
@@ -2628,6 +2988,8 @@ enum CommandSpecs {
     opt | -t <tty> | Only processes on this terminal | kind: text | says: on terminal {v}
     opt | -d | Every process except session leaders
     opt | -g <groups> | Processes in these process groups | kind: text
+    variant macOS | macOS bundled ps | macOS runtime image executable /bin/ps | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    variant Linux | BusyBox ps | BusyBox image applet inventory | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
     cmd lsof
     does | list open files
     arg | A file to check | says: for {v}
@@ -2656,6 +3018,8 @@ enum CommandSpecs {
     opt | -V | Say which searches found nothing
     opt | -x <what> | Let +d and +D cross links or volumes | kind: text
     opt | -X | Skip files held by the kernel's own handles
+    variant macOS | macOS bundled lsof | macOS runtime image executable /usr/sbin/lsof | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    variant Linux | BusyBox lsof | BusyBox image applet inventory | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
     cmd mdfind
     does | search with Spotlight
     arg | What to search for | says: for {v}
@@ -2666,11 +3030,13 @@ enum CommandSpecs {
     opt | -live | Keep running and show the count as it changes
     opt | -literal | Treat the query exactly as written
     opt | -interpret | Treat the query as if typed into Spotlight
+    variant macOS | macOS bundled mdfind | macOS runtime image executable /usr/bin/mdfind | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
     cmd pbcopy
     arg | Unused: pbcopy reads what is piped in
     opt | -pboard <name> | Use this pasteboard instead of the general one
     opt | -Prefer <format> | When pasting, ask for txt, rtf or ps | kind: text
     opt | -help | Show help
+    variant macOS | macOS bundled pbcopy | macOS runtime image executable /usr/bin/pbcopy | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
     cmd ping
     does | send test packets
     arg | The machine to contact | says: to {v}
@@ -2711,6 +3077,8 @@ enum CommandSpecs {
     opt | --apple-time | Print when each reply arrived
     opt | --apple-print-id | Print the ICMP echo ID
     opt | --apple-print-req | Print each request as it is sent
+    variant macOS | macOS bundled ping | macOS runtime image executable /sbin/ping | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    variant Linux | BusyBox ping | BusyBox image applet inventory | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
     cmd rsync
     does | copy files with rsync
     opt | -a, --archive | Keep permissions, dates and links; copy folders | says: keeping permissions, dates and links
@@ -2821,7 +3189,9 @@ enum CommandSpecs {
     opt | --write-batch=<file> | Apply the changes and also save them to a file | kind: file
     opt | --config=<file> | Server settings file | kind: file
     opt | --no-detach | Keep the server in the foreground
+    variant macOS | macOS bundled rsync | macOS runtime image executable /usr/bin/rsync | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
     cmd tmux
+    variant Linux | Debian tmux | Debian bookworm amd64 package metadata and executable file list | revision: sha256:6bd1558face5e145d66d72c9557cbc7ff5ad66701e94dcd568e6daf081269018 | tested: 3.3a-3 | verified: 2026-12-12
     sub new, new-session | Start a new session
     sub attach, attach-session, a | Reattach to a session
     sub ls, list-sessions | List sessions
@@ -2855,6 +3225,9 @@ enum CommandSpecs {
     opt | -x, --exit | With -n, stop if a command line would be too long | requires: -n
     opt | -o | Give the command the terminal as its input | says: with the terminal as its input
     opt | -r, --no-run-if-empty | Accepted and ignored: empty input runs nothing anyway
+    variant macOS | macOS bundled xargs | macOS runtime image executable /usr/bin/xargs | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    variant Linux | Debian findutils xargs | Debian bookworm-slim /usr/bin/xargs and dpkg package inventory | revision: sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e | tested: findutils 4.9.0-4 | verified: 2026-12-12
+    variant Linux | BusyBox xargs | BusyBox image applet inventory | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
     cmd zip
     does | make a zip archive
     arg | The archive to make | says: called {v}
@@ -2929,14 +3302,27 @@ enum CommandSpecs {
     opt | -z, --archive-comment | Ask for a comment on the whole archive
     opt | -Z, --compression-method <method> | Compress with deflate, store or bzip2 | kind: text
     opt | -@, --names-stdin | Read the file names from standard input
+    variant macOS | macOS bundled zip | macOS runtime image executable /usr/bin/zip | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
     cmd awk
     arg | The awk program, run on every line | unless: -f
     arg | A file to read
-    opt | -F <separator> | Split each line on this separator
-    opt | -f <file> | Read the program from a file
-    opt | -v <name=value> | Set a variable before the program runs
+    opt | -F <separator> | Split each line on this separator | kind: text
+    opt | -f <file> | Read the program from a file | kind: file
+    opt | -v <name=value> | Set a variable before the program runs | kind: text
     opt | --version | Show the version
+    variant macOS | macOS bundled awk | macOS runtime image executable /usr/bin/awk | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    variant Linux | Debian mawk awk | Debian bookworm-slim /usr/bin/awk and dpkg package inventory | revision: sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e | tested: mawk 1.3.4.20200120-3.1 | verified: 2026-12-12
+    variant Linux | BusyBox awk | BusyBox image applet inventory | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
     cmd tr
+    variant macOS | BSD tr | /usr/bin/tr command fixtures | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    stream stdin | text | Text supplied through stdin in the fixture
+    stream stdout | text | Translates text read from stdin
+    variant Linux | GNU tr | Debian bookworm-slim tr command fixtures | revision: sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e | tested: coreutils 9.1 | verified: 2026-12-12
+    stream stdin | text | Text supplied through stdin in the fixture
+    stream stdout | text | Translates text read from stdin
+    variant Linux | BusyBox tr | BusyBox tr applet command fixtures | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
+    stream stdin | text | Text supplied through stdin in the fixture
+    stream stdout | text | Translates text read from stdin
     does | change characters
     arg | The characters to change or delete | says: from {v}
     arg | What to change them into | says: to {v}
@@ -2951,6 +3337,10 @@ enum CommandSpecs {
     arg | A command to look for | says: for {v}
     opt | -a | List every match, not just the first | says: listing every match
     opt | -s | Print nothing; the exit code says if all were found | says: printing nothing, only the exit status
+    variant macOS | macOS bundled which | macOS runtime image executable /usr/bin/which | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    variant macOS | zsh builtin which | /bin/zsh builtin table | revision: 25G342 | tested: zsh 5.9 | verified: 2026-12-12
+    variant Linux | Debian debianutils which | Debian bookworm-slim /usr/bin/which and dpkg package inventory | revision: sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e | tested: debianutils 5.7-0.5~deb12u1 | verified: 2026-12-12
+    variant Linux | BusyBox which | BusyBox image applet inventory | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
 
     cmd touch
     does | create or update the times of a file
@@ -2963,8 +3353,17 @@ enum CommandSpecs {
     opt | -m | Change the modification time only | says: changing only the modification time
     opt | -r <file> | Use the times of this file | kind: file | says: using the times of {v}
     opt | -t <time> | Use this time: [[CC]YY]MMDDhhmm[.SS] | kind: text | says: using the time {v}
+    variant macOS | macOS bundled touch | macOS runtime image executable /usr/bin/touch | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    variant Linux | Debian coreutils touch | Debian bookworm-slim /usr/bin/touch and dpkg package inventory | revision: sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e | tested: coreutils 9.1-1 | verified: 2026-12-12
+    variant Linux | BusyBox touch | BusyBox image applet inventory | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
 
     cmd basename
+    variant macOS | BSD basename | /usr/bin/basename command fixtures | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    stream stdout | text | Prints the final component of a text path operand
+    variant Linux | GNU basename | Debian bookworm-slim basename command fixtures | revision: sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e | tested: coreutils 9.1 | verified: 2026-12-12
+    stream stdout | text | Prints the final component of a text path operand
+    variant Linux | BusyBox basename | BusyBox basename applet command fixtures | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
+    stream stdout | text | Prints the final component of a text path operand
     does | get the file name from a path
     arg | A path to take the name from | says: of {v}
     arg | A suffix to remove, or with -a more paths | says: without the suffix {v}
@@ -2972,6 +3371,12 @@ enum CommandSpecs {
     opt | -s <suffix> | Remove this suffix from each name | kind: text | says: without the suffix {v}
 
     cmd dirname
+    variant macOS | BSD dirname | /usr/bin/dirname command fixtures | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    stream stdout | text | Prints the directory component of a text path operand
+    variant Linux | GNU dirname | Debian bookworm-slim dirname command fixtures | revision: sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e | tested: coreutils 9.1 | verified: 2026-12-12
+    stream stdout | text | Prints the directory component of a text path operand
+    variant Linux | BusyBox dirname | BusyBox dirname applet command fixtures | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
+    stream stdout | text | Prints the directory component of a text path operand
     does | get the folder from a path
     arg | A path to take the folder from | says: of {v}
 
@@ -2986,6 +3391,7 @@ enum CommandSpecs {
     opt | -configuration | Show the search policy and cache settings
     opt | -flushcache | Flush the whole cache | risk: careful
     opt | -statistics | Show cache statistics
+    variant macOS | macOS bundled dscacheutil | macOS runtime image executable /usr/bin/dscacheutil | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
 
     cmd log
     arg | A command to ask help for, or a message to emit
@@ -3061,6 +3467,8 @@ enum CommandSpecs {
     sopt repack | --fatal-warnings | Treat warnings as errors and stop
     sopt repack | --mutate | Change the archive itself, with no way back | risk: destructive
     sopt repack | --skip-uuid-purge | Keep unused UUIDs in the new archive
+    variant macOS | macOS bundled log | macOS runtime image executable /usr/bin/log | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    variant macOS | zsh builtin log | /bin/zsh builtin table | revision: 25G342 | tested: zsh 5.9 | verified: 2026-12-12
 
     cmd env
     arg | A NAME=value to set, or the command to run
@@ -3071,6 +3479,9 @@ enum CommandSpecs {
     opt | -S <string> | Split the string into separate arguments | kind: text
     opt | -u <name> | Remove this variable first | kind: text
     opt | -v | Print each step (twice for more)
+    variant macOS | macOS bundled env | macOS runtime image executable /usr/bin/env | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    variant Linux | Debian coreutils env | Debian bookworm-slim /usr/bin/env and dpkg package inventory | revision: sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e | tested: coreutils 9.1-1 | verified: 2026-12-12
+    variant Linux | BusyBox env | BusyBox image applet inventory | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
 
     cmd date
     does | show the date and time
@@ -3084,6 +3495,9 @@ enum CommandSpecs {
     opt | -u | Use UTC | says: in UTC
     opt | -v <change> | Adjust the date: +1d, -2H, 1m, -fri | kind: text | says: adjusted by {v}
     opt | -z <zone> | Show the time in this time zone | kind: text | says: in the time zone {v}
+    variant macOS | macOS bundled date | macOS runtime image executable /bin/date | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    variant Linux | Debian coreutils date | Debian bookworm-slim /usr/bin/date and dpkg package inventory | revision: sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e | tested: coreutils 9.1-1 | verified: 2026-12-12
+    variant Linux | BusyBox date | BusyBox image applet inventory | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
 
     cmd less
     does | page through a file
@@ -3176,8 +3590,13 @@ enum CommandSpecs {
     opt | --use-color | Use colour for the prompt, search and so on
     opt | --wheel-lines=<n> | Scroll this many lines per wheel step | kind: number
     opt | --wordwrap | Wrap long lines at spaces
+    variant macOS | macOS bundled less | macOS runtime image executable /usr/bin/less | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    variant Linux | BusyBox less | BusyBox image applet inventory | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
 
     cmd stat
+    variant macOS | BSD stat | macOS stat(1), /usr/bin/stat and stat fixtures | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    variant Linux | GNU stat | Debian bookworm-slim image stat --version and stat fixtures | revision: sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e | tested: coreutils 9.1 | verified: 2026-12-12
+    variant Linux | BusyBox stat | BusyBox image banner and stat fixtures | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
     does | show details of a file
     arg | A file to describe | says: for {v}
     opt | -F | Mark each name by type: / * @ = |, in -l style | conflicts: -f, -r, -s, -x | says: marking each name by type
@@ -3192,6 +3611,15 @@ enum CommandSpecs {
     opt | -x | Print in the longer Linux style | says: in the long style
 
     cmd tee
+    variant macOS | BSD tee | /usr/bin/tee command fixtures | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    stream stdin | text | Text supplied through stdin in the fixture
+    stream stdout | text | Copies text from stdin when no output file is named
+    variant Linux | GNU tee | Debian bookworm-slim tee command fixtures | revision: sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e | tested: coreutils 9.1 | verified: 2026-12-12
+    stream stdin | text | Text supplied through stdin in the fixture
+    stream stdout | text | Copies text from stdin when no output file is named
+    variant Linux | BusyBox tee | BusyBox tee applet command fixtures | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
+    stream stdin | text | Text supplied through stdin in the fixture
+    stream stdout | text | Copies text from stdin when no output file is named
     does | copy input to the screen and also to
     arg | A file to write a copy to | says: {v}
     opt | -a | Add to the files instead of replacing them | says: adding to the files instead of replacing them
@@ -3199,6 +3627,15 @@ enum CommandSpecs {
 
     # Pipeline staples with no Command Center page of their own.
     cmd uniq
+    variant macOS | BSD uniq | /usr/bin/uniq command fixtures | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    stream stdout | text | Prints lines from a named text file with adjacent duplicates collapsed
+    effect read | conditional | An operand names the input file
+    variant Linux | GNU uniq | Debian bookworm-slim uniq command fixtures | revision: sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e | tested: coreutils 9.1 | verified: 2026-12-12
+    stream stdout | text | Prints lines from a named text file with adjacent duplicates collapsed
+    effect read | conditional | An operand names the input file
+    variant Linux | BusyBox uniq | BusyBox uniq applet command fixtures | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
+    stream stdout | text | Prints lines from a named text file with adjacent duplicates collapsed
+    effect read | conditional | An operand names the input file
     arg | A file to read
     arg | Where to write the result
     opt | -c, --count | Put the number of repeats in front of each line
@@ -3209,6 +3646,15 @@ enum CommandSpecs {
     opt | -s <chars>, --skip-chars <chars> | Ignore this many characters at the start of each line | kind: number
     opt | -D, --all-repeated | Print every copy of each repeated line
     cmd cut
+    variant macOS | BSD cut | /usr/bin/cut command fixtures | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    stream stdout | text | Prints selected positions from a named text file
+    effect read | conditional | An operand names the input file
+    variant Linux | GNU cut | Debian bookworm-slim cut command fixtures | revision: sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e | tested: coreutils 9.1 | verified: 2026-12-12
+    stream stdout | text | Prints selected positions from a named text file
+    effect read | conditional | An operand names the input file
+    variant Linux | BusyBox cut | BusyBox cut applet command fixtures | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
+    stream stdout | text | Prints selected positions from a named text file
+    effect read | conditional | An operand names the input file
     arg | A file to read
     opt | -d <char> | Fields are separated by this character | kind: text
     opt | -f <list> | Keep these fields, for example 1,3 or 2-4 | kind: text
@@ -3220,6 +3666,10 @@ enum CommandSpecs {
     cmd echo
     arg | Text to print
     opt | -n | Do not print the final newline
+    variant macOS | macOS bundled echo | macOS runtime image executable /bin/echo | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    variant macOS | zsh builtin echo | /bin/zsh builtin table | revision: 25G342 | tested: zsh 5.9 | verified: 2026-12-12
+    variant Linux | dash builtin echo | Debian bookworm-slim /bin/sh command lookup and dash package inventory | revision: sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e | tested: dash 0.5.12-2 | verified: 2026-12-12
+    variant Linux | BusyBox echo | BusyBox image applet inventory | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
 
     # --- nmap, tshark, wireshark -----------------------------------------------
     # Written from the tools' own manual pages (nmap.org/book/man.html and the
@@ -3227,6 +3677,7 @@ enum CommandSpecs {
     # ships one, so check a flag against `man nmap` once they are installed.
     # nmap writes a flag such as -sS or -Pn as one word, so each is listed whole.
     cmd nmap
+    variant Linux | Debian nmap | Debian bookworm amd64 package metadata and executable file list | revision: sha256:1ac65a0a1038ffa8de7ee13a146c4cbb9dac3180c7faef703f3efb3adad098b2 | tested: 7.93+dfsg1-1 | verified: 2026-12-12
     does | scan for open ports and services
     arg | The hosts or networks to scan | says: on {v}
     opt | -iL <file> | Read the targets from a file | kind: file | says: reading targets from {v}
@@ -3343,6 +3794,7 @@ enum CommandSpecs {
     opt | -h, --help | Show the help, then exit
 
     cmd tshark
+    variant macOS | Wireshark TShark | Wireshark application Info.plist and bundled tshark digest | revision: sha256:a9f0dd3ad6488be6dd4bf4506c3d72e667933a8aceaa6ada1a5fe9284b69774f | tested: 4.6.9 | verified: 2026-12-12
     does | capture and read network packets
     opt | -h, --help | Show the help, then exit
     opt | -v, --version | Print the version, then exit
@@ -3416,6 +3868,7 @@ enum CommandSpecs {
     opt | --log-level=<level> | Show log messages at this level or higher | kind: choice noisy=noisy debug=debug info=info message=message warning=warning critical=critical error=error
 
     cmd wireshark
+    variant macOS | Wireshark | Wireshark application Info.plist and bundled executable digest | revision: sha256:4612a63c24c2865a26734a9321cf2d3874a26b4a5129a24f409952f8af26cc85 | tested: 4.6.9 | verified: 2026-12-12
     does | open network packets in a window
     arg | A capture file to open | kind: file | says: from {v}
     opt | -h, --help | Show the help, then exit
@@ -3471,10 +3924,20 @@ enum CommandSpecs {
     opt | --log-level=<level> | Show log messages at this level or higher | kind: choice noisy=noisy debug=debug info=info message=message warning=warning critical=critical error=error
 
     cmd rmdir
+    variant macOS | BSD rmdir | macOS rmdir(1) and /bin/rmdir | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    stream stdin | none
+    stream stdout | text | -v lists removed directories
+    stream stdout | none | Ordinary removal without -v
+    stream stderr | text | Reports errors
+    effect delete | conditional | Removes named directories when empty and permitted, and empty parents with -p
+    effect network | none
+    access | resource | The user needs permission to remove the directory entry
     does | remove empty folders
     arg | A folder to remove
     opt | -p | Also remove parent folders that become empty
     opt | -v | Show each folder as it is removed
+    variant Linux | Debian coreutils rmdir | Debian bookworm-slim /usr/bin/rmdir and dpkg package inventory | revision: sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e | tested: coreutils 9.1-1 | verified: 2026-12-12
+    variant Linux | BusyBox rmdir | BusyBox image applet inventory | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
     cmd file
     does | say what kind of file this is
     arg | A file to inspect | kind: file
@@ -3509,15 +3972,22 @@ enum CommandSpecs {
     opt | -l, --list | List the recognition rules by strength
     opt | -v, --version | Show the version
     opt | --help | Show help
+    variant macOS | macOS bundled file | macOS runtime image executable /usr/bin/file | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
     cmd readlink
     does | print where a symbolic link points
     arg | The link to read | kind: file
     opt | -f | Follow every link to the final real path
     opt | -n | Leave off the final newline
+    variant macOS | macOS bundled readlink | macOS runtime image executable /usr/bin/readlink | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    variant Linux | Debian coreutils readlink | Debian bookworm-slim /usr/bin/readlink and dpkg package inventory | revision: sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e | tested: coreutils 9.1-1 | verified: 2026-12-12
+    variant Linux | BusyBox readlink | BusyBox image applet inventory | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
     cmd realpath
     does | print the full path of a file
     arg | A file or folder | kind: file
     opt | -q | Do not complain about missing files
+    variant macOS | macOS bundled realpath | macOS runtime image executable /bin/realpath | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    variant Linux | Debian coreutils realpath | Debian bookworm-slim /usr/bin/realpath and dpkg package inventory | revision: sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e | tested: coreutils 9.1-1 | verified: 2026-12-12
+    variant Linux | BusyBox realpath | BusyBox image applet inventory | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
     cmd mktemp
     does | make a new temporary file
     arg | A name pattern ending in XXXXXX | kind: text
@@ -3526,6 +3996,9 @@ enum CommandSpecs {
     opt | -p <folder>, --tmpdir <folder> | Folder to use with -t | kind: folder
     opt | -q, --quiet | Fail without printing a message
     opt | -u, --dry-run | Print a name without keeping the file | risk: careful
+    variant macOS | macOS bundled mktemp | macOS runtime image executable /usr/bin/mktemp | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    variant Linux | Debian coreutils mktemp | Debian bookworm-slim /usr/bin/mktemp and dpkg package inventory | revision: sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e | tested: coreutils 9.1-1 | verified: 2026-12-12
+    variant Linux | BusyBox mktemp | BusyBox image applet inventory | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
     cmd chflags
     does | change file flags, such as locked or hidden
     arg | The flags to set, such as hidden or uchg | kind: text
@@ -3538,6 +4011,7 @@ enum CommandSpecs {
     opt | -f | Do not report failures
     opt | -v | Show each file as it changes
     opt | -x | Stay on the same volume
+    variant macOS | macOS bundled chflags | macOS runtime image executable /usr/bin/chflags | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
     cmd chgrp
     does | change the group that owns files
     arg | The new group | kind: text
@@ -3551,10 +4025,17 @@ enum CommandSpecs {
     opt | -n | Treat the group as a number
     opt | -v | Show each file as it changes
     opt | -x | Stay on the same volume
+    variant macOS | macOS bundled chgrp | macOS runtime image executable /usr/bin/chgrp | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    variant Linux | Debian coreutils chgrp | Debian bookworm-slim /usr/bin/chgrp and dpkg package inventory | revision: sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e | tested: coreutils 9.1-1 | verified: 2026-12-12
+    variant Linux | BusyBox chgrp | BusyBox image applet inventory | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
     cmd umask
     does | set the permissions new files will start without
     arg | The permissions to take away, such as 022 | kind: text
     opt | -S | Show it as letters
+    variant macOS | macOS bundled umask | macOS runtime image executable /usr/bin/umask | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    variant macOS | zsh builtin umask | /bin/zsh builtin table | revision: 25G342 | tested: zsh 5.9 | verified: 2026-12-12
+    variant Linux | dash builtin umask | Debian bookworm-slim /bin/sh command lookup and dash package inventory | revision: sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e | tested: dash 0.5.12-2 | verified: 2026-12-12
+    variant Linux | BusyBox ash builtin umask | BusyBox image /bin/sh command lookup | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
     cmd ditto
     does | copy files, keeping Mac metadata
     arg | What to copy | kind: file
@@ -3599,6 +4080,7 @@ enum CommandSpecs {
     opt | --keepBinariesList <file> | Record which programs were set aside | kind: file
     opt | --keepBinariesPattern <regex> | Also set aside files matching this | kind: regex
     opt | --option <key=value> | Pass a setting to the copier | kind: text
+    variant macOS | macOS bundled ditto | macOS runtime image executable /usr/bin/ditto | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
     cmd mdls
     does | show a file's Spotlight metadata
     arg | A file to inspect | kind: file
@@ -3607,6 +4089,7 @@ enum CommandSpecs {
     opt | -raw | Print just the values
     opt | -nullMarker <text> | Print this for missing values with -raw | kind: text
     opt | -plist <file> | Write the result as a property list | kind: file
+    variant macOS | macOS bundled mdls | macOS runtime image executable /usr/bin/mdls | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
     cmd cmp
     does | compare two files byte by byte
     arg | The first file | kind: file
@@ -3619,6 +4102,9 @@ enum CommandSpecs {
     opt | -i <bytes>, --ignore-initial <bytes> | Skip this many bytes first | kind: text
     opt | -h | Do not follow symbolic links
     opt | -z | Compare sizes first
+    variant macOS | macOS bundled cmp | macOS runtime image executable /usr/bin/cmp | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    variant Linux | Debian diffutils cmp | Debian bookworm-slim /usr/bin/cmp and dpkg package inventory | revision: sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e | tested: diffutils 1:3.8-4 | verified: 2026-12-12
+    variant Linux | BusyBox cmp | BusyBox image applet inventory | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
     cmd comm
     does | show lines two sorted files share or not
     arg | The first sorted file | kind: file
@@ -3627,6 +4113,9 @@ enum CommandSpecs {
     opt | -2 | Hide lines found only in the second file
     opt | -3 | Hide lines found in both
     opt | -i | Ignore capitals
+    variant macOS | macOS bundled comm | macOS runtime image executable /usr/bin/comm | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    variant Linux | Debian coreutils comm | Debian bookworm-slim /usr/bin/comm and dpkg package inventory | revision: sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e | tested: coreutils 9.1-1 | verified: 2026-12-12
+    variant Linux | BusyBox comm | BusyBox image applet inventory | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
     cmd shasum
     does | print or check SHA checksums
     arg | A file to checksum | kind: file
@@ -3644,6 +4133,7 @@ enum CommandSpecs {
     opt | -w, --warn | Warn about badly formed lines
     opt | -h, --help | Show help
     opt | -v, --version | Show the version
+    variant macOS | macOS bundled shasum | macOS runtime image executable /usr/bin/shasum | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
     cmd md5
     does | print MD5 checksums
     arg | A file to checksum | kind: file
@@ -3663,6 +4153,7 @@ enum CommandSpecs {
     opt | --ignore-missing | Skip files that are not here
     opt | --help | Show help
     opt | --version | Show the version
+    variant macOS | macOS bundled md5 | macOS runtime image executable /sbin/md5 | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
     cmd split
     does | cut a file into smaller pieces
     arg | The file to split | kind: file
@@ -3674,6 +4165,9 @@ enum CommandSpecs {
     opt | -d | Number the pieces instead of lettering them
     opt | -a <length> | How many characters in each ending | kind: number
     opt | -c | Never overwrite existing pieces
+    variant macOS | macOS bundled split | macOS runtime image executable /usr/bin/split | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    variant Linux | Debian coreutils split | Debian bookworm-slim /usr/bin/split and dpkg package inventory | revision: sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e | tested: coreutils 9.1-1 | verified: 2026-12-12
+    variant Linux | BusyBox split | BusyBox image applet inventory | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
     cmd nl
     does | number the lines of a file
     arg | The file to number | kind: file
@@ -3688,6 +4182,9 @@ enum CommandSpecs {
     opt | -d <chars> | Characters that mark page sections | kind: text
     opt | -l <count> | Count this many blank lines as one | kind: number
     opt | -p | Do not restart numbering on a new page
+    variant macOS | macOS bundled nl | macOS runtime image executable /usr/bin/nl | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    variant Linux | Debian coreutils nl | Debian bookworm-slim /usr/bin/nl and dpkg package inventory | revision: sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e | tested: coreutils 9.1-1 | verified: 2026-12-12
+    variant Linux | BusyBox nl | BusyBox image applet inventory | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
     cmd od
     does | show a file's bytes in octal or other forms
     arg | The file to dump | kind: file
@@ -3711,6 +4208,9 @@ enum CommandSpecs {
     opt | -h | Show two-byte hexadecimal
     opt | -f | Show floating point numbers
     opt | -e, -F | Show double precision numbers
+    variant macOS | macOS bundled od | macOS runtime image executable /usr/bin/od | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    variant Linux | Debian coreutils od | Debian bookworm-slim /usr/bin/od and dpkg package inventory | revision: sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e | tested: coreutils 9.1-1 | verified: 2026-12-12
+    variant Linux | BusyBox od | BusyBox image applet inventory | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
     cmd xxd
     does | show a file in hex, or turn hex back into bytes
     arg | The file to dump | kind: file
@@ -3734,6 +4234,8 @@ enum CommandSpecs {
     opt | -h | Show help
     opt | -v | Show the version
     opt | -seek <offset> | With -r, add this to every position | kind: number
+    variant macOS | macOS bundled xxd | macOS runtime image executable /usr/bin/xxd | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    variant Linux | BusyBox xxd | BusyBox image applet inventory | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
     cmd hexdump
     does | show a file's bytes in hex
     arg | The file to dump | kind: file
@@ -3748,6 +4250,8 @@ enum CommandSpecs {
     opt | -o | Two-byte octal
     opt | -e <format> | Use a custom output format | kind: text
     opt | -f <file> | Read the format from a file | kind: file
+    variant macOS | macOS bundled hexdump | macOS runtime image executable /usr/bin/hexdump | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    variant Linux | BusyBox hexdump | BusyBox image applet inventory | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
     cmd strings
     does | pull readable text out of a binary file
     arg | The file to search | kind: file
@@ -3756,11 +4260,16 @@ enum CommandSpecs {
     opt | -o | Show where each string was found
     opt | -t <format> | Show positions in d, o or x | kind: text
     opt | -arch <arch> | Search only this processor type | kind: text
+    variant macOS | macOS bundled strings | macOS runtime image executable /usr/bin/strings | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    variant Linux | BusyBox strings | BusyBox image applet inventory | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
     cmd paste
     does | join files side by side
     arg | A file to join | kind: file
     opt | -d <list> | Separate columns with these characters | kind: text
     opt | -s | Join all the lines of each file into one line
+    variant macOS | macOS bundled paste | macOS runtime image executable /usr/bin/paste | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    variant Linux | Debian coreutils paste | Debian bookworm-slim /usr/bin/paste and dpkg package inventory | revision: sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e | tested: coreutils 9.1-1 | verified: 2026-12-12
+    variant Linux | BusyBox paste | BusyBox image applet inventory | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
     cmd join
     does | match up lines of two sorted files
     arg | The first sorted file | kind: file
@@ -3772,6 +4281,8 @@ enum CommandSpecs {
     opt | -v <file> | Print only unmatched lines from file 1 or 2 | kind: number
     opt | -o <list> | Choose which fields to print | kind: text
     opt | -e <text> | Print this for empty fields | kind: text
+    variant macOS | macOS bundled join | macOS runtime image executable /usr/bin/join | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    variant Linux | Debian coreutils join | Debian bookworm-slim /usr/bin/join and dpkg package inventory | revision: sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e | tested: coreutils 9.1-1 | verified: 2026-12-12
     cmd column
     does | line text up into columns
     arg | The file to lay out | kind: file
@@ -3779,15 +4290,22 @@ enum CommandSpecs {
     opt | -s <chars> | Fields are separated by these characters | kind: text
     opt | -c <width> | Fit output to this width | kind: number
     opt | -x | Fill across rows before down columns
+    variant macOS | macOS bundled column | macOS runtime image executable /usr/bin/column | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
     cmd fold
     does | wrap long lines
     arg | The file to wrap | kind: file
     opt | -w <width> | Wrap at this many characters | kind: number
     opt | -s | Break at spaces, not mid-word
     opt | -b | Count bytes instead of columns
+    variant macOS | macOS bundled fold | macOS runtime image executable /usr/bin/fold | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    variant Linux | Debian coreutils fold | Debian bookworm-slim /usr/bin/fold and dpkg package inventory | revision: sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e | tested: coreutils 9.1-1 | verified: 2026-12-12
+    variant Linux | BusyBox fold | BusyBox image applet inventory | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
     cmd rev
     does | reverse the characters of each line
     arg | The file to reverse | kind: file
+    variant macOS | macOS bundled rev | macOS runtime image executable /usr/bin/rev | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    variant Linux | Debian util-linux rev | Debian bookworm-slim /usr/bin/rev and dpkg package inventory | revision: sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e | tested: util-linux 2.38.1-5+deb12u3 | verified: 2026-12-12
+    variant Linux | BusyBox rev | BusyBox image applet inventory | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
     cmd iconv
     does | convert text between encodings
     arg | The file to convert | kind: file
@@ -3796,6 +4314,8 @@ enum CommandSpecs {
     opt | -l | List the encodings it knows
     opt | -c | Drop characters that cannot be converted | risk: careful
     opt | -s | Do not report invalid characters
+    variant macOS | macOS bundled iconv | macOS runtime image executable /usr/bin/iconv | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    variant Linux | Debian libc-bin iconv | Debian bookworm-slim /usr/bin/iconv and dpkg package inventory | revision: sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e | tested: libc-bin 2.36-9+deb12u14 | verified: 2026-12-12
     cmd textutil
     does | convert documents between formats
     arg | The documents to convert | kind: file
@@ -3825,11 +4345,16 @@ enum CommandSpecs {
     opt | -textsizemultiplier <factor> | Scale all text by this much | kind: text
     opt | -prefixspaces <count> | Indent nested HTML by this much | kind: number
     opt | -help | Show help
+    variant macOS | macOS bundled textutil | macOS runtime image executable /usr/bin/textutil | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
     cmd printf
     does | print text laid out by a format
     arg | The format, such as "%s" | kind: text
     arg | A value to put into it | kind: text
     opt | -v <name> | In zsh, store the result in a variable | kind: text
+    variant macOS | macOS bundled printf | macOS runtime image executable /usr/bin/printf | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    variant macOS | zsh builtin printf | /bin/zsh builtin table | revision: 25G342 | tested: zsh 5.9 | verified: 2026-12-12
+    variant Linux | dash builtin printf | Debian bookworm-slim /bin/sh command lookup and dash package inventory | revision: sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e | tested: dash 0.5.12-2 | verified: 2026-12-12
+    variant Linux | BusyBox printf | BusyBox image applet inventory | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
     cmd seq
     does | print a series of numbers
     arg | The first number, or the last if alone | kind: signed-number
@@ -3838,6 +4363,9 @@ enum CommandSpecs {
     opt | -s <text>, --separator <text> | Put this between numbers | kind: text
     opt | -t <text>, --terminator <text> | Print this at the end | kind: text
     opt | -f <format>, --format <format> | Format each number, printf style | kind: text
+    variant macOS | macOS bundled seq | macOS runtime image executable /usr/bin/seq | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    variant Linux | Debian coreutils seq | Debian bookworm-slim /usr/bin/seq and dpkg package inventory | revision: sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e | tested: coreutils 9.1-1 | verified: 2026-12-12
+    variant Linux | BusyBox seq | BusyBox image applet inventory | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
     cmd bc
     does | calculate
     arg | A file of calculations | kind: file
@@ -3862,6 +4390,8 @@ enum CommandSpecs {
     opt | -C, --no-digit-clamp | Do not clamp large digits
     opt | -h, --help | Show help
     opt | -v, -V, --version | Show the version
+    variant macOS | macOS bundled bc | macOS runtime image executable /usr/bin/bc | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    variant Linux | BusyBox bc | BusyBox image applet inventory | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
     cmd patch
     does | apply a file of changes
     arg | The file to change | kind: file
@@ -3899,6 +4429,8 @@ enum CommandSpecs {
     opt | --posix | Follow the POSIX standard strictly
     opt | -v, --version | Show the version
     opt | --help | Show help
+    variant macOS | macOS bundled patch | macOS runtime image executable /usr/bin/patch | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    variant Linux | BusyBox patch | BusyBox image applet inventory | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
     cmd vim
     does | edit text in the terminal
     arg | The file to edit | kind: file
@@ -3962,6 +4494,7 @@ enum CommandSpecs {
     opt | --clientserver <method> | How running Vims talk to each other | kind: text
     opt | --startuptime <file> | Record how long each part of startup takes | kind: file
     opt | --ttyfail | Quit if there is no terminal
+    variant macOS | macOS bundled vim | macOS runtime image executable /usr/bin/vim | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
     cmd nano
     does | edit text in a simple terminal editor
     arg | The file to edit | kind: file
@@ -3988,6 +4521,7 @@ enum CommandSpecs {
     opt | -W <characters> | Characters that split one word into two | kind: text
     opt | -version | Show the version
     opt | -setlocale_ctype | Use your language's character settings
+    variant macOS | macOS bundled nano | macOS runtime image executable /usr/bin/nano | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
     cmd gzip
     does | compress files
     arg | A file to compress | kind: file
@@ -4008,6 +4542,9 @@ enum CommandSpecs {
     opt | -h, --help | Show help
     opt | -V, --version | Show the version
     opt | -L, --license | Show the licence
+    variant macOS | macOS bundled gzip | macOS runtime image executable /usr/bin/gzip | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    variant Linux | Debian gzip gzip | Debian bookworm-slim /usr/bin/gzip and dpkg package inventory | revision: sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e | tested: gzip 1.12-1 | verified: 2026-12-12
+    variant Linux | BusyBox gzip | BusyBox image applet inventory | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
     cmd gunzip
     does | unpack .gz files
     arg | A compressed file | kind: file
@@ -4026,6 +4563,9 @@ enum CommandSpecs {
     opt | -q, --quiet | Hide warnings
     opt | -S, --suffix <suffix> | Also accept this file ending | kind: text
     opt | -V, --version | Show the version
+    variant macOS | macOS bundled gunzip | macOS runtime image executable /usr/bin/gunzip | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    variant Linux | Debian gzip gunzip | Debian bookworm-slim /usr/bin/gunzip and dpkg package inventory | revision: sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e | tested: gzip 1.12-1 | verified: 2026-12-12
+    variant Linux | BusyBox gunzip | BusyBox image applet inventory | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
     cmd bzip2
     does | compress files more tightly than gzip
     arg | A file to compress | kind: file
@@ -4041,6 +4581,8 @@ enum CommandSpecs {
     opt | -9, --best | Largest block size
     opt | -1, --fast | Smallest block size
     opt | -h, --help | Show help
+    variant macOS | macOS bundled bzip2 | macOS runtime image executable /usr/bin/bzip2 | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    variant Linux | BusyBox bzip2 | BusyBox image applet inventory | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
     cmd xz
     does | compress files very tightly
     arg | A file to compress | kind: file
@@ -4056,6 +4598,7 @@ enum CommandSpecs {
     opt | -9 | Compress as small as possible
     opt | -e, --extreme | Try even harder, much more slowly
     opt | -T <count>, --threads <count> | Use this many processors, 0 for all | kind: number
+    variant Linux | BusyBox xz | BusyBox image applet inventory | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
     cmd zcat
     does | print what is inside a compressed file
     arg | A compressed file | kind: file
@@ -4075,6 +4618,9 @@ enum CommandSpecs {
     opt | -v, --verbose | Say more about each file
     opt | -V, --version | Show the version
     opt | -9, --best | A compression level, with no effect when reading
+    variant macOS | macOS bundled zcat | macOS runtime image executable /usr/bin/zcat | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    variant Linux | Debian gzip zcat | Debian bookworm-slim /usr/bin/zcat and dpkg package inventory | revision: sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e | tested: gzip 1.12-1 | verified: 2026-12-12
+    variant Linux | BusyBox zcat | BusyBox image applet inventory | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
     cmd cpio
     does | pack and unpack cpio archives
     arg | A pattern or destination folder | kind: text
@@ -4123,6 +4669,8 @@ enum CommandSpecs {
     opt | --quiet | Print less
     opt | -h, --help | Show help
     opt | --version | Show the version
+    variant macOS | macOS bundled cpio | macOS runtime image executable /usr/bin/cpio | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    variant Linux | BusyBox cpio | BusyBox image applet inventory | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
     cmd top
     does | show running processes, updating live
     opt | -o <key> | Sort by cpu, mem, time and so on | kind: text
@@ -4146,6 +4694,8 @@ enum CommandSpecs {
     opt | -S | Show swap statistics
     opt | -ncols <columns> | Width when printing snapshots | kind: number
     opt | -h | Show help
+    variant macOS | macOS bundled top | macOS runtime image executable /usr/bin/top | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    variant Linux | BusyBox top | BusyBox image applet inventory | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
     cmd pgrep
     does | find process IDs by name
     arg | Part of the process name | kind: regex
@@ -4167,6 +4717,8 @@ enum CommandSpecs {
     opt | -q | Print nothing; only set the exit status
     opt | -F <file> | Match the process ID stored in a file | kind: file
     opt | -L | With -F, require the file to be locked
+    variant macOS | macOS bundled pgrep | macOS runtime image executable /usr/bin/pgrep | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    variant Linux | BusyBox pgrep | BusyBox image applet inventory | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
     cmd pkill
     does | end processes by name
     arg | Part of the process name | kind: regex
@@ -4191,6 +4743,8 @@ enum CommandSpecs {
     opt | -g <pgrp> | Only processes in this process group | kind: text
     opt | -t <tty> | Only processes on this terminal | kind: text
     opt | -v | Match everything except the pattern | risk: destructive
+    variant macOS | macOS bundled pkill | macOS runtime image executable /usr/bin/pkill | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    variant Linux | BusyBox pkill | BusyBox image applet inventory | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
     cmd killall
     does | end every process with a name
     arg | The exact process name | kind: text
@@ -4209,8 +4763,13 @@ enum CommandSpecs {
     opt | -l | List the signal names
     opt | -z | Include finished processes
     opt | -help | Show help
+    variant macOS | macOS bundled killall | macOS runtime image executable /usr/bin/killall | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    variant Linux | BusyBox killall | BusyBox image applet inventory | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
     cmd nice
     opt | -n <amount> | How much to lower its priority, up to 20 | kind: number
+    variant macOS | macOS bundled nice | macOS runtime image executable /usr/bin/nice | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    variant Linux | Debian coreutils nice | Debian bookworm-slim /usr/bin/nice and dpkg package inventory | revision: sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e | tested: coreutils 9.1-1 | verified: 2026-12-12
+    variant Linux | BusyBox nice | BusyBox image applet inventory | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
     cmd renice
     does | change the priority of a running process
     arg | The new priority, -20 to 20 | kind: signed-number
@@ -4219,21 +4778,33 @@ enum CommandSpecs {
     opt | -p | The numbers are process IDs (the default)
     opt | -g | The numbers are process groups
     opt | -u | The names are users
+    variant macOS | macOS bundled renice | macOS runtime image executable /usr/bin/renice | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    variant Linux | Debian bsdutils renice | Debian bookworm-slim /usr/bin/renice and dpkg package inventory | revision: sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e | tested: bsdutils 1:2.38.1-5+deb12u3 | verified: 2026-12-12
+    variant Linux | BusyBox renice | BusyBox image applet inventory | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
     cmd nohup
     arg | The command to keep running
+    variant macOS | macOS bundled nohup | macOS runtime image executable /usr/bin/nohup | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    variant Linux | Debian coreutils nohup | Debian bookworm-slim /usr/bin/nohup and dpkg package inventory | revision: sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e | tested: coreutils 9.1-1 | verified: 2026-12-12
+    variant Linux | BusyBox nohup | BusyBox image applet inventory | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
     cmd time
     opt | -p | Print in the plain POSIX format
     opt | -l | Also show memory and system statistics
     opt | -h | Show times in hours, minutes and seconds
     opt | -o <file> | Write the timing to a file | kind: file
     opt | -a | With -o, add to the file
+    variant macOS | macOS bundled time | macOS runtime image executable /usr/bin/time | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    variant Linux | BusyBox time | BusyBox image applet inventory | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
     cmd sleep
     does | wait for a while
     arg | Seconds, or with s, m, h or d | kind: text
+    variant macOS | macOS bundled sleep | macOS runtime image executable /bin/sleep | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    variant Linux | Debian coreutils sleep | Debian bookworm-slim /usr/bin/sleep and dpkg package inventory | revision: sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e | tested: coreutils 9.1-1 | verified: 2026-12-12
+    variant Linux | BusyBox sleep | BusyBox image applet inventory | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
     cmd vm_stat
     does | show how memory is being used
     arg | Seconds between updates | kind: number
     opt | -c <count> | Stop after this many updates | kind: number
+    variant macOS | macOS bundled vm_stat | macOS runtime image executable /usr/bin/vm_stat | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
     cmd sample
     does | record what a process is busy doing
     arg | A process ID or name | kind: text
@@ -4242,6 +4813,7 @@ enum CommandSpecs {
     opt | -mayDie | Record details in case the process exits
     opt | -wait | Wait for the process to start
     opt | -fullPaths | Show full paths in the report
+    variant macOS | macOS bundled sample | macOS runtime image executable /usr/bin/sample | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
     cmd fs_usage
     does | watch which files programs are touching
     arg | A process name or ID to watch | kind: text
@@ -4254,7 +4826,9 @@ enum CommandSpecs {
     opt | -R <file> | Read a saved trace file | kind: file
     opt | -S <time> | With -R, start at this time | kind: text
     opt | -E <time> | With -R, end at this time | kind: text
+    variant macOS | macOS bundled fs_usage | macOS runtime image executable /usr/bin/fs_usage | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
     cmd uname
+    no-args | macOS uname(1) synopsis lists options only
     does | print the name of the system
     opt | -a | Print everything
     opt | -s | The system name, such as Darwin
@@ -4264,7 +4838,19 @@ enum CommandSpecs {
     opt | -m | The hardware type, such as arm64 or x86_64
     opt | -p | The processor type
     opt | -n | This computer's network name
+    variant macOS | macOS bundled uname | macOS runtime image executable /usr/bin/uname | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    variant Linux | Debian coreutils uname | Debian bookworm-slim /usr/bin/uname and dpkg package inventory | revision: sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e | tested: coreutils 9.1-1 | verified: 2026-12-12
+    variant Linux | BusyBox uname | BusyBox image applet inventory | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
     cmd sw_vers
+    variant macOS | Apple sw_vers | macOS sw_vers(1) and /usr/bin/sw_vers | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    no-args | macOS sw_vers(1) synopsis lists options only
+    stream stdin | none
+    stream stdout | text | Prints version fields or usage
+    stream stderr | text | Reports errors
+    effect write | none
+    effect delete | none
+    effect network | none
+    access | ordinary
     does | print the macOS version
     opt | --productName | Print only the product name
     opt | --productVersion | Print only the version number
@@ -4292,6 +4878,8 @@ enum CommandSpecs {
     opt | -i | Ignore unknown names
     opt | -f <file> | Set values listed in a file | kind: file
     opt | -B <bytes> | Size of the read buffer | kind: number
+    variant macOS | macOS bundled sysctl | macOS runtime image executable /usr/sbin/sysctl | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    variant Linux | BusyBox sysctl | BusyBox image applet inventory | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
     cmd system_profiler
     does | report on this Mac's hardware and software
     arg | The kind of information, such as SPHardwareDataType | kind: text
@@ -4301,14 +4889,21 @@ enum CommandSpecs {
     opt | -detailLevel <level> | mini, basic or full | kind: text
     opt | -timeout <seconds> | Give up after this long | kind: number
     opt | -usage | Show help with examples
+    variant macOS | macOS bundled system_profiler | macOS runtime image executable /usr/sbin/system_profiler | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
     cmd hostname
     does | print this computer's network name
     opt | -s | Leave off the domain
     opt | -f | Include the domain
     opt | -d | Print only the domain
+    variant macOS | macOS bundled hostname | macOS runtime image executable /bin/hostname | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    variant Linux | Debian hostname hostname | Debian bookworm-slim /usr/bin/hostname and dpkg package inventory | revision: sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e | tested: hostname 3.23+nmu1 | verified: 2026-12-12
+    variant Linux | BusyBox hostname | BusyBox image applet inventory | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
     cmd uptime
+    no-args | macOS uptime(1) synopsis lists options only
     does | show how long the Mac has been running
     opt | --libxo | Print as JSON, XML or HTML
+    variant macOS | macOS bundled uptime | macOS runtime image executable /usr/bin/uptime | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    variant Linux | BusyBox uptime | BusyBox image applet inventory | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
     cmd w
     does | show who is logged in and what they are doing
     arg | A user to show | kind: text
@@ -4316,6 +4911,8 @@ enum CommandSpecs {
     opt | -i | Sort by how long they have been idle
     opt | --libxo <format> | Print as JSON, XML or HTML | kind: text
     opt | -n | Show network addresses as numbers
+    variant macOS | macOS bundled w | macOS runtime image executable /usr/bin/w | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    variant Linux | BusyBox w | BusyBox image applet inventory | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
     cmd who
     does | list who is logged in
     opt | -a | Show everything
@@ -4326,6 +4923,9 @@ enum CommandSpecs {
     opt | -s | Names, terminals and times (the default)
     opt | -T | Show whether each accepts messages
     opt | -u | Show how long each has been idle
+    variant macOS | macOS bundled who | macOS runtime image executable /usr/bin/who | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    variant Linux | Debian coreutils who | Debian bookworm-slim /usr/bin/who and dpkg package inventory | revision: sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e | tested: coreutils 9.1-1 | verified: 2026-12-12
+    variant Linux | BusyBox who | BusyBox image applet inventory | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
     cmd id
     does | show a user's ID numbers and groups
     arg | A user name | kind: text
@@ -4339,9 +4939,15 @@ enum CommandSpecs {
     opt | -F | Print the full name
     opt | -A | Print audit information
     opt | -a | Ignored; kept for compatibility
+    variant macOS | macOS bundled id | macOS runtime image executable /usr/bin/id | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    variant Linux | Debian coreutils id | Debian bookworm-slim /usr/bin/id and dpkg package inventory | revision: sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e | tested: coreutils 9.1-1 | verified: 2026-12-12
+    variant Linux | BusyBox id | BusyBox image applet inventory | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
     cmd groups
     does | list the groups a user belongs to
     arg | A user name | kind: text
+    variant macOS | macOS bundled groups | macOS runtime image executable /usr/bin/groups | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    variant Linux | Debian coreutils groups | Debian bookworm-slim /usr/bin/groups and dpkg package inventory | revision: sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e | tested: coreutils 9.1-1 | verified: 2026-12-12
+    variant Linux | BusyBox groups | BusyBox image applet inventory | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
     cmd last
     does | show past logins and restarts
     arg | A user or terminal | kind: text
@@ -4354,6 +4960,9 @@ enum CommandSpecs {
     opt | -d <date> | Show who was logged in at this time | kind: text
     opt | -f <file> | Read a different log file | kind: file
     opt | --libxo | Print as JSON, XML or HTML
+    variant macOS | macOS bundled last | macOS runtime image executable /usr/bin/last | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    variant Linux | Debian util-linux last | Debian bookworm-slim /usr/bin/last and dpkg package inventory | revision: sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e | tested: util-linux 2.38.1-5+deb12u3 | verified: 2026-12-12
+    variant Linux | BusyBox last | BusyBox image applet inventory | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
     cmd arch
     does | run a program as a chosen processor type
     arg | The program to run | kind: text
@@ -4367,6 +4976,9 @@ enum CommandSpecs {
     opt | -d <name> | Remove an environment variable | kind: text
     opt | -e <name=value> | Set an environment variable | kind: text
     opt | -h | Show help
+    variant macOS | macOS bundled arch | macOS runtime image executable /usr/bin/arch | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    variant Linux | Debian coreutils arch | Debian bookworm-slim /usr/bin/arch and dpkg package inventory | revision: sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e | tested: coreutils 9.1-1 | verified: 2026-12-12
+    variant Linux | BusyBox arch | BusyBox image applet inventory | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
     cmd ioreg
     does | show the tree of hardware devices
     opt | -l | Show every property
@@ -4383,6 +4995,7 @@ enum CommandSpecs {
     opt | -i | Show each object's class chain
     opt | -t | Show where each subtree sits
     opt | -b | Show names in bold
+    variant macOS | macOS bundled ioreg | macOS runtime image executable /usr/sbin/ioreg | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
     cmd iostat
     does | show how busy the disks and processor are
     arg | A disk to watch | kind: text
@@ -4396,6 +5009,8 @@ enum CommandSpecs {
     opt | -K | With -o, count in kilobytes
     opt | -T | Include terminal figures
     opt | -U | Include load averages
+    variant macOS | macOS bundled iostat | macOS runtime image executable /usr/sbin/iostat | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    variant Linux | BusyBox iostat | BusyBox image applet inventory | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
     cmd sudo
     opt | -u <user>, --user <user> | Run as this user instead of root | kind: text
     opt | -i, --login | Open a login shell as that user | risk: careful
@@ -4423,24 +5038,33 @@ enum CommandSpecs {
     opt | -U <user>, --other-user <user> | With -l, show another user's rights | kind: text
     opt | -h, --help | Show help
     opt | -V, --version | Show the version
+    variant macOS | macOS bundled sudo | macOS runtime image executable /usr/bin/sudo | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
     cmd su
     does | switch to another user
     arg | The user to become | kind: text
     opt | -l | Start as if that user had just logged in
     opt | -m | Keep your current environment
     opt | -f | In csh, skip the startup file
+    variant macOS | macOS bundled su | macOS runtime image executable /usr/bin/su | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    variant Linux | Debian util-linux su | Debian bookworm-slim /usr/bin/su and dpkg package inventory | revision: sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e | tested: util-linux 2.38.1-5+deb12u3 | verified: 2026-12-12
+    variant Linux | BusyBox su | BusyBox image applet inventory | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
     cmd passwd
     does | change a password
     arg | The user whose password to change | kind: text
     opt | -i <system> | Where to change it, such as opendirectory | kind: text
     opt | -l <location> | Which directory or file to change | kind: text
     opt | -u <user> | User to sign in to the directory as | kind: text
+    variant macOS | macOS bundled passwd | macOS runtime image executable /usr/bin/passwd | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    variant Linux | Debian passwd passwd | Debian bookworm-slim /usr/bin/passwd and dpkg package inventory | revision: sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e | tested: passwd 1:4.13+dfsg1-1+deb12u2 | verified: 2026-12-12
+    variant Linux | BusyBox passwd | BusyBox image applet inventory | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
     cmd chsh
     does | change your login shell
     arg | The user to change | kind: text
     opt | -s <shell> | Set this shell | kind: file
     opt | -l <location> | Which directory to change | kind: text
     opt | -u <user> | User to sign in to the directory as | kind: text
+    variant macOS | macOS bundled chsh | macOS runtime image executable /usr/bin/chsh | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    variant Linux | Debian passwd chsh | Debian bookworm-slim /usr/bin/chsh and dpkg package inventory | revision: sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e | tested: passwd 1:4.13+dfsg1-1+deb12u2 | verified: 2026-12-12
     cmd dscl
     does | read and change user accounts
     arg | The directory, usually . for this Mac | kind: text
@@ -4452,6 +5076,7 @@ enum CommandSpecs {
     opt | -plist | Print as a property list
     opt | -url | Print values in URL form
     opt | -q | Run quietly
+    variant macOS | macOS bundled dscl | macOS runtime image executable /usr/bin/dscl | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
     cmd dseditgroup
     does | create and edit groups
     arg | The group to work on | kind: text
@@ -4474,6 +5099,7 @@ enum CommandSpecs {
     opt | -s <seconds> | How long the record is valid | kind: number
     opt | -T <type> | Type of group record | kind: text
     opt | -L | Also keep the computer list
+    variant macOS | macOS bundled dseditgroup | macOS runtime image executable /usr/sbin/dseditgroup | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
     cmd sysadminctl
     does | manage user accounts
     opt | -addUser <name> | Create a user | kind: text | risk: careful
@@ -4507,6 +5133,7 @@ enum CommandSpecs {
     opt | -automaticTime <state> | Set the clock automatically, on or off | kind: text
     opt | -use12HourClockForLoginWindow <state> | 12-hour clock on the login screen, on or off | kind: text
     opt | -filesystem <action> | With status, show how disks are formatted | kind: text
+    variant macOS | macOS bundled sysadminctl | macOS runtime image executable /usr/sbin/sysadminctl | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
     cmd nvram
     does | read and set startup settings
     arg | A variable, or name=value to set it | kind: text
@@ -4516,6 +5143,7 @@ enum CommandSpecs {
     opt | -r <name> | Delete a variable, failing if missing | kind: text | risk: careful
     opt | -c | Delete every variable | risk: destructive
     opt | -f <file> | Set variables from a file | kind: file | risk: careful
+    variant macOS | macOS bundled nvram | macOS runtime image executable /usr/sbin/nvram | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
     cmd dig
     does | look up DNS records
     arg | The name to look up | kind: text
@@ -4534,10 +5162,13 @@ enum CommandSpecs {
     opt | -i | Old style IPv6 reverse lookup
     opt | -m | Debug memory use
     opt | -v | Show the version
+    variant macOS | macOS bundled dig | macOS runtime image executable /usr/bin/dig | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
     cmd nslookup
     does | look up DNS records
     arg | The name to look up | kind: text
     arg | A DNS server to ask | kind: text
+    variant macOS | macOS bundled nslookup | macOS runtime image executable /usr/bin/nslookup | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    variant Linux | BusyBox nslookup | BusyBox image applet inventory | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
     cmd host
     does | look up DNS records
     arg | The name or address to look up | kind: text
@@ -4561,6 +5192,7 @@ enum CommandSpecs {
     opt | -i | Old style IPv6 reverse lookup
     opt | -m <flag> | Debug memory use | kind: text
     opt | -V | Show the version
+    variant macOS | macOS bundled host | macOS runtime image executable /usr/bin/host | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
     cmd nc
     does | open raw network connections
     arg | The computer to connect to | kind: text
@@ -4599,6 +5231,8 @@ enum CommandSpecs {
     opt | --apple-ext-bk-idle | Allow longer idle in the background
     opt | --apple-nowakefromsleep | Do not wake the Mac for this socket
     opt | --apple-ecn <mode> | Set congestion notification | kind: text
+    variant macOS | macOS bundled nc | macOS runtime image executable /usr/bin/nc | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    variant Linux | BusyBox nc | BusyBox image applet inventory | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
     cmd sftp
     does | transfer files over SSH
     arg | The user and server to connect to | kind: text
@@ -4626,6 +5260,7 @@ enum CommandSpecs {
     opt | -R <count> | Requests in flight at once | kind: number
     opt | -S <program> | Program to connect with | kind: text
     opt | -X <option> | Set an SFTP option | kind: text
+    variant macOS | macOS bundled sftp | macOS runtime image executable /usr/bin/sftp | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
     cmd whois
     does | look up who owns a domain or address
     arg | A domain or IP address | kind: text
@@ -4647,6 +5282,8 @@ enum CommandSpecs {
     opt | -Q | Do not follow referrals
     opt | -R | Follow referrals
     opt | -S | Send the query exactly as typed
+    variant macOS | macOS bundled whois | macOS runtime image executable /usr/bin/whois | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    variant Linux | BusyBox whois | BusyBox image applet inventory | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
     cmd nettop
     does | show network use by process, live
     opt | -P | One line per process
@@ -4660,6 +5297,7 @@ enum CommandSpecs {
     opt | -t <type> | Only this kind of connection, such as wifi or wired | kind: text
     opt | -c | Redraw less often to use less processor
     opt | -L <samples> | Print this many readings as CSV | kind: number
+    variant macOS | macOS bundled nettop | macOS runtime image executable /usr/bin/nettop | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
     cmd tcpdump
     does | capture network packets
     arg | A filter, such as port 80 | kind: text
@@ -4731,6 +5369,7 @@ enum CommandSpecs {
     opt | -P, --apple-pcapng | Save in the pcapng format
     opt | --apple-md-filter=<expression> | Filter by Apple's extra packet details | kind: text
     opt | -Z <user>, --relinquish-privileges=<user> | Switch to this user once capture has started | kind: text
+    variant macOS | macOS bundled tcpdump | macOS runtime image executable /usr/sbin/tcpdump | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
     cmd networkQuality
     does | measure internet speed
     opt | -v | Show more detail
@@ -4746,6 +5385,7 @@ enum CommandSpecs {
     opt | -k | Do not verify the server | risk: careful
     opt | -b | List test servers on this network
     opt | -h | Show help
+    variant macOS | macOS bundled networkQuality | macOS runtime image executable /usr/bin/networkQuality | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
     cmd ssh-add
     does | add keys to the SSH agent
     arg | A private key file | kind: file
@@ -4771,6 +5411,7 @@ enum CommandSpecs {
     opt | -h <constraint> | Limit which hosts may use the key | kind: text
     opt | -H <file> | known_hosts file used with -h | kind: file
     opt | -N | Do not remove certificates when they expire
+    variant macOS | macOS bundled ssh-add | macOS runtime image executable /usr/bin/ssh-add | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
     cmd ssh-agent
     does | start the program that holds SSH keys
     arg | A command to run with the agent | kind: text
@@ -4787,6 +5428,7 @@ enum CommandSpecs {
     opt | -T | Put the socket in a temporary folder
     opt | -U | Do not clean up old sockets
     opt | -u | Only clean up old sockets
+    variant macOS | macOS bundled ssh-agent | macOS runtime image executable /usr/bin/ssh-agent | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
     cmd openssl
     does | work with encryption and certificates
     sub rand | Make random bytes
@@ -4871,6 +5513,7 @@ enum CommandSpecs {
     sopt s_client | -tls1_3 | Use TLS 1.3 only
     sopt s_client | -crlf | End each line the way web servers expect
     sopt s_client | -ign_eof | Stay connected when the input ends
+    variant macOS | macOS bundled openssl | macOS runtime image executable /usr/bin/openssl | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
     cmd security
     does | use the keychain and certificates
     sub find-generic-password | Look up a saved password
@@ -4901,6 +5544,7 @@ enum CommandSpecs {
     opt | -i | Run interactively, with a security> prompt
     opt | -l | Check for memory leaks before quitting
     opt | -q | Print less
+    variant macOS | macOS bundled security | macOS runtime image executable /usr/bin/security | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
     cmd codesign
     does | sign apps and check signatures
     arg | The app or program | kind: file
@@ -4945,6 +5589,7 @@ enum CommandSpecs {
     opt | --strip-disallowed-xattrs | Remove attributes that break signing
     opt | --single-threaded-signing | Sign using one thread
     opt | --validate-constraint | Check a constraint file is valid
+    variant macOS | macOS bundled codesign | macOS runtime image executable /usr/bin/codesign | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
     cmd spctl
     does | ask Gatekeeper about apps
     arg | The app to check | kind: file
@@ -4971,15 +5616,18 @@ enum CommandSpecs {
     opt | --continue | Carry on after a failure
     opt | --ignore-cache | Do not use cached results
     opt | --no-cache | Do not save results
+    variant macOS | macOS bundled spctl | macOS runtime image executable /usr/sbin/spctl | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
     cmd csrutil
     does | check System Integrity Protection
     sub status | Say whether protection is on
     sub enable | Turn protection on (from Recovery)
     sub disable | Turn protection off (from Recovery)
     sub authenticated-root | Manage the sealed system volume
+    variant macOS | macOS bundled csrutil | macOS runtime image executable /usr/bin/csrutil | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
     cmd tccutil
     does | reset privacy permissions
     sub reset | Forget the choices for a kind of access
+    variant macOS | macOS bundled tccutil | macOS runtime image executable /usr/bin/tccutil | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
     cmd mount
     does | attach a disk, or list what is attached
     arg | The disk or share | kind: text
@@ -4995,6 +5643,9 @@ enum CommandSpecs {
     opt | -f | Force, even if the disk was not unmounted cleanly | risk: careful
     opt | -F | Treat the type as an FSKit file system module
     opt | -k | Do not follow shortcuts in the mount folder's path
+    variant macOS | macOS bundled mount | macOS runtime image executable /sbin/mount | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    variant Linux | Debian mount mount | Debian bookworm-slim /usr/bin/mount and dpkg package inventory | revision: sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e | tested: mount 2.38.1-5+deb12u3 | verified: 2026-12-12
+    variant Linux | BusyBox mount | BusyBox image applet inventory | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
     cmd umount
     does | detach a disk
     arg | The mounted folder or disk | kind: folder
@@ -5004,9 +5655,15 @@ enum CommandSpecs {
     opt | -A | Detach every mounted disk | risk: destructive
     opt | -t <type> | Only this type of file system | kind: text
     opt | -h <host> | Only shares from this host | kind: text
+    variant macOS | macOS bundled umount | macOS runtime image executable /sbin/umount | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    variant Linux | Debian mount umount | Debian bookworm-slim /usr/bin/umount and dpkg package inventory | revision: sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e | tested: mount 2.38.1-5+deb12u3 | verified: 2026-12-12
+    variant Linux | BusyBox umount | BusyBox image applet inventory | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
     cmd dd
     does | copy raw data block by block
     arg | A setting such as if=source or of=destination | kind: text
+    variant macOS | macOS bundled dd | macOS runtime image executable /bin/dd | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    variant Linux | Debian coreutils dd | Debian bookworm-slim /usr/bin/dd and dpkg package inventory | revision: sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e | tested: coreutils 9.1-1 | verified: 2026-12-12
+    variant Linux | BusyBox dd | BusyBox image applet inventory | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
     cmd fsck_apfs
     does | check an APFS disk for damage
     arg | The disk to check | kind: text
@@ -5028,6 +5685,7 @@ enum CommandSpecs {
     opt | -W | Treat warnings as failures
     opt | -T | Also repair damaged index blocks | risk: careful
     opt | -D | With -T, search free space for lost index blocks
+    variant macOS | macOS bundled fsck_apfs | macOS runtime image executable /sbin/fsck_apfs | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
     cmd osascript
     does | run AppleScript or JavaScript for the Mac
     arg | A script file | kind: file
@@ -5035,11 +5693,14 @@ enum CommandSpecs {
     opt | -l <language> | AppleScript or JavaScript | kind: text
     opt | -i | Type commands interactively
     opt | -s <flags> | Change how results are printed | kind: text
+    variant macOS | macOS bundled osascript | macOS runtime image executable /usr/bin/osascript | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
     cmd pbpaste
+    no-args | macOS pbcopy(1) synopsis lists options only for pbpaste
     does | print what is on the clipboard
     opt | -pboard <name> | general, ruler, find or font | kind: text
     opt | -Prefer <format> | Ask for txt, rtf or ps | kind: text
     opt | -help | Show help
+    variant macOS | macOS bundled pbpaste | macOS runtime image executable /usr/bin/pbpaste | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
     cmd shortcuts
     does | run your Shortcuts
     sub run | Run a shortcut
@@ -5055,6 +5716,7 @@ enum CommandSpecs {
     sopt sign | -m <mode>, --mode <mode> | Who may open it | kind: text
     sopt sign | -i <file>, --input <file> | The shortcut to sign | kind: file
     sopt sign | -o <file>, --output <file> | The signed copy | kind: file
+    variant macOS | macOS bundled shortcuts | macOS runtime image executable /usr/bin/shortcuts | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
     cmd qlmanage
     does | preview files with Quick Look
     arg | The file to preview | kind: file
@@ -5065,6 +5727,7 @@ enum CommandSpecs {
     opt | -r | Restart the Quick Look service
     opt | -m | List the preview plugins
     opt | -h | Show help
+    variant macOS | macOS bundled qlmanage | macOS runtime image executable /usr/bin/qlmanage | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
     cmd mdimport
     does | add files to the Spotlight index
     arg | A file or folder to index | kind: file
@@ -5084,6 +5747,7 @@ enum CommandSpecs {
     opt | -m | Import with the modern importers
     opt | -y <type> | With -m, the type of the files | kind: text
     opt | -u <urls> | With -m, the files to import | kind: text
+    variant macOS | macOS bundled mdimport | macOS runtime image executable /usr/bin/mdimport | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
     cmd afplay
     does | play a sound file
     arg | The sound to play | kind: file
@@ -5093,6 +5757,7 @@ enum CommandSpecs {
     opt | -q <quality>, --rQuality <quality> | Quality when changing speed | kind: number
     opt | -d, --debug | Print debugging information
     opt | -h, --help | Show help
+    variant macOS | macOS bundled afplay | macOS runtime image executable /usr/bin/afplay | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
     cmd afconvert
     does | convert audio files
     arg | The audio file | kind: file
@@ -5111,6 +5776,7 @@ enum CommandSpecs {
     opt | -u, --userproperty <property> | Set an extra converter property | kind: text
     opt | -t, --tag | Mark the file so quality can be measured later
     opt | -hf, --help-formats | List the formats it can write
+    variant macOS | macOS bundled afconvert | macOS runtime image executable /usr/bin/afconvert | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
     cmd pkgutil
     does | inspect installer packages
     opt | --pkgs | List every installed package
@@ -5131,6 +5797,7 @@ enum CommandSpecs {
     opt | --only-files | With --files, leave out folders
     opt | --only-dirs | With --files, list only folders
     opt | --regexp | Treat package IDs as regular expressions
+    variant macOS | macOS bundled pkgutil | macOS runtime image executable /usr/sbin/pkgutil | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
     cmd installer
     does | install a .pkg file
     opt | -pkg <file> | The package to install | kind: file
@@ -5155,7 +5822,9 @@ enum CommandSpecs {
     opt | -showChoiceChangesXML | Print the optional parts of the package as XML
     opt | -showChoicesAfterApplyingChangesXML <file> | Preview the parts after applying these changes | kind: file
     opt | -store | Install a product archive the way the App Store does
+    variant macOS | macOS bundled installer | macOS runtime image executable /usr/sbin/installer | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
     cmd xcode-select
+    no-args | macOS xcode-select(1) documents the switch path as an option value
     does | choose which Xcode the tools use
     opt | -p, --print-path | Show which developer folder is in use
     opt | --install | Install the command line tools
@@ -5163,6 +5832,7 @@ enum CommandSpecs {
     opt | -r, --reset | Go back to the default
     opt | -v, --version | Show the version
     opt | -h, --help | Show help
+    variant macOS | macOS bundled xcode-select | macOS runtime image executable /usr/bin/xcode-select | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
     cmd xcrun
     does | run a tool from the active Xcode
     arg | The tool to run | kind: text
@@ -5181,6 +5851,7 @@ enum CommandSpecs {
     opt | --show-sdk-platform-path | Print where the SDK's platform lives
     opt | --show-sdk-platform-version | Print the platform's version
     opt | --show-toolchain-path | Print where the toolchain lives
+    variant macOS | macOS bundled xcrun | macOS runtime image executable /usr/bin/xcrun | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
     cmd xcodebuild
     does | build Xcode projects
     arg | What to do: build, test, clean or archive | kind: text
@@ -5247,6 +5918,7 @@ enum CommandSpecs {
     opt | -runFirstLaunch | Install extra components and accept the licence | risk: careful
     opt | -downloadAllPlatforms | Download every platform Xcode supports
     opt | -usage | Show how to use xcodebuild
+    variant macOS | macOS bundled xcodebuild | macOS runtime image executable /usr/bin/xcodebuild | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
     cmd clang
     does | compile C, C++ and Objective-C
     arg | A source file | kind: file
@@ -5342,6 +6014,7 @@ enum CommandSpecs {
     opt | -fdiagnostics-print-source-range-info | Include the character range in messages
     opt | -fdiagnostics-show-option | Say which option turned on each warning
     opt | -fmessage-length=<columns> | Wrap messages at this width | kind: number
+    variant macOS | macOS bundled clang | macOS runtime image executable /usr/bin/clang | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
     cmd lldb
     does | debug a program
     arg | The program to debug | kind: file
@@ -5371,6 +6044,7 @@ enum CommandSpecs {
     opt | --print-script-interpreter-info | Describe the script engine as JSON
     opt | -v, --version | Show the version
     opt | -h, --help | Show help
+    variant macOS | macOS bundled lldb | macOS runtime image executable /usr/bin/lldb | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
     cmd python3
     does | run Python
     arg | A script to run | kind: file
@@ -5395,6 +6069,7 @@ enum CommandSpecs {
     opt | -x | Skip the first line of the script
     opt | -X <option> | Set an option specific to this version of Python | kind: text
     opt | --check-hash-based-pycs <mode> | When to recheck compiled files | kind: text
+    variant macOS | macOS bundled python3 | macOS runtime image executable /usr/bin/python3 | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
     cmd perl
     does | run Perl
     arg | A script to run | kind: file
@@ -5410,6 +6085,8 @@ enum CommandSpecs {
     opt | -c | Check syntax without running
     opt | -M <module> | Load a module | kind: text
     opt | -v | Show the version
+    variant macOS | macOS bundled perl | macOS runtime image executable /usr/bin/perl | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    variant Linux | Debian perl-base perl | Debian bookworm-slim /usr/bin/perl and dpkg package inventory | revision: sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e | tested: perl-base 5.36.0-7+deb12u4 | verified: 2026-12-12
     cmd sqlite3
     does | work with SQLite databases
     arg | The database file | kind: file
@@ -5459,6 +6136,7 @@ enum CommandSpecs {
     opt | -vfs <name> | Use this file system layer | kind: text
     opt | -vfstrace | Report file system calls
     opt | -zip | Open a ZIP file as a database
+    variant macOS | macOS bundled sqlite3 | macOS runtime image executable /usr/bin/sqlite3 | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
     cmd crontab
     does | schedule commands to run repeatedly
     arg | A file of schedules to install | kind: file
@@ -5466,6 +6144,8 @@ enum CommandSpecs {
     opt | -e | Edit your schedule
     opt | -r | Delete your whole schedule | risk: destructive
     opt | -u <user> | Work on another user's schedule | kind: text
+    variant macOS | macOS bundled crontab | macOS runtime image executable /usr/bin/crontab | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    variant Linux | BusyBox crontab | BusyBox image applet inventory | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
     cmd at
     does | run a command once, later
     arg | When, such as now + 1 hour | kind: text
@@ -5478,6 +6158,7 @@ enum CommandSpecs {
     opt | -q <queue> | Use this queue | kind: text
     opt | -b | Run when the Mac is not busy
     opt | -t <time> | Run at this exact time | kind: text
+    variant macOS | macOS bundled at | macOS runtime image executable /usr/bin/at | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
     cmd man
     does | show the manual for a command
     arg | The command to read about | kind: text
@@ -5495,11 +6176,14 @@ enum CommandSpecs {
     opt | -m <system> | Manuals for another system | kind: text
     opt | -o | Prefer untranslated pages
     opt | -t | Format for printing
+    variant macOS | macOS bundled man | macOS runtime image executable /usr/bin/man | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    variant Linux | BusyBox man | BusyBox image applet inventory | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
     cmd apropos
     does | search the manuals for a subject
     arg | A word to search for | kind: text
     opt | -s <sections> | Only search these sections | kind: text
     opt | -d | Show what it is doing, for debugging
+    variant macOS | macOS bundled apropos | macOS runtime image executable /usr/bin/apropos | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
     cmd cd
     does | change folder
     arg | The folder to go to | kind: folder | says: to {v}
@@ -5507,10 +6191,19 @@ enum CommandSpecs {
     opt | -s | Refuse to follow symbolic links
     opt | -L | Follow symbolic links logically
     opt | -P | Use the real folder behind any links
+    variant macOS | macOS bundled cd | macOS runtime image executable /usr/bin/cd | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    variant macOS | zsh builtin cd | /bin/zsh builtin table | revision: 25G342 | tested: zsh 5.9 | verified: 2026-12-12
+    variant Linux | dash builtin cd | Debian bookworm-slim /bin/sh command lookup and dash package inventory | revision: sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e | tested: dash 0.5.12-2 | verified: 2026-12-12
+    variant Linux | BusyBox ash builtin cd | BusyBox image /bin/sh command lookup | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
     cmd pwd
+    no-args | macOS pwd(1) synopsis lists options only
     does | print the current folder
     opt | -L | Show the path as you got there, through links
     opt | -P | Show the real path, with links resolved
+    variant macOS | macOS bundled pwd | macOS runtime image executable /bin/pwd | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    variant macOS | zsh builtin pwd | /bin/zsh builtin table | revision: 25G342 | tested: zsh 5.9 | verified: 2026-12-12
+    variant Linux | dash builtin pwd | Debian bookworm-slim /bin/sh command lookup and dash package inventory | revision: sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e | tested: dash 0.5.12-2 | verified: 2026-12-12
+    variant Linux | BusyBox pwd | BusyBox image applet inventory | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
     cmd alias
     does | give a command a short name
     arg | A name=command pair | kind: text
@@ -5519,22 +6212,36 @@ enum CommandSpecs {
     opt | -L | Print in a form you can paste into .zshrc
     opt | -m | Treat the argument as a pattern
     opt | -r | Only ordinary aliases
+    variant macOS | macOS bundled alias | macOS runtime image executable /usr/bin/alias | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    variant macOS | zsh builtin alias | /bin/zsh builtin table | revision: 25G342 | tested: zsh 5.9 | verified: 2026-12-12
+    variant Linux | dash builtin alias | Debian bookworm-slim /bin/sh command lookup and dash package inventory | revision: sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e | tested: dash 0.5.12-2 | verified: 2026-12-12
+    variant Linux | BusyBox ash builtin alias | BusyBox image /bin/sh command lookup | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
     cmd unalias
     does | remove an alias
     arg | The alias to remove | kind: text
     opt | -a | Remove every alias
     opt | -m | Treat the argument as a pattern
     opt | -s | Remove an ending alias
+    variant macOS | macOS bundled unalias | macOS runtime image executable /usr/bin/unalias | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    variant macOS | zsh builtin unalias | /bin/zsh builtin table | revision: 25G342 | tested: zsh 5.9 | verified: 2026-12-12
+    variant Linux | dash builtin unalias | Debian bookworm-slim /bin/sh command lookup and dash package inventory | revision: sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e | tested: dash 0.5.12-2 | verified: 2026-12-12
+    variant Linux | BusyBox ash builtin unalias | BusyBox image /bin/sh command lookup | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
     cmd export
     does | set a variable that other programs can see
     arg | A NAME=value pair | kind: text
     opt | -p | Print exported variables
+    variant macOS | zsh builtin export | /bin/zsh builtin table | revision: 25G342 | tested: zsh 5.9 | verified: 2026-12-12
+    variant Linux | dash builtin export | Debian bookworm-slim /bin/sh command lookup and dash package inventory | revision: sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e | tested: dash 0.5.12-2 | verified: 2026-12-12
+    variant Linux | BusyBox ash builtin export | BusyBox image /bin/sh command lookup | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
     cmd unset
     does | delete a variable
     arg | The variable to delete | kind: text
     opt | -f | Delete a function instead
     opt | -v | Delete a variable (the default)
     opt | -m | Treat the argument as a pattern
+    variant macOS | zsh builtin unset | /bin/zsh builtin table | revision: 25G342 | tested: zsh 5.9 | verified: 2026-12-12
+    variant Linux | dash builtin unset | Debian bookworm-slim /bin/sh command lookup and dash package inventory | revision: sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e | tested: dash 0.5.12-2 | verified: 2026-12-12
+    variant Linux | BusyBox ash builtin unset | BusyBox image /bin/sh command lookup | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
     cmd set
     does | change shell settings
     opt | -e | Stop a script at the first command that fails
@@ -5545,14 +6252,20 @@ enum CommandSpecs {
     opt | -n | Check syntax without running
     opt | -F | Do not expand wildcards
     opt | -a | Export every variable you set
+    variant macOS | zsh builtin set | /bin/zsh builtin table | revision: 25G342 | tested: zsh 5.9 | verified: 2026-12-12
+    variant Linux | dash builtin set | Debian bookworm-slim /bin/sh command lookup and dash package inventory | revision: sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e | tested: dash 0.5.12-2 | verified: 2026-12-12
+    variant Linux | BusyBox ash builtin set | BusyBox image /bin/sh command lookup | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
     cmd setopt
     does | turn zsh options on
     arg | The option to turn on | kind: text
     opt | -m | Treat the argument as a pattern
     opt | -o <option> | Turn on the option with this name | kind: text
+    variant macOS | zsh builtin setopt | /bin/zsh builtin table | revision: 25G342 | tested: zsh 5.9 | verified: 2026-12-12
     cmd source
     does | run a file in this shell
     arg | The file to run | kind: file
+    variant macOS | zsh builtin source | /bin/zsh builtin table | revision: 25G342 | tested: zsh 5.9 | verified: 2026-12-12
+    variant Linux | BusyBox ash builtin source | BusyBox image /bin/sh command lookup | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
     cmd history
     does | show commands you have run
     arg | Where to start in the list | kind: signed-number
@@ -5563,6 +6276,8 @@ enum CommandSpecs {
     opt | -E | Show dates as day.month.year
     opt | -D | Show how long each took
     opt | -m | Show only commands matching a pattern
+    variant macOS | zsh builtin history | /bin/zsh builtin table | revision: 25G342 | tested: zsh 5.9 | verified: 2026-12-12
+    variant Linux | BusyBox ash builtin history | BusyBox image /bin/sh command lookup | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
     cmd type
     does | say what a name runs
     arg | The command to look up | kind: text
@@ -5572,6 +6287,10 @@ enum CommandSpecs {
     opt | -w | Say whether it is an alias, builtin or file
     opt | -s | Follow symbolic links to the real file
     opt | -m | Treat the argument as a pattern
+    variant macOS | macOS bundled type | macOS runtime image executable /usr/bin/type | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    variant macOS | zsh builtin type | /bin/zsh builtin table | revision: 25G342 | tested: zsh 5.9 | verified: 2026-12-12
+    variant Linux | dash builtin type | Debian bookworm-slim /bin/sh command lookup and dash package inventory | revision: sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e | tested: dash 0.5.12-2 | verified: 2026-12-12
+    variant Linux | BusyBox ash builtin type | BusyBox image /bin/sh command lookup | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
     cmd whence
     does | show what a name stands for
     arg | The command to look up | kind: text
@@ -5585,6 +6304,7 @@ enum CommandSpecs {
     opt | -m | Treat the argument as a pattern
     opt | -S | Show every step when following symbolic links
     opt | -x <spaces> | Indent printed functions by this much | kind: number
+    variant macOS | zsh builtin whence | /bin/zsh builtin table | revision: 25G342 | tested: zsh 5.9 | verified: 2026-12-12
     cmd read
     does | read a line of input into a variable
     arg | The variable to fill, with an optional ?prompt | kind: text
@@ -5596,6 +6316,10 @@ enum CommandSpecs {
     opt | -A | Split the words into a list
     opt | -d <char> | Stop at this character | kind: text
     opt | -u <number> | Read from this file number | kind: number
+    variant macOS | macOS bundled read | macOS runtime image executable /usr/bin/read | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    variant macOS | zsh builtin read | /bin/zsh builtin table | revision: 25G342 | tested: zsh 5.9 | verified: 2026-12-12
+    variant Linux | dash builtin read | Debian bookworm-slim /bin/sh command lookup and dash package inventory | revision: sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e | tested: dash 0.5.12-2 | verified: 2026-12-12
+    variant Linux | BusyBox ash builtin read | BusyBox image /bin/sh command lookup | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
     cmd test
     does | check whether something is true
     arg | The thing to test | kind: text
@@ -5620,6 +6344,10 @@ enum CommandSpecs {
     opt | -O <path> | You own it | kind: file
     opt | -G <path> | Its group is yours | kind: file
     opt | -S <path> | It is a socket | kind: file
+    variant macOS | macOS bundled test | macOS runtime image executable /bin/test | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    variant macOS | zsh builtin test | /bin/zsh builtin table | revision: 25G342 | tested: zsh 5.9 | verified: 2026-12-12
+    variant Linux | dash builtin test | Debian bookworm-slim /bin/sh command lookup and dash package inventory | revision: sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e | tested: dash 0.5.12-2 | verified: 2026-12-12
+    variant Linux | BusyBox test | BusyBox image applet inventory | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
     cmd jobs
     does | list jobs running in this shell
     arg | A job number such as %1 | kind: text
@@ -5628,35 +6356,58 @@ enum CommandSpecs {
     opt | -r | Only running jobs
     opt | -s | Only paused jobs
     opt | -d | Show each job's folder
+    variant macOS | macOS bundled jobs | macOS runtime image executable /usr/bin/jobs | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    variant macOS | zsh builtin jobs | /bin/zsh builtin table | revision: 25G342 | tested: zsh 5.9 | verified: 2026-12-12
+    variant Linux | dash builtin jobs | Debian bookworm-slim /bin/sh command lookup and dash package inventory | revision: sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e | tested: dash 0.5.12-2 | verified: 2026-12-12
+    variant Linux | BusyBox ash builtin jobs | BusyBox image /bin/sh command lookup | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
     cmd fg
     does | bring a job to the front
     arg | A job number such as %1 | kind: text
+    variant macOS | macOS bundled fg | macOS runtime image executable /usr/bin/fg | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    variant macOS | zsh builtin fg | /bin/zsh builtin table | revision: 25G342 | tested: zsh 5.9 | verified: 2026-12-12
+    variant Linux | dash builtin fg | Debian bookworm-slim /bin/sh command lookup and dash package inventory | revision: sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e | tested: dash 0.5.12-2 | verified: 2026-12-12
+    variant Linux | BusyBox ash builtin fg | BusyBox image /bin/sh command lookup | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
     cmd bg
     does | let a paused job carry on in the background
     arg | A job number such as %1 | kind: text
+    variant macOS | macOS bundled bg | macOS runtime image executable /usr/bin/bg | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    variant macOS | zsh builtin bg | /bin/zsh builtin table | revision: 25G342 | tested: zsh 5.9 | verified: 2026-12-12
+    variant Linux | dash builtin bg | Debian bookworm-slim /bin/sh command lookup and dash package inventory | revision: sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e | tested: dash 0.5.12-2 | verified: 2026-12-12
+    variant Linux | BusyBox ash builtin bg | BusyBox image /bin/sh command lookup | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
     cmd disown
     does | detach a job from this shell
     arg | A job number such as %1 | kind: text
+    variant macOS | zsh builtin disown | /bin/zsh builtin table | revision: 25G342 | tested: zsh 5.9 | verified: 2026-12-12
     cmd wait
     does | wait for background jobs to finish
     arg | A job or process ID | kind: text
+    variant macOS | macOS bundled wait | macOS runtime image executable /usr/bin/wait | revision: 25G342 | tested: macOS 26.7.3 | verified: 2026-12-12
+    variant macOS | zsh builtin wait | /bin/zsh builtin table | revision: 25G342 | tested: zsh 5.9 | verified: 2026-12-12
+    variant Linux | dash builtin wait | Debian bookworm-slim /bin/sh command lookup and dash package inventory | revision: sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e | tested: dash 0.5.12-2 | verified: 2026-12-12
+    variant Linux | BusyBox ash builtin wait | BusyBox image /bin/sh command lookup | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
     cmd trap
     does | run a command when a signal arrives
     arg | The command to run | kind: text
     arg | The signal, such as INT or EXIT | kind: text
+    variant macOS | zsh builtin trap | /bin/zsh builtin table | revision: 25G342 | tested: zsh 5.9 | verified: 2026-12-12
+    variant Linux | dash builtin trap | Debian bookworm-slim /bin/sh command lookup and dash package inventory | revision: sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e | tested: dash 0.5.12-2 | verified: 2026-12-12
+    variant Linux | BusyBox ash builtin trap | BusyBox image /bin/sh command lookup | revision: sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec | tested: 1.37.0 | verified: 2026-12-12
     cmd pushd
     does | go to a folder, remembering where you were
     arg | The folder to go to | kind: folder
     opt | -q | Do not print the stack
+    variant macOS | zsh builtin pushd | /bin/zsh builtin table | revision: 25G342 | tested: zsh 5.9 | verified: 2026-12-12
     cmd popd
     does | go back to the last remembered folder
     opt | -q | Do not print the stack
+    variant macOS | zsh builtin popd | /bin/zsh builtin table | revision: 25G342 | tested: zsh 5.9 | verified: 2026-12-12
     cmd dirs
     does | list remembered folders
     opt | -v | One per line, numbered
     opt | -c | Forget them all
     opt | -l | Show full paths
     opt | -p | One per line
+    variant macOS | zsh builtin dirs | /bin/zsh builtin table | revision: 25G342 | tested: zsh 5.9 | verified: 2026-12-12
     """
     // swiftlint:enable line_length
 }

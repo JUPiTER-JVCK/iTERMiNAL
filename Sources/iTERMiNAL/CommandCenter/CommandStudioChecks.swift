@@ -1,5 +1,62 @@
 import SwiftUI
 
+struct StudioValidation: View {
+    @ObservedObject var model: WorkbenchModel
+    let theme: Theme
+    let accent: Color
+    let session: TerminalSession?
+    @State private var selectedRange: Range<Int>?
+    @State private var replacement = ""
+    @FocusState private var editingSource: Bool
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 10) {
+                    if model.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        Text("Type a command to check its structure, options, and requirements.")
+                            .foregroundStyle(theme.textSecondary)
+                    } else {
+                        CommandTokenLine(model: model, theme: theme, accent: accent, selectedRange: selectedRange)
+                            .id("validation-source")
+                        if let range = selectedRange {
+                            TextField("Replacement text", text: $replacement)
+                                .textFieldStyle(.roundedBorder)
+                                .font(.system(.body, design: .monospaced))
+                                .focused($editingSource)
+                                .onAppear { editingSource = true }
+                                .onSubmit { apply(range) }
+                            HStack {
+                                Button("Apply Edit") { apply(range) }
+                                Button("Cancel") { selectedRange = nil }
+                            }
+                        }
+                        StudioRiskBanner(model: model, theme: theme)
+                        StudioChecks(model: model, theme: theme, showsHostEnvironment: false) { issue in
+                            guard let range = issue.sourceRange else { return }
+                            let source = model.text as NSString
+                            guard !range.isEmpty, range.lowerBound >= 0, range.upperBound <= source.length else { return }
+                            replacement = issue.replacement ?? source.substring(with: NSRange(range))
+                            selectedRange = range
+                            proxy.scrollTo("validation-source", anchor: .top)
+                        }
+                        StudioPrerequisites(stages: model.explanation.stages, session: session, theme: theme)
+                        StudioComparison(stages: model.explanation.stages, theme: theme)
+                    }
+                }
+                .padding(16)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+        .onChange(of: model.text) { _, _ in selectedRange = nil }
+    }
+
+    private func apply(_ range: Range<Int>) {
+        model.replace(range, with: replacement)
+        selectedRange = nil
+    }
+}
+
 // What the Studio has found about the line: the risk reading with its reasons, and the checks sorted
 // by what each is about. Read from the text and from what is on disk; nothing is run.
 
@@ -13,6 +70,7 @@ struct StudioRiskBanner: View {
             let risk = model.draft.risk
             let tint: Color = risk.level == .destructive ? .red : (risk.level == .careful ? .orange : theme.textSecondary)
             let unread = model.draft.uncheckedParts
+            let effects = model.draft.effects
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 6) {
                     Image(systemName: risk.level == .normal ? "info.circle" : "exclamationmark.triangle.fill")
@@ -21,7 +79,17 @@ struct StudioRiskBanner: View {
                 }
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(tint)
-                ForEach(Array(risk.reasons.enumerated()), id: \.offset) { _, reason in
+                if !effects.summary.isEmpty {
+                    line(effects.summary, tint)
+                    ForEach(Array(effects.findings.enumerated()), id: \.offset) { _, finding in
+                        line("\(finding.effect.rawValue) · \(finding.reason)", theme.textPrimary)
+                    }
+                    if let reason = effects.coverageReason { line(reason, theme.textSecondary) }
+                }
+                let additionalReasons = risk.reasons.filter { reason in
+                    !effects.findings.contains { $0.reason == reason.text }
+                }
+                ForEach(Array(additionalReasons.enumerated()), id: \.offset) { _, reason in
                     line(reason.text, theme.textPrimary)
                 }
                 if !unread.isEmpty {
@@ -49,14 +117,16 @@ struct StudioRiskBanner: View {
 struct StudioChecks: View {
     @ObservedObject var model: WorkbenchModel
     let theme: Theme
+    var showsHostEnvironment = true
+    var editSource: ((CommandExplainer.Issue) -> Void)? = nil
 
     var body: some View {
         if !model.text.trimmingCharacters(in: .whitespaces).isEmpty {
-            let checks = CommandDraft.checks(for: model.explanation, presence: Self.presence)
+            let checks = CommandDraft.checks(for: model.explanation, presence: showsHostEnvironment ? Self.presence : { _ in .notChecked })
             VStack(alignment: .leading, spacing: 10) {
                 issues("Structure", checks.structural)
                 issues("Compatibility", checks.compatibility)
-                if !checks.environment.isEmpty { environment(checks.environment) }
+                if showsHostEnvironment, !checks.environment.isEmpty { environment(checks.environment) }
             }
             .padding(10)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -85,8 +155,15 @@ struct StudioChecks: View {
             }
             ForEach(Array(found.enumerated()), id: \.offset) { _, issue in
                 let tint: Color = issue.level == .danger ? .red : (issue.level == .warn ? .orange : theme.textSecondary)
-                row(issue.level == .danger ? "xmark.octagon.fill" : (issue.level == .warn ? "exclamationmark.triangle.fill" : "info.circle"),
-                    tint, issue.text, said: issue.level == .danger ? "Error: " : (issue.level == .warn ? "Warning: " : ""))
+                HStack(alignment: .top, spacing: 6) {
+                    row(issue.level == .danger ? "xmark.octagon.fill" : (issue.level == .warn ? "exclamationmark.triangle.fill" : "info.circle"),
+                        tint, issue.text, said: issue.level == .danger ? "Error: " : (issue.level == .warn ? "Warning: " : ""))
+                    if let editSource, let range = issue.sourceRange, !range.isEmpty {
+                        Button("Edit Source") { editSource(issue) }
+                            .controlSize(.small)
+                            .accessibilityLabel("Edit source for \(issue.text)")
+                    }
+                }
             }
         }
     }

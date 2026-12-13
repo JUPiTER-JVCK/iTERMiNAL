@@ -31,14 +31,15 @@ struct ConnectionTestRow: View {
                     .disabled(isTesting || connection.host.trimmingCharacters(in: .whitespaces).isEmpty)
                 if isTesting {
                     ProgressView().controlSize(.small)
+                        .accessibilityLabel(ConnectionPresentation.connecting.rawValue)
                 }
             }
 
             switch result {
             case .signedIn(let path, let count, let shared)?:
                 Label(
-                    "Signed in\(shared ? ", through a terminal tab" : ""). \(count) item\(count == 1 ? "" : "s") in \(path).",
-                    systemImage: "checkmark.circle.fill"
+                    "\(ConnectionPresentation.connected.rawValue)\(shared ? " through a terminal tab" : ""). \(count) item\(count == 1 ? "" : "s") in \(path).",
+                    systemImage: ConnectionPresentation.connected.symbol
                 )
                 .font(.caption)
                 .foregroundStyle(.green)
@@ -46,10 +47,10 @@ struct ConnectionTestRow: View {
                 RemoteProblemView(problem: problem, theme: theme, perform: perform)
                     .frame(height: 300)
                     .background(
-                        RoundedRectangle(cornerRadius: 8, style: .continuous).fill(theme.surface)
+                        RoundedRectangle(cornerRadius: ChromeCorner.panel, style: .continuous).fill(theme.surface)
                     )
             case .other(let message)?:
-                Label(message, systemImage: "exclamationmark.triangle.fill")
+                Label(message, systemImage: ConnectionPresentation.failed.symbol)
                     .font(.caption)
                     .foregroundStyle(.orange)
                     .textSelection(.enabled)

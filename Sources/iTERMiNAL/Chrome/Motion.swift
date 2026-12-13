@@ -54,7 +54,9 @@ enum Motion {
     /// The composer's input field warming on focus.
     static var field: Animation { paced(.easeOut(duration: 0.18)) }
     /// A control giving under the pointer: quick, with a little give.
-    static var press: Animation { paced(.spring(response: 0.22, dampingFraction: 0.68)) }
+    static var press: Animation {
+        paced(reduceMotion ? shortEase : .spring(response: 0.22, dampingFraction: 0.68))
+    }
 
     /// A row's background warming when the pointer arrives or the row is
     /// selected, and the controls that appear on it. A colour change, not
@@ -64,7 +66,9 @@ enum Motion {
 
     /// The composer's suggestion list opening, and its highlight moving between
     /// rows. A little give, but settled quickly: it is in the way of typing.
-    static var suggestion: Animation { paced(.spring(response: 0.24, dampingFraction: 0.86)) }
+    static var suggestion: Animation {
+        paced(reduceMotion ? shortEase : .spring(response: 0.24, dampingFraction: 0.86))
+    }
 
     /// Moving between the pages the rail opens — the terminal, Tasks, the
     /// Command Center. Critically damped: a page settling into place should not

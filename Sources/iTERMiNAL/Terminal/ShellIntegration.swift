@@ -22,8 +22,8 @@ private let zshEnvScript = #"""
 # .zshenv. zsh then reads every other startup file of yours from where it really is, as if this
 # folder had never been involved. Nothing in your home folder is changed.
 
-# Tell iTERMiNAL when a command starts and what status it ended with (OSC 633: C, D;status),
-# and when a prompt is about to be drawn (A). Added before anything of yours has run, so no
+# Tell iTERMiNAL when a command starts (C), ends (D), or a prompt is about to be drawn (A).
+# Each boundary carries the launch code when available. Added before anything of yours has run, so no
 # option you set later can reach this code, and zsh keeps $? as it was for each hook, so a
 # precmd of your own cannot change what is reported.
 #
@@ -49,13 +49,13 @@ if [[ -o interactive ]]; then
       line=${line//(#m)[^ -~]/\\x${(l:2::0:)$(( [##16] #MATCH ))}}
       print -rn -- $'\e]633;E;'$__iterminal_nonce';'$line$'\a'
     fi
-    print -n -- $'\e]633;C\a'
+    print -rn -- $'\e]633;C'${__iterminal_nonce:+;$__iterminal_nonce}$'\a'
   }
   __iterminal_precmd() {
     local ec=$?
     emulate -L zsh
     if [[ -n $__iterminal_ran ]]; then
-      print -n -- $'\e]633;D;'$ec$'\a'
+      print -rn -- $'\e]633;D'${__iterminal_nonce:+;$__iterminal_nonce}';'$ec$'\a'
       __iterminal_ran=
     fi
     if [[ -n $__iterminal_nonce && $PATH != $__iterminal_path ]] && (( ${#PATH} <= 4000 )); then
@@ -67,7 +67,7 @@ if [[ -o interactive ]]; then
       value=${value//(#m)[^ -~]/\\x${(l:2::0:)$(( [##16] #MATCH ))}}
       print -rn -- $'\e]633;P;'$__iterminal_nonce';Path='$value$'\a'
     fi
-    print -n -- $'\e]633;A\a'
+    print -rn -- $'\e]633;A'${__iterminal_nonce:+;$__iterminal_nonce}$'\a'
   }
   precmd_functions=(__iterminal_precmd ${precmd_functions:#__iterminal_precmd})
   preexec_functions=(__iterminal_preexec ${preexec_functions:#__iterminal_preexec})
@@ -121,7 +121,7 @@ enum ShellIntegration {
         case path(String)
     }
 
-    /// Reads what follows `633;` in the sequence: `A`, `C`, `D`, `D;<status>`,
+    /// Decodes `A`, `C`, `D`, `D;<status>` after boundary authentication,
     /// or `E;<nonce>;<line>` from a shell given `nonce`.
     ///
     /// Strict, because anything a program prints can look like this: the status
@@ -149,6 +149,21 @@ enum ShellIntegration {
             return path(in: bytes, nonce: nonce).map(Mark.path)
         default:
             return nil
+        }
+    }
+
+    /// The live terminal requires its own nonce on every boundary.
+    static func parseLive(_ data: ArraySlice<UInt8>, nonce: String?) -> Mark? {
+        guard let nonce, !nonce.isEmpty, let first = data.first else { return nil }
+        switch first {
+        case UInt8(ascii: "A"), UInt8(ascii: "C"), UInt8(ascii: "D"):
+            let prefix = Array(";\(nonce)".utf8)
+            let rest = data.dropFirst()
+            guard rest.starts(with: prefix) else { return nil }
+            let mark = [first] + rest.dropFirst(prefix.count)
+            return parse(mark[...])
+        default:
+            return parse(data, nonce: nonce)
         }
     }
 
@@ -288,8 +303,28 @@ enum ShellIntegration {
         var seconds: Double?
     }
 
-    /// Follows the marks of one shell: when a command began, and so how long it
-    /// ran when it ended.
+    /// A completed command from the current shell session. The hook supplies a
+    /// bounded first-line preview for display.
+    struct CommandBlock: Identifiable, Equatable {
+        static let limit = 100
+        let id = UUID()
+        let preview: String
+        let exitCode: Int?
+        let seconds: Double?
+        let finishedAt: Date
+        var output: String?
+        var outputTruncated = false
+
+        init?(signedLine: String?, finish: Finished, at date: Date) {
+            guard let signedLine, let first = signedLine.first, !first.isWhitespace else { return nil }
+            preview = signedLine
+            exitCode = finish.exitCode
+            self.seconds = finish.seconds
+            finishedAt = date
+        }
+    }
+
+    /// Follows the marks of one shell to measure a command's duration.
     struct CommandTracker {
         private(set) var runningSince: Date?
 

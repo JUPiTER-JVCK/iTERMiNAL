@@ -94,8 +94,8 @@ final class FileByteSource: ByteSource {
     /// with no writer is refused rather than waited on.
     ///
     /// `caching: false` opens it for a single pass over it, as the type says.
-    static func opening(path: String, caching: Bool = true) -> Result<FileByteSource, BytesFilePolicy.Refusal> {
-        let descriptor = openWithoutWaiting(path)
+    static func opening(path: String, caching: Bool = true, allowEmpty: Bool = false, noFollow: Bool = false) -> Result<FileByteSource, BytesFilePolicy.Refusal> {
+        let descriptor = openWithoutWaiting(path, noFollow: noFollow)
         guard descriptor >= 0 else {
             let code = errno
             // A socket cannot be opened at all; saying what it is beats "no such device".
@@ -115,11 +115,40 @@ final class FileByteSource: ByteSource {
             _ = close(descriptor)
             return .failure(refusal)
         }
-        guard info.st_size > 0 else {
+        guard allowEmpty || info.st_size > 0 else {
             _ = close(descriptor)
             return .failure(.empty)
         }
         return .success(FileByteSource(path: path, descriptor: descriptor, identity: FileIdentity(info), caches: caching))
+    }
+
+    func fileStatus() -> stat? {
+        var info = stat()
+        return fstat(descriptor, &info) == 0 ? info : nil
+    }
+
+    /// List attribute names only. Values can contain downloaded URLs, identifiers, or other private data.
+    func extendedAttributeNames() -> (names: [String], warning: String?) {
+        let size = flistxattr(descriptor, nil, 0, 0)
+        guard size >= 0 else { return ([], "Extended attribute names unavailable (errno \(errno)).") }
+        guard size <= 65_536 else { return ([], "Extended attribute name list exceeds 64 KiB.") }
+        guard size > 0 else { return ([], nil) }
+        var buffer = [CChar](repeating: 0, count: size)
+        let count = flistxattr(descriptor, &buffer, buffer.count, 0)
+        guard count > 0 else { return ([], "Extended attribute names could not be read consistently.") }
+        let names = buffer.prefix(count).split(separator: 0).map {
+            String(decoding: $0.map { UInt8(bitPattern: $0) }, as: UTF8.self)
+        }
+        return (names.sorted(), nil)
+    }
+
+    /// Reads an opted-in value up to the caller's remaining budget.
+    func extendedAttributeValue(_ name: String, limit: Int) -> Data? {
+        let size = fgetxattr(descriptor, name, nil, 0, 0, 0)
+        guard size >= 0, size <= limit else { return nil }
+        var data = Data(count: size)
+        let got = data.withUnsafeMutableBytes { fgetxattr(descriptor, name, $0.baseAddress, $0.count, 0, 0) }
+        return got == size ? data : nil
     }
 
     func read(_ range: Range<Int64>) -> [UInt8] {
@@ -223,6 +252,6 @@ final class FileByteSource: ByteSource {
 
 /// `open` for reading that never waits, kept out of the class so the name means
 /// the system call and not a method.
-private func openWithoutWaiting(_ path: String) -> Int32 {
-    open(path, O_RDONLY | O_NONBLOCK | O_CLOEXEC)
+private func openWithoutWaiting(_ path: String, noFollow: Bool) -> Int32 {
+    open(path, O_RDONLY | O_NONBLOCK | O_CLOEXEC | (noFollow ? O_NOFOLLOW : 0))
 }

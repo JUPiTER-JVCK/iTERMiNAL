@@ -2,420 +2,335 @@ import Foundation
 import Darwin
 import Security
 
-/// Unix-domain-socket server exposing the app's scripting API.
-///
-/// Security posture: the socket lives in the app's Application Support
-/// directory (mode 0700) as a 0600 socket, so only this user's processes can
-/// connect at all; every request must additionally carry the token stored in
-/// the keychain. The API can type into live shells, so it stays off until the
-/// user enables it in Settings → Security. Turning it off, or replacing the
-/// token, ends every connection that is open.
+/// Local Unix socket transport. Listener and descriptor membership are
+/// synchronized on stateQueue. Requests and authorization run on the main queue.
 final class LocalAPIServer {
     static let shared = LocalAPIServer()
-
-    static let tokenAccount = "local-api-token"
-
-    /// The longest any one command may be asked to take: `host.exec`'s own
-    /// limit, which `browser.wait` is held to as well.
     static let longestCommand: TimeInterval = ScriptedCommand.maxTimeout
-
-    /// How long a request waits for its reply. Longer than `longestCommand`, so
-    /// a command that runs to its own limit reports that itself — for
-    /// `host.exec`, exit 124 and what it printed — instead of being cut off here
-    /// a moment before. It was 120 seconds, `host.exec`'s limit exactly, and
-    /// this clock starts first, so a command given all of it never reported.
     static let replyTimeout: TimeInterval = longestCommand + 30
-
-    private let acceptQueue = DispatchQueue(label: "com.jupiterjvck.iterminal.api.accept", qos: .utility)
-    private let stateQueue = DispatchQueue(label: "com.jupiterjvck.iterminal.api.state")
-
-    private var listenFD: Int32 = -1
-    private var running = false
-
-    /// The connections open now, by descriptor, so turning the API off or
-    /// replacing its token can end them. A client that had subscribed to events
-    /// otherwise stayed connected — and went on receiving them — for as long as
-    /// it liked: nothing after `subscribe` asks for the token again.
-    private let clientsLock = NSLock()
-    private var clients: Set<Int32> = []
-
-    /// How many connections may be open at once, subscriptions included. Each
-    /// holds a worker thread from the shared global queues for as long as it
-    /// is open, and up to a request line's worth of buffer
-    /// (`RequestLineBuffer.defaultLimit`), so without this the line cap bounded
-    /// one connection but not how many a process could open. Kept low because
-    /// the rest of the app runs its own work on those queues. Only this user's
-    /// processes can connect, so this is robustness, not access control.
     static let maxConnections = 32
+
+    private let stateQueue = DispatchQueue(label: "com.jupiterjvck.iterminal.api.state")
+    private var listener: DispatchSourceRead?
+    private var clients: [UUID: Int32] = [:]
+    private(set) var sharedToken: String?
 
     private init() {}
 
-    // MARK: Paths
-
     static var supportDirectory: URL {
-        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        return base.appendingPathComponent("iTERMiNAL", isDirectory: true)
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("iTERMiNAL", isDirectory: true)
     }
 
-    var socketPath: String {
-        Self.supportDirectory.appendingPathComponent("api.sock").path
-    }
+    var socketPath: String { Self.supportDirectory.appendingPathComponent("api.sock").path }
+    var tokenPath: String { Self.supportDirectory.appendingPathComponent("api.token").path }
+    var isRunning: Bool { stateQueue.sync { listener != nil } }
+    func contains(_ id: UUID) -> Bool { stateQueue.sync { clients[id] != nil } }
 
-    /// A 0600 mirror of the keychain token so the CLI can authenticate
-    /// without triggering a keychain prompt on every invocation.
-    var tokenPath: String {
-        Self.supportDirectory.appendingPathComponent("api.token").path
-    }
-
-    var isRunning: Bool {
-        stateQueue.sync { running }
-    }
-
-    // MARK: Token
-
-    /// Returns the API token, minting one if needed. Nil means no token could
-    /// be produced — the caller must not fall back to anything weaker.
-    @discardableResult
-    func ensureToken() -> String? {
-        if let existing = KeychainStore.get(Self.tokenAccount), !existing.isEmpty {
-            writeTokenMirror(existing)
-            return existing
-        }
+    static func makeSecret() -> String? {
         var bytes = [UInt8](repeating: 0, count: 32)
-        let status = SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes)
-        guard status == errSecSuccess else {
-            // A failed RNG would leave the buffer as zeros; a predictable
-            // token is worse than no API, so refuse rather than degrade.
-            NSLog("Local API: secure random generation failed (status \(status))")
-            return nil
-        }
-        let token = Data(bytes).base64EncodedString()
-        guard KeychainStore.set(token, for: Self.tokenAccount) else {
-            NSLog("Local API: could not store the token in the keychain")
-            return nil
-        }
-        writeTokenMirror(token)
-        return token
+        guard SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes) == errSecSuccess else { return nil }
+        return Data(bytes).base64EncodedString()
     }
 
-    func regenerateToken() -> String? {
-        KeychainStore.delete(Self.tokenAccount)
-        let token = ensureToken()
-        // What connected with the old token goes with it. A request on an open
-        // connection is checked against the new one anyway; a subscription,
-        // made once, is not.
-        disconnectClients()
-        return token
-    }
-
-    private func writeTokenMirror(_ token: String) {
-        ensureSupportDirectory()
-        let url = URL(fileURLWithPath: tokenPath)
-        try? Data(token.utf8).write(to: url, options: [.atomic])
-        try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: tokenPath)
-    }
-
-    private func ensureSupportDirectory() {
-        let directory = Self.supportDirectory
-        try? FileManager.default.createDirectory(
-            at: directory,
-            withIntermediateDirectories: true,
-            attributes: [.posixPermissions: 0o700]
-        )
-        try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: directory.path)
-    }
-
-    // MARK: Lifecycle
-
-    func applyEnabledState(_ enabled: Bool) {
-        if enabled {
-            start()
-        } else {
-            stop()
-        }
-    }
-
-    func start() {
-        stateQueue.sync {
-            guard !running else { return }
-            ensureSupportDirectory()
-            guard ensureToken() != nil else {
-                NSLog("Local API: no authentication token available; not listening")
-                return
-            }
-
-            unlink(socketPath)
-
-            let fd = socket(AF_UNIX, SOCK_STREAM, 0)
-            guard fd >= 0 else {
-                NSLog("Local API: socket() failed (errno \(errno))")
-                return
-            }
-
-            var address = sockaddr_un()
-            address.sun_family = sa_family_t(AF_UNIX)
-            let pathBytes = Array(socketPath.utf8)
-            let capacity = MemoryLayout.size(ofValue: address.sun_path)
-            guard pathBytes.count < capacity else {
-                NSLog("Local API: socket path too long for sockaddr_un")
-                Darwin.close(fd)
-                return
-            }
-            withUnsafeMutablePointer(to: &address.sun_path) { pointer in
-                pointer.withMemoryRebound(to: UInt8.self, capacity: capacity) { destination in
-                    for (index, byte) in pathBytes.enumerated() {
-                        destination[index] = byte
-                    }
-                    destination[pathBytes.count] = 0
-                }
-            }
-
-            let size = socklen_t(MemoryLayout<sockaddr_un>.size)
-            let bound = withUnsafePointer(to: &address) { pointer in
-                pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) { sockaddrPointer in
-                    Darwin.bind(fd, sockaddrPointer, size)
-                }
-            }
-            guard bound == 0 else {
-                NSLog("Local API: bind() failed (errno \(errno))")
-                Darwin.close(fd)
-                return
-            }
-
-            chmod(socketPath, 0o600)
-
-            guard Darwin.listen(fd, 8) == 0 else {
-                NSLog("Local API: listen() failed (errno \(errno))")
-                Darwin.close(fd)
-                unlink(socketPath)
-                return
-            }
-
-            listenFD = fd
-            running = true
-            NSLog("Local API listening at \(socketPath)")
-            acceptLoop(fd: fd)
-        }
-    }
-
-    func stop() {
-        stateQueue.sync {
-            guard running else { return }
-            running = false
-            if listenFD >= 0 {
-                Darwin.close(listenFD)
-                listenFD = -1
-            }
-            unlink(socketPath)
-        }
-        // Off is off for whoever is already connected, too.
-        disconnectClients()
-    }
-
-    private func acceptLoop(fd: Int32) {
-        acceptQueue.async { [weak self] in
-            while true {
-                let client = Darwin.accept(fd, nil, nil)
-                guard let self, self.isRunning else {
-                    if client >= 0 { Darwin.close(client) }
-                    break
-                }
-                if client < 0 {
-                    // The listener was closed (shutdown) or interrupted.
-                    if errno == EINTR { continue }
-                    break
-                }
-                // A client that is gone by the time a reply or an event is
-                // written to it must not take the app with it. Writing to it
-                // raises SIGPIPE, which by default ends the process; with this
-                // the write fails instead, whatever else in the process does
-                // about the signal.
-                var noSignal: Int32 = 1
-                setsockopt(client, SOL_SOCKET, SO_NOSIGPIPE, &noSignal, socklen_t(MemoryLayout<Int32>.size))
-                guard self.track(client) else {
-                    // One short line to a socket nothing has written to yet,
-                    // so this does not wait on the client.
-                    let message = "Too many connections to iTERMiNAL are open (\(LocalAPIServer.maxConnections)). Close one and try again."
-                    self.write(fd: client, data: APIResponse.failure(id: nil, message: message).jsonLine())
-                    Darwin.close(client)
-                    continue
-                }
-                DispatchQueue.global(qos: .userInitiated).async {
-                    self.serve(client: client)
-                }
-            }
-        }
-    }
-
-    // MARK: Connection handling
-
-    private func serve(client fd: Int32) {
-        // Each connection gets an id (for event subscriptions) and a serial
-        // write queue, so pushed events can never interleave with replies.
-        let connectionID = UUID()
-        let writeQueue = DispatchQueue(
-            label: "com.jupiterjvck.iterminal.api.write.\(connectionID.uuidString)"
-        )
-        var alive = true
-
-        let send: (Data) -> Void = { [weak self] data in
-            guard let self else { return }
-            writeQueue.async {
-                guard alive else { return }
-                if !self.write(fd: fd, data: data) { alive = false }
-            }
-        }
-
-        defer {
-            EventBus.shared.unsubscribe(id: connectionID)
-            // Drains anything already queued before the descriptor closes.
-            writeQueue.sync { alive = false }
-            // Out of the list before it closes, so `disconnectClients` never
-            // shuts down a number the system has since handed to something else.
-            untrack(fd)
-            Darwin.close(fd)
-        }
-
-        // This runs before any token is checked, so lines are capped
-        // (`RequestLineBuffer.defaultLimit`): what is buffered for one
-        // connection never passes the cap plus one read.
-        var lines = RequestLineBuffer()
-        var chunk = [UInt8](repeating: 0, count: 4096)
-
-        while isRunning {
-            // Consume any complete lines already buffered.
-            while let next = lines.next() {
-                switch next {
-                case .line(let lineData):
-                    if lineData.isEmpty { continue }
-                    send(process(lineData, connectionID: connectionID, send: send))
-                case .tooLong:
-                    // Said once, then the connection ends: what follows is the
-                    // rest of a line that will not be read. The reply is queued
-                    // ahead of the close in `defer`, which drains the queue.
-                    send(APIResponse.failure(id: nil, message: lines.refusal).jsonLine())
-                    return
-                }
-            }
-
-            let count = chunk.withUnsafeMutableBytes { pointer -> Int in
-                guard let base = pointer.baseAddress else { return -1 }
-                return Darwin.read(fd, base, pointer.count)
-            }
-            if count <= 0 { return }
-            lines.append(chunk[0..<count])
-        }
-    }
-
-    /// Decodes one request line, runs it on the main queue, and encodes the
-    /// reply. Blocking this connection's own queue while the main queue works
-    /// is safe — the main queue never waits on API connections.
-    private func process(
-        _ line: Data,
-        connectionID: UUID,
-        send: @escaping (Data) -> Void
-    ) -> Data {
-        let request: APIRequest
-        do {
-            request = try APIRequest(jsonLine: line)
-        } catch {
-            return APIResponse.failure(id: nil, message: error.localizedDescription).jsonLine()
-        }
-
-        guard let expected = KeychainStore.get(Self.tokenAccount), !expected.isEmpty else {
-            return APIResponse.failure(id: request.id, message: "API token unavailable.").jsonLine()
-        }
-        guard let provided = request.token, constantTimeEquals(provided, expected) else {
-            return APIResponse.failure(id: request.id, message: "Unauthorized: missing or invalid token.").jsonLine()
-        }
-
-        // Subscriptions are owned by the connection, so they're handled here
-        // rather than in the router.
-        switch request.command {
-        case "subscribe":
-            let requested = (request.params["events"] as? [String])?.filter { !$0.isEmpty } ?? []
-            var names = Set(requested)
-            if names.isEmpty { names = ["*"] }
-            EventBus.shared.subscribe(id: connectionID, to: names) { event in
-                if let data = try? JSONSerialization.data(withJSONObject: event.payload) {
-                    send(data)
-                }
-            }
-            return APIResponse.success(id: request.id, [
-                "subscribed": names.sorted(),
-                "available": EventBus.allEvents,
-            ]).jsonLine()
-
-        case "unsubscribe":
-            EventBus.shared.unsubscribe(id: connectionID)
-            return APIResponse.success(id: request.id).jsonLine()
-
-        default:
-            break
-        }
-
-        let semaphore = DispatchSemaphore(value: 0)
-        var reply = APIResponse.failure(id: request.id, message: "No response produced.")
-        DispatchQueue.main.async {
-            APIRouter.shared.handle(request) { response in
-                reply = response
-                semaphore.signal()
-            }
-        }
-        if semaphore.wait(timeout: .now() + Self.replyTimeout) == .timedOut {
-            return APIResponse.failure(id: request.id, message: "Command timed out.").jsonLine()
-        }
-        return reply.jsonLine()
-    }
-
-    // MARK: Open connections
-
-    /// Adds a connection to the list, unless `maxConnections` are open already.
-    private func track(_ fd: Int32) -> Bool {
-        clientsLock.lock()
-        defer { clientsLock.unlock() }
-        guard clients.count < Self.maxConnections else { return false }
-        clients.insert(fd)
+    func regenerateSharedToken() -> Bool {
+        guard isRunning, let secret = Self.makeSecret(),
+              KeychainStore.set(secret, for: KeychainStore.apiSharedAccount) else { return false }
+        sharedToken = secret
         return true
     }
 
-    private func untrack(_ fd: Int32) {
-        clientsLock.lock()
-        clients.remove(fd)
-        clientsLock.unlock()
+    func setMirror(enabled: Bool) -> String? {
+        guard isRunning else { return cleanupWithoutListener() }
+        guard enabled, let sharedToken else {
+            let problem = removeMirror()
+            if problem != nil { self.sharedToken = nil }
+            return problem
+        }
+        // mkstemp creates a private file before any credential bytes are written.
+        var name = Array((tokenPath + ".XXXXXX").utf8CString)
+        let fd = mkstemp(&name)
+        guard fd >= 0 else { return removeMirror() ?? "Could not create the private CLI token file." }
+        let temporaryPath = String(cString: name)
+        defer {
+            Darwin.close(fd)
+            unlink(temporaryPath)
+        }
+        let bytes = Data(sharedToken.utf8)
+        let written = bytes.withUnsafeBytes { Darwin.write(fd, $0.baseAddress, $0.count) }
+        guard written == bytes.count, rename(temporaryPath, tokenPath) == 0 else {
+            let cleanup = removeMirror()
+            return cleanup ?? "Could not save the private CLI token file."
+        }
+        return nil
     }
 
-    /// Ends every open connection. `shutdown`, not `close`: the thread serving
-    /// each one is waiting in `read`, which then returns, and that thread closes
-    /// its own descriptor — so none is closed twice, or while it is in use.
-    private func disconnectClients() {
-        clientsLock.lock()
-        defer { clientsLock.unlock() }
-        for fd in clients {
-            Darwin.shutdown(fd, SHUT_RDWR)
-        }
+    private func removeMirror() -> String? {
+        guard unlink(tokenPath) != 0, errno != ENOENT else { return nil }
+        return "Could not remove api.token. Check permissions in Application Support → iTERMiNAL."
     }
 
-    private func constantTimeEquals(_ lhs: String, _ rhs: String) -> Bool {
-        let left = Array(lhs.utf8)
-        let right = Array(rhs.utf8)
-        guard left.count == right.count else { return false }
-        var difference: UInt8 = 0
-        for index in 0..<left.count {
-            difference |= left[index] ^ right[index]
+    func applyEnabledState(_ enabled: Bool) -> String? {
+        guard enabled else { return stop() }
+        if !isRunning {
+            if let problem = stateQueue.sync(execute: startListener) { return problem }
+            let result = KeychainStore.read(KeychainStore.apiSharedAccount, allowInteraction: false)
+            if result.status == errSecItemNotFound {
+                _ = regenerateSharedToken()
+            } else {
+                sharedToken = result.value
+            }
         }
-        return difference == 0
+        if let problem = setMirror(enabled: AppSettings.shared.apiWriteTokenMirror) { return problem }
+        return sharedToken == nil ? "Shared token unavailable in Keychain. Scoped clients can still connect with their own credentials." : nil
     }
+
+    private func startListener() -> String? {
+        let directory = Self.supportDirectory
+        do {
+            try FileManager.default.createDirectory(
+                at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700]
+            )
+        } catch {
+            return "Could not create the private API directory."
+        }
+        var info = stat()
+        guard lstat(directory.path, &info) == 0, info.st_mode & S_IFMT == S_IFDIR,
+              info.st_uid == geteuid(), chmod(directory.path, 0o700) == 0 else {
+            return "Could not secure the API directory."
+        }
+
+        var address = sockaddr_un()
+        address.sun_family = sa_family_t(AF_UNIX)
+        let path = Array(socketPath.utf8CString)
+        let capacity = MemoryLayout.size(ofValue: address.sun_path)
+        guard path.count <= capacity else { return "The API socket path is too long." }
+        withUnsafeMutableBytes(of: &address.sun_path) { destination in
+            destination.copyBytes(from: path.map { UInt8(bitPattern: $0) })
+        }
+
+        // A second app instance must not remove the first instance's socket.
+        // An exclusive lock is held until this listener closes.
+        let lockFD = open(directory.appendingPathComponent("api.lock").path, O_CREAT | O_RDWR | O_NOFOLLOW | O_CLOEXEC, 0o600)
+        guard lockFD >= 0 else { return "Could not open the API listener lock." }
+        guard flock(lockFD, LOCK_EX | LOCK_NB) == 0 else {
+            Darwin.close(lockFD)
+            return "Another instance is already using the API socket."
+        }
+        let fd = socket(AF_UNIX, SOCK_STREAM, 0)
+        guard fd >= 0 else {
+            Darwin.close(lockFD)
+            return "Could not create the API socket."
+        }
+        unlink(socketPath)
+        let size = socklen_t(MemoryLayout<sockaddr_un>.size)
+        let bound = withUnsafePointer(to: &address) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { Darwin.bind(fd, $0, size) }
+        }
+        guard bound == 0, chmod(socketPath, 0o600) == 0, Darwin.listen(fd, 8) == 0,
+              fcntl(fd, F_SETFL, O_NONBLOCK) == 0, fcntl(fd, F_SETFD, FD_CLOEXEC) == 0 else {
+            Darwin.close(fd)
+            Darwin.close(lockFD)
+            unlink(socketPath)
+            return "Could not open the private API socket."
+        }
+        let source = DispatchSource.makeReadSource(fileDescriptor: fd, queue: stateQueue)
+        source.setEventHandler { [weak self] in self?.acceptClient(on: fd) }
+        source.setCancelHandler { Darwin.close(fd) }
+        listener = source
+        listenerLock = lockFD
+        source.resume()
+        return nil
+    }
+
+    private var listenerLock: Int32 = -1
 
     @discardableResult
-    private func write(fd: Int32, data: Data) -> Bool {
+    func stop() -> String? {
+        let cleanup = stateQueue.sync {
+            guard listener != nil else { return self.cleanupWithoutListener() }
+            listener?.cancel()
+            listener = nil
+            unlink(socketPath)
+            for fd in clients.values { Darwin.shutdown(fd, SHUT_RDWR) }
+            clients.removeAll()
+            let result = self.removeMirror()
+            Darwin.close(listenerLock)
+            listenerLock = -1
+            return result
+        }
+        sharedToken = nil
+        return cleanup
+    }
+
+    private func cleanupWithoutListener() -> String? {
+        // A second app instance must not affect the running listener's mirror.
+        let directory = Self.supportDirectory
+        var info = stat()
+        if lstat(directory.path, &info) != 0, errno == ENOENT { return nil }
+        guard info.st_mode & S_IFMT == S_IFDIR, info.st_uid == geteuid() else {
+            return "Could not verify the API directory for token cleanup."
+        }
+        let locked = open(directory.appendingPathComponent("api.lock").path,
+                          O_CREAT | O_RDWR | O_NOFOLLOW | O_CLOEXEC, 0o600)
+        guard locked >= 0 else { return "Could not acquire the API listener lock for token cleanup." }
+        defer { Darwin.close(locked) }
+        guard flock(locked, LOCK_EX | LOCK_NB) == 0 else {
+            return "Another iTERMiNAL instance owns the API socket and token mirror."
+        }
+        return removeMirror()
+    }
+
+    func disconnect(_ id: UUID) {
+        stateQueue.sync {
+            if let fd = clients.removeValue(forKey: id) { Darwin.shutdown(fd, SHUT_RDWR) }
+        }
+    }
+
+    private func acceptClient(on fd: Int32) {
+        guard listener?.handle == UInt(fd) else { return }
+        // One accept per callback gives stop and client cleanup a turn.
+        let client = Darwin.accept(fd, nil, nil)
+        guard client >= 0 else { return }
+        guard clients.count < Self.maxConnections, fcntl(client, F_SETFL, 0) == 0,
+              fcntl(client, F_SETFD, FD_CLOEXEC) == 0 else {
+            Darwin.close(client)
+            return
+        }
+        var noSignal: Int32 = 1
+        var sendTimeout = timeval(tv_sec: 3, tv_usec: 0)
+        setsockopt(client, SOL_SOCKET, SO_NOSIGPIPE, &noSignal, socklen_t(MemoryLayout<Int32>.size))
+        setsockopt(client, SOL_SOCKET, SO_SNDTIMEO, &sendTimeout, socklen_t(MemoryLayout<timeval>.size))
+        let id = UUID()
+        clients[id] = client
+        DispatchQueue.global(qos: .utility).async { self.serve(fd: client, id: id) }
+    }
+
+    private func serve(fd: Int32, id: UUID) {
+        let writeQueue = DispatchQueue(label: "com.jupiterjvck.iterminal.api.write")
+        let writeSlots = DispatchSemaphore(value: 16)
+        let send: (@escaping () -> Data) -> Void = { encode in
+            guard writeSlots.wait(timeout: .now()) == .success else {
+                self.disconnect(id)
+                return
+            }
+            writeQueue.async {
+                defer { writeSlots.signal() }
+                guard self.contains(id) else { return }
+                if !Self.write(fd: fd, data: encode()) { self.disconnect(id) }
+            }
+        }
+        defer {
+            writeQueue.sync {}
+            disconnect(id)
+            Darwin.close(fd)
+            DispatchQueue.main.async { APIAccess.shared.connectionClosed(id) }
+        }
+
+        var buffer = RequestLineBuffer()
+        var chunk = [UInt8](repeating: 0, count: 4096)
+        while contains(id) {
+            while let next = buffer.next() {
+                guard contains(id) else { return }
+                switch next {
+                case .line(let line):
+                    if !line.isEmpty { process(line, id: id, send: send) }
+                case .tooLong:
+                    let response = APIResponse.failure(id: nil, message: buffer.refusal)
+                    send(response.jsonLine)
+                    return
+                }
+            }
+            let count = chunk.withUnsafeMutableBytes { Darwin.read(fd, $0.baseAddress, $0.count) }
+            if count < 0, errno == EINTR { continue }
+            if count <= 0 { return }
+            buffer.append(chunk[0..<count])
+        }
+    }
+
+    private func process(_ line: Data, id: UUID, send: @escaping (@escaping () -> Data) -> Void) {
+        let request = Result { try APIRequest(jsonLine: line) }
+        let semaphore = DispatchSemaphore(value: 0)
+        let deadline = DispatchTime.now() + Self.replyTimeout
+        DispatchQueue.main.async {
+            func reply(_ response: APIResponse) {
+                send(response.jsonLine)
+                semaphore.signal()
+            }
+            guard self.contains(id), DispatchTime.now() < deadline else {
+                semaphore.signal()
+                return
+            }
+            let access = APIAccess.shared
+            guard case .success(let request) = request else {
+                access.record(nil, client: nil, decision: "Malformed")
+                if case .failure(let error) = request {
+                    reply(.failure(id: nil, message: error.localizedDescription))
+                }
+                return
+            }
+            guard let identity = access.authenticate(request.token, connection: id) else {
+                access.record(request.command, client: nil, decision: "Unauthorized")
+                reply(.failure(id: request.id, message: "Unauthorized: missing, invalid or expired credential."))
+                return
+            }
+            let authorized = {
+                DispatchTime.now() < deadline && access.isAuthorized(identity, connection: id, command: request.command)
+            }
+            guard authorized() else {
+                access.record(request.command, client: identity, decision: "Denied")
+                reply(.failure(id: request.id, message: "This credential cannot use that command."))
+                return
+            }
+            let workspace = access.grant(for: identity)?.workspace
+            let router = APIRouter.shared
+            switch request.command {
+            case "subscribe":
+                let available = router.availableEvents(in: workspace)
+                let requested = request.params["events"] as? [String] ?? []
+                let names = requested.isEmpty || requested == ["*"] ? Set(available) : Set(requested)
+                guard !names.isEmpty, names.isSubset(of: Set(available)),
+                      request.params["events"] == nil || request.params["events"] is [String] else {
+                    access.record(request.command, client: identity, decision: "Denied")
+                    reply(.failure(id: request.id, message: "The subscription includes events outside the credential’s scope."))
+                    return
+                }
+                let streamAuthorized = { access.isAuthorized(identity, connection: id, command: "subscribe") }
+                EventBus.shared.subscribe(id: id, to: names) { event in
+                    guard streamAuthorized(), router.permits(event, in: workspace) else { return }
+                    send { (try? JSONSerialization.data(withJSONObject: event.payload)) ?? Data() }
+                }
+                access.record(request.command, client: identity, decision: "Allowed")
+                reply(.success(id: request.id, ["subscribed": names.sorted(), "available": available]))
+            case "unsubscribe":
+                EventBus.shared.unsubscribe(id: id)
+                access.record(request.command, client: identity, decision: "Allowed")
+                reply(.success(id: request.id))
+            default:
+                router.route(request, workspace: workspace, allowed: access.commands(for: identity), authorized: authorized) { response, decision in
+                    access.record(request.command, client: identity, decision: decision)
+                    if authorized() {
+                        reply(response)
+                    } else if self.contains(id), DispatchTime.now() < deadline {
+                        reply(.failure(id: request.id, message: "Credential is no longer authorized."))
+                    } else {
+                        semaphore.signal()
+                    }
+                }
+            }
+        }
+        if semaphore.wait(timeout: deadline) == .timedOut { disconnect(id) }
+    }
+
+    private static func write(fd: Int32, data: Data) -> Bool {
         var payload = data
         payload.append(0x0A)
-        return payload.withUnsafeBytes { pointer -> Bool in
+        return payload.withUnsafeBytes { pointer in
             guard var base = pointer.baseAddress else { return false }
             var remaining = pointer.count
             while remaining > 0 {
                 let written = Darwin.write(fd, base, remaining)
+                if written < 0, errno == EINTR { continue }
                 if written <= 0 { return false }
                 remaining -= written
                 base = base.advanced(by: written)

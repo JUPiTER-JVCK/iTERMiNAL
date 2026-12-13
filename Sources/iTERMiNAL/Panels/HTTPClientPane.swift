@@ -59,6 +59,7 @@ final class HTTPClientModel: ObservableObject, Identifiable {
     /// The Lookup tab: names, addresses and, if allowed, where an address is.
     /// Rebuilt by asking, like the explorer.
     let lookup = IPLookupModel()
+    let networkInspector = NetworkInspectorModel()
 
     /// The response read into lists, tables and queries (the Extract tab).
     /// Like the explorer, it is rebuilt by asking and is not saved with a layout.
@@ -66,6 +67,17 @@ final class HTTPClientModel: ObservableObject, Identifiable {
 
     @Published private(set) var isSending = false
     @Published private(set) var lastResponse: HTTPResponseSummary?
+    @Published private(set) var responseComparison = HTTPResponseComparison()
+
+    func setComparisonResponse(_ side: HTTPResponseComparison.Side, useLast: Bool) {
+        if useLast {
+            guard let lastResponse, !isSending else { return }
+            responseComparison.set(lastResponse, at: side)
+        } else {
+            responseComparison.set(nil, at: side)
+        }
+    }
+
     /// `lastResponse`'s body, decoded and pretty-printed once when it arrives.
     /// Formatting inside the response view's body re-parsed up to a 10 MB
     /// JSON document on every redraw — and every keystroke in the URL or body
@@ -220,6 +232,7 @@ final class HTTPClientModel: ObservableObject, Identifiable {
                 guard !Task.isCancelled else { return }
                 self.lastRequestedURL = spec.url
                 self.lastResponse = response
+                self.networkInspector.recordHTTP(response)
                 self.lastFormatted = formatted
                 self.extraction.attach(response)
                 // A page fetched here counts as one the person fetched: if it
@@ -239,6 +252,7 @@ final class HTTPClientModel: ObservableObject, Identifiable {
                 guard !Task.isCancelled else { return }
                 let clientError = (error as? HTTPClientError) ?? .transport(error.localizedDescription)
                 self.lastError = clientError
+                self.networkInspector.recordHTTPFailure()
                 self.recordHistory(spec: recorded, statusCode: nil, errorDescription: clientError.errorDescription)
             }
             self.isSending = false
@@ -680,6 +694,7 @@ struct HTTPClientPaneView: View {
     @State private var customMethodText = ""
     @State private var savingToCollection = false
     @State private var editingEnvironments = false
+    @State private var comparingResponses = false
 
     /// Under this the history is left out unless it was asked for: at the
     /// right-hand panel's narrowest it would take most of the room the request has.
@@ -727,10 +742,13 @@ struct HTTPClientPaneView: View {
             case .explore:
                 SiteExplorerView(explorer: model.explorer)
             case .lookup:
-                IPLookupView(model: model.lookup)
+                NetworkInspectorView(model: model.networkInspector, lookup: model.lookup, response: model.lastResponse)
             }
         }
         .background(theme.background)
+        .sheet(isPresented: $comparingResponses) {
+            HTTPResponseComparisonView(model: model)
+        }
         .sheet(isPresented: $savingToCollection) {
             HTTPSaveToCollectionSheet(model: model)
         }
@@ -762,10 +780,10 @@ struct HTTPClientPaneView: View {
                 items: [
                     (HTTPPaneMode.request, "Request"),
                     (HTTPPaneMode.explore, "Explore"),
-                    (HTTPPaneMode.lookup, "Lookup")
+                    (HTTPPaneMode.lookup, "Network Inspector")
                 ]
             )
-            .help("Request: build and send one request · Explore: walk the paths a site publishes, like a directory · Lookup: what a name or an address is, and where")
+            .help("Request: build and send one request · Explore: walk the paths a site publishes, like a directory · Network Inspector: endpoint and local network details")
             Spacer(minLength: 0)
             PopOutButton()
                 .foregroundStyle(.secondary)
@@ -874,6 +892,7 @@ struct HTTPClientPaneView: View {
                     Button("Edit Environments…") { editingEnvironments = true }
                 }
                 Divider()
+                Button("Compare Responses…") { comparingResponses = true }
                 Button("Map This Site", action: mapSite)
                 Button("Copy as cURL") { copyAsCURL(filledIn: false) }
                 Button("Copy as cURL, Variables Filled In") { copyAsCURL(filledIn: true) }

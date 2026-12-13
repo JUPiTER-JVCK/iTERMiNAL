@@ -8,12 +8,15 @@ import Foundation
 /// the app never has one (authentication is delegated to ssh-agent and key
 /// files). Machine-specific settings such as launch-at-login are also skipped.
 struct WorkspaceArchive: Codable {
-    static let currentVersion = 1
+    static let currentVersion = 2
 
     var version: Int
     var exportedAt: Date
     var state: AppStateSnapshot
     var preferences: PreferencesArchive
+    /// Explicit policies only. An empty map means every workspace inherits.
+    /// A missing map is a legacy archive whose policy intent is unknown.
+    var assistantPolicies: [String: AssistantWorkspacePolicy]? = nil
 }
 
 struct PreferencesArchive: Codable {
@@ -30,6 +33,7 @@ struct PreferencesArchive: Codable {
     var terminalFontSize: Double
     var cursorStyleTag: String
     var scrollbackLines: Int
+    var shortcutOverrides: [String: String]?
     var terminalThemeID: String
     var useGPURendering: Bool
     var browserHomepage: String
@@ -53,11 +57,8 @@ struct PreferencesArchive: Codable {
     /// Assistant provider configuration. Optional for the same reason as the
     /// composer fields above — older archives predate them.
     ///
-    /// The API key is deliberately absent: it lives in the keychain under
-    /// `assistant.apiKey` (or `assistant.apiKey.anthropic`) and never enters an
-    /// export, which is what the Backup
-    /// pane's "no secrets" promise rests on. The context switches travel so a
-    /// second Mac does not silently start sending more than the first did.
+    /// Endpoint-scoped API keys remain in Keychain. Context switches travel
+    /// with the archive so that restored workspaces keep their disclosure settings.
     var assistantBaseURL: String?
     var assistantModel: String?
     var assistantIncludeCwd: Bool?
@@ -94,6 +95,7 @@ struct PreferencesArchive: Codable {
     var frameCornerRadius: Double?
     var frameGap: Double?
     var frameShowsBorder: Bool?
+    var interfaceDensity: String?
     var uiFontDesign: String?
     var connections: [SSHConnection]
 
@@ -109,6 +111,7 @@ struct PreferencesArchive: Codable {
         terminalFontSize = settings.terminalFontSize
         cursorStyleTag = settings.cursorStyleTag
         scrollbackLines = settings.scrollbackLines
+        shortcutOverrides = settings.shortcutOverrides
         terminalThemeID = settings.terminalThemeID
         useGPURendering = settings.useGPURendering
         browserHomepage = settings.browserHomepage
@@ -147,6 +150,7 @@ struct PreferencesArchive: Codable {
         frameCornerRadius = settings.frameCornerRadius
         frameGap = settings.frameGap
         frameShowsBorder = settings.frameShowsBorder
+        interfaceDensity = settings.interfaceDensity.rawValue
         uiFontDesign = settings.uiFontDesign.rawValue
         // Whether scripts may run commands on a host is this Mac's decision and
         // stays here: an archive says false for every host.
@@ -190,6 +194,9 @@ struct PreferencesArchive: Codable {
         settings.terminalFontSize = terminalFontSize
         settings.cursorStyleTag = cursorStyleTag
         settings.scrollbackLines = scrollbackLines
+        if let shortcutOverrides {
+            settings.shortcutOverrides = ShortcutCatalog.validatedOverrides(shortcutOverrides)
+        }
         settings.terminalThemeID = terminalThemeID
         settings.useGPURendering = useGPURendering
         settings.browserHomepage = browserHomepage
@@ -251,6 +258,9 @@ struct PreferencesArchive: Codable {
         }
         if let frameGap { settings.frameGap = FrameStyle.clamp(frameGap, to: FrameStyle.gapRange) }
         if let frameShowsBorder { settings.frameShowsBorder = frameShowsBorder }
+        if let interfaceDensity, let density = InterfaceDensity(rawValue: interfaceDensity) {
+            settings.interfaceDensity = density
+        }
         if let uiFontDesign, let design = FrameFontDesign(rawValue: uiFontDesign) {
             settings.uiFontDesign = design
         }
@@ -295,14 +305,19 @@ enum WorkspaceArchiveIO {
         panel.message = "Spaces and preferences. Secrets are not included."
         guard panel.runModal() == .OK, let url = panel.url else { return }
 
-        let archive = WorkspaceArchive(
-            version: WorkspaceArchive.currentVersion,
-            exportedAt: Date(),
-            state: store.currentSnapshot(),
-            preferences: PreferencesArchive(settings: settings)
-        )
-
         do {
+            let snapshot = store.currentSnapshot()
+            var policies: [String: AssistantWorkspacePolicy] = [:]
+            for workspace in snapshot.workspaces {
+                policies[workspace.id.uuidString] = try settings.assistantWorkspacePolicy(for: workspace.id)
+            }
+            let archive = WorkspaceArchive(
+                version: WorkspaceArchive.currentVersion,
+                exportedAt: Date(),
+                state: snapshot,
+                preferences: PreferencesArchive(settings: settings),
+                assistantPolicies: policies
+            )
             try ArchiveCodec.encode(archive).write(to: url, options: .atomic)
         } catch {
             presentError(error)
@@ -320,8 +335,13 @@ enum WorkspaceArchiveIO {
 
         do {
             let archive = try ArchiveCodec.decode(Data(contentsOf: url))
-            archive.preferences.apply(to: settings)
-            store.applySnapshot(archive.state)
+            try settings.withImportedAssistantPolicies(
+                archive.assistantPolicies, workspaceIDs: archive.state.workspaces.map(\.id)
+            ) {
+                try store.prepareSnapshotImport(archive.state)
+                archive.preferences.apply(to: settings)
+                store.applySnapshot(archive.state)
+            }
         } catch {
             presentError(error)
         }

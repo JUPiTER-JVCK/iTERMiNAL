@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// What the Command Center page shows: the library, what has been typed in the
+/// What Command Studio page shows: the library, what has been typed in the
 /// search field, what that found, and which program is open.
 ///
 /// Held for the life of the app, so the page opens where it was left. The pages
@@ -27,9 +27,9 @@ final class CommandCenterStore: ObservableObject {
     enum AskState: Equatable {
         case idle
         /// Choosing which entries to offer it.
-        case preparing
+        case preparing(UUID)
         /// Waiting for the person to say yes to exactly this.
-        case confirming(CommandCenterAskRequest)
+        case confirming(CommandCenterAskRequest, workspaceID: UUID)
         case asking(question: String)
         case answered(question: String, picks: [CommandCenterAskRequest.Candidate])
         /// No assistant is set up, which is a thing to fix and not an error.
@@ -52,11 +52,13 @@ final class CommandCenterStore: ObservableObject {
 
     @Published var query = "" {
         didSet {
-            if query != oldValue { startSearch() }
+            guard query != oldValue else { return }
+            linkedProgram = nil
+            startSearch()
         }
     }
     /// Letters, words, or whichever the text looks like.
-    /// Remembered between launches; Settings → Command Center changes it too.
+    /// Remembered between launches; Settings → Command Studio changes it too.
     @Published var mode = UserDefaults.standard.string(forKey: CommandCenterStore.modeKey)
         .flatMap(CommandCenterSearchMode.init(rawValue:)) ?? .auto {
         didSet {
@@ -66,6 +68,7 @@ final class CommandCenterStore: ObservableObject {
         }
     }
     @Published var selectedProgram: String?
+    @Published private(set) var referenceRequest = UUID()
     /// The programs in the list: best match first while searching; otherwise A to Z.
     @Published private(set) var rows: [Row] = []
     @Published private(set) var result = CommandCenterSearchResult()
@@ -76,6 +79,7 @@ final class CommandCenterStore: ObservableObject {
     private var generation = 0
     private var token = CommandCenterSearchToken()
     private var askTask: Task<Void, Never>?
+    private var linkedProgram: String?
 
     init(library: CommandCenterLibrary = CommandCenterCurated.library) {
         self.library = library
@@ -111,6 +115,15 @@ final class CommandCenterStore: ObservableObject {
     }
 
     // MARK: Selection
+
+    /// Opens Reference even if Studio is already showing another section, or the same query.
+    func showReference(for program: String) {
+        guard positions[program] != nil else { return }
+        query = program
+        linkedProgram = program
+        selectedProgram = program
+        referenceRequest = UUID()
+    }
 
     /// Moves the open program up or down the list, stopping at its ends.
     func moveSelection(by delta: Int) {
@@ -161,7 +174,7 @@ final class CommandCenterStore: ObservableObject {
             )
         }
         // As in fzf, the best match is the one under the cursor.
-        selectedProgram = rows.first?.name
+        selectedProgram = linkedProgram ?? rows.first?.name
     }
 
     // MARK: The manual on this Mac
@@ -215,18 +228,26 @@ final class CommandCenterStore: ObservableObject {
     ///
     /// Whether an assistant is set up is looked up here, once, and not as the page
     /// is drawn: it reads the Keychain.
-    func beginAsk(baseURL: String) {
+    @MainActor
+    func beginAsk(workspaceID: UUID?) {
         guard isSearching else { return }
         switch ask {
         case .preparing, .asking: return
         default: break
         }
-        guard AssistantServiceProvider.current.isConfigured else {
-            ask = .notConfigured
+        guard let workspaceID else {
+            ask = .failed(AssistantError.workspaceUnavailable.localizedDescription)
             return
         }
+        let service = AssistantServiceProvider.service(for: workspaceID)
+        if let issue = service.configurationIssue {
+            setConfigurationIssue(issue)
+            return
+        }
+        guard let baseURL = try? service.endpoint().baseURL.absoluteString else { return }
         let question = trimmedQuery
-        ask = .preparing
+        let attempt = UUID()
+        ask = .preparing(attempt)
         let index = self.index
         let library = self.library
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
@@ -239,22 +260,23 @@ final class CommandCenterStore: ObservableObject {
                 return (program.name, example.description, example.command)
             }
             DispatchQueue.main.async {
-                guard let self, case .preparing = self.ask, self.trimmedQuery == question else { return }
+                guard let self, case .preparing(attempt) = self.ask, self.trimmedQuery == question else { return }
                 if let request = CommandCenterAskRequest.make(question: question, candidates: entries, baseURL: baseURL) {
-                    self.ask = .confirming(request)
+                    self.ask = .confirming(request, workspaceID: workspaceID)
                 } else {
-                    self.ask = .failed("Nothing in the Command Center comes close to that, so there is nothing for the assistant to choose from.")
+                    self.ask = .failed("Nothing in Command Studio comes close to that, so there is nothing for the assistant to choose from.")
                 }
             }
         }
     }
 
     /// Sends what `beginAsk` prepared, now that the person has seen it.
+    @MainActor
     func confirmAsk() {
-        guard case .confirming(let request) = ask else { return }
-        let service = AssistantServiceProvider.current
-        guard service.isConfigured else {
-            ask = .notConfigured
+        guard case .confirming(let request, let workspaceID) = ask else { return }
+        let service = AssistantServiceProvider.service(for: workspaceID)
+        if let issue = service.configurationIssue {
+            setConfigurationIssue(issue)
             return
         }
         ask = .asking(question: request.question)
@@ -284,6 +306,14 @@ final class CommandCenterStore: ObservableObject {
     }
 
     /// Stops asking, or drops the answer, and goes back to the search.
+    private func setConfigurationIssue(_ issue: any Error) {
+        if case AssistantError.notConfigured = issue {
+            ask = .notConfigured
+        } else {
+            ask = .failed(issue.localizedDescription)
+        }
+    }
+
     func cancelAsk() {
         askTask?.cancel()
         askTask = nil

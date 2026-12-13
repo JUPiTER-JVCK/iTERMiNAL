@@ -316,7 +316,7 @@ struct TerminalPaneView: View {
         let isFocused = store.focusedSessionID == session.id
         // Same reasoning as the dock: tie the hosted view's identity to the
         // session so a restructured tree can never leave a stale terminal.
-        let host = TerminalHostView(session: session)
+        let host = TerminalHostView(session: session, wantsKeyboardFocus: isFocused)
             .id(session.id)
             .overlay(alignment: .top) {
                 // The container carries the animation, so the banner's removal
@@ -329,6 +329,13 @@ struct TerminalPaneView: View {
                     }
                 }
                 .animation(Motion.banner, value: session.statusNote)
+            }
+            .onChange(of: session.connectionPresentation) { _, status in
+                guard isFocused, NSApp.isActive, let window = NSApp.keyWindow,
+                      let status, status != .unknown else { return }
+                NSAccessibility.post(element: window, notification: .announcementRequested, userInfo: [
+                    .announcement: status.rawValue
+                ])
             }
 
         if isSolo {
@@ -343,6 +350,7 @@ struct TerminalPaneView: View {
             // panes); the bar stays the default.
             let style = settings.splitFocusStyle
             let markColor = settings.splitFocusColor.hex.map { Color(nsColor: NSColor(hex: $0)) }
+                ?? store.workspaceAccent(forSession: session.id)?.color
                 ?? settings.accentColor
             host
                 .overlay {
@@ -396,8 +404,9 @@ private struct SessionStatusBanner: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Image(systemName: "exclamationmark.circle")
+            Image(systemName: session.connectionPresentation?.symbol ?? "exclamationmark.circle")
                 .font(.system(size: 11))
+                .accessibilityHidden(true)
             message
                 .font(.system(size: 11))
                 .lineLimit(2)

@@ -6,6 +6,11 @@ import SwiftUI
 /// typed there. It is not sent; you press Return, with what will run in front
 /// of you.
 struct SkillsView: View {
+    struct StudioActions {
+        let draft: String
+        let openReference: (String) -> Void
+    }
+
     @EnvironmentObject private var settings: AppSettings
     @EnvironmentObject private var store: WorkspaceStore
     @Environment(\.colorScheme) private var colorScheme
@@ -13,13 +18,14 @@ struct SkillsView: View {
 
     @State private var editing: Skill?
     @State private var editingIsNew = false
+    var studio: StudioActions? = nil
 
     var body: some View {
         let theme = Theme.current(for: colorScheme, themeID: appThemeID)
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Skills")
+                    Text(studio == nil ? "Skills" : "Saved skills")
                         .font(.system(size: 26, weight: .semibold))
                         .foregroundStyle(theme.textPrimary)
                     Text("Saved commands and snippets. Choosing one puts it in the composer's input; you press Return to run it.")
@@ -38,6 +44,15 @@ struct SkillsView: View {
             .padding(.horizontal, 28)
             .padding(.top, 26)
             .padding(.bottom, 22)
+
+            if let studio, !studio.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                Button("Save Draft as Skill") {
+                    editingIsNew = true
+                    editing = Skill(name: Skill.newName(avoiding: settings.skills.map(\.name)), text: studio.draft)
+                }
+                .padding(.horizontal, 28)
+                .padding(.bottom, 12)
+            }
 
             if settings.skills.isEmpty {
                 VStack(spacing: 8) {
@@ -117,6 +132,12 @@ struct SkillsView: View {
                 Text(problem)
                     .font(.caption)
                     .foregroundStyle(.red)
+            }
+            if let studio, let text = skill.inputText,
+               let program = CommandExplainer.explain(text).stages.first?.command,
+               CommandCenterCurated.library.program(named: program) != nil {
+                Button("Reference for \(program)") { studio.openReference(program) }
+                    .controlSize(.small)
             }
         }
         .padding(12)

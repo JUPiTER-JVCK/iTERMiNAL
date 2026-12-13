@@ -59,11 +59,13 @@ final class Workspace: ObservableObject, Identifiable {
     let id: UUID
     @Published var name: String
     @Published var tabs: [WorkspaceTab]
+    @Published var accentID: String?
 
-    init(id: UUID = UUID(), name: String, tabs: [WorkspaceTab] = []) {
+    init(id: UUID = UUID(), name: String, tabs: [WorkspaceTab] = [], accentID: String? = nil) {
         self.id = id
         self.name = name
         self.tabs = tabs
+        self.accentID = accentID
     }
 }
 
@@ -153,6 +155,17 @@ extension PaneNode {
 // MARK: - Persistence snapshots
 
 struct AppStateSnapshot: Codable {
+    static let currentVersion = 1
+    /// State written before the version field is version 1.
+    var schemaVersion: Int? = nil
+
+    func validateVersion() throws {
+        let version = schemaVersion ?? 1
+        guard (1...Self.currentVersion).contains(version) else {
+            throw ArchiveError.unsupportedVersion(version)
+        }
+    }
+
     var workspaces: [WorkspaceSnapshot]
     var selectedTabID: UUID?
     /// Optional so older state files still decode.
@@ -222,6 +235,8 @@ struct WorkspaceSnapshot: Codable {
     var id: UUID
     var name: String
     var tabs: [TabSnapshot]
+    /// Older layouts inherit the app accent.
+    var accentID: String? = nil
 }
 
 struct TabSnapshot: Codable {
@@ -319,14 +334,15 @@ extension WorkspaceTab {
 
 extension Workspace {
     func snapshot() -> WorkspaceSnapshot {
-        WorkspaceSnapshot(id: id, name: name, tabs: tabs.map { $0.snapshot() })
+        WorkspaceSnapshot(id: id, name: name, tabs: tabs.map { $0.snapshot() }, accentID: accentID)
     }
 
     convenience init(snapshot: WorkspaceSnapshot) {
         self.init(
             id: snapshot.id,
             name: Self.renamedDefault(snapshot.name),
-            tabs: snapshot.tabs.map { WorkspaceTab(snapshot: $0) }
+            tabs: snapshot.tabs.map { WorkspaceTab(snapshot: $0) },
+            accentID: snapshot.accentID
         )
     }
 

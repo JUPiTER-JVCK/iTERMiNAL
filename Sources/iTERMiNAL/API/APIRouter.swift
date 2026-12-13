@@ -33,15 +33,142 @@ final class APIRouter {
         "data.open",
     ]
 
-    func handle(_ request: APIRequest, completion: @escaping (APIResponse) -> Void) {
+    private(set) var inFlightCount = 0
+
+    func route(
+        _ request: APIRequest, workspace: UUID?, allowed: Set<String>,
+        authorized: @escaping () -> Bool, completion: @escaping (APIResponse, String) -> Void
+    ) {
+        if let workspace, !permits(request, in: workspace) {
+            completion(.failure(id: request.id, message: "Target is outside the credential’s workspace or is ambiguous."), "Denied")
+            return
+        }
+        inFlightCount += 1
+        let browser = workspace != nil && request.command.hasPrefix("browser.") && request.command != "browser.open"
+            ? request.string("pane").flatMap(store.browser(withIdentifier:)) ?? store.selectedTab?.root.allBrowsers().first
+            : nil
+        handle(request, workspace: workspace, allowed: allowed, authorized: authorized) { response in
+            self.inFlightCount -= 1
+            if let workspace, let browser,
+               !self.owns(browser, workspace: workspace) {
+                completion(.failure(id: request.id, message: "Browser is no longer in the credential’s workspace."), "Denied")
+            } else {
+                completion(response, response.ok ? "Allowed" : "Failed")
+            }
+        }
+    }
+
+    private func owner(for id: UUID) -> Workspace? {
+        let matches = store.workspaces.filter { $0.id == id }
+        return matches.count == 1 ? matches.first : nil
+    }
+
+    private func owns(_ browser: BrowserModel, workspace: UUID) -> Bool {
+        owner(for: workspace)?.tabs.contains { $0.root.allBrowsers().contains { $0 === browser } } == true
+    }
+
+    private func permits(_ request: APIRequest, in workspace: UUID) -> Bool {
+        guard let owner = owner(for: workspace) else { return false }
+        let selected = store.selectedTab.flatMap { active in owner.tabs.contains { $0 === active } ? active : nil }
+        func targetTab() -> Bool {
+            guard request.params["id"] != nil else { return selected != nil }
+            guard let id = request.params["id"] as? String, UUID(uuidString: id) != nil,
+                  let tab = store.tab(withID: id), tab.id.uuidString == id else { return false }
+            return owner.tabs.contains { $0 === tab }
+        }
+        func ownsFocus() -> Bool {
+            guard let selected else { return false }
+            guard let id = store.focusedSessionID else { return true }
+            guard let session = store.session(withID: id) else { return false }
+            return selected.root.allSessions().contains { $0 === session }
+        }
+
+        switch request.command {
+        case "help", "ping", "app.info", "workspace.list", "tab.list":
+            return true
+        case "tab.create":
+            return request.params["workspace"] == nil || request.params["workspace"] as? String == workspace.uuidString
+        case "tab.select", "tab.close":
+            return targetTab()
+        case "pane.list":
+            return selected != nil
+        case "pane.split", "pane.close", "browser.open":
+            return ownsFocus()
+        case "terminal.send", "terminal.reconnect", "terminal.capture":
+            let session: TerminalSession?
+            if let value = request.params["session"] {
+                guard let raw = value as? String, let id = UUID(uuidString: raw) else { return false }
+                session = store.session(withID: id)
+            } else {
+                session = store.focusedSession
+            }
+            guard let session else { return false }
+            return owner.tabs.contains { $0.root.allSessions().contains { $0 === session } }
+        case "browser.navigate", "browser.eval", "browser.click", "browser.fill", "browser.text",
+             "browser.html", "browser.wait", "browser.screenshot":
+            if request.command == "browser.screenshot", request.params["path"] != nil { return false }
+            if let value = request.params["pane"] {
+                guard let raw = value as? String, UUID(uuidString: raw) != nil,
+                      let browser = store.browser(withIdentifier: raw) else { return false }
+                return owns(browser, workspace: workspace)
+            }
+            return selected?.root.allBrowsers().isEmpty == false
+        default:
+            return false
+        }
+    }
+
+    private static let workspaceEvents: Set<String> = [
+        "workspace.created", "tab.created", "tab.closed", "tab.selected", "pane.split", "pane.closed",
+        "session.started", "session.exited", "session.directory", "session.title", "session.activity",
+        "session.attention", "session.link", "session.command.finished", "browser.navigated", "http.sent",
+    ]
+
+    func availableEvents(in workspace: UUID?) -> [String] {
+        if workspace == nil { return EventBus.allEvents }
+        return EventBus.allEvents.filter(Self.workspaceEvents.contains)
+    }
+
+    func permits(_ event: APIEvent, in workspace: UUID?) -> Bool {
+        guard let workspace else { return true }
+        guard Self.workspaceEvents.contains(event.name),
+              let owner = owner(for: workspace) else { return false }
+        if let recorded = event.workspaceID { return recorded == workspace }
+        if event.name == "workspace.created" { return event.data["workspace"] as? String == workspace.uuidString }
+        if let tab = event.data["tab"] as? String {
+            return ownsEventSubject(in: owner) { $0.id.uuidString == tab }
+        }
+        if let raw = event.data["session"] as? String, let id = UUID(uuidString: raw) {
+            return ownsEventSubject(in: owner) { $0.root.leaf(containingSessionID: id) != nil }
+        }
+        if let pane = event.data["pane"] as? String {
+            return ownsEventSubject(in: owner) {
+                $0.root.allBrowsers().contains { $0.id.uuidString == pane }
+                    || $0.root.allHTTPClients().contains { $0.id.uuidString == pane }
+            }
+        }
+        return false
+    }
+
+    private func ownsEventSubject(in owner: Workspace, matching subject: (WorkspaceTab) -> Bool) -> Bool {
+        let workspaces = store.workspaces.filter { $0.tabs.contains(where: subject) }
+        return workspaces.count == 1 && workspaces.first === owner
+    }
+
+    private func handle(
+        _ request: APIRequest, workspace: UUID?, allowed: Set<String>, authorized: @escaping () -> Bool,
+        completion: @escaping (APIResponse) -> Void
+    ) {
         let id = request.id
 
         func ok(_ result: [String: Any] = [:]) { completion(.success(id: id, result)) }
         func fail(_ message: String) { completion(.failure(id: id, message: message)) }
 
+        let visibleWorkspaces = workspace.map { id in store.workspaces.filter { $0.id == id } } ?? store.workspaces
+
         switch request.command {
         case "help":
-            ok(["commands": Self.commands])
+            ok(["commands": Self.commands.filter(allowed.contains)])
 
         case "ping":
             ok(["pong": true])
@@ -50,15 +177,15 @@ final class APIRouter {
             ok([
                 "name": "iTERMiNAL",
                 "version": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0",
-                "workspaces": store.workspaces.count,
-                "tabs": store.workspaces.reduce(0) { $0 + $1.tabs.count },
+                "workspaces": visibleWorkspaces.count,
+                "tabs": visibleWorkspaces.reduce(0) { $0 + $1.tabs.count },
                 "gpuRendering": settings.useGPURendering,
             ])
 
         // MARK: Workspaces and tabs
 
         case "workspace.list":
-            ok(["workspaces": store.workspaces.map(Self.describe)])
+            ok(["workspaces": visibleWorkspaces.map(Self.describe)])
 
         case "workspace.create":
             let name = request.string("name")
@@ -68,15 +195,25 @@ final class APIRouter {
 
         case "tab.list":
             ok([
-                "tabs": store.workspaces.flatMap { workspace in
+                "tabs": visibleWorkspaces.flatMap { workspace in
                     workspace.tabs.map { Self.describe($0, workspaceName: workspace.name) }
                 },
-                "selected": store.selectedTabID?.uuidString ?? "",
+                "selected": visibleWorkspaces.flatMap(\.tabs).first { $0.id == store.selectedTabID }?.id.uuidString ?? "",
             ])
 
         case "tab.create":
-            let workspace = request.string("workspace").flatMap { name in
-                store.workspaces.first { $0.name == name || $0.id.uuidString == name }
+            let destination: Workspace?
+            if let workspace {
+                guard let owner = visibleWorkspaces.first(where: { $0.id == workspace }) else {
+                    return fail("Workspace is unavailable.")
+                }
+                destination = owner
+            } else if let name = request.string("workspace") {
+                let matches = visibleWorkspaces.filter { $0.name == name || $0.id.uuidString == name }
+                guard matches.count == 1 else { return fail("Workspace is missing or ambiguous.") }
+                destination = matches.first
+            } else {
+                destination = nil
             }
             var kind = SessionKind.localShell
             if let identifier = request.string("connection") ?? (request.string("kind") == "ssh" ? request.string("host") : nil) {
@@ -85,8 +222,8 @@ final class APIRouter {
                 }
                 kind = .remote(connection.id)
             }
-            let tab = store.newTab(in: workspace, directory: request.string("directory"), kind: kind)
-            ok(["tab": Self.describe(tab, workspaceName: workspace?.name)])
+            let tab = store.newTab(in: destination, directory: request.string("directory"), kind: kind)
+            ok(["tab": Self.describe(tab, workspaceName: destination?.name)])
 
         // MARK: Commands on a host, without a terminal
 
@@ -100,7 +237,6 @@ final class APIRouter {
                 return fail("No saved connection named \(identifier).")
             }
             if let refusal = ScriptedCommand.refusal(for: connection) {
-                ScriptedCommandLog.shared.recordRefusal(host: connection.name, reason: refusal)
                 return fail(refusal)
             }
             let words = (request.params["argv"] as? [Any])?.compactMap { $0 as? String }
@@ -119,9 +255,8 @@ final class APIRouter {
             }
             runningScriptedCommands += 1
             let timeout = ScriptedCommand.timeout((request.params["timeout"] as? NSNumber)?.doubleValue)
-            ScriptedCommandRunner.run(connection: connection, commandLine: line, timeout: timeout) { [weak self] outcome, milliseconds in
+            ScriptedCommandRunner.run(connection: connection, commandLine: line, timeout: timeout, authorized: authorized) { [weak self] outcome, milliseconds in
                 self?.runningScriptedCommands -= 1
-                ScriptedCommandLog.shared.record(host: connection.name, command: line, outcome: outcome)
                 var event: [String: Any] = ["host": connection.name]
                 if case .ran(let exit) = outcome.kind { event["exit"] = exit }
                 EventBus.shared.publish(APIEvent("host.exec", event))
@@ -246,20 +381,23 @@ final class APIRouter {
                 return fail("Terminal input over the API is disabled in Settings → Security.")
             }
             guard let text = request.string("text") else { return fail("Missing \"text\".") }
-            let session = request.string("session").flatMap { store.session(withIdentifier: $0) } ?? store.focusedSession
+            let session = request.params["session"] == nil
+                ? store.focusedSession : request.string("session").flatMap { store.session(withIdentifier: $0) }
             guard let session else { return fail("No terminal session available.") }
             let payload = request.bool("newline", default: false) ? text + "\n" : text
             session.send(text: payload)
             ok(["session": session.id.uuidString])
 
         case "terminal.reconnect":
-            let session = request.string("session").flatMap { store.session(withIdentifier: $0) } ?? store.focusedSession
+            let session = request.params["session"] == nil
+                ? store.focusedSession : request.string("session").flatMap { store.session(withIdentifier: $0) }
             guard let session else { return fail("No terminal session available.") }
             session.reconnect()
             ok(["session": session.id.uuidString, "running": session.isRunning])
 
         case "terminal.capture":
-            let session = request.string("session").flatMap { store.session(withIdentifier: $0) } ?? store.focusedSession
+            let session = request.params["session"] == nil
+                ? store.focusedSession : request.string("session").flatMap { store.session(withIdentifier: $0) }
             guard let session else { return fail("No terminal session available.") }
             ok(["session": session.id.uuidString, "text": session.captureVisibleText()])
 
@@ -274,6 +412,9 @@ final class APIRouter {
             }
             if let url = request.string("url") {
                 browser.navigate(to: url) { result in
+                    if let workspace, !self.owns(browser, workspace: workspace) {
+                        return fail("Browser is no longer in the credential’s workspace.")
+                    }
                     switch result {
                     case .success(let final): ok(["pane": browser.id.uuidString, "url": final])
                     case .failure(let error): fail(error.localizedDescription)
@@ -345,7 +486,9 @@ final class APIRouter {
                 // or not in time — comes inside the time a request waits for
                 // one (`LocalAPIServer.replyTimeout`).
                 let timeout = min(request.double("timeout", default: 10), LocalAPIServer.longestCommand)
-                browser.waitForSelector(selector, timeout: timeout) {
+                browser.waitForSelector(selector, timeout: timeout, authorized: {
+                    authorized() && (workspace.map { self.owns(browser, workspace: $0) } ?? true)
+                }) {
                     Self.deliver($0, ok: ok, fail: fail)
                 }
             }
@@ -353,6 +496,7 @@ final class APIRouter {
         case "browser.screenshot":
             withBrowser(request, fail: fail) { browser in
                 browser.screenshot { result in
+                    guard authorized() else { return fail("Credential is no longer authorized.") }
                     switch result {
                     case .success(let data):
                         if let path = request.string("path") {
@@ -376,9 +520,9 @@ final class APIRouter {
 
         case "files.list":
             let provider: FileSystemProvider
-            if let connectionID = request.string("connection"),
-               let connection = settings.connection(withID: connectionID) {
-                provider = SFTPFileSystemProvider(connection: connection)
+            if let identifier = request.string("connection") {
+                guard let connection = settings.connection(withID: identifier) else { return fail("No such connection.") }
+                provider = SFTPFileSystemProvider(connection: connection, apiAuthorization: authorized)
             } else {
                 provider = LocalFileSystemProvider.shared
             }

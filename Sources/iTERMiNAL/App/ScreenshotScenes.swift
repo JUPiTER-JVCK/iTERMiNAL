@@ -699,8 +699,8 @@ final class ScreenshotRun {
         await pause(1.0)
 
         let question = "The revenue and costs for each region"
-        say("ask: the assistant is set up: \(AssistantServiceProvider.current.isConfigured); it goes to \(AssistantDestination.describe(baseURL: settings.assistantBaseURL))")
-        extraction.proposeAsk(settings: settings, question: question)
+        say("ask: the assistant is set up: \(AssistantServiceProvider.service(for: store.currentWorkspace?.id).isConfigured); it goes to \(AssistantDestination.describe(baseURL: settings.assistantBaseURL))")
+        extraction.proposeAsk(question: question)
         await pause(1.5)
         guard let proposal = extraction.askProposal else {
             say("ask: no sheet was opened")
@@ -733,7 +733,7 @@ final class ScreenshotRun {
 
         // An answer that names an address of its own: only one the page named
         // is something to act on.
-        extraction.proposeAsk(settings: settings, question: "The author and a link to their profile")
+        extraction.proposeAsk(question: "The author and a link to their profile")
         await pause(0.6)
         extraction.confirmAsk(question: "The author and a link to their profile")
         _ = await ScreenshotMode.until(timeout: 30) { assistant.phase != .asking }
@@ -1990,7 +1990,7 @@ final class ScreenshotRun {
         let match = FailureSignature.firstMatch(in: fresh, excludingCommand: "make build")
         say("error-help: the composer ran it in the server tab: \(target?.id == server?.primarySession?.id); "
             + "new since the command was sent: \(fresh.suffix(4)); signature \(String(describing: match)); "
-            + "assistant set up \(AssistantServiceProvider.current.isConfigured); offers on \(settings.assistantOfferErrorHelp); "
+            + "assistant set up \(AssistantServiceProvider.service(for: store.currentWorkspace?.id).isConfigured); offers on \(settings.assistantOfferErrorHelp); "
             + "the composer's own watcher made the offer: \(offered)")
         let taken = offered && capture("error-help")
         await sendFromComposer("clear")

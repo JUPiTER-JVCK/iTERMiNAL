@@ -23,7 +23,7 @@ struct AssistantMessage: Equatable {
 /// a real implementation (cloud API or local model) replaces the null one
 /// without touching the UI.
 protocol AssistantService: AnyObject {
-    var isConfigured: Bool { get }
+    @MainActor var isConfigured: Bool { get }
     func complete(prompt: String, context: AssistantContext) async throws -> String
     /// A request with its own system prompt and the whole of the user's message,
     /// for work that is not about the terminal — reading a web page into rows —
@@ -36,7 +36,16 @@ protocol AssistantService: AnyObject {
 
 enum AssistantError: LocalizedError {
     case notConfigured
-    case invalidURL(String)
+    case workspaceUnavailable
+    case workspaceApprovalRequired
+    case credentialRequired(String)
+    case localEndpointRequired
+    case staleTerminalBlock
+    case routeChanged
+    case reviewDeclined
+    case reviewInProgress
+    case invalidURL
+    case requestTooLarge
     case httpStatus(Int, String?)
     case emptyResponse
     case transport(String)
@@ -45,8 +54,26 @@ enum AssistantError: LocalizedError {
         switch self {
         case .notConfigured:
             return "No AI assistant is configured yet."
-        case .invalidURL(let value):
-            return "Assistant base URL is invalid: \(value)"
+        case .workspaceUnavailable:
+            return "The workspace for this AI request is unavailable."
+        case .workspaceApprovalRequired:
+            return "Review the imported workspace’s AI policy in Settings → AI before using AI."
+        case .credentialRequired(let address):
+            return "No usable API key for \(address). In Settings → AI, save a key or choose Use Previously Saved Key if available."
+        case .localEndpointRequired:
+            return "Local-only AI requires an approved endpoint at 127.0.0.1 or [::1]."
+        case .staleTerminalBlock:
+            return "The selected terminal block or output is no longer available. Select it again."
+        case .routeChanged:
+            return "The workspace’s AI policy, endpoint, or model changed. Review the request again."
+        case .reviewDeclined:
+            return "The AI request was cancelled during review."
+        case .reviewInProgress:
+            return "Finish reviewing the open AI request before starting another."
+        case .invalidURL:
+            return "Enter a valid HTTP or HTTPS AI base URL without credentials, a query, or a fragment."
+        case .requestTooLarge:
+            return "Shorten the AI request before sending."
         case .httpStatus(let code, let body):
             if let body, !body.isEmpty {
                 return "Assistant request failed (\(code)): \(body)"

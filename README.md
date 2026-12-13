@@ -285,7 +285,7 @@ A tour of the app in thirty-four pictures, in five groups.
   down to grey, so they tell apart without standing out. The program's name
   sits at the end of the line; click it, or press ⌥⌘/, for the full list, which
   you can search (Return types the first key found), and for a typed command a
-  link to its Command Center page. A program with no keys listed but a Command Center
+  link to its Command Studio page. A program with no keys listed but a Command Studio
   page — docker, say — opens that page instead. While the [site
   explorer](#site-explorer)'s prompt has the keyboard the line lists its
   commands instead, in the same way: see there.
@@ -431,7 +431,7 @@ A tour of the app in thirty-four pictures, in five groups.
   left edge frame the content, which sits in a rounded card. The rail always
   holds Home and Workspaces, and by default a button for each of Tasks, the
   Browser, Files, Notes, the HTTP client and #HEX. A `···` menu lists every
-  panel that can be pinned — those six, Automations, Skills, the Command Center,
+  panel that can be pinned — those six, Automations, Skills, Command Studio,
   superfile, btop, Bytes, Environment, Data and Containers — each with a
   pin that puts its icon on the rail or takes it off. Every panel is also in
   the panels menu at the top right. The Workspaces panel opens beside the
@@ -590,11 +590,18 @@ A tour of the app in thirty-four pictures, in five groups.
   The Activity list is kept in memory and names rules and tabs, never output or
   commands. Rules stay on this Mac and are not in exported snapshots. Design:
   [`docs/design/automations.md`](docs/design/automations.md).
-- **Command Center** — a panel on the right, from the rail's `···` menu (pin it to
-  the rail, or open it from the panels menu or the command palette): programs on the left and, for the one you
-  pick, its flags and the commands people reach for, each with a line on what it
-  does. 224 programs have pages written for this app, for the BSD versions of the
-  tools macOS ships; for any other program the **Manual** section shows the manual
+- **Command Studio** — a panel on the right, from the rail's `···` menu (pin it to
+  the rail, or open it from the panels menu or the command palette). **Reference**
+  shows program flags and examples. **Build** gives the workbench the full panel,
+  **Explain** breaks down the draft, and **Validate** shows its risks and checks
+  and can jump to the text that needs editing. These views share the same draft.
+  **Learn** grades a `grep` exercise against a simulated log. **History** shows
+  recent completed commands from the focused local zsh session when Shell
+  Integration is enabled. It shows the command's first line, exit status, and
+  duration. **Saved** uses the same skills as the Skills panel and can save the
+  draft or open the reference page for a skill's command.
+  224 programs have pages written for this app,
+  for the BSD versions of the tools macOS ships; for any other program the **Manual** section shows the manual
   page installed on this Mac. The **Flags** list is the table the composer
   completes from when you press Tab, so a flag is written down once: it covers
   223 tools, among them the macOS network and system ones (`ipconfig`,
@@ -1084,7 +1091,7 @@ A tour of the app in thirty-four pictures, in five groups.
   is not animated.
 - **Settings for everything** — grouped as Workspace (General, Appearance,
   Terminal — theme, font, cursor, scrollback, GPU — and Composer), Panels (a
-  page for each panel with settings of its own: Browser, Command Center,
+  page for each panel with settings of its own: Browser, Command Studio,
   Files, and HTTP Client), and System (Connections, Security, AI, Backup, Shortcuts, and
   Advanced), all applying live.
 - **AI assistant** — type `@ai …` in the composer to ask an OpenAI-compatible
@@ -1411,21 +1418,49 @@ characters of one paragraph for markup.
 
 ## Scripting API
 
-Enable it in **Settings → Security** (it's off by default — it can type into
-live shells), then install the CLI from the same panel and run:
+Enable the API in **Settings → Security** and install the bundled CLI from the
+same panel. For a script, create a **Client Grant**, pick the individual
+commands it needs, choose a workspace if appropriate, and set its lifetime.
+For terminal input or browser control, enable the corresponding global switch
+as well. The grant ID can be passed to iterminalctl directly.
 
 ```sh
-iterminalctl ping
-iterminalctl tab.create directory=~/code
-iterminalctl terminal.send text="git status" newline=true
-iterminalctl terminal.capture
-iterminalctl browser.open url=localhost:3000
-iterminalctl browser.fill selector="#email" value=me@example.com
-iterminalctl browser.click selector="#submit"
-iterminalctl browser.wait selector=".result" timeout=15
-iterminalctl browser.screenshot path=~/shot.png
-iterminalctl exec web1 uptime
+iterminalctl --keychain ping
+iterminalctl --client CLIENT_UUID tab.list
+iterminalctl --client CLIENT_UUID terminal.capture session=SESSION_UUID
+iterminalctl exec --client CLIENT_UUID web1 uptime
 ```
+
+macOS may prompt for Keychain access for each newly installed CLI build or item.
+Use `--no-keychain-prompt` for unattended scripts.
+Use `--token-stdin` to pass a copied token through a pipe, or `--token` for
+existing callers that already pass one as an argument. A custom socket requires
+an explicit credential option. The default client reads the optional shared
+token file first and otherwise uses the shared Keychain item. `--keychain`
+reads the shared item directly.
+
+The shared credential starts with `help`, `ping` and `app.info`. Upgrades
+keep the legacy Keychain item. Older scripts can use **Allow full access with
+the shared token** and, if they read `api.token`, **Write shared token file for
+older clients**. Review each script's privileges before enabling shared access.
+Existing per-host authorization still applies. The app removes the mirror
+when the API or mirror setting is off, including at launch, and reports any
+cleanup failure in Settings.
+
+Workspace grants filter listing results to the chosen workspace. When
+addressing a tab, terminal session, browser pane, or workspace explicitly, use
+its UUID. Implicit selection and focus must resolve in the granted workspace.
+Application-wide resources such as saved connections, standalone browser tabs
+and file listing require a grant for all workspaces. A workspace-scoped
+screenshot returns bytes and cannot write to an arbitrary path. A workspace
+grant restricts iTERMiNAL API targets. Code sent to a terminal or browser runs
+with that terminal or browser's usual permissions.
+
+Settings shows active connections and the last 500 API outcomes for the app
+session, searchable by client, command name and decision. Emergency Stop
+persists across launches, closes API clients, and pauses automation rules.
+Resume restores the configured settings. Work already dispatched to a shell,
+browser or remote host may continue.
 
 | Command | Parameters |
 | --- | --- |
@@ -1486,9 +1521,8 @@ in every way there is:
 - **Bounded.** At most 3 at once; 30 seconds unless `timeout=` asks for more, and
   never more than 120; 200,000 characters of each of the output and the error
   output are sent back, with a flag saying when that cut anything.
-- **Listed.** Settings → Security shows each one, and each refusal, until you
-  quit: the host, the command (masked, on one line, cut short) and how it ended.
-  Nothing is written to disk.
+- **Logged locally.** Settings → Security records the client label, time,
+  API command name and result category in the bounded, in-memory activity list.
 
 With one word after the host, `iterminalctl exec web1 "df -h | head -5"` runs it
 as a line, pipeline and all. With several, `iterminalctl exec web1 ls "my folder"`
@@ -1499,22 +1533,21 @@ and 125 if it could not be run at all (the reason is on standard error). An exit
 status of 255 from the command itself cannot be told from ssh's own failure,
 which is how ssh is.
 
-Anything that can read the API token can use this on the hosts you ticked, as it
-can already type into any terminal. Ticking a host is saying that is acceptable
-for that host; the token is in your keychain, with a copy in a file only you can
-read (see [Security model](#security-model)), and the socket is readable only by
-you.
+Grant `host.exec` explicitly and select all workspaces. The person using the
+app must also authorize the individual host in Settings → Connections.
 
 ### Event stream
 
-Subscribe and the connection stays open, pushing a frame per event — this is
-what plugins and agents hook into. It stays open until the client goes, the app
-quits, or you turn the API off or regenerate its token in Settings → Security:
-either of those ends every open connection, subscriptions included.
+A grant with `subscribe` can receive events for its scope. Workspace grants
+see events whose workspace ownership can be established. Global events and
+resources outside the workspace are omitted. Use `unsubscribe` if the grant
+includes that command. Closing the API, revoking the grant, or reaching its
+expiry closes that stream. Rotating the shared token closes shared-token
+streams.
 
 ```sh
-iterminalctl subscribe
-iterminalctl subscribe events=session.exited,tab.created
+iterminalctl --client CLIENT_UUID subscribe
+iterminalctl --client CLIENT_UUID subscribe events=session.exited,tab.created
 ```
 
 ```jsonc
@@ -1822,9 +1855,9 @@ It listens on this Mac's loopback only, fails rather than reusing a port that
 is already in use, and ends when you stop it or quit the app; it is not
 restarted if the connection drops, and the list says so.
 
-### Lookup (in the HTTP client)
+### Network Inspector (in the HTTP client)
 
-The HTTP client's **Lookup** tab shows what this Mac's own resolver says about
+In **Network Inspector → Endpoint**, look up what this Mac's resolver says about
 a name or an address: the addresses behind a name, the name behind an address,
 and what kind each is (public, private, loopback, link-local, shared
 address space). For a *public* address it can also say where it is — but that
@@ -1835,7 +1868,7 @@ that takes the address in its URL can be put in its place). Only the address
 is sent — never the name you typed — and a private, loopback or reserved
 address is never sent at all.
 
-For a name, Lookup also lists its **DNS records** — A, AAAA, CNAME, NS, MX,
+For a name, the inspector also lists its **DNS records** — A, AAAA, CNAME, NS, MX,
 TXT, SOA, SRV, CAA and HTTPS/SVCB, with an HTTPS record's ALPN, port, address
 hints and whether it offers Encrypted Client Hello — asked of the same resolver
 in the same way. **Check Certificate** makes a TLS handshake with the name, on
@@ -1843,6 +1876,20 @@ in the same way. **Check Certificate** makes a TLS handshake with the name, on
 of it, with no request sent. A certificate the system refuses is shown and the
 handshake ends there; nothing is ever accepted that the system would not accept,
 so an expired or self-signed certificate can be looked at, never used.
+
+Use **Save DNS Baseline** to compare a lookup with a later one for the same
+name. The inspector keeps one baseline in memory and shows additions and
+removals once both lookups are complete. **Show last HTTP connection** reuses
+the request’s recorded timings and certificates. **IP / CIDR** opens the
+existing IPv4 and IPv6 calculator, with shortcuts from lookup and HTTP
+connection addresses.
+
+**This Mac** shows the current macOS network path and timestamped snapshots of
+interfaces, routes, neighbor caches, and the connections visible to this
+account. Refresh reads OS state without probing endpoints or resolving names.
+**History** can retain up to 100 observations in memory for this pane, including
+macOS path updates and results from requests you make in its HTTP client.
+Recording is off by default.
 
 ### Remote ports
 
@@ -2024,21 +2071,18 @@ to `ssh`, never to iTERMiNAL. **Try Again** afterwards.
 
 ## Security model
 
-- **The scripting API is opt-in.** It ships disabled, with separate toggles for
-  sending terminal input and controlling the browser.
-- **The socket is user-only**: mode 0600 inside a 0700 directory, and every
-  request must carry a 256-bit token compared in constant time. The token is
-  kept in your keychain, and a copy is written to `api.token` beside the socket
-  (`~/Library/Application Support/iTERMiNAL/`, mode 0600, in that 0700 folder)
-  so that `iterminalctl` can read it without a keychain prompt on every run.
-  The copy is made when the token is first created and each time the API starts
-  with an existing token, it stays when the API is turned off, and **Regenerate
-  Token** rewrites it. So the file is as strong as your macOS account: any
-  program running as you can read it.
-- **Secrets stay out of preferences** — a key, token or secret's value is kept
-  in the keychain, never in preferences, the saved layout, or exported
-  snapshots. The API token's `api.token` copy, above, is the exception made so
-  the command-line client works.
+- **The scripting API is opt-in.** The app checks each command against the
+  authenticated credential and its workspace scope. Sending terminal input,
+  browser control, and scripted commands on individual hosts have additional
+  settings.
+- **The socket is user-only.** It is mode 0600 inside a mode 0700 directory.
+  The app generates 256-bit credentials with the system random generator,
+  checks them using constant-time comparison, and stores them in Keychain.
+  An optional mode 0600 shared token file is available for older clients.
+  Enable it only if programs running as your macOS user may read the token.
+- **Credentials stay out of preferences and exports.** Preferences record the
+  client label, commands, workspace and expiry. The activity log records
+  decisions without request parameters, responses or credential values.
 - **Secure Keyboard Entry is there, and off.** Settings → Security, or Terminal
   → Secure Keyboard Entry, turns on macOS's secure input, which keeps other apps
   from reading what you type here. It is held only while iTERMiNAL is the active
@@ -2123,8 +2167,8 @@ to `ssh`, never to iTERMiNAL. **Try Again** afterwards.
 ## Keyboard shortcuts
 
 **Help → Keyboard Shortcuts** (⌘/) lists every shortcut in a window you can
-search, and the same list is under Settings → Shortcuts. The ones the menus
-bind:
+search. Use **Settings → Shortcuts** to change app menu bindings or restore
+their defaults. The table shows the default menu bindings.
 
 | Action | Keys |
 | --- | --- |
@@ -2226,7 +2270,7 @@ Sources/
 │   │                shared-sign-in control socket, jump hosts and agent
 │   │                forwarding (what a saved host adds to an ssh command line)
 │   ├── Remote/      Proxmox VE client, Bonjour discovery, remote services
-│   ├── CommandCenter/  the Command Center page: the hand-written pages and their parser,
+│   ├── CommandCenter/  Command Studio: the hand-written pages and their parser,
 │   │                search by letters and by meaning, the
 │   │                optional assistant question, the reader of the manual
 │   │                pages on this Mac — Foundation-only apart from the page
@@ -2291,14 +2335,14 @@ and the composer's **+** menu (while the composer is a terminal, not a chat).
   recursively, uses `sudo`, pipes a download into a shell, overwrites a file,
   force-pushes, or similar carries a short plain warning. No warning does not
   mean safe; it only reads for a few well-known dangers.
-- **The Command Center's Ask AI.** On the Command Center page, **Ask AI** uses the same
+- **Command Studio's Ask AI.** In Reference, **Ask AI** uses the same
   endpoint, and only when you press it. A sheet names the host ("stays on this
   Mac" for a loopback model) and can show every character first. It sends what you
   typed in the search field — keys and passwords masked, cut at 300 characters —
   and the 40 commands the page's own search found closest, one line each, cut at
   160 characters a field. Nothing from your terminal is in it. The assistant is
   asked to answer with the numbers of the commands that fit, and the page shows
-  those lines as they are in the Command Center: a number that is not on the list is
+  those lines as they are in Command Studio: a number that is not on the list is
   dropped, and nothing in the answer is run. If none fit, one button puts your
   question in the composer as an `@ai` request, which sends nothing until you
   press Return.
@@ -2816,11 +2860,25 @@ the *Command-line tools* picture at the top of this page is that run.
 than adding to it, takes the folder off again; `command -v rg` says which `rg` a
 tab will run.
 
+## Terminal session history
+
+Open **Terminal → Terminal Session History** or right-click a terminal and
+choose **Session History**. With Shell Integration enabled, newly launched
+local zsh sessions show recent commands and their available output and results.
+Search command text or output, expand a block, or bookmark it. **Compare**
+lines up two retained outputs from the same session or from split panes.
+**Session budget** sets scrollback and command history limits for that session.
+
+Use **Recording** to explicitly start and stop an in-memory timeline of visible
+terminal text. Displayed text can include echoed input and secrets. Playback
+supports pause, seeking and speed control. Delete the recording from the same
+tab when you are done.
+
 ## Roadmap
 
 - [x] AI assistant behind the `@ai` composer prefix (OpenAI-compatible; no tool calling)
 - [x] Pane attention notifications (OSC 9/777) via the event bus
-- [ ] Editable key bindings
+- [x] Editable app shortcuts
 - [x] Workspace snapshots: export/import with no account required
 - [x] HTTP client pane: request builder, response viewer, history
 - [x] HTTP client: declared-site explorer (`robots.txt` / `sitemap.xml` / links in fetched pages), command-line navigation

@@ -193,13 +193,43 @@ targets:
             ditto "$src" "$resources/$dir"
           done
     scheme:
-      testTargets: []
+      testTargets:
+        - EvidenceTests
+        - NetworkingTests
+
+  EvidenceTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - Tests/Evidence
+    dependencies:
+      - target: iTERMiNAL
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_VERSION: "5.0"
+        CODE_SIGN_IDENTITY: "-"
+
+
+  NetworkingTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - Tests/Networking
+    dependencies:
+      - target: iTERMiNAL
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_VERSION: "5.0"
+        CODE_SIGN_IDENTITY: "-"
 
   iterminalctl:
     type: tool
     platform: macOS
     sources:
       - Sources/iterminalctl
+      - Sources/iTERMiNAL/Security/KeychainStore.swift
     settings:
       base:
         PRODUCT_NAME: iterminalctl

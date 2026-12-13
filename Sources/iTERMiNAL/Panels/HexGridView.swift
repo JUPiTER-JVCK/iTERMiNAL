@@ -52,6 +52,7 @@ struct HexGridView: NSViewRepresentable {
     let onEdit: (HexGridEdit) -> Void
     /// Runs of bytes to colour under the selection.
     var marks: [HexGridMark] = []
+    var pairedSource: ByteSource? = nil
 
     /// Which reveal request was acted on, so one that is still on the model after
     /// a redraw is not acted on again.
@@ -81,6 +82,7 @@ struct HexGridView: NSViewRepresentable {
         view.bitColumn = bitColumn
         view.onEdit = onEdit
         view.marks = marks
+        view.pairedSource = pairedSource
         view.update(buffer: buffer, radix: radix, requestedBytesPerRow: bytesPerRow, showsText: showsText,
                     selection: selection, style: style)
         if let reveal, reveal.id != context.coordinator.handledReveal {
@@ -149,6 +151,7 @@ final class HexGridNSView: NSView {
     /// Whether the last click was on the text column, so that typing goes there and not to the hex cells.
     private var typesInText = false
 
+    var pairedSource: ByteSource?
     private var buffer: ByteEditBuffer?
     private var radix = ByteRadix.hex
     private var requestedBytesPerRow = 0
@@ -238,13 +241,18 @@ final class HexGridNSView: NSView {
     /// The width the rows have: the view less its scroller.
     private var rowsWidth: CGFloat { max(0, bounds.width - scroller.frame.width) }
 
+    private var gridLength: Int64 { max(length, pairedSource?.count ?? 0) }
+    private var pairGap: CGFloat { padding.width * 2 }
+    private var pairStart: CGFloat { CGFloat(geometry.totalColumns) * charWidth + pairGap }
+
     private var geometry: HexGeometry {
-        let digits = HexGeometry.offsetDigits(forLength: length)
+        let digits = HexGeometry.offsetDigits(forLength: gridLength)
         let perRow: Int
         if requestedBytesPerRow > 0 {
             perRow = requestedBytesPerRow
         } else {
-            let columns = Int(max(0, rowsWidth - padding.width * 2) / charWidth)
+            let available = pairedSource == nil ? rowsWidth : (rowsWidth - pairGap) / 2
+            let columns = Int(max(0, available - padding.width * 2) / charWidth)
             perRow = HexGeometry.fitting(columns: columns, groupSize: HexGridNSView.groupSize, radix: radix,
                                          offsetDigits: digits, showsText: showsText)
         }
@@ -252,7 +260,7 @@ final class HexGridNSView: NSView {
                            offsetDigits: digits, showsText: showsText)
     }
 
-    private var rowCount: Int64 { geometry.rowCount(forLength: length) }
+    private var rowCount: Int64 { geometry.rowCount(forLength: gridLength) }
 
     /// How many rows the view shows, fractions included.
     private var visibleRows: Double {
@@ -264,7 +272,7 @@ final class HexGridNSView: NSView {
 
     private func clampScroll() {
         scrollRow = min(max(0, scrollRow), maxScroll)
-        let content = padding.width * 2 + CGFloat(geometry.totalColumns) * charWidth
+        let content = padding.width * 2 + CGFloat(geometry.totalColumns) * charWidth + (pairedSource == nil ? 0 : pairStart)
         panX = min(max(0, panX), max(0, content - rowsWidth))
     }
 
@@ -313,7 +321,7 @@ final class HexGridNSView: NSView {
         // a translucent selection would punch through to nothing.
         style.background.setFill()
         NSBezierPath(rect: bounds).fill()
-        guard let buffer, buffer.length > 0 else { return }
+        guard let buffer, gridLength > 0 else { return }
 
         NSGraphicsContext.saveGraphicsState()
         defer { NSGraphicsContext.restoreGraphicsState() }
@@ -321,7 +329,7 @@ final class HexGridNSView: NSView {
         NSBezierPath(rect: NSRect(x: 0, y: 0, width: rowsWidth, height: bounds.height)).addClip()
 
         let g = geometry
-        let rows = g.rowCount(forLength: buffer.length)
+        let rows = rowCount
         let perRow = Int64(g.bytesPerRow)
         let firstRow = Int64(scrollRow)
         let lastRow = min(rows - 1, firstRow + Int64(ceil(visibleRows)) + 1)
@@ -329,10 +337,16 @@ final class HexGridNSView: NSView {
 
         // One read for everything in sight.
         let windowStart = firstRow * perRow
-        let data = buffer.read(windowStart..<min(buffer.length, (lastRow + 1) * perRow))
+        let windowEnd = min(gridLength, (lastRow + 1) * perRow)
+        let data = buffer.read(windowStart..<windowEnd)
+        let pairedData = pairedSource?.read(windowStart..<windowEnd)
         let focused = window?.firstResponder === self
         let cellWidth = CGFloat(g.radix.cellWidth) * charWidth
-        let windowEnd = min(buffer.length, (lastRow + 1) * perRow)
+        if pairedData != nil {
+            style.dimText.withAlphaComponent(0.35).setFill()
+            NSBezierPath(rect: NSRect(x: x(0) + pairStart - padding.width, y: 0,
+                                     width: 1, height: bounds.height)).fill()
+        }
         let marksInSight = marks.filter { $0.range.lowerBound < windowEnd && $0.range.upperBound > windowStart }
 
         for row in firstRow...lastRow {
@@ -372,29 +386,19 @@ final class HexGridNSView: NSView {
                 }
             }
 
-            let text = g.rowText(offset: rowOffset, bytes: bytes, expected: expected)
-            let attributed = NSMutableAttributedString(
-                string: text,
-                attributes: [.font: HexGridNSView.font, .foregroundColor: style.text])
-            attributed.addAttribute(.foregroundColor, value: style.dimText,
-                                    range: NSRange(location: 0, length: g.offsetDigits))
-            for (index, byte) in bytes.enumerated() {
-                if byte == 0 {
-                    attributed.addAttribute(.foregroundColor, value: style.dimText,
-                                            range: NSRange(location: g.cellColumn(index), length: g.radix.cellWidth))
-                }
-                if g.showsText, !HexGeometry.isPrintable(byte) {
-                    attributed.addAttribute(.foregroundColor, value: style.dimText,
-                                            range: NSRange(location: g.textColumn(index), length: 1))
-                }
+            if let pairedData, let pairedSource {
+                let rightCount = g.bytesInRow(row, length: pairedSource.count)
+                let rightEnd = min(from + rightCount, pairedData.count)
+                let right = from < rightEnd ? Array(pairedData[from..<rightEnd]) : []
+                let count = max(expected, rightCount)
+                drawRow(g, offset: rowOffset, bytes: bytes, expected: expected, shown: count,
+                        pairedBytes: right, pairedCount: rightCount, at: NSPoint(x: x(0), y: y + 1), style: style)
+                drawRow(g, offset: rowOffset, bytes: right, expected: rightCount, shown: count,
+                        pairedBytes: bytes, pairedCount: expected, at: NSPoint(x: x(0) + pairStart, y: y + 1), style: style)
+            } else {
+                drawRow(g, offset: rowOffset, bytes: bytes, expected: expected, shown: expected,
+                        pairedBytes: [], pairedCount: 0, at: NSPoint(x: x(0), y: y + 1), style: style)
             }
-            if bytes.count < expected {
-                for index in bytes.count..<expected {
-                    attributed.addAttribute(.foregroundColor, value: style.missing,
-                                            range: NSRange(location: g.cellColumn(index), length: g.radix.cellWidth))
-                }
-            }
-            attributed.draw(at: NSPoint(x: x(0), y: y + 1))
 
             // The byte the cursor is on, outlined in both columns.
             if let selection, selection.head / perRow == row {
@@ -426,6 +430,38 @@ final class HexGridNSView: NSView {
         }
     }
 
+    private func drawRow(_ g: HexGeometry, offset: Int64, bytes: [UInt8], expected: Int, shown: Int,
+                         pairedBytes: [UInt8], pairedCount: Int, at point: NSPoint, style: HexGridStyle) {
+        let text = g.rowText(offset: offset, bytes: bytes, expected: shown)
+        let row = NSMutableAttributedString(string: text, attributes: [
+            .font: Self.font, .foregroundColor: style.text
+        ])
+        row.addAttribute(.foregroundColor, value: style.dimText, range: NSRange(location: 0, length: g.offsetDigits))
+        for i in 0..<shown {
+            let cell = NSRange(location: g.cellColumn(i), length: g.radix.cellWidth)
+            let color: NSColor
+            if i >= expected {
+                row.replaceCharacters(in: cell, with: String(repeating: "-", count: g.radix.cellWidth))
+                if g.showsText { row.replaceCharacters(in: NSRange(location: g.textColumn(i), length: 1), with: "-") }
+                color = .systemOrange
+            } else if i >= bytes.count {
+                color = style.missing
+            } else if pairedSource != nil, i >= pairedCount {
+                color = .systemOrange
+            } else if i < pairedBytes.count, bytes[i] != pairedBytes[i] {
+                color = .systemRed
+            } else {
+                color = bytes[i] == 0 ? style.dimText : style.text
+            }
+            row.addAttribute(.foregroundColor, value: color, range: cell)
+            if g.showsText, i < bytes.count, !HexGeometry.isPrintable(bytes[i]) {
+                row.addAttribute(.foregroundColor, value: style.dimText,
+                                 range: NSRange(location: g.textColumn(i), length: 1))
+            }
+        }
+        row.draw(at: point)
+    }
+
     // MARK: Mouse
 
     /// The byte a point in the view is on: the row it is in, and the column's byte.
@@ -433,7 +469,7 @@ final class HexGridNSView: NSView {
     private func byteOffset(at point: NSPoint) -> Int64? {
         guard length > 0 else { return nil }
         let g = geometry
-        let rows = g.rowCount(forLength: length)
+        let rows = rowCount
         let rowPosition = scrollRow + Double((point.y - padding.height) / lineHeight)
         let row = min(max(Int64(rowPosition.rounded(.down)), 0), rows - 1)
         let column = Int(((point.x - padding.width + panX) / charWidth).rounded(.down))
@@ -443,10 +479,14 @@ final class HexGridNSView: NSView {
         case .offset: index = 0
         case .none: index = column >= g.cellsEnd ? g.bytesPerRow - 1 : 0
         }
-        return min(row * Int64(g.bytesPerRow) + Int64(index), length - 1)
+        let offset = row * Int64(g.bytesPerRow) + Int64(index)
+        if pairedSource != nil, offset >= length { return nil }
+        return min(offset, length - 1)
     }
 
     override func mouseDown(with event: NSEvent) {
+        let point = convert(event.locationInWindow, from: nil)
+        if pairedSource != nil, point.x >= x(0) + pairStart - padding.width { return }
         window?.makeFirstResponder(self)
         // Typing goes to the column that was clicked: the text, or the cells.
         if case .text = geometry.hit(column: Int(((convert(event.locationInWindow, from: nil).x - padding.width + panX) / charWidth).rounded(.down))) {
@@ -455,7 +495,6 @@ final class HexGridNSView: NSView {
             typesInText = false
         }
         needsDisplay = true
-        let point = convert(event.locationInWindow, from: nil)
         guard let target = byteOffset(at: point) else { return }
         let anchor = event.modifierFlags.contains(.shift) ? (selection?.anchor ?? target) : target
         dragAnchor = anchor

@@ -9,8 +9,21 @@ final class WorkbenchModel: ObservableObject {
     nonisolated static let sample = "ls -lth | head -3"
 
     @Published var text: String {
-        didSet { if text != oldValue { refresh() } }
+        didSet {
+            guard text != oldValue else { return }
+            let previous = oldValue
+            draftUndo.registerUndo(withTarget: self) { model in model.text = previous }
+            refresh()
+        }
     }
+    let draftUndo = UndoManager()
+    @Published var section = StudioSection.reference
+    @Published var inspectorMode = StudioWorkbenchMode.build
+    @Published var buildMode = StudioWorkbenchMode.build
+    @Published var lessonAnswers: [StudioLesson: String] = [:]
+    @Published var editorFocus: StudioEditorFocus?
+    @Published var editorFocusRequest = 0
+    var priorArrangement: DockArrangement = .tiled
     @Published private(set) var explanation: CommandExplainer.Explanation
     @Published private(set) var pipelines: [CommandSimulator.Pipeline]
     /// The line as structured data, read from the same explanation.
@@ -19,6 +32,8 @@ final class WorkbenchModel: ObservableObject {
     @Published var expanded = false
     /// The blueprint row under the pointer, to light up its words in the command.
     @Published var hotRow: String?
+    /// The token selected in Build or Explain, until the draft changes.
+    @Published var selectedTokenRange: Range<Int>?
     /// The `{{placeholder}}` being filled in, by position.
     @Published var fillIndex: Int?
 
@@ -34,6 +49,7 @@ final class WorkbenchModel: ObservableObject {
         self.explanation = e
         self.draft = CommandDraft(e)
         self.pipelines = CommandSimulator.simulate(e)
+        draftUndo.levelsOfUndo = 100
     }
 
     private func refresh() {
@@ -41,6 +57,11 @@ final class WorkbenchModel: ObservableObject {
         explanation = e
         draft = CommandDraft(e)
         pipelines = CommandSimulator.simulate(e)
+        if case .argument(let id) = editorFocus {
+            selectedTokenRange = forms.lazy.flatMap(\.arguments).first { $0.id == id }?.argumentRange
+        } else {
+            selectedTokenRange = nil
+        }
         if let i = fillIndex, i >= e.placeholders.count { fillIndex = nil }
     }
 
@@ -193,6 +214,8 @@ final class WorkbenchModel: ObservableObject {
     }
 }
 
+enum StudioWorkbenchMode: Hashable { case build, explain, preview }
+
 struct WorkbenchDock: View {
     @ObservedObject var model: WorkbenchModel
     let theme: Theme
@@ -202,11 +225,10 @@ struct WorkbenchDock: View {
     let showsBlueprint: Bool
     /// False while the panel is still sliding in: the panes' room is kept, but left empty.
     let settled: Bool
+    let standaloneBuild: Bool
     let onInsert: (String) -> Void
 
-    private enum Mode: Hashable { case build, explain, preview }
-
-    @State private var mode = Mode.build
+    private typealias Mode = StudioWorkbenchMode
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage(WorkbenchModel.collapsedKey) private var collapsed = false
     @AppStorage("cheatsheet.workbench.height") private var height = 380.0
@@ -216,46 +238,54 @@ struct WorkbenchDock: View {
     private var x: CommandExplainer.Explanation { model.explanation }
 
     private var sideBySide: Bool { width >= 720 }
+    private var fillsPage: Bool { standaloneBuild || model.expanded }
+    private var isCollapsed: Bool { !standaloneBuild && collapsed }
 
     /// The modes on offer where only one pane fits, or where Explain has no column.
     private var modes: [(value: Mode, label: String)] {
         var out: [(value: Mode, label: String)] = [(.build, "Build")]
-        if !showsBlueprint { out.append((.explain, "Explain")) }
+        if !showsBlueprint, !standaloneBuild { out.append((.explain, "Explain")) }
         if !sideBySide { out.append((.preview, "Preview")) }
         return out
     }
 
     /// The pane the picker is on; a mode no longer on offer falls back to Build.
-    private var shown: Mode { modes.contains { $0.value == mode } ? mode : .build }
+    private var shown: Mode {
+        let selected = standaloneBuild ? model.buildMode : model.inspectorMode
+        return modes.contains { $0.value == selected } ? selected : .build
+    }
 
     private var picker: some View {
         StudioSegments(title: "Workbench view", options: modes,
-                       selection: Binding(get: { shown }, set: { mode = $0 }), theme: theme)
+                       selection: Binding(get: { shown }, set: { newMode in
+                           if standaloneBuild { model.buildMode = newMode } else { model.inspectorMode = newMode }
+                       }), theme: theme)
     }
 
     private var headerHeight: CGFloat { showsBlueprint && sideBySide ? 14 : 24 }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if !model.expanded { grip }
-            StudioCommandBar(model: model, theme: theme, collapsed: $collapsed, narrow: width < 560, onInsert: onInsert)
-                .padding(.top, model.expanded ? 8 : 0)
+            if !fillsPage { grip }
+            StudioCommandBar(model: model, theme: theme, collapsed: $collapsed, narrow: width < 560,
+                             showsLayoutControls: !standaloneBuild, onInsert: onInsert)
+                .padding(.top, fillsPage ? 8 : 0)
                 .focusSection()
-            if !collapsed {
+            if !isCollapsed {
                 fills
                 FadedDivider()
                 ZStack(alignment: .topLeading) {
                     if settled { panes } else { Color.clear }
                 }
-                    .frame(height: model.expanded ? nil : CGFloat(height))
-                    .frame(maxHeight: model.expanded ? .infinity : nil)
+                    .frame(height: fillsPage ? nil : CGFloat(height))
+                    .frame(maxHeight: fillsPage ? .infinity : nil)
             }
         }
         .buttonStyle(StudioButtonStyle(theme: theme))
         .background(theme.sidebar)
         .environment(\.studioCompact, !sideBySide)
         // Escape gives the page back.
-        .onExitCommand { model.expanded = false }
+        .onExitCommand(perform: standaloneBuild ? nil : { model.expanded = false })
     }
 
     @ViewBuilder
@@ -288,7 +318,16 @@ struct WorkbenchDock: View {
     }
 
     private var buildPane: some View {
-        ScrollView { CommandBuilder(model: model, theme: theme, accent: accent).padding(16).frame(maxWidth: .infinity, alignment: .leading) }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 10) {
+                if standaloneBuild, !model.text.isEmpty {
+                    CommandTokenLine(model: model, theme: theme, accent: accent)
+                }
+                CommandBuilder(model: model, theme: theme, accent: accent)
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
     }
 
     private var explainPane: some View {
@@ -389,7 +428,7 @@ struct WorkbenchDock: View {
     // The two headers stay put while their panes scroll.
     private var builderHeader: some View {
         HStack(spacing: 8) {
-            if showsBlueprint {
+            if showsBlueprint || standaloneBuild {
                 Text("VISUAL COMMAND BUILDER").font(.system(size: 10, weight: .semibold)).tracking(0.6)
                     .foregroundStyle(theme.textSecondary).lineLimit(1)
                     .accessibilityAddTraits(.isHeader)
@@ -435,6 +474,7 @@ struct WorkbenchDock: View {
 
     private var preview: some View {
         VStack(alignment: .leading, spacing: 10) {
+            if !x.stages.isEmpty { StudioStreams(explanation: x, theme: theme) }
             if let lens = x.lens {
                 lensView(lens)
                 // The diagram says what the mode means; the trees say which files get it.
@@ -718,6 +758,7 @@ struct WorkbenchDock: View {
 /// The Blueprint: the command taken apart, one piece to a row, in the Command Center's right-hand column.
 /// A flag's row ends in an X that takes the flag out of the command.
 struct BlueprintPanel: View {
+    @Environment(\.studioDepth) private var depth
     @ObservedObject var model: WorkbenchModel
     let theme: Theme
     let accent: Color
@@ -744,13 +785,18 @@ struct BlueprintPanel: View {
             } else {
                 Text(x.sentence).font(.system(size: 14)).foregroundStyle(theme.textPrimary).fixedSize(horizontal: false, vertical: true)
             }
-            if let p = x.pattern { Text(p).font(.system(size: 12)).foregroundStyle(accent) }
-            StudioRiskBanner(model: model, theme: theme)
-            let stages = visibleStages
-            ForEach(Array(stages.enumerated()), id: \.offset) { k, st in
-                if k > 0 { pipeCaption(before: st.index, step: k) }
-                stageCard(st, number: stages.count > 1 ? k + 1 : nil)
+            if depth != .concise, let p = x.pattern {
+                Text(p).font(.system(size: 12)).foregroundStyle(accent)
             }
+            StudioRiskBanner(model: model, theme: theme)
+            if depth != .concise {
+                let stages = visibleStages
+                ForEach(Array(stages.enumerated()), id: \.offset) { k, st in
+                    if k > 0 { pipeCaption(before: st.index, step: k) }
+                    stageCard(st, number: stages.count > 1 ? k + 1 : nil)
+                }
+            }
+            if depth == .detailed { StudioStreams(explanation: x, theme: theme) }
             StudioChecks(model: model, theme: theme)
             // Warnings are in the checks and risks in the banner; what is left is worth knowing.
             let remarks = x.notes.filter { $0.level == .info && $0.risk == .normal }

@@ -56,6 +56,45 @@ enum CommandSimulator {
         var redirect: (op: String, file: String)?
     }
 
+    /// The first Studio lesson, graded against the same fixture the simulator reads.
+    static func checkLogLesson(_ text: String) -> (passed: Bool, feedback: String, output: [String]) {
+        let command = CommandExplainer.explain(text)
+        guard command.stages.count == 1, command.links.isEmpty,
+              let stage = command.stages.first, stage.command == "grep", stage.redirects.isEmpty,
+              stage.positional.last?.value == "server.log",
+              !command.issues.contains(where: { $0.level == .danger }) else {
+            return (false, "Use grep to select the ERROR lines from server.log.", [])
+        }
+        guard let result = simulate(command).first?.stages.first, result.status == .ok,
+              result.sample == nil, result.unshown.isEmpty, result.err.isEmpty else {
+            return (false, "Try an option and pattern supported by the preview.", [])
+        }
+        let expected = log.components(separatedBy: "\n").filter { $0.split(separator: " ").dropFirst(2).first == "ERROR" }
+        let passed = result.out == expected
+        return (passed, passed ? "Correct. Only the ERROR lines are shown." : "The output should contain every ERROR line and only those lines.", result.out)
+    }
+
+    static let findCountExample = "find . -type f -name '*.txt' | wc -l"
+    static let findCountCaveat = "wc -l counts newline characters. A filename containing a newline can add to the count."
+
+    static func checkFindCountLesson(_ text: String) -> (passed: Bool, feedback: String, output: [String]) {
+        let command = CommandExplainer.explain(text)
+        let failure = (false, "Pipe newline-delimited .txt file paths from find into wc -l.", [String]())
+        guard command.stages.count == 2, command.links.map(\.op) == ["|"],
+              let find = command.stages.first, let wc = command.stages.last,
+              find.command == "find", wc.command == "wc", find.has("-type"),
+              find.value("-type") == "f", find.value("-name") == "*.txt",
+              !find.has("-print0", "-delete"), wc.has("-l"), wc.positional.isEmpty,
+              command.stages.allSatisfy({ $0.redirects.isEmpty && $0.prefixes.isEmpty && $0.unknown.isEmpty }),
+              !command.issues.contains(where: { $0.level == .danger }),
+              let steps = simulate(command).first?.stages, steps.count == 2,
+              steps.allSatisfy({ $0.status == .ok && $0.sample == nil && $0.unshown.isEmpty && $0.err.isEmpty }),
+              let result = steps.last else { return failure }
+        let fixture = simulate(CommandExplainer.explain(findCountExample)).first?.stages
+        let matches = steps.first?.out == fixture?.first?.out && result.out == fixture?.last?.out
+        return (matches, matches ? "Correct. The count matches the sample folder." : failure.1, result.out)
+    }
+
     /// Runs each pipeline of the line over the made-up folder.
     static func simulate(_ explanation: CommandExplainer.Explanation) -> [Pipeline] {
         var groups: [(stages: [CommandExplainer.Stage], link: String?)] = []
