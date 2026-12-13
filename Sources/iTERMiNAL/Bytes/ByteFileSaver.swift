@@ -19,6 +19,7 @@ enum ByteFileSaver {
         case notEnoughSpace(needed: Int64, available: Int64)
         /// There would be nothing left. The panel does not open empty files, so it will not make one.
         case wouldBeEmpty
+        case captureReadOnly(String)
         /// A system call failed; the words for it.
         case cannotWrite(String)
         /// What was written is not the length of what was meant to be written. Nothing was swapped in.
@@ -79,11 +80,25 @@ enum ByteFileSaver {
     /// - Parameters:
     ///   - keepsBackup: leaves the file as it was beside the new one, as `name.bak`, replacing an earlier backup.
     ///   - chunk: how much is written at a time.
+    /// Use container magic rather than filename or structural validity. A
+    /// malformed capture is still protected from editing.
+    static func captureWriteRefusal(_ source: ByteSource) -> String? {
+        let length = min(source.count, 4)
+        let head = source.read(0..<length)
+        guard head.count == length else { return "The file header could not be read for write protection." }
+        if PcapParser.matches(head: head, length: source.count) ||
+            PcapNGParser.matches(head: head, length: source.count) {
+            return "Imported packet captures are read-only."
+        }
+        return nil
+    }
+
     @discardableResult
     static func save(_ buffer: ByteEditBuffer, over source: FileByteSource, keepsBackup: Bool, chunk: Int = 1 << 20,
                      freeSpace: FreeSpace = ByteFileSaver.freeSpace(inFolder:)) throws -> Method {
         let state = source.staleness()
         guard state == .unchanged else { throw Failure.changedOnDisk(state) }
+        if let reason = captureWriteRefusal(source) { throw Failure.captureReadOnly(reason) }
         guard buffer.length > 0 else { throw Failure.wouldBeEmpty }
 
         // Through a link to the file it names, so that the link is kept and the file is the one written.
@@ -214,6 +229,8 @@ enum ByteFileSaver {
             }
         case .notEnoughSpace(let needed, let available):
             return "There is not room to save \(name): it needs \(FieldText.bytes(needed)) and \(FieldText.bytes(max(0, available))) are free."
+        case .captureReadOnly(let reason):
+            return reason
         case .wouldBeEmpty:
             return "That would leave \(name) with no bytes, so it was not saved."
         case .cannotWrite(let why):

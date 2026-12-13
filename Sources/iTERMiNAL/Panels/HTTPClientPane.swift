@@ -67,6 +67,17 @@ final class HTTPClientModel: ObservableObject, Identifiable {
 
     @Published private(set) var isSending = false
     @Published private(set) var lastResponse: HTTPResponseSummary?
+    @Published private(set) var responseComparison = HTTPResponseComparison()
+
+    func setComparisonResponse(_ side: HTTPResponseComparison.Side, useLast: Bool) {
+        if useLast {
+            guard let lastResponse, !isSending else { return }
+            responseComparison.set(lastResponse, at: side)
+        } else {
+            responseComparison.set(nil, at: side)
+        }
+    }
+
     /// `lastResponse`'s body, decoded and pretty-printed once when it arrives.
     /// Formatting inside the response view's body re-parsed up to a 10 MB
     /// JSON document on every redraw — and every keystroke in the URL or body
@@ -683,6 +694,7 @@ struct HTTPClientPaneView: View {
     @State private var customMethodText = ""
     @State private var savingToCollection = false
     @State private var editingEnvironments = false
+    @State private var comparingResponses = false
 
     /// Under this the history is left out unless it was asked for: at the
     /// right-hand panel's narrowest it would take most of the room the request has.
@@ -734,6 +746,9 @@ struct HTTPClientPaneView: View {
             }
         }
         .background(theme.background)
+        .sheet(isPresented: $comparingResponses) {
+            HTTPResponseComparisonView(model: model)
+        }
         .sheet(isPresented: $savingToCollection) {
             HTTPSaveToCollectionSheet(model: model)
         }
@@ -877,6 +892,7 @@ struct HTTPClientPaneView: View {
                     Button("Edit Environments…") { editingEnvironments = true }
                 }
                 Divider()
+                Button("Compare Responses…") { comparingResponses = true }
                 Button("Map This Site", action: mapSite)
                 Button("Copy as cURL") { copyAsCURL(filledIn: false) }
                 Button("Copy as cURL, Variables Filled In") { copyAsCURL(filledIn: true) }

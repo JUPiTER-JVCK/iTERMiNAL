@@ -393,43 +393,53 @@ enum DNSRecord: Equatable {
 /// with the response in memory, never written: it says nothing a person needs
 /// after a relaunch.
 struct ConnectionDetails: Equatable {
-    /// Where the time went, in seconds. A part that did not happen — a reused
-    /// connection, a name already in the cache — is nil, not zero.
-    struct Timing: Equatable {
-        var dns: TimeInterval?
-        var connect: TimeInterval?
-        var tls: TimeInterval?
-        var request: TimeInterval?
-        /// From the request sent to the first byte back.
-        var waiting: TimeInterval?
-        var download: TimeInterval?
+    enum Phase: String, CaseIterable {
+        case dns = "DNS"
+        case connect = "Connect"
+        case tls = "TLS"
+        case request = "Request"
+        case waiting = "Waiting"
+        case download = "Download"
+    }
 
-        var total: TimeInterval {
-            [dns, connect, tls, request, waiting, download].compactMap { $0 }.reduce(0, +)
+    struct Timing: Equatable {
+        struct Interval: Equatable {
+            let start: TimeInterval
+            let end: TimeInterval
+            var duration: TimeInterval { end - start }
         }
 
-        /// From the moments `URLSessionTaskTransactionMetrics` records.
+        var intervals: [Phase: Interval] = [:]
+        var dns: TimeInterval? { intervals[.dns]?.duration }
+        var connect: TimeInterval? { intervals[.connect]?.duration }
+        var tls: TimeInterval? { intervals[.tls]?.duration }
+        var request: TimeInterval? { intervals[.request]?.duration }
+        var waiting: TimeInterval? { intervals[.waiting]?.duration }
+        var download: TimeInterval? { intervals[.download]?.duration }
+
         static func from(
-            fetchStart: Date?, dnsStart: Date?, dnsEnd: Date?, connectStart: Date?, connectEnd: Date?,
+            origin: Date, dnsStart: Date?, dnsEnd: Date?, connectStart: Date?, connectEnd: Date?,
             secureStart: Date?, secureEnd: Date?, requestStart: Date?, requestEnd: Date?,
             responseStart: Date?, responseEnd: Date?
         ) -> Timing {
-            func span(_ a: Date?, _ b: Date?) -> TimeInterval? {
-                guard let a, let b, b >= a else { return nil }
-                return b.timeIntervalSince(a)
+            let phases: [(Phase, Date?, Date?)] = [
+                (.dns, dnsStart, dnsEnd), (.connect, connectStart, secureStart ?? connectEnd),
+                (.tls, secureStart, secureEnd), (.request, requestStart, requestEnd),
+                (.waiting, requestEnd, responseStart), (.download, responseStart, responseEnd)
+            ]
+            var intervals: [Phase: Interval] = [:]
+            for (phase, start, end) in phases {
+                guard let start, let end, start >= origin, end >= start else { continue }
+                intervals[phase] = Interval(start: start.timeIntervalSince(origin), end: end.timeIntervalSince(origin))
             }
-            // Connecting includes the TLS handshake in these numbers; the
-            // handshake is shown on its own, so it comes out of connecting.
-            let connect = span(connectStart, secureStart ?? connectEnd)
-            return Timing(
-                dns: span(dnsStart, dnsEnd),
-                connect: connect,
-                tls: span(secureStart, secureEnd),
-                request: span(requestStart, requestEnd),
-                waiting: span(requestEnd ?? requestStart, responseStart),
-                download: span(responseStart, responseEnd)
-            )
+            return Timing(intervals: intervals)
         }
+    }
+
+    /// All transaction intervals use this task's start as their common origin.
+    var measuredTaskDuration: TimeInterval?
+    var waterfallDuration: TimeInterval {
+        max(measuredTaskDuration ?? 0, hops.flatMap { $0.timing.intervals.values }.map(\.end).max() ?? 0)
     }
 
     struct Hop: Equatable {

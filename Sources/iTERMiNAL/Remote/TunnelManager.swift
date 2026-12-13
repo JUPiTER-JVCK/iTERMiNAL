@@ -35,6 +35,18 @@ final class TunnelManager: ObservableObject {
 
     /// The `ssh -N` behind each tunnel that has one. Main-thread only.
     private var processes: [UUID: Process] = [:]
+    private struct Target: Hashable {
+        let connection: UUID
+        let host: String
+        let port: Int
+    }
+
+    private struct Opening {
+        let launch: TunnelLaunch
+        var completions: [(Result<Tunnel, PortToolError>) -> Void]
+    }
+
+    private var opening: [Target: Opening] = [:]
     /// What it takes to cancel a tunnel that rides a shared connection.
     private var shares: [UUID: (connection: SSHConnection, socket: String)] = [:]
 
@@ -83,28 +95,60 @@ final class TunnelManager: ObservableObject {
             completion(.failure(PortToolError("This host connects with a custom command, so there is no ssh to forward through.")))
             return
         }
+        let target = Target(connection: connection.id, host: targetHost, port: targetPort)
+        if opening[target] != nil {
+            opening[target]?.completions.append(completion)
+            return
+        }
+        let launch = TunnelLaunch()
+        opening[target] = Opening(launch: launch, completions: [completion])
         queue.async { [weak self] in
             guard let self else { return }
-            let result = self.start(connection: connection, targetHost: targetHost, targetPort: targetPort)
+            let result = self.start(connection: connection, targetHost: targetHost, targetPort: targetPort, launch: launch)
             DispatchQueue.main.async {
+                guard let pending = self.opening[target], pending.launch === launch else {
+                    launch.cancel()
+                    if case .success(let started) = result, let socket = started.socket {
+                        self.cancelShare(started.tunnel, connection: connection, socket: socket)
+                    }
+                    return
+                }
+                self.opening[target] = nil
+                let finished: Result<Tunnel, PortToolError>
                 switch result {
                 case .success(let started):
-                    self.tunnels.append(started.tunnel)
-                    if let process = started.process {
-                        self.processes[started.tunnel.id] = process
-                        process.terminationHandler = { [weak self] _ in
-                            DispatchQueue.main.async { self?.forget(started.tunnel.id) }
+                    if let process = started.process, !process.isRunning {
+                        finished = .failure(PortToolError("The SSH tunnel ended before it could be opened."))
+                    } else if let socket = started.socket, !SSHControlSocket.isLive(socket) {
+                        finished = .failure(PortToolError("The shared SSH sign-in ended before the tunnel opened."))
+                    } else {
+                        if let process = started.process {
+                            self.processes[started.tunnel.id] = process
+                            process.terminationHandler = { [weak self] _ in
+                                DispatchQueue.main.async { self?.ended(started.tunnel.id) }
+                            }
                         }
-                        // It may have ended between starting and being recorded.
-                        if !process.isRunning { self.forget(started.tunnel.id) }
+                        if let socket = started.socket {
+                            self.shares[started.tunnel.id] = (connection, socket)
+                        }
+                        self.tunnels.append(started.tunnel)
+                        if let process = started.process, !process.isRunning {
+                            self.forget(started.tunnel.id)
+                            finished = .failure(PortToolError("The SSH tunnel ended before it could be opened."))
+                        } else {
+                            finished = .success(started.tunnel)
+                        }
                     }
-                    if let socket = started.socket {
-                        self.shares[started.tunnel.id] = (connection, socket)
-                    }
-                    completion(.success(started.tunnel))
                 case .failure(let error):
-                    completion(.failure(error))
+                    finished = .failure(error)
                 }
+                let healthy: Bool
+                switch finished {
+                case .success: healthy = true
+                case .failure: healthy = false
+                }
+                NetworkHealth.shared.onDemand(connection.id, host: targetHost, port: targetPort, healthy: healthy)
+                for complete in pending.completions { complete(finished) }
             }
         }
     }
@@ -119,8 +163,10 @@ final class TunnelManager: ObservableObject {
     private func start(
         connection: SSHConnection,
         targetHost: String,
-        targetPort: Int
+        targetPort: Int,
+        launch: TunnelLaunch
     ) -> Result<Started, PortToolError> {
+        guard !launch.isCancelled else { return .failure(PortToolError("Tunnel opening was cancelled.")) }
         guard let ssh = SessionLaunch.resolveExecutable("ssh") else {
             return .failure(PortToolError("Couldn't find ssh on this Mac."))
         }
@@ -178,7 +224,7 @@ final class TunnelManager: ObservableObject {
             }
         }
         do {
-            try process.run()
+            try launch.run(process)
         } catch {
             errorPipe.fileHandleForReading.readabilityHandler = nil
             return .failure(PortToolError("Couldn't start ssh."))
@@ -187,7 +233,7 @@ final class TunnelManager: ObservableObject {
         // Ready when something answers on the local port; failed when ssh
         // exits first, which `ExitOnForwardFailure` makes it do on any trouble.
         let deadline = Date().addingTimeInterval(20)
-        while Date() < deadline {
+        while Date() < deadline, !launch.isCancelled {
             if !process.isRunning {
                 errorPipe.fileHandleForReading.readabilityHandler = nil
                 let text = captured.value
@@ -204,7 +250,7 @@ final class TunnelManager: ObservableObject {
             }
             Thread.sleep(forTimeInterval: 0.25)
         }
-        process.terminate()
+        launch.cancel()
         errorPipe.fileHandleForReading.readabilityHandler = nil
         return .failure(PortToolError("\(connection.host) didn't answer in time."))
     }
@@ -215,24 +261,40 @@ final class TunnelManager: ObservableObject {
         if let process = processes[id], process.isRunning {
             process.terminate()
         }
-        if let share = shares[id], let tunnel = tunnels.first(where: { $0.id == id }),
-           let ssh = SessionLaunch.resolveExecutable("ssh") {
-            let arguments = TunnelPlan.controlArguments(
-                operation: "cancel",
-                for: share.connection,
-                sharedSocket: share.socket,
-                localPort: tunnel.localPort,
-                targetHost: tunnel.targetHost,
-                targetPort: tunnel.targetPort
-            )
-            // Best effort: the connection may be gone already, which cancels it.
-            queue.async { _ = ProcessRunner.run(ssh, arguments, timeout: 10) }
+        if let share = shares[id], let tunnel = tunnels.first(where: { $0.id == id }) {
+            cancelShare(tunnel, connection: share.connection, socket: share.socket)
         }
         forget(id)
     }
 
+    private func cancelShare(_ tunnel: Tunnel, connection: SSHConnection, socket: String) {
+        guard let ssh = SessionLaunch.resolveExecutable("ssh") else { return }
+        let arguments = TunnelPlan.controlArguments(
+            operation: "cancel", for: connection, sharedSocket: socket,
+            localPort: tunnel.localPort, targetHost: tunnel.targetHost, targetPort: tunnel.targetPort)
+        queue.async { _ = ProcessRunner.run(ssh, arguments, timeout: 10) }
+    }
+
     func closeAll() {
+        let pending = Array(opening.values)
+        opening.removeAll()
+        for request in pending {
+            request.launch.cancel()
+            for complete in request.completions { complete(.failure(PortToolError("Tunnel opening was cancelled."))) }
+        }
         for id in tunnels.map(\.id) { close(id) }
+    }
+
+    /// Called when an app-owned terminal process ends. The local control socket
+    /// provides the evidence that its shared forwards have disappeared.
+    func reapClosedSharedTunnels() {
+        for (id, share) in shares where !SSHControlSocket.isLive(share.socket) { ended(id) }
+    }
+
+    private func ended(_ id: UUID) {
+        guard let tunnel = tunnels.first(where: { $0.id == id }) else { return }
+        forget(id)
+        NetworkHealth.shared.onDemand(tunnel.connectionID, host: tunnel.targetHost, port: tunnel.targetPort, healthy: false)
     }
 
     private func forget(_ id: UUID) {

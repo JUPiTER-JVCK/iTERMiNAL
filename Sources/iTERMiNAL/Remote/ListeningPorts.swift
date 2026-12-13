@@ -236,6 +236,24 @@ struct ListeningPort: Identifiable, Hashable {
 /// anywhere — so it is only ever used to describe a port, never to decide what
 /// is on it, and the owning program's name wins where there is one.
 enum PortCatalog {
+    struct Entry: Identifiable {
+        let port: Int
+        let service: PortService
+        var id: Int { port }
+    }
+
+    static func reference(matching query: String) -> [Entry] {
+        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        return table.keys.sorted().compactMap { port in
+            guard let service = table[port] else { return nil }
+            if term.isEmpty || String(port).contains(term) ||
+                service.name.localizedCaseInsensitiveContains(term) || service.summary.localizedCaseInsensitiveContains(term) {
+                return Entry(port: port, service: service)
+            }
+            return nil
+        }
+    }
+
     static func service(for port: Int, process: String?) -> PortService? {
         if let name = process?.lowercased() {
             for (needle, hinted) in processHints where name.contains(needle) {

@@ -87,6 +87,17 @@ final class AttentionNotifier {
         }
     }
 
+    func notifyNetworkHealth(id: String, title: String, body: String) {
+        center.getNotificationSettings { settings in
+            guard settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional else { return }
+            let content = UNMutableNotificationContent()
+            content.title = title
+            content.body = body
+            let request = UNNotificationRequest(identifier: "network-health-\(id)", content: content, trigger: nil)
+            self.center.add(request, withCompletionHandler: nil)
+        }
+    }
+
     private static func notificationTitle(
         _ attention: TerminalAttention,
         session: TerminalSession

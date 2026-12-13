@@ -41,6 +41,15 @@ struct ConnectionTabView: View {
     private func hops(_ connection: ConnectionDetails, theme: Theme) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             ConnectionSectionTitle(text: connection.hops.count == 1 ? "Connection" : "Connection, \(connection.hops.count) hops")
+            if connection.waterfallDuration > 0 {
+                HStack {
+                    Text("0 ms")
+                    Spacer()
+                    Text("\(Int((connection.waterfallDuration * 1000).rounded())) ms")
+                }
+                .font(.caption.monospacedDigit())
+                .foregroundStyle(theme.textSecondary)
+            }
             ForEach(Array(connection.hops.enumerated()), id: \.offset) { index, hop in
                 VStack(alignment: .leading, spacing: 4) {
                     if connection.hops.count > 1 {
@@ -59,7 +68,7 @@ struct ConnectionTabView: View {
                         let kind = HostLookup.classify(address).map { " · \($0.kind.label)" } ?? ""
                         ConnectionFactRow(label: "Address", value: "\(address)\(hop.remotePort.map { " port \($0)" } ?? "")\(kind)")
                     }
-                    TimingBar(timing: hop.timing, theme: theme)
+                    TimingBar(timing: hop.timing, axis: connection.waterfallDuration, theme: theme)
                 }
             }
         }
@@ -100,38 +109,41 @@ struct ConnectionTabView: View {
 /// download. A part that did not happen is left out, and named as skipped.
 private struct TimingBar: View {
     let timing: ConnectionDetails.Timing
+    let axis: TimeInterval
     let theme: Theme
 
-    private var parts: [(String, TimeInterval?, Color)] {
-        [("DNS", timing.dns, .teal), ("Connect", timing.connect, .blue), ("TLS", timing.tls, .purple),
-         ("Request", timing.request, .gray), ("Waiting", timing.waiting, .orange), ("Download", timing.download, .green)]
-    }
+    private static let colors: [Color] = [.teal, .blue, .purple, .gray, .orange, .green]
 
     var body: some View {
-        let total = max(timing.total, 0.001)
-        VStack(alignment: .leading, spacing: 4) {
-            GeometryReader { proxy in
-                HStack(spacing: 1) {
-                    ForEach(parts.filter { ($0.1 ?? 0) > 0 }, id: \.0) { part in
-                        Rectangle()
-                            .fill(part.2.opacity(0.75))
-                            .frame(width: max(2, proxy.size.width * CGFloat((part.1 ?? 0) / total)))
+        VStack(alignment: .leading, spacing: 5) {
+            if timing.intervals.isEmpty {
+                Text("No phase times measured").font(.caption).foregroundStyle(theme.textSecondary)
+            } else if axis > 0 {
+                GeometryReader { proxy in
+                    ZStack(alignment: .leading) {
+                        RoundedRectangle(cornerRadius: 2).fill(theme.surface)
+                        ForEach(Array(ConnectionDetails.Phase.allCases.enumerated()), id: \.offset) { index, phase in
+                            if let interval = timing.intervals[phase], interval.duration > 0 {
+                                Rectangle().fill(Self.colors[index])
+                                    .frame(width: proxy.size.width * interval.duration / axis, height: 3)
+                                    .offset(x: proxy.size.width * interval.start / axis, y: index.isMultiple(of: 2) ? -1.5 : 1.5)
+                            }
+                        }
+                    }
+                    .clipped()
+                }
+                .frame(height: 8)
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), alignment: .leading)], alignment: .leading) {
+                    ForEach(Array(ConnectionDetails.Phase.allCases.enumerated()), id: \.offset) { index, phase in
+                        let duration = timing.intervals[phase]?.duration
+                        Label(duration.map { "\(phase.rawValue) \(String(format: "%.0f", $0 * 1000)) ms" } ?? "\(phase.rawValue) —",
+                              systemImage: "circle.fill")
+                            .font(.caption2.monospacedDigit())
+                            .foregroundStyle(duration == nil ? .secondary : Self.colors[index])
                     }
                 }
+                .help("All hops use elapsed time from the start of this request. A dash marks an unavailable phase.")
             }
-            .frame(height: 8)
-            .clipShape(RoundedRectangle(cornerRadius: 2))
-            HStack(spacing: 10) {
-                ForEach(parts, id: \.0) { part in
-                    HStack(spacing: 3) {
-                        Circle().fill(part.2.opacity(0.75)).frame(width: 6, height: 6)
-                        Text(part.1.map { "\(part.0) \(String(format: "%.0f", $0 * 1000)) ms" } ?? "\(part.0) —")
-                    }
-                }
-            }
-            .font(.system(size: 10, design: .monospaced))
-            .foregroundStyle(theme.textSecondary)
-            .help("A part shown as — did not happen: a reused connection, or a name already known")
         }
     }
 }

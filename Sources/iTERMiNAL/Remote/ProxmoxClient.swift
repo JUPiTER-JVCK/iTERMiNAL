@@ -243,7 +243,6 @@ final class ProxmoxClient {
     /// certificate trouble.
     var lastRefusedFingerprint: String? { delegate.lastRefusedFingerprint }
     var lastSeenFingerprint: String? { delegate.lastSeenFingerprint }
-    private(set) var lastPartialFailureDescription: String?
 
     deinit {
         session.invalidateAndCancel()
@@ -351,42 +350,10 @@ final class ProxmoxClient {
         }
     }
 
-    /// The whole cluster: every node, its VMs and containers, with addresses
-    /// filled in where the agent answers.
-    func discover() async throws -> [ProxmoxGuest] {
-        lastPartialFailureDescription = nil
-        var all: [ProxmoxGuest] = []
-        var succeeded = 0
-        var lastFailure: Error?
-
-        for node in try await nodes() {
-            for kind in [ProxmoxGuestKind.qemu, .lxc] {
-                // One kind failing — an unconfigured container store, say —
-                // should not hide the other.
-                do {
-                    all.append(contentsOf: try await guests(on: node.node, kind: kind))
-                    succeeded += 1
-                } catch {
-                    lastFailure = error
-                }
-            }
-        }
-
-        // Swallowing every listing error would turn a token without the right
-        // permission into a cheerful "no VMs or containers", which reads as an
-        // empty cluster rather than as the access problem it is. Partial
-        // results are still worth keeping; a clean sweep of failures is not.
-        if succeeded == 0, let failure = lastFailure {
-            throw failure
-        }
-        if let lastFailure {
-            lastPartialFailureDescription = lastFailure.localizedDescription
-        }
-
-        await resolveAddresses(for: &all)
-        return all.sorted {
-            ($0.node, $0.kind.rawValue, $0.vmid) < ($1.node, $1.kind.rawValue, $1.vmid)
-        }
+    func discoverResources() async throws -> ProxmoxResources {
+        var resources = try await ProxmoxResources.load(nodes: nodes, guests: guests)
+        await resolveAddresses(for: &resources.guests)
+        return resources
     }
 
     /// Fills in agent-reported addresses, several at a time.
