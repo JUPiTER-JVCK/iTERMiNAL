@@ -6,6 +6,16 @@ struct TerminalBlockBookmark: Identifiable {
     let title: String
 }
 
+struct TerminalComparisonSelection {
+    var left: UUID?
+    var right: UUID?
+
+    mutating func selectInitial(left candidates: [UUID], right peers: [UUID], sameSession: Bool) {
+        if left == nil { left = candidates.first }
+        if right == nil { right = peers.first { !sameSession || $0 != left } }
+    }
+}
+
 enum TerminalResourceBudget: String, CaseIterable, Identifiable {
     case compact, standard, expanded
 

@@ -154,9 +154,28 @@ enum EvidencePackage {
     private static let manifestName = "record.json"
     private static let payloadName = "payload"
     private static let manifestLimit: Int64 = 4 << 20
+    private static let captureLockName = ".capture-lock"
+    private static let stagingPrefix = ".iterminal-capture-"
+    private static let legacyStagingPrefix = ".iterminal-incomplete-"
+
+    struct InterruptedCapture: Identifiable {
+        enum Status: Equatable {
+            case needsVerification, incomplete, legacy
+        }
+
+        let id: URL
+        let status: Status
+        fileprivate let device: dev_t
+        fileprivate let inode: ino_t
+
+        fileprivate func matches(_ info: stat) -> Bool {
+            info.st_dev == device && info.st_ino == inode
+        }
+    }
 
     enum Failure: LocalizedError {
         case invalidRecord, changedSource, incompleteRead, mismatch, invalidDestination, missingActor
+        case stagingUnavailable
         case unreadable(String)
         case system(String, Int32)
 
@@ -168,6 +187,7 @@ enum EvidencePackage {
             case .mismatch: return "The file size or SHA-256 differs from the evidence record."
             case .invalidDestination: return "Choose a new evidence folder outside existing evidence folders."
             case .missingActor: return "Enter the name of the person performing this action."
+            case .stagingUnavailable: return "The staging folder changed or is in use. Refresh the recovery list."
             case .unreadable(let reason): return reason
             case .system(let operation, let code): return "\(operation) failed (errno \(code))."
             }
@@ -261,10 +281,19 @@ enum EvidencePackage {
         let originalSource = try source(at: original)
         guard let status = originalSource.fileStatus() else { throw Failure.incompleteRead }
         let metadata = EvidenceMetadata(status: status, source: originalSource, includeAttributeValues: includeAttributeValues)
-        var temporaryPath = Array(folder.appendingPathComponent(".iterminal-incomplete-XXXXXX").path.utf8CString)
+        var temporaryPath = Array(folder.appendingPathComponent(stagingPrefix + "XXXXXX").path.utf8CString)
         guard mkdtemp(&temporaryPath) != nil else { throw Failure.system("Creating a staging folder", errno) }
         let staging = URL(fileURLWithPath: String(cString: temporaryPath), isDirectory: true)
-        defer { try? FileManager.default.removeItem(at: staging) }
+        let lock = open(staging.appendingPathComponent(captureLockName).path,
+                        O_RDWR | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600)
+        var published = false
+        defer {
+            if !published { try? FileManager.default.removeItem(at: staging) }
+            if lock >= 0 { close(lock) }
+        }
+        guard lock >= 0, flock(lock, LOCK_EX) == 0 else {
+            throw Failure.system("Locking the staging folder", errno)
+        }
         let copy = payload(in: staging)
         let fd = open(copy.path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0o600)
         guard fd >= 0 else { throw Failure.system("Creating a staging file", errno) }
@@ -289,8 +318,90 @@ enum EvidencePackage {
         guard renamex_np(staging.path, destination.path, UInt32(RENAME_EXCL)) == 0 else {
             throw Failure.system("Publishing the evidence folder", errno)
         }
+        published = true
+        removeCaptureLock(in: destination)
         progress(1)
         return manifest
+    }
+
+    static func interruptedCaptures(in directory: URL, cancelled: () -> Bool = { false }) throws -> [InterruptedCapture] {
+        let folder = directory.resolvingSymlinksInPath().standardizedFileURL
+        guard containingPackage(folder) == nil else { throw Failure.invalidDestination }
+        let entries = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
+        return try entries.sorted { $0.lastPathComponent < $1.lastPathComponent }.compactMap { entry in
+            if cancelled() { throw CancellationError() }
+            return interruptedCapture(at: entry)
+        }
+    }
+
+    private static func interruptedCapture(at entry: URL) -> InterruptedCapture? {
+        let name = entry.lastPathComponent
+        let legacy = name.hasPrefix(legacyStagingPrefix)
+        let prefix = legacy ? legacyStagingPrefix : stagingPrefix
+        guard name.hasPrefix(prefix), name.utf8.count == prefix.utf8.count + 6,
+              name.utf8.suffix(6).allSatisfy({
+                  (48...57).contains($0) || (65...90).contains($0) || (97...122).contains($0)
+              }) else { return nil }
+        let fd = open(entry.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+        guard fd >= 0 else { return nil }
+        defer { close(fd) }
+        var info = stat()
+        guard fstat(fd, &info) == 0, info.st_uid == geteuid(), info.st_mode & 0o077 == 0 else { return nil }
+        let lock = legacy ? -1 : openCaptureLock(relativeTo: fd)
+        defer { if lock >= 0 { close(lock) } }
+        if lock >= 0, flock(lock, LOCK_EX | LOCK_NB) != 0 { return nil }
+        var record = stat()
+        let hasRecord = lock >= 0 && fstatat(fd, manifestName, &record, AT_SYMLINK_NOFOLLOW) == 0
+            && (record.st_mode & S_IFMT) == S_IFREG
+        let status: InterruptedCapture.Status = legacy ? .legacy : (hasRecord ? .needsVerification : .incomplete)
+        return InterruptedCapture(id: entry, status: status, device: info.st_dev, inode: info.st_ino)
+    }
+
+    private static func openCaptureLock(relativeTo directory: Int32) -> Int32 {
+        let fd = openat(directory, captureLockName, O_RDWR | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+        guard fd >= 0 else { return -1 }
+        var info = stat()
+        guard fstat(fd, &info) == 0, info.st_mode & S_IFMT == S_IFREG,
+              info.st_uid == geteuid(), info.st_nlink == 1 else {
+            close(fd)
+            return -1
+        }
+        return fd
+    }
+
+    private static func removeCaptureLock(in directory: URL) {
+        _ = unlink(directory.appendingPathComponent(captureLockName).path)
+    }
+
+    /// Only a completed capture with matching bytes and an intact record can
+    /// be published. Keep its record, identifier and original acquisition time.
+    static func recover(_ capture: InterruptedCapture, cancelled: () -> Bool = { false },
+                        progress: (Double) -> Void = { _ in }) throws -> URL {
+        guard case .needsVerification = capture.status else { throw Failure.stagingUnavailable }
+        let stage = capture.id
+        let fd = open(stage.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+        guard fd >= 0 else { throw Failure.stagingUnavailable }
+        defer { close(fd) }
+        var current = stat()
+        guard fstat(fd, &current) == 0, capture.matches(current) else { throw Failure.stagingUnavailable }
+        let lock = openCaptureLock(relativeTo: fd)
+        guard lock >= 0 else { throw Failure.stagingUnavailable }
+        defer { close(lock) }
+        guard flock(lock, LOCK_EX | LOCK_NB) == 0 else { throw Failure.stagingUnavailable }
+
+        let verified = try verifiedPayload(stage, cancelled: cancelled, progress: progress)
+        guard try read(stage) == verified.manifest else { throw Failure.invalidRecord }
+        try verified.checkUnchanged()
+        if cancelled() { throw CancellationError() }
+        guard lstat(stage.path, &current) == 0, capture.matches(current) else { throw Failure.stagingUnavailable }
+        let destination = stage.deletingLastPathComponent()
+            .appendingPathComponent("Recovered-" + verified.manifest.record.id.uuidString)
+            .appendingPathExtension(pathExtension)
+        guard renamex_np(stage.path, destination.path, UInt32(RENAME_EXCL)) == 0 else {
+            throw Failure.system("Publishing the recovered evidence folder", errno)
+        }
+        removeCaptureLock(in: destination)
+        return destination
     }
 
     static func read(_ package: URL) throws -> EvidenceManifest {
