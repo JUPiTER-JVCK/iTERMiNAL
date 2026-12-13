@@ -248,6 +248,7 @@ func checkCommandVariants() {
     }
     let flagFixture = CommandSpecs.parse("""
     cmd tool
+    opt | -f <value> | Set a value
     variant macOS | BSD | manual
     variant-flag -f | Default finding
     variant-flag -f=value | Exact finding
@@ -262,11 +263,14 @@ func checkCommandVariants() {
         && flags.last?.flagFinding("-x") == nil, "exact findings override the general flag, with unknowns explicit")
     let duplicate = CommandSpecs.parse("""
     cmd tool
+    opt | -f <value> | Set a value
     variant macOS | BSD | manual
     variant-flag -f | First
     variant-flag -f | Second
     """)
-    check(!duplicate.problems.isEmpty, "duplicate flag findings are detected")
+    check(duplicate.problems.count == 1
+        && duplicate.problems.first?.contains("same flag or flag value") == true,
+          "duplicate flag findings are detected")
     check(CommandSpecs.spec(named: "grep")?.variants.compactMap { $0.flagFinding("-P") }.count == 3,
           "grep fixtures have findings for BSD, GNU, and BusyBox")
 
