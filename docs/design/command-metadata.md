@@ -112,6 +112,13 @@ The behavior lines apply to the preceding variant.
   This field describes the requirement. The caller's identity and actual permissions
   depend on the invocation.
 
+Record an observed option result under its implementation with
+`variant-flag -P | Perl patterns supported in the tested release`. Use an exact
+value key such as `variant-flag -n=-1 | A count of -1 omits the final line` for
+a value-specific fixture. Studio tries the exact value first, then the general
+flag entry. Unrecorded flags stay unverified. The parent variant supplies the
+source, tested release, revision, and verification date.
+
 ## Example and variant checks
 
 The reference audit fills placeholders using the workbench's quoting logic,

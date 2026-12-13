@@ -639,6 +639,39 @@ jobs:
             "${VERSION_ARG[@]}" \
             build
 
+      - name: Run native XCTest suites
+        timeout-minutes: 35
+        run: |
+          set -euo pipefail
+          {
+            git rev-parse HEAD
+            sw_vers
+            xcodebuild -version
+            uname -m
+          } > "$RUNNER_TEMP/iterminal-test-environment.txt"
+          xcodebuild \
+            -project iTERMiNAL.xcodeproj \
+            -scheme iTERMiNAL \
+            -configuration Debug \
+            -destination "platform=macOS" \
+            -derivedDataPath "$RUNNER_TEMP/iterminal-test-build" \
+            -clonedSourcePackagesDirPath build/SourcePackages \
+            -resultBundlePath "$RUNNER_TEMP/iTERMiNAL-native.xcresult" \
+            -parallel-testing-enabled NO \
+            -skipPackagePluginValidation \
+            -skipMacroValidation \
+            test
+
+      - name: Upload native XCTest diagnostics
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: iTERMiNAL-native-tests
+          path: |
+            ${{ runner.temp }}/iTERMiNAL-native.xcresult
+            ${{ runner.temp }}/iterminal-test-environment.txt
+          if-no-files-found: ignore
+
       # An ad-hoc signature: it seals the bundle as built, with no certificate
       # behind it. Left unsigned, the bundle has no seal at all, and macOS
       # ties per-app permissions to an app's signature. The symptom that

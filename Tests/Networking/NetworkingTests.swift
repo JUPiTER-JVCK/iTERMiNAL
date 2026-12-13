@@ -177,6 +177,21 @@ final class NetworkingTests: XCTestCase {
         if case .trust = inventory.failure(for: host) {} else { XCTFail("Expected certificate refusal") }
     }
 
+    func testLocalSnapshotStatusReportsStalenessAndDenial() {
+        let at = Date(timeIntervalSince1970: 1_000)
+        let reading = LocalNetworkSnapshot.Reading(at: at, output: "fixture", problem: nil)
+        XCTAssertEqual(reading.status(at: at), .current)
+        XCTAssertEqual(reading.status(at: at.addingTimeInterval(299)), .current)
+        XCTAssertEqual(reading.status(at: at.addingTimeInterval(300)), .stale)
+        XCTAssertEqual(reading.status(at: at, pathObservedAt: at.addingTimeInterval(1)), .stale)
+        let partial = LocalNetworkSnapshot.Reading(at: at, output: "fixture", problem: "Output limit")
+        XCTAssertEqual(partial.status(at: at), .partial)
+        let denied = LocalNetworkSnapshot.Reading(at: at, output: "", problem: "Operation not permitted")
+        XCTAssertEqual(denied.status(at: at.addingTimeInterval(400)), .denied)
+        let unavailable = LocalNetworkSnapshot.Reading(at: at, output: "", problem: "The system tool timed out.")
+        XCTAssertEqual(unavailable.status(at: at), .unavailable)
+    }
+
     @MainActor
     func testPortReferenceAndOfflineInspector() throws {
         XCTAssertEqual(PortCatalog.reference(matching: "7000").first?.service.name, "AirPlay / Cassandra")

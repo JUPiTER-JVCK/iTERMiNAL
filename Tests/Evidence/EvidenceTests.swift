@@ -74,7 +74,13 @@ final class EvidenceTests: XCTestCase {
         try FileManager.default.removeItem(at: occupied)
 
         let restored = try EvidencePackage.recover(staged)
-        XCTAssertEqual(restored, occupied.resolvingSymlinksInPath())
+        // macOS may spell the same temporary directory as /var or /private/var.
+        var recoveredInfo = stat()
+        var expectedInfo = stat()
+        XCTAssertEqual(stat(restored.path, &recoveredInfo), 0)
+        XCTAssertEqual(stat(occupied.path, &expectedInfo), 0)
+        XCTAssertEqual(recoveredInfo.st_dev, expectedInfo.st_dev)
+        XCTAssertEqual(recoveredInfo.st_ino, expectedInfo.st_ino)
         XCTAssertEqual(try locator.verify(in: restored).read(0..<6), Data("stable".utf8))
         XCTAssertEqual(try EvidencePackage.read(restored), manifest)
         XCTAssertFalse(FileManager.default.fileExists(atPath: restored.appendingPathComponent(".capture-lock").path))

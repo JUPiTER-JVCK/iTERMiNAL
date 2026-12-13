@@ -246,6 +246,34 @@ func checkCommandVariants() {
         let parsed = CommandSpecs.parse("cmd tool\nopt | -a | Everything\n" + malformed)
         check(!parsed.problems.isEmpty, "reject invalid variants: \(malformed)")
     }
+    let flagFixture = CommandSpecs.parse("""
+    cmd tool
+    opt | -f <value> | Set a value
+    variant macOS | BSD | manual
+    variant-flag -f | Default finding
+    variant-flag -f=value | Exact finding
+    variant Linux | GNU | manual
+    variant-flag -f | Other platform
+    """)
+    let flags = flagFixture.specs["tool"]?.variants ?? []
+    check(flagFixture.problems.isEmpty && flags.count == 2, "flag findings attach to a specific variant")
+    check(flags.first?.flagFinding("-f", value: "value") == "Exact finding"
+        && flags.first?.flagFinding("-f", value: "other") == "Default finding"
+        && flags.last?.flagFinding("-f", value: "value") == "Other platform"
+        && flags.last?.flagFinding("-x") == nil, "exact findings override the general flag, with unknowns explicit")
+    let duplicate = CommandSpecs.parse("""
+    cmd tool
+    opt | -f <value> | Set a value
+    variant macOS | BSD | manual
+    variant-flag -f | First
+    variant-flag -f | Second
+    """)
+    check(duplicate.problems.count == 1
+        && duplicate.problems.first?.contains("same flag or flag value") == true,
+          "duplicate flag findings are detected")
+    check(CommandSpecs.spec(named: "grep")?.variants.compactMap { $0.flagFinding("-P") }.count == 3,
+          "grep fixtures have findings for BSD, GNU, and BusyBox")
+
     check(CommandSpecs.spec(named: "pwd")?.noArgumentsReason != nil, "a sourced no-argument exemption is recorded")
     let conflicting = CommandSpecs.parse("cmd tool\nno-args | manual\narg | An operand")
     check(!conflicting.problems.isEmpty, "an argument definition cannot be exempted at the same time")

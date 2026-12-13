@@ -189,15 +189,21 @@ struct NetworkInspectorView: View {
                 }
                 Button("Refresh") { model.refresh(category) }
                     .disabled(model.refreshing.contains(category))
+                    .accessibilityHint("Reads local system information once.")
             }
-            Text(category.source).font(.headline)
+            Text(category.source).font(.headline).accessibilityAddTraits(.isHeader)
             Text(category.note).font(.caption).foregroundStyle(.secondary)
             if model.refreshing.contains(category) {
                 ProgressView().controlSize(.small)
             }
             if let reading = model.snapshots[category] {
                 HStack {
-                    Text("Snapshot · \(reading.at.formatted(date: .abbreviated, time: .standard))")
+                    TimelineView(.periodic(from: .now, by: 30)) { clock in
+                        let status = reading.status(at: clock.date, pathObservedAt: model.path?.at)
+                        Label(status.rawValue, systemImage: status == .current ? "checkmark.circle" : "exclamationmark.circle")
+                            .foregroundStyle(status == .current ? Color.secondary : Color.orange)
+                    }
+                    Text(reading.at, format: .dateTime.month().day().hour().minute())
                     Text(reading.at, style: .relative)
                 }
                 .font(.caption)
