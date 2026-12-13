@@ -33,11 +33,14 @@ final class InstrumentedTerminalView: LocalProcessTerminalView {
     /// is about to be drawn, a command starts — and, signed with
     /// `shellIntegrationNonce`, what it is — or a command ended with a status.
     /// Called on whichever queue SwiftTerm parses on.
-    var onShellMark: ((ShellIntegration.Mark) -> Void)?
+    var onShellMark: ((ShellIntegration.Mark, TerminalBlockOutput?) -> Void)?
     /// The code this launch's hooks sign command lines with; nil for a shell
     /// started without them, whose output then cannot name a command at all.
     /// Set as each process is started, before it can print anything.
-    var shellIntegrationNonce: String?
+    var shellIntegrationNonce: String? {
+        didSet { commandOutputStart = nil }
+    }
+    private var commandOutputStart: (line: BufferLine, absoluteRow: Int, column: Int, columns: Int)?
     /// What the app adds to the right-click menu beneath the editing items —
     /// splitting the pane, opening a tab. Asked each time the menu opens, so it
     /// can reflect the moment.
@@ -45,6 +48,13 @@ final class InstrumentedTerminalView: LocalProcessTerminalView {
     /// What the app offers for the text selected here, asked each time the menu
     /// opens, with that text. Not asked when nothing is selected.
     var selectionActions: ((String) -> [TerminalMenuAction])?
+    var onClearScrollback: (() -> Void)?
+
+    func clearSessionScrollback() {
+        commandOutputStart = nil
+        clearScrollback()
+        onClearScrollback?()
+    }
 
     /// What a drop onto this terminal may carry. Nothing until the session
     /// says otherwise; see `TerminalDrop`.
@@ -368,9 +378,47 @@ final class InstrumentedTerminalView: LocalProcessTerminalView {
     /// so, as above, it holds `self` weakly.
     func installShellMarkHandler() {
         getTerminal().registerOscHandler(code: ShellIntegration.oscCode) { [weak self] data in
-            guard let self, let mark = ShellIntegration.parse(data, nonce: self.shellIntegrationNonce) else { return }
-            self.onShellMark?(mark)
+            guard let self, let mark = ShellIntegration.parseLive(data, nonce: self.shellIntegrationNonce) else { return }
+            let output = self.commandOutput(at: mark)
+            self.onShellMark?(mark, output)
         }
+    }
+
+    override func bufferActivated(source: Terminal) {
+        commandOutputStart = nil
+        super.bufferActivated(source: source)
+    }
+
+    private func commandOutput(at mark: ShellIntegration.Mark) -> TerminalBlockOutput? {
+        let terminal = getTerminal()
+        switch mark {
+        case .commandLine, .path:
+            return nil
+        case .promptStart:
+            commandOutputStart = nil
+        case .commandStart:
+            commandOutputStart = nil
+            if (!canScroll || scrollPosition >= 1), let cursor = cursorOnScreen(),
+               let line = terminal.bufferLine(atRow: cursor.row) {
+                commandOutputStart = (line, cursor.row + terminal.buffer.totalLinesTrimmed, cursor.column, terminal.cols)
+            }
+        case .commandFinished:
+            defer { commandOutputStart = nil }
+            guard let start = commandOutputStart, (!canScroll || scrollPosition >= 1),
+                  let cursor = cursorOnScreen(), start.columns == terminal.cols else { return nil }
+            let firstRow = start.absoluteRow - terminal.buffer.totalLinesTrimmed
+            guard terminal.bufferLine(atRow: firstRow) === start.line,
+                  cursor.row > firstRow || (cursor.row == firstRow && cursor.column >= start.column) else { return nil }
+            let from = max(firstRow, cursor.row - 127)
+            let text = terminal.getText(
+                start: Position(col: from == firstRow ? start.column : 0, row: from),
+                end: Position(col: cursor.column, row: cursor.row)
+            )
+            let byteLimit = 8_192
+            return TerminalBlockOutput(text: SwiftTermEngine.trimmedToBytes(text, maxBytes: byteLimit),
+                                       truncated: from > firstRow || text.utf8.count > byteLimit)
+        }
+        return nil
     }
 
     /// Mirrors SwiftTerm's private OSC 9;4 parser so registering a custom

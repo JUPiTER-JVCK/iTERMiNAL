@@ -72,15 +72,15 @@ enum SidePanel: String, CaseIterable, Identifiable {
     /// with the Files shortcut. Nil for a panel with no shortcut of its own.
     var shortcutHint: String? {
         switch self {
-        case .browser: return "⌥⌘B"
-        case .files: return "⌥⌘F"
-        case .notes: return "⌥⌘N"
-        case .superfile: return "⌥⌘S"
-        case .btop: return "⌥⌘P"
-        case .http: return "⌥⌘R"
-        case .bytes: return "⌥⌘Y"
-        case .byteTools: return "⌥⌘K"
-        case .tasks: return "⌥⌘T"
+        case .browser: return ShortcutCatalog.hint(for: "panel.browser")
+        case .files: return ShortcutCatalog.hint(for: "panel.files")
+        case .notes: return ShortcutCatalog.hint(for: "panel.notes")
+        case .superfile: return ShortcutCatalog.hint(for: "tool.superfile")
+        case .btop: return ShortcutCatalog.hint(for: "tool.btop")
+        case .http: return ShortcutCatalog.hint(for: "panel.http")
+        case .bytes: return ShortcutCatalog.hint(for: "panel.bytes")
+        case .byteTools: return ShortcutCatalog.hint(for: "panel.byteTools")
+        case .tasks: return ShortcutCatalog.hint(for: "tasks.open")
         case .automations, .skills, .commandCenter, .environment, .data, .containers: return nil
         }
     }

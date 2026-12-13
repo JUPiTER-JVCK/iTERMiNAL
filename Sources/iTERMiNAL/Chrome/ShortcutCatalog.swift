@@ -83,6 +83,19 @@ struct ShortcutChord: Hashable {
     /// The keys as one string: "⇧⌘N".
     var display: String { symbols.joined() }
 
+    var overrideValue: String? {
+        guard case .character(let character) = key else { return nil }
+        return "\(modifiers.rawValue):\(character)"
+    }
+
+    init?(overrideValue: String) {
+        let parts = overrideValue.split(separator: ":", maxSplits: 1)
+        guard parts.count == 2, let bits = Int(parts[0]), (8...15).contains(bits),
+              parts[1].count == 1, let key = parts[1].first,
+              let ascii = key.asciiValue, (33...126).contains(ascii) else { return nil }
+        self.init(key, Modifiers(rawValue: bits))
+    }
+
     /// The keys in words, for a screen reader: ["Shift", "Command", "N"].
     var words: [String] {
         var words: [String] = []
@@ -242,8 +255,53 @@ struct ShortcutGroup: Identifiable {
 }
 
 enum ShortcutCatalog {
+    static let overridesKey = "appShortcutOverrides"
+
+    static let editableMenuIDs: Set<String> = [
+        "tab.new", "workspace.new", "palette.open", "sidebar.toggle", "shortcuts.open",
+        "quickReference.keys", "font.bigger", "font.smaller", "font.reset", "split.right",
+        "split.down", "split.browser", "pane.close", "tab.close", "dock.toggle", "panel.browser",
+        "panel.files", "panel.notes", "panel.http", "panel.bytes", "panel.byteTools",
+        "tool.superfile", "tool.btop", "tool.superfile.full", "tool.btop.full", "composer.focus",
+        "composer.collapse", "composer.explain", "composer.fix", "tasks.open",
+    ]
+
+    static func defaultChord(for id: String) -> ShortcutChord? {
+        all.first { $0.id == id }?.chords.first
+    }
+
+    static func resolvedChord(for id: String, overrides: [String: String]) -> ShortcutChord? {
+        if editableMenuIDs.contains(id), let value = overrides[id],
+           let chord = ShortcutChord(overrideValue: value) { return chord }
+        return defaultChord(for: id)
+    }
+
     static func hint(for id: String) -> String? {
-        all.first { $0.id == id }?.chords.first?.display
+        let overrides = UserDefaults.standard.dictionary(forKey: overridesKey) as? [String: String] ?? [:]
+        return resolvedChord(for: id, overrides: overrides)?.display
+    }
+
+    static func conflict(for chord: ShortcutChord, id: String, overrides: [String: String]) -> String? {
+        let protected = (["a", "c", "v", "x", "z", "f", "`", ","] as [Character]).map { ShortcutChord($0, .command) }
+            + [ShortcutChord("z", [.command, .shift]), ShortcutChord("h", [.command, .option]),
+               ShortcutChord("w", [.command, .option]), ShortcutChord("q", [.command, .option])]
+            + (["3", "4", "5", "6"] as [Character]).flatMap { [
+                ShortcutChord($0, [.command, .shift]), ShortcutChord($0, [.command, .shift, .control]),
+            ] }
+        if protected.contains(chord) { return "macOS or standard editing" }
+        return all.first { entry in
+            entry.id != id && (entry.chords.contains(chord) || resolvedChord(for: entry.id, overrides: overrides) == chord)
+        }?.title
+    }
+
+    static func validatedOverrides(_ values: [String: String]) -> [String: String] {
+        var accepted: [String: String] = [:]
+        for id in editableMenuIDs.sorted() {
+            guard let value = values[id], let chord = ShortcutChord(overrideValue: value),
+                  conflict(for: chord, id: id, overrides: accepted) == nil else { continue }
+            accepted[id] = value
+        }
+        return accepted
     }
 
     static func tooltip(_ title: String, shortcut id: String) -> String {
@@ -502,10 +560,15 @@ enum ShortcutCatalog {
     /// order — all of them for an empty query. A query is words, and an entry
     /// must match every one (see `ShortcutEntry.matches(term:)`): "shift
     /// split" finds Split down and Split with browser, "alt" every ⌥ shortcut.
-    static func groups(matching query: String) -> [ShortcutGroup] {
+    static func groups(matching query: String, overrides: [String: String] = [:]) -> [ShortcutGroup] {
         let terms = query.lowercased().split(whereSeparator: { $0 == " " || $0 == "\t" }).map(String.init)
+        let resolved = all.map { entry in
+            guard editableMenuIDs.contains(entry.id), overrides[entry.id] != nil,
+                  let chord = resolvedChord(for: entry.id, overrides: overrides) else { return entry }
+            return ShortcutEntry(entry.id, entry.title, [chord], in: entry.section, entry.source, detail: entry.detail)
+        }
         return ShortcutSection.allCases.compactMap { section in
-            let entries = all.filter { entry in
+            let entries = resolved.filter { entry in
                 entry.section == section && terms.allSatisfy { entry.matches(term: $0) }
             }
             return entries.isEmpty ? nil : ShortcutGroup(section: section, entries: entries)

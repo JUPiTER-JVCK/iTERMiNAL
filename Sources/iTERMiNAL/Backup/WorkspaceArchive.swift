@@ -30,6 +30,7 @@ struct PreferencesArchive: Codable {
     var terminalFontSize: Double
     var cursorStyleTag: String
     var scrollbackLines: Int
+    var shortcutOverrides: [String: String]?
     var terminalThemeID: String
     var useGPURendering: Bool
     var browserHomepage: String
@@ -110,6 +111,7 @@ struct PreferencesArchive: Codable {
         terminalFontSize = settings.terminalFontSize
         cursorStyleTag = settings.cursorStyleTag
         scrollbackLines = settings.scrollbackLines
+        shortcutOverrides = settings.shortcutOverrides
         terminalThemeID = settings.terminalThemeID
         useGPURendering = settings.useGPURendering
         browserHomepage = settings.browserHomepage
@@ -192,6 +194,9 @@ struct PreferencesArchive: Codable {
         settings.terminalFontSize = terminalFontSize
         settings.cursorStyleTag = cursorStyleTag
         settings.scrollbackLines = scrollbackLines
+        if let shortcutOverrides {
+            settings.shortcutOverrides = ShortcutCatalog.validatedOverrides(shortcutOverrides)
+        }
         settings.terminalThemeID = terminalThemeID
         settings.useGPURendering = useGPURendering
         settings.browserHomepage = browserHomepage

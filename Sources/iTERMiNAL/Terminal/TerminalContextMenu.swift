@@ -91,7 +91,7 @@ enum TerminalContextMenu {
         // Only the history above the screen goes: what is on it stays, so
         // this is safe with a program running.
         menu.addItem(ActionMenuItem("Clear Scrollback") { [weak terminal] in
-            terminal?.clearScrollback()
+            terminal?.clearSessionScrollback()
         })
 
         if !actions.isEmpty {

@@ -198,7 +198,7 @@ struct ComposerActionsPopover: View {
             icon: "questionmark.bubble",
             title: "Explain last output",
             detail: "Ask what this terminal printed",
-            shortcut: "⌥⌘E"
+            shortcut: ShortcutCatalog.hint(for: "composer.explain")
         ) {
             store.requestComposerHelp(.explain)
         }
@@ -219,7 +219,7 @@ struct ComposerActionsPopover: View {
             icon: "wrench.and.screwdriver",
             title: "Suggest a fix",
             detail: "A command to review — it won't run itself",
-            shortcut: "⌥⌘X"
+            shortcut: ShortcutCatalog.hint(for: "composer.fix")
         ) {
             store.requestComposerHelp(.fix)
         }

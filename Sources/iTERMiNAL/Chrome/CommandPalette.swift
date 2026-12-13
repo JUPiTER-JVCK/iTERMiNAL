@@ -6,7 +6,11 @@ struct PaletteAction: Identifiable {
     let title: String
     let subtitle: String
     let systemImage: String
-    let shortcut: String?
+    private let defaultShortcut: String?
+    var shortcut: String? {
+        if ShortcutCatalog.editableMenuIDs.contains(id) { return ShortcutCatalog.hint(for: id) }
+        return defaultShortcut
+    }
     let searchAliases: [String]
     let perform: () -> Void
 
@@ -23,7 +27,7 @@ struct PaletteAction: Identifiable {
         self.title = title
         self.subtitle = subtitle
         self.systemImage = systemImage
-        self.shortcut = shortcut
+        self.defaultShortcut = shortcut
         self.searchAliases = searchAliases
         self.perform = perform
     }
@@ -291,6 +295,11 @@ struct CommandPaletteView: View {
     /// printed here with the shortcut list.
     private func moreMenuActions() -> [PaletteAction] {
         var actions: [PaletteAction] = []
+        if let session = store.focusedSession, !session.kind.isTool {
+            actions.append(PaletteAction(id: "terminal.history", title: "Terminal Session History…", systemImage: "clock") {
+                TerminalHistoryWindow.show(session)
+            })
+        }
         actions.append(PaletteAction(id: "tab.close", title: "Close Tab", systemImage: "xmark", shortcut: "⌃⌘W") {
             store.closeSelectedTab()
         })

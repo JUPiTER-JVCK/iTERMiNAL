@@ -51,6 +51,7 @@ class Session:
     """One interactive zsh on a pty, driven by writing lines and watching for marks."""
 
     def __init__(self, env, login=False):
+        self.nonce = env.get("ITERMINAL_NONCE")
         master, slave = pty.openpty()
         fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 24, 200, 0, 0))
         self.buffer = bytearray()
@@ -83,6 +84,21 @@ class Session:
         raise TimeoutError(f"timed out waiting for {what}; output so far: {bytes(self.buffer)!r}")
 
     def marks(self):
+        marks = self.raw_marks()
+        if not self.nonce:
+            return marks
+        result = []
+        for mark in marks:
+            kind, _, suffix = mark.partition(";")
+            if kind not in {"A", "C", "D"}:
+                result.append(mark)
+                continue
+            nonce, separator, status = suffix.partition(";")
+            if nonce == self.nonce:
+                result.append(kind + separator + status)
+        return result
+
+    def raw_marks(self):
         return [m.group(1).decode() for m in MARK.finditer(bytes(self.buffer))]
 
     def wait_for_marks(self, letter, count):
@@ -475,6 +491,9 @@ def scenario_command_line(wrapper: Path):
             order = [m if not m.startswith("E;") else "E" for m in marks]
             check(order[:5] == ["A", "E", "C", "D;0", "A"] and order.count("E") == order.count("C"),
                   f"each comes just before its command's start: {order[:9]}")
+            boundaries = [m for m in session.raw_marks() if m[0] in "ACD"]
+            check(bool(boundaries) and all(m.split(";")[1:2] == [NONCE] for m in boundaries),
+                  "every prompt, start and exit boundary carries the launch nonce")
             session.send('print -r -- "CODE ENV=${ITERMINAL_NONCE-<unset>} CHILD=$(sh -c \'echo ${ITERMINAL_NONCE-unset}\') EXPORTED=$(env | grep -c ITERMINAL_NONCE) LCALL=${LC_ALL-<unset>}"')
             session.pump(lambda: re.search(rb"CODE ENV=\S+ CHILD=\S+ EXPORTED=\d LCALL=\S+", bytes(session.buffer)) is not None, "the code probe")
             found = re.search(rb"CODE ENV=(\S+) CHILD=(\S+) EXPORTED=(\d) LCALL=(\S+)", bytes(session.buffer))
@@ -482,8 +501,7 @@ def scenario_command_line(wrapper: Path):
                   f"the code is out of the environment: nothing the shell starts inherits it: {found.groups()[:3] if found else None}", session)
             check(found is not None and found.group(4) == b"<unset>",
                   f"and the C locale the hook writes in stays inside it: LC_ALL is {found.group(4) if found else None}")
-            check(NONCE.encode() not in bytes(session.buffer).replace(f"\x1b]633;E;{NONCE};".encode(), b"")
-                  .replace(f"\x1b]633;P;{NONCE};".encode(), b""),
+            check(NONCE.encode() not in MARK.sub(b"", bytes(session.buffer)),
                   "and it is never printed but in the marks")
         finally:
             session.finish()

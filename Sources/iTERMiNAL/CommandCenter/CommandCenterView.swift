@@ -172,7 +172,7 @@ struct CommandCenterView: View {
             StudioLearn(answer: $lessonAnswer, theme: theme)
         case .history:
             if let session = workspace.focusedSession {
-                StudioHistory(session: session, theme: theme)
+                TerminalBlockList(session: session)
             } else {
                 Text("Focus a terminal to see its command history.")
                     .foregroundStyle(theme.textSecondary)

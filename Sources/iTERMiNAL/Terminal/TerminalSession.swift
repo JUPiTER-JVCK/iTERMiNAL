@@ -73,6 +73,9 @@ final class TerminalSession: ObservableObject, Identifiable {
     @Published private(set) var lastCommandResult: CommandResult?
     /// The latest completed blocks from this live shell, newest first.
     @Published private(set) var commandBlocks: [ShellIntegration.CommandBlock] = []
+    @Published private(set) var blockBookmarks: [TerminalBlockBookmark] = []
+    @Published private(set) var resourceBudget: TerminalResourceBudget = .standard
+    let recording = TerminalRecording()
     var reportsCommandHistory: Bool { shellIntegrationActive }
     /// The shell's PATH as its own hook last reported it, after its startup
     /// files — only from a zsh with shell integration, and only PATH.
@@ -292,10 +295,10 @@ final class TerminalSession: ObservableObject, Identifiable {
                 self?.noteCommand(command, at: moment)
             }
         }
-        engine.onShellMark = { [weak self] mark in
+        engine.onShellMark = { [weak self] mark, output in
             // Same queue caveat as the callbacks above.
             DispatchQueue.main.async {
-                self?.noteShellMark(mark)
+                self?.noteShellMark(mark, output: output)
             }
         }
         engine.onLinkActivated = { [weak self] link in
@@ -312,6 +315,7 @@ final class TerminalSession: ObservableObject, Identifiable {
         engine.selectionActions = { [weak self] text in
             self?.selectionActions(for: text) ?? []
         }
+        engine.onClearScrollback = { [weak self] in self?.clearCommandOutput() }
         // `activeProgram` is first worked out when the strip shows this
         // session, not here: that asks the workspace store, which may be the
         // one creating this session while it restores the last workspace.
@@ -396,20 +400,32 @@ final class TerminalSession: ObservableObject, Identifiable {
     /// would divide something the person was not pointing at.
     private func contextMenuActions() -> [TerminalMenuAction] {
         let store = WorkspaceStore.shared
-        guard !kind.isTool, !store.isDockSession(id) else { return [] }
+        guard !kind.isTool else { return [] }
+        let history = TerminalMenuAction(title: "Session History…") { [weak self] in
+            guard let self else { return }
+            TerminalHistoryWindow.show(self)
+        }
+        guard !store.isDockSession(id) else { return [history] }
+        let overrides = AppSettings.shared.shortcutOverrides
+        func action(_ title: String, _ id: String, _ perform: @escaping () -> Void) -> TerminalMenuAction {
+            let chord = ShortcutCatalog.resolvedChord(for: id, overrides: overrides)
+            return TerminalMenuAction(title: title, key: chord?.eventKey ?? "",
+                                      modifiers: chord?.appKitModifiers ?? [], perform: perform)
+        }
         return [
-            TerminalMenuAction(title: "Split Right", key: "d") {
+            action("Split Right", "split.right") {
                 store.splitFocusedPane(.horizontal, kind: .terminal)
             },
-            TerminalMenuAction(title: "Split Down", key: "d", modifiers: [.command, .shift]) {
+            action("Split Down", "split.down") {
                 store.splitFocusedPane(.vertical, kind: .terminal)
             },
-            TerminalMenuAction(title: "New Tab", key: "t") {
+            action("New Tab", "tab.new") {
                 store.openTab()
             },
-            TerminalMenuAction(title: "Close Pane", key: "w", modifiers: [.command, .shift]) {
+            action("Close Pane", "pane.close") {
                 store.closeFocusedPane()
             },
+            history,
         ] + environmentMenuAction(store)
     }
 
@@ -489,7 +505,7 @@ final class TerminalSession: ObservableObject, Identifiable {
     }
 
     /// A mark from the shell's own hooks.
-    private func noteShellMark(_ mark: ShellIntegration.Mark) {
+    private func noteShellMark(_ mark: ShellIntegration.Mark, output: TerminalBlockOutput?) {
         guard shellIntegrationActive else { return }
         if case .commandLine(let line) = mark {
             noteShellCommandLine(line)
@@ -504,23 +520,26 @@ final class TerminalSession: ObservableObject, Identifiable {
         // front changes.
         refreshActiveProgram()
         // A command is starting: whatever the last one did is no longer the news.
+        let now = Date()
         if case .commandStart = mark {
+            retainInterruptedCommand(at: now)
             lastCommandResult = nil
             signedCommandLine = pendingCommandLine
             pendingCommandLine = nil
         }
-        let now = Date()
         guard let finished = commandTracker.handle(mark, at: now) else {
             if case .promptStart = mark {
-                signedCommandLine = nil
+                retainInterruptedCommand(at: now)
                 pendingCommandLine = nil
             }
             return
         }
         lastCommandResult = CommandResult(exitCode: finished.exitCode, seconds: finished.seconds, finishedAt: now)
-        if let block = ShellIntegration.CommandBlock(signedLine: signedCommandLine, finish: finished, at: now) {
-            commandBlocks.insert(block, at: 0)
-            if commandBlocks.count > ShellIntegration.CommandBlock.limit { commandBlocks.removeLast() }
+        if finished.seconds != nil,
+           var block = ShellIntegration.CommandBlock(signedLine: signedCommandLine, finish: finished, at: now) {
+            block.output = output?.text
+            block.outputTruncated = output?.truncated ?? false
+            commandBlocks = resourceBudget.retaining([block] + commandBlocks)
         }
         announceIfLong(finished)
         // The status and how long it took — never the command line, which
@@ -535,6 +554,42 @@ final class TerminalSession: ObservableObject, Identifiable {
             commandLine: signedCommandLine
         )
         signedCommandLine = nil
+    }
+
+    private func retainInterruptedCommand(at date: Date) {
+        defer { signedCommandLine = nil }
+        guard let block = ShellIntegration.CommandBlock(
+            signedLine: signedCommandLine, finish: .init(exitCode: nil, seconds: nil), at: date
+        ) else { return }
+        commandBlocks = resourceBudget.retaining([block] + commandBlocks)
+    }
+
+    func toggleBookmark(_ block: ShellIntegration.CommandBlock) {
+        if blockBookmarks.contains(where: { $0.id == block.id }) {
+            removeBookmark(block.id)
+        } else {
+            guard commandBlocks.contains(where: { $0.id == block.id }), blockBookmarks.count < 100 else { return }
+            blockBookmarks.append(.init(id: block.id, title: block.preview))
+        }
+    }
+
+    func removeBookmark(_ id: UUID) {
+        blockBookmarks.removeAll { $0.id == id }
+    }
+
+    func setResourceBudget(_ budget: TerminalResourceBudget) {
+        guard budget != resourceBudget else { return }
+        resourceBudget = budget
+        engine.setScrollbackLimit(budget.scrollbackLines ?? max(100, AppSettings.shared.scrollbackLines))
+        commandBlocks = budget.retaining(commandBlocks)
+    }
+
+    func clearCommandOutput() {
+        commandBlocks = commandBlocks.map { value in
+            var block = value
+            block.output = nil
+            return block
+        }
     }
 
     /// The command zsh is about to run, as its own hook reports it (the first
@@ -1019,6 +1074,7 @@ final class TerminalSession: ObservableObject, Identifiable {
     }
 
     func terminate() {
+        recording.stop()
         // Before the guard: a tab closed while it waits to reconnect must not.
         endedByUser = true
         cancelAutoReconnect()
@@ -1363,6 +1419,8 @@ extension TerminalSession: TerminalEngineDelegate {
 
     func engineProcessTerminated(exitCode: Int32?) {
         isRunning = false
+        retainInterruptedCommand(at: Date())
+        recording.stop()
         refreshActiveProgram()
         // What the engine hands over is the raw wait status; what is shown and
         // published is the exit code, as a shell's `$?` has it.

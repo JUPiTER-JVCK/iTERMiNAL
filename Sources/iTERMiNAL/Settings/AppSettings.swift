@@ -28,6 +28,15 @@ final class AppSettings: ObservableObject {
 
     private let defaults = UserDefaults.standard
 
+    @Published var shortcutOverrides: [String: String] {
+        didSet {
+            guard shortcutOverrides != oldValue else { return }
+            defaults.set(shortcutOverrides, forKey: ShortcutCatalog.overridesKey)
+            let previous = oldValue
+            AppMenuShortcuts.refresh(previous: previous, current: shortcutOverrides)
+        }
+    }
+
     // MARK: General
     @Published var launchAtLogin: Bool {
         didSet {
@@ -493,6 +502,10 @@ final class AppSettings: ObservableObject {
     }
 
     private init() {
+        let savedShortcuts = defaults.dictionary(forKey: ShortcutCatalog.overridesKey) as? [String: String] ?? [:]
+        let validShortcuts = ShortcutCatalog.validatedOverrides(savedShortcuts)
+        shortcutOverrides = validShortcuts
+        if validShortcuts != savedShortcuts { defaults.set(validShortcuts, forKey: ShortcutCatalog.overridesKey) }
         launchAtLogin = defaults.bool(forKey: "launchAtLogin")
         restoreSession = defaults.object(forKey: "restoreSession") as? Bool ?? true
         showMenuBarItem = defaults.bool(forKey: "showMenuBarItem")
@@ -925,6 +938,7 @@ final class AppSettings: ObservableObject {
     }
 
     func resetToDefaults() {
+        shortcutOverrides = [:]
         launchAtLogin = false
         restoreSession = true
         showMenuBarItem = false

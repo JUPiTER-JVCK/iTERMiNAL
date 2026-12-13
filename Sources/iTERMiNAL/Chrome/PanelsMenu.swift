@@ -68,7 +68,7 @@ private struct PanelsMenuContent: View {
             PanelsMenuRow(
                 icon: "rectangle.bottomthird.inset.filled",
                 title: "Terminal dock",
-                shortcut: "⌘J",
+                shortcut: ShortcutCatalog.hint(for: "dock.toggle"),
                 isActive: store.bottomDockOpen,
                 action: {
                     store.toggleBottomDock()
@@ -79,7 +79,7 @@ private struct PanelsMenuContent: View {
             PanelsMenuRow(
                 icon: "keyboard",
                 title: "Keyboard shortcuts",
-                shortcut: "⌘/",
+                shortcut: ShortcutCatalog.hint(for: "shortcuts.open"),
                 action: {
                     dismiss()
                     // The popover is still closing as this runs.
