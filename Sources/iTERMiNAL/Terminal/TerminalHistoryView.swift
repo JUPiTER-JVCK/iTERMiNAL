@@ -202,25 +202,31 @@ struct TerminalBlockList: View {
 private struct TerminalBlockComparison: View {
     @ObservedObject var left: TerminalSession
     @ObservedObject var right: TerminalSession
-    @State private var leftID: UUID?
-    @State private var rightID: UUID?
+    @State private var selection = TerminalComparisonSelection()
     @State private var linked = true
 
     var body: some View {
         let leftBlocks = left.commandBlocks.filter { $0.output != nil }
         let rightBlocks = right.commandBlocks.filter { $0.output != nil }
-        let lhs = leftBlocks.first { $0.id == leftID } ?? leftBlocks.first
-        let rhs = rightBlocks.first { $0.id == rightID }
-            ?? (left.id == right.id ? rightBlocks.first { $0.id != lhs?.id } : rightBlocks.first)
+        let lhs = leftBlocks.first { $0.id == selection.left }
+        let rhs = rightBlocks.first { $0.id == selection.right }
+        let unavailable = (selection.left != nil && lhs == nil) || (selection.right != nil && rhs == nil)
+        let leftIDs = leftBlocks.map(\.id)
+        let rightIDs = rightBlocks.map(\.id)
         let leftLines = lhs?.output?.components(separatedBy: "\n") ?? []
         let rightLines = rhs?.output?.components(separatedBy: "\n") ?? []
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                selector("Left command", blocks: leftBlocks, fallback: lhs?.id, selection: $leftID)
-                selector("Right command", blocks: rightBlocks, fallback: rhs?.id, selection: $rightID)
+                selector("Left command", blocks: leftBlocks, selection: $selection.left)
+                selector("Right command", blocks: rightBlocks, selection: $selection.right)
                 Toggle("Link scroll", isOn: $linked)
             }
-            if lhs == nil || rhs == nil {
+            if unavailable {
+                ContentUnavailableView(
+                    "Selected command output is no longer retained", systemImage: "rectangle.split.2x1",
+                    description: Text("Choose a different command to resume the comparison.")
+                )
+            } else if lhs == nil || rhs == nil {
                 ContentUnavailableView("Two retained outputs are required", systemImage: "rectangle.split.2x1")
             } else if linked {
                 ScrollView {
@@ -242,18 +248,24 @@ private struct TerminalBlockComparison: View {
                 }
             }
         }
+        .onChange(of: [leftIDs, rightIDs], initial: true) { _, _ in
+            selection.selectInitial(left: leftIDs, right: rightIDs, sameSession: left.id == right.id)
+        }
     }
 
     private func selector(
         _ title: String,
         blocks: [ShellIntegration.CommandBlock],
-        fallback: UUID?,
         selection: Binding<UUID?>
     ) -> some View {
-        Picker(title, selection: Binding(get: {
-            blocks.contains { $0.id == selection.wrappedValue } ? selection.wrappedValue : fallback
-        }, set: { selection.wrappedValue = $0 })) {
-            if fallback == nil { Text("No output").tag(nil as UUID?) }
+        Picker(title, selection: selection) {
+            if let id = selection.wrappedValue {
+                if !blocks.contains(where: { $0.id == id }) {
+                    Text("Output no longer retained").tag(Optional(id))
+                }
+            } else {
+                Text("No output").tag(nil as UUID?)
+            }
             ForEach(blocks) { block in
                 Text(verbatim: String(block.preview.prefix(80))).tag(Optional(block.id))
             }
