@@ -89,6 +89,7 @@ struct NetworkInspectorView: View {
         case local = "This Mac"
         case address = "IP / CIDR"
         case history = "History"
+        case infrastructure = "Infrastructure"
     }
 
     @ObservedObject var model: NetworkInspectorModel
@@ -127,6 +128,8 @@ struct NetworkInspectorView: View {
                 }
             case .history:
                 ScrollView { history.padding(12) }
+            case .infrastructure:
+                NetworkInfrastructureView()
             }
         }
         .background(theme.background)
