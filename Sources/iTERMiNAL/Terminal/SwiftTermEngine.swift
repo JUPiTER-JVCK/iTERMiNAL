@@ -1,6 +1,11 @@
 import AppKit
 import SwiftTerm
 
+struct TerminalBlockOutput {
+    let text: String
+    let truncated: Bool
+}
+
 /// TerminalEngine backed by SwiftTerm's LocalProcessTerminalView (a PTY-run
 /// child process with full VT100/xterm emulation).
 ///
@@ -21,7 +26,7 @@ final class SwiftTermEngine: TerminalEngine {
     /// `EnteredLine`).
     var onCommand: ((String, EnteredLine.Moment) -> Void)?
     /// Called with each mark from a shell started with the integration hooks.
-    var onShellMark: ((ShellIntegration.Mark) -> Void)? {
+    var onShellMark: ((ShellIntegration.Mark, TerminalBlockOutput?) -> Void)? {
         get { terminalView.onShellMark }
         set { terminalView.onShellMark = newValue }
     }
@@ -34,6 +39,11 @@ final class SwiftTermEngine: TerminalEngine {
     var selectionActions: ((String) -> [TerminalMenuAction])? {
         get { terminalView.selectionActions }
         set { terminalView.selectionActions = newValue }
+    }
+
+    var onClearScrollback: (() -> Void)? {
+        get { terminalView.onClearScrollback }
+        set { terminalView.onClearScrollback = newValue }
     }
 
     private let terminalView: InstrumentedTerminalView
@@ -64,6 +74,10 @@ final class SwiftTermEngine: TerminalEngine {
     var shellPID: pid_t { terminalView.process?.shellPid ?? 0 }
 
     var isAlternateScreen: Bool { terminalView.getTerminal().isCurrentBufferAlternate }
+
+    func setScrollbackLimit(_ lines: Int) {
+        terminalView.changeScrollback(lines)
+    }
 
     func foregroundGroup(reusing previous: ActiveProgram.ForegroundGroup?) -> ActiveProgram.ForegroundGroup? {
         let pid = shellPID
@@ -300,6 +314,16 @@ final class SwiftTermEngine: TerminalEngine {
             start: Position(col: 0, row: 0),
             end: Position(col: cols - 1, row: rows - 1)
         )
+    }
+
+    /// Text only, from the displayed rows. Playback never feeds this back to
+    /// an emulator or interprets it as terminal control sequences.
+    func recordingFrame() -> String {
+        let terminal = terminalView.getTerminal()
+        let rows = max(0, terminal.rows)
+        let text = (max(0, rows - 64)..<rows).compactMap { terminal.getLine(row: $0)?.translateToString() }
+            .joined(separator: "\n")
+        return Self.trimmedToBytes(text, maxBytes: 8_192)
     }
 
     /// Everything the terminal still holds — the retained scrollback plus the

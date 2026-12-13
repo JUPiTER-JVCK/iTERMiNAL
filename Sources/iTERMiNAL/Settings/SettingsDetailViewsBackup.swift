@@ -78,9 +78,27 @@ struct BackupSettingsView: View {
 /// Everything the keyboard does, from the same catalog as the Keyboard
 /// Shortcuts window (Help menu, ⌘/), which adds a search box.
 struct ShortcutsSettingsView: View {
+    @ObservedObject private var settings = AppSettings.shared
+    @State private var captureID: String?
+    @State private var captureMonitor: Any?
+    @State private var captureError: String?
+
     var body: some View {
         Form {
-            ForEach(ShortcutCatalog.groups(matching: "")) { group in
+            Section {
+                Text("Select Change, then press a Command shortcut. Escape cancels. Terminal and system keys are fixed.")
+                    .foregroundStyle(.secondary)
+                Button("Reset All Shortcuts") {
+                    endCapture()
+                    captureError = nil
+                    settings.shortcutOverrides = [:]
+                }
+                .disabled(settings.shortcutOverrides.isEmpty)
+                if let captureError {
+                    Text(captureError).foregroundStyle(.red)
+                }
+            }
+            ForEach(ShortcutCatalog.groups(matching: "", overrides: settings.shortcutOverrides)) { group in
                 Section(group.section.title) {
                     ForEach(group.entries) { entry in
                         HStack(alignment: .center, spacing: 12) {
@@ -94,18 +112,63 @@ struct ShortcutsSettingsView: View {
                             }
                             Spacer(minLength: 12)
                             ShortcutKeys(chords: entry.chords)
+                            if ShortcutCatalog.editableMenuIDs.contains(entry.id) {
+                                Button(captureID == entry.id ? "Press shortcut…" : "Change…") {
+                                    beginCapture(entry)
+                                }
+                                .accessibilityLabel("Change \(entry.title) shortcut")
+                                if settings.shortcutOverrides[entry.id] != nil {
+                                    Button("Reset") {
+                                        endCapture()
+                                        captureError = nil
+                                        settings.shortcutOverrides.removeValue(forKey: entry.id)
+                                    }
+                                    .accessibilityLabel("Reset \(entry.title) shortcut")
+                                }
+                            }
                         }
-                        .accessibilityElement(children: .combine)
                     }
                 }
             }
 
-            Section {
-                Text("The Help menu shows this list in a window you can search. Custom key bindings are on the roadmap.")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-            }
         }
         .formStyle(.grouped)
+        .onDisappear { endCapture() }
+    }
+
+    private func beginCapture(_ entry: ShortcutEntry) {
+        endCapture()
+        captureError = nil
+        captureID = entry.id
+        let window = NSApp.keyWindow
+        captureMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak window] event in
+            guard let window, event.window === window else { return event }
+            if event.keyCode == 53 {
+                endCapture()
+                return nil
+            }
+            guard let chord = ShortcutChord(event: event), let value = chord.overrideValue else {
+                captureError = "Use Command with a letter, number or punctuation key."
+                return nil
+            }
+            if let conflict = ShortcutCatalog.conflict(for: chord, id: entry.id, overrides: settings.shortcutOverrides) {
+                captureError = "\(chord.display) is reserved for \(conflict)."
+                return nil
+            }
+            if chord == ShortcutCatalog.defaultChord(for: entry.id) {
+                settings.shortcutOverrides.removeValue(forKey: entry.id)
+            } else {
+                settings.shortcutOverrides[entry.id] = value
+            }
+            captureError = nil
+            endCapture()
+            return nil
+        }
+    }
+
+    private func endCapture() {
+        if let captureMonitor { NSEvent.removeMonitor(captureMonitor) }
+        captureMonitor = nil
+        captureID = nil
     }
 }

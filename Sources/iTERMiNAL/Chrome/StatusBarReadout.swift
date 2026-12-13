@@ -35,13 +35,26 @@ private struct StatusBarSession: View {
     var body: some View {
         let theme = Theme.current(for: colorScheme, themeID: appThemeID)
         HStack(spacing: 14) {
+            item(session.isRemote ? "network" : "desktopcomputer", session.isRemote ? "Remote" : "Local")
             item("person", identity)
+            TimelineView(.periodic(from: .now, by: 1)) { _ in
+                let uid = session.isRemote || !session.isRunning ? nil
+                    : ForegroundProcess.foregroundEffectiveUID(shellPID: session.engine.shellPID)
+                if uid == 0 {
+                    item("lock.shield", "Foreground root")
+                } else if uid == nil {
+                    item("questionmark.circle", "Privilege unknown")
+                }
+            }
             item("folder", session.abbreviatedDirectory)
             if let branch = session.gitBranch, !session.isRemote {
                 item("arrow.triangle.branch", branch)
             }
-            if let failure = session.failedCommandNote {
-                item("exclamationmark.circle", failure, tint: .red)
+            if let result = session.lastCommandResult {
+                let exit = result.exitCode.map { "Exit \($0)" } ?? "Exit unknown"
+                let duration = result.seconds.map(ShellIntegration.durationText) ?? "Duration unknown"
+                let failed = result.exitCode.map { $0 != 0 } ?? false
+                item(failed ? "exclamationmark.circle" : "clock", "\(exit) · \(duration)", tint: failed ? .red : nil)
             }
         }
         .font(.system(size: 11))
@@ -54,6 +67,7 @@ private struct StatusBarSession: View {
     private func item(_ icon: String, _ text: String, tint: Color? = nil) -> some View {
         HStack(spacing: 4) {
             Image(systemName: icon).font(.system(size: 10))
+                .accessibilityHidden(true)
             Text(text)
         }
         .foregroundStyle(tint ?? .secondary)

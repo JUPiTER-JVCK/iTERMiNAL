@@ -633,7 +633,7 @@ private struct LandingView: View {
         VStack(alignment: .leading, spacing: 16) {
             group("Terminal", theme: theme) {
                 LandingRow(icon: "terminal", tint: settings.accentColor, title: "New terminal",
-                           subtitle: "A shell in this space", shortcut: "⌘T", theme: theme) {
+                           subtitle: "A shell in this space", shortcut: ShortcutCatalog.hint(for: "tab.new"), theme: theme) {
                     store.openTab()
                 }
                 LandingRow(icon: "rectangle.split.2x1", tint: Color(hex: 0x3B82F6), title: "Split panes",
@@ -1214,7 +1214,7 @@ struct PanelPicker: View {
                     store.openPanel(panel)
                 }
             }
-            PickerRow(icon: "apple.terminal", title: "Terminal", shortcut: "⌘J", theme: theme) {
+            PickerRow(icon: "apple.terminal", title: "Terminal", shortcut: ShortcutCatalog.hint(for: "dock.toggle"), theme: theme) {
                 store.toggleBottomDock()
             }
             Spacer()

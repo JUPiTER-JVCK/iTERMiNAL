@@ -1,6 +1,8 @@
 # Design: editable key bindings
 
-Status: design only — not implemented yet.
+App menu shortcuts are editable in Settings → Shortcuts. The editor supports
+Command chords, conflict checks and individual or global reset. Menu and
+palette hints use the resolved binding. Workspace snapshots carry overrides.
 
 ## Goal
 
@@ -8,7 +10,7 @@ Let users change the shortcuts for app actions (split, panels, composer,
 palette, etc.) in Settings, with conflicts surfaced clearly, without breaking
 the menu bar or the command palette.
 
-## What exists today
+## Original baseline
 
 - Shortcuts are hardcoded on `AppCommands` in `iTERMiNALApp.swift` via
   `.keyboardShortcut(...)`.
@@ -23,7 +25,7 @@ the menu bar or the command palette.
 - Terminal input still needs first claim on most keystrokes when a pane is
   focused; app shortcuts are mostly Command-chord menus.
 
-## Approach
+## Design proposal
 
 ### 1. Single source of truth
 

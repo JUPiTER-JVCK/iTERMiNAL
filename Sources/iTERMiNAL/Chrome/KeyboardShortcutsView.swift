@@ -7,6 +7,7 @@ import SwiftUI
 /// step by hand. Opened from the Help menu (⌘/), the top-right menu, the
 /// sidebar's ? button and the command palette.
 struct KeyboardShortcutsView: View {
+    @ObservedObject private var settings = AppSettings.shared
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.appThemeID) private var appThemeID
     @Environment(\.dismiss) private var dismiss
@@ -15,7 +16,7 @@ struct KeyboardShortcutsView: View {
 
     var body: some View {
         let theme = Theme.current(for: colorScheme, themeID: appThemeID)
-        let groups = ShortcutCatalog.groups(matching: query)
+        let groups = ShortcutCatalog.groups(matching: query, overrides: settings.shortcutOverrides)
         // The programs people run in a terminal, after the app's own keys.
         let editorGroups = ProgramKeyCatalog.groups(matching: query)
         VStack(spacing: 0) {

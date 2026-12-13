@@ -2029,6 +2029,13 @@ func checkShellIntegration() {
     check(ours("E;\(nonce);caf\\xc3\\xa9") == .commandLine("café"), "lowercase hex reads the same")
     check(ours("E;\(nonce);a\\x09b") == .commandLine("a b"), "a tab is read as a space")
     check(ours("C") == .commandStart && ours("D;3") == .commandFinished(exitCode: 3), "the other marks read the same with a code")
+    func live(_ text: String) -> ShellIntegration.Mark? {
+        ShellIntegration.parseLive(Array(text.utf8)[...], nonce: nonce)
+    }
+    check(live("A;\(nonce)") == .promptStart && live("C;\(nonce)") == .commandStart
+          && live("D;\(nonce);7") == .commandFinished(exitCode: 7), "live command boundaries carry the launch code")
+    check(["A", "C", "D;0", "D;\(nonce)extra;0", "D;wrong;0", "D;\(nonce);-1"].allSatisfy { live($0) == nil },
+          "live parsing rejects unsigned, foreign and malformed boundaries")
     let longest = "E;\(nonce);" + String(repeating: "\\xF0\\x9F\\x98\\x80", count: 1000)
     check(ours(longest) == .commandLine(String(repeating: "\u{1F600}", count: 1000)),
           "the longest the hook sends, a thousand characters of four bytes each, fits")
@@ -2127,7 +2134,8 @@ func checkShellIntegration() {
     }
     let script = files[0].contents
     check(script.contains("ITERMINAL_ZDOTDIR_ORIG") && script.contains("builtin source"), ".zshenv hands ZDOTDIR back and loads theirs")
-    check(script.contains("633;C\\a") && script.contains("633;D;") && script.contains("633;A\\a"), "and says what the app reads: C, D;status, A")
+    check(["633;C'", "633;D'", "633;A'"].allSatisfy { script.contains($0) },
+          "the wrapper emits all three boundary types")
     check(script.contains("emulate -L zsh") && script.contains("precmd_functions") && script.contains("preexec_functions"), "from zsh's own option defaults, through the hook arrays")
     check(!script.contains("]7;") && !script.contains("]133;"), "and nothing else: no OSC 7, no OSC 133")
     // The command line goes only with the code, and the code goes no further.
@@ -5168,6 +5176,14 @@ func checkKeyboardShortcuts() {
     let takenByMacOS = all.filter { $0.source == .bound }.flatMap(\.chords).filter { standardMenuChords.contains($0) }
     check(takenByMacOS.isEmpty,
           "a shortcut we bind is one a standard macOS menu item holds, so it arrives with no key: \(takenByMacOS.map(\.display))")
+    let custom = Chord("8", [.command, .option])
+    let saved = ["tab.new": custom.overrideValue!]
+    check(ShortcutCatalog.resolvedChord(for: "tab.new", overrides: saved) == custom
+          && ShortcutCatalog.resolvedChord(for: "tab.new", overrides: [:]) == Chord("t", .command),
+          "an override round-trips and resetting resolves the catalog default")
+    check(ShortcutCatalog.conflict(for: custom, id: "split.right", overrides: saved) != nil
+          && ShortcutCatalog.conflict(for: Chord("c", .command), id: "tab.new", overrides: [:]) != nil,
+          "a reassignment cannot shadow another override or standard Copy")
 
     // Search.
     func found(_ query: String) -> [String] { ShortcutCatalog.groups(matching: query).flatMap(\.entries).map(\.id) }
@@ -5205,6 +5221,8 @@ func checkKeyboardShortcuts() {
         // `.cancelAction` and `.defaultAction` are Esc and Return for a dialog's
         // buttons: not a chord anyone needs listed.
         let dialogCall = try! NSRegularExpression(pattern: #"\.keyboardShortcut\(\s*\.(?:cancelAction|defaultAction)\s*\)"#)
+        let catalogCall = try! NSRegularExpression(pattern: #"\.keyboardShortcut\(settings\.menuShortcut\("([A-Za-z0-9.]+)"\)\)"#)
+        var usedEditableIDs: [String] = []
 
         func chords(inSource source: String) -> (chords: [Chord], calls: Int, understood: Int) {
             // Comments mention the call without making it.
@@ -5230,6 +5248,15 @@ func checkKeyboardShortcuts() {
                     bad += 1
                 }
             }
+            for match in catalogCall.matches(in: code, range: whole) {
+                let id = text.substring(with: match.range(at: 1))
+                if ShortcutCatalog.editableMenuIDs.contains(id), let chord = ShortcutCatalog.defaultChord(for: id) {
+                    found.append(chord)
+                    usedEditableIDs.append(id)
+                } else {
+                    bad += 1
+                }
+            }
             let calls = code.components(separatedBy: ".keyboardShortcut(").count - 1
             let understood = bad == 0 ? found.count + dialogCall.numberOfMatches(in: code, range: whole) : -1
             return (found, calls, understood)
@@ -5248,6 +5275,9 @@ func checkKeyboardShortcuts() {
         }
         check(misread.isEmpty, "a .keyboardShortcut( call this check cannot read in \(misread.sorted()) — teach the check about it, or list the shortcut by hand")
         check(!bound.isEmpty, "the app's shortcuts were found")
+        check(usedEditableIDs.count == ShortcutCatalog.editableMenuIDs.count
+              && Set(usedEditableIDs) == ShortcutCatalog.editableMenuIDs,
+              "every editable shortcut has one catalog-driven menu item")
 
         let listed = Set(all.filter { $0.source == .bound }.flatMap(\.chords))
         let inCode = Set(bound)

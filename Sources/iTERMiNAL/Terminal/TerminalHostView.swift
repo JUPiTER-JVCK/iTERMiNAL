@@ -4,7 +4,19 @@ import SwiftTerm
 
 /// Bridges a session's AppKit terminal view into SwiftUI, keeping appearance
 /// in sync with settings and routing keyboard focus to the focused pane.
-struct TerminalHostView: NSViewRepresentable {
+struct TerminalHostView: View {
+    let session: TerminalSession
+    let wantsKeyboardFocus: Bool
+
+    var body: some View {
+        TerminalHostRepresentable(session: session, wantsKeyboardFocus: wantsKeyboardFocus)
+            .overlay(alignment: .topTrailing) {
+                TerminalRecordingBadge(recording: session.recording).padding(.trailing, 30)
+            }
+    }
+}
+
+private struct TerminalHostRepresentable: NSViewRepresentable {
     let session: TerminalSession
     /// A change of focus is an input so SwiftUI updates already-mounted terminals.
     let wantsKeyboardFocus: Bool

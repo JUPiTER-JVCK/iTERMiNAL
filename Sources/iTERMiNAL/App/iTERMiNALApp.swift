@@ -55,7 +55,7 @@ struct ITerminalApp: App {
         // `.windowToolbarStyle` is gone with no replacement: this window has no
         // toolbar for it to style.
         .windowStyle(.hiddenTitleBar)
-        .commands { AppCommands() }
+        .commands { AppCommands(shortcutOverrides: settings.shortcutOverrides) }
 
         // One window per remote desktop; the value is the session's id. Nothing
         // opens one on its own: they are opened from a service, through the main
@@ -220,6 +220,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 }
 
 struct AppCommands: Commands {
+    let shortcutOverrides: [String: String]
+
     /// Observed so the composer item's title follows its state. A Commands
     /// body is only re-evaluated for state it actually observes; reading the
     /// singleton directly would freeze the title at whatever it said when the
@@ -231,26 +233,30 @@ struct AppCommands: Commands {
             Button("New Terminal Tab") {
                 WorkspaceStore.shared.openTab()
             }
-            .keyboardShortcut("t", modifiers: .command)
+            .keyboardShortcut(settings.menuShortcut("tab.new"))
+            .id(shortcutOverrides["tab.new"])
 
             Button("New Space") {
                 WorkspaceStore.shared.newWorkspace()
             }
-            .keyboardShortcut("n", modifiers: [.command, .shift])
+            .keyboardShortcut(settings.menuShortcut("workspace.new"))
+            .id(shortcutOverrides["workspace.new"])
         }
 
         CommandGroup(after: .toolbar) {
             Button("Command Palette") {
                 WorkspaceStore.shared.showCommandPalette = true
             }
-            .keyboardShortcut("k", modifiers: .command)
+            .keyboardShortcut(settings.menuShortcut("palette.open"))
+            .id(shortcutOverrides["palette.open"])
 
             // Replaces `SidebarCommands()`, which drove the split view this
             // window no longer has. Same shortcut, so it stays where it was.
             Button(settings.railPanelOpen ? "Hide Sidebar" : "Show Sidebar") {
                 withAnimation(Motion.panel) { settings.railPanelOpen.toggle() }
             }
-            .keyboardShortcut("s", modifiers: [.command, .control])
+            .keyboardShortcut(settings.menuShortcut("sidebar.toggle"))
+            .id(shortcutOverrides["sidebar.toggle"])
 
             // The same switch as Settings → Appearance → Status → Quick
             // reference.
@@ -263,14 +269,16 @@ struct AppCommands: Commands {
             Button("Keyboard Shortcuts") {
                 WorkspaceStore.shared.showShortcuts()
             }
-            .keyboardShortcut("/", modifiers: .command)
+            .keyboardShortcut(settings.menuShortcut("shortcuts.open"))
+            .id(shortcutOverrides["shortcuts.open"])
 
             // The quick reference's full list, for what is in front of the
             // focused terminal: the same as clicking its name.
             Button("Keys for the Program in Front") {
                 WorkspaceStore.shared.showQuickReferenceKeys()
             }
-            .keyboardShortcut("/", modifiers: [.command, .option])
+            .keyboardShortcut(settings.menuShortcut("quickReference.keys"))
+            .id(shortcutOverrides["quickReference.keys"])
         }
 
         CommandMenu("Terminal") {
@@ -279,40 +287,52 @@ struct AppCommands: Commands {
             Button("Bigger Text") {
                 settings.terminalFontSize = min(24, settings.terminalFontSize + 1)
             }
-            .keyboardShortcut("+", modifiers: .command)
+            .keyboardShortcut(settings.menuShortcut("font.bigger"))
+            .id(shortcutOverrides["font.bigger"])
             .disabled(settings.terminalFontSize >= 24)
 
             Button("Smaller Text") {
                 settings.terminalFontSize = max(9, settings.terminalFontSize - 1)
             }
-            .keyboardShortcut("-", modifiers: .command)
+            .keyboardShortcut(settings.menuShortcut("font.smaller"))
+            .id(shortcutOverrides["font.smaller"])
             .disabled(settings.terminalFontSize <= 9)
 
             Button("Actual Size") {
                 settings.terminalFontSize = 13
             }
-            .keyboardShortcut("0", modifiers: .command)
+            .keyboardShortcut(settings.menuShortcut("font.reset"))
+            .id(shortcutOverrides["font.reset"])
 
             Divider()
 
             Toggle("Secure Keyboard Entry", isOn: $settings.secureKeyboardEntry)
+
+            Button("Terminal Session History…") {
+                if let session = WorkspaceStore.shared.focusedSession, !session.kind.isTool {
+                    TerminalHistoryWindow.show(session)
+                }
+            }
 
             Divider()
 
             Button("Split Right") {
                 WorkspaceStore.shared.splitFocusedPane(.horizontal, kind: .terminal)
             }
-            .keyboardShortcut("d", modifiers: .command)
+            .keyboardShortcut(settings.menuShortcut("split.right"))
+            .id(shortcutOverrides["split.right"])
 
             Button("Split Down") {
                 WorkspaceStore.shared.splitFocusedPane(.vertical, kind: .terminal)
             }
-            .keyboardShortcut("d", modifiers: [.command, .shift])
+            .keyboardShortcut(settings.menuShortcut("split.down"))
+            .id(shortcutOverrides["split.down"])
 
             Button("Split with Browser") {
                 WorkspaceStore.shared.splitFocusedPane(.horizontal, kind: .browser)
             }
-            .keyboardShortcut("b", modifiers: [.command, .shift])
+            .keyboardShortcut(settings.menuShortcut("split.browser"))
+            .id(shortcutOverrides["split.browser"])
 
             Button("Split with Files") {
                 WorkspaceStore.shared.splitFocusedPane(.horizontal, kind: .files)
@@ -331,7 +351,8 @@ struct AppCommands: Commands {
             Button("Close Pane") {
                 WorkspaceStore.shared.closeFocusedPane()
             }
-            .keyboardShortcut("w", modifiers: [.command, .shift])
+            .keyboardShortcut(settings.menuShortcut("pane.close"))
+            .id(shortcutOverrides["pane.close"])
 
             // Not ⌥⌘W: File > Close All holds that, and an item that asks for a
             // key the standard menus already have is given none — this one had
@@ -339,46 +360,54 @@ struct AppCommands: Commands {
             Button("Close Tab") {
                 WorkspaceStore.shared.closeSelectedTab()
             }
-            .keyboardShortcut("w", modifiers: [.command, .control])
+            .keyboardShortcut(settings.menuShortcut("tab.close"))
+            .id(shortcutOverrides["tab.close"])
         }
 
         CommandMenu("Panels") {
             Button("Toggle Terminal Dock") {
                 WorkspaceStore.shared.toggleBottomDock()
             }
-            .keyboardShortcut("j", modifiers: .command)
+            .keyboardShortcut(settings.menuShortcut("dock.toggle"))
+            .id(shortcutOverrides["dock.toggle"])
 
             Divider()
 
             Button("Toggle Browser Panel") {
                 WorkspaceStore.shared.togglePanel(.browser)
             }
-            .keyboardShortcut("b", modifiers: [.command, .option])
+            .keyboardShortcut(settings.menuShortcut("panel.browser"))
+            .id(shortcutOverrides["panel.browser"])
 
             Button("Toggle Files Panel") {
                 WorkspaceStore.shared.togglePanel(.files)
             }
-            .keyboardShortcut("f", modifiers: [.command, .option])
+            .keyboardShortcut(settings.menuShortcut("panel.files"))
+            .id(shortcutOverrides["panel.files"])
 
             Button("Toggle Notes Panel") {
                 WorkspaceStore.shared.togglePanel(.notes)
             }
-            .keyboardShortcut("n", modifiers: [.command, .option])
+            .keyboardShortcut(settings.menuShortcut("panel.notes"))
+            .id(shortcutOverrides["panel.notes"])
 
             Button("Toggle HTTP Client Panel") {
                 WorkspaceStore.shared.togglePanel(.http)
             }
-            .keyboardShortcut("r", modifiers: [.command, .option])
+            .keyboardShortcut(settings.menuShortcut("panel.http"))
+            .id(shortcutOverrides["panel.http"])
 
             Button("Toggle #HEX Panel") {
                 WorkspaceStore.shared.togglePanel(.bytes)
             }
-            .keyboardShortcut("y", modifiers: [.command, .option])
+            .keyboardShortcut(settings.menuShortcut("panel.bytes"))
+            .id(shortcutOverrides["panel.bytes"])
 
             Button("Toggle #HEX Panel") {
                 WorkspaceStore.shared.togglePanel(.byteTools)
             }
-            .keyboardShortcut("k", modifiers: [.command, .option])
+            .keyboardShortcut(settings.menuShortcut("panel.byteTools"))
+            .id(shortcutOverrides["panel.byteTools"])
 
             Divider()
 
@@ -386,38 +415,44 @@ struct AppCommands: Commands {
             Button("Toggle superfile") {
                 WorkspaceStore.shared.togglePanel(.superfile)
             }
-            .keyboardShortcut("s", modifiers: [.command, .option])
+            .keyboardShortcut(settings.menuShortcut("tool.superfile"))
+            .id(shortcutOverrides["tool.superfile"])
 
             Button("Toggle btop") {
                 WorkspaceStore.shared.togglePanel(.btop)
             }
-            .keyboardShortcut("p", modifiers: [.command, .option])
+            .keyboardShortcut(settings.menuShortcut("tool.btop"))
+            .id(shortcutOverrides["tool.btop"])
 
             // The same two across the whole content area: the panels menu's
             // "full view". Shift is the only difference from the toggles above.
             Button("superfile in Full View") {
                 WorkspaceStore.shared.openPanelExpanded(.superfile)
             }
-            .keyboardShortcut("s", modifiers: [.command, .option, .shift])
+            .keyboardShortcut(settings.menuShortcut("tool.superfile.full"))
+            .id(shortcutOverrides["tool.superfile.full"])
 
             Button("btop in Full View") {
                 WorkspaceStore.shared.openPanelExpanded(.btop)
             }
-            .keyboardShortcut("p", modifiers: [.command, .option, .shift])
+            .keyboardShortcut(settings.menuShortcut("tool.btop.full"))
+            .id(shortcutOverrides["tool.btop.full"])
 
             Divider()
 
             Button("Focus Composer") {
                 WorkspaceStore.shared.focusComposer()
             }
-            .keyboardShortcut("r", modifiers: [.command, .shift])
+            .keyboardShortcut(settings.menuShortcut("composer.focus"))
+            .id(shortcutOverrides["composer.focus"])
 
             Button(settings.composerCollapsed ? "Expand Composer" : "Minimise Composer") {
                 withAnimation(Motion.panel) {
                     settings.composerCollapsed.toggle()
                 }
             }
-            .keyboardShortcut("m", modifiers: [.command, .shift])
+            .keyboardShortcut(settings.menuShortcut("composer.collapse"))
+            .id(shortcutOverrides["composer.collapse"])
 
             Divider()
 
@@ -426,19 +461,22 @@ struct AppCommands: Commands {
             Button("Explain Last Output") {
                 WorkspaceStore.shared.requestComposerHelp(.explain)
             }
-            .keyboardShortcut("e", modifiers: [.command, .option])
+            .keyboardShortcut(settings.menuShortcut("composer.explain"))
+            .id(shortcutOverrides["composer.explain"])
 
             Button("Suggest a Fix") {
                 WorkspaceStore.shared.requestComposerHelp(.fix)
             }
-            .keyboardShortcut("x", modifiers: [.command, .option])
+            .keyboardShortcut(settings.menuShortcut("composer.fix"))
+            .id(shortcutOverrides["composer.fix"])
 
             Divider()
 
             Button("Task Manager") {
                 WorkspaceStore.shared.togglePanel(.tasks)
             }
-            .keyboardShortcut("t", modifiers: [.command, .option])
+            .keyboardShortcut(settings.menuShortcut("tasks.open"))
+            .id(shortcutOverrides["tasks.open"])
         }
     }
 }

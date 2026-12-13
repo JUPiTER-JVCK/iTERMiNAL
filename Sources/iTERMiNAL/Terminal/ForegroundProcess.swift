@@ -24,6 +24,18 @@ import Foundation
 /// Local sessions only: a remote session's child here is `ssh`, and what runs
 /// on the far end is out of the kernel's sight. `ActiveProgram` covers that.
 enum ForegroundProcess {
+    /// Use the kernel's effective UID for the foreground group leader.
+    /// A process name such as sudo cannot establish the credentials in use.
+    static func foregroundEffectiveUID(shellPID: pid_t) -> uid_t? {
+        guard shellPID > 0, let shell = info(pid: shellPID) else { return nil }
+        let foreground = shell.kp_eproc.e_tpgid
+        if foreground == shell.kp_eproc.e_pgid { return shell.kp_eproc.e_ucred.cr_uid }
+        guard foreground > 0, let leader = info(pid: foreground),
+              leader.kp_eproc.e_pgid == foreground,
+              leader.kp_eproc.e_tdev == shell.kp_eproc.e_tdev else { return nil }
+        return leader.kp_eproc.e_ucred.cr_uid
+    }
+
     /// The foreground group of the terminal `shellPID` runs on. `.prompt` when
     /// the shell's own group is in front; nil when the kernel cannot say, as
     /// when the shell has exited.

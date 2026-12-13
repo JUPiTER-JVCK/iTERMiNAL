@@ -2167,8 +2167,8 @@ to `ssh`, never to iTERMiNAL. **Try Again** afterwards.
 ## Keyboard shortcuts
 
 **Help → Keyboard Shortcuts** (⌘/) lists every shortcut in a window you can
-search, and the same list is under Settings → Shortcuts. The ones the menus
-bind:
+search. Use **Settings → Shortcuts** to change app menu bindings or restore
+their defaults. The table shows the default menu bindings.
 
 | Action | Keys |
 | --- | --- |
@@ -2860,11 +2860,25 @@ the *Command-line tools* picture at the top of this page is that run.
 than adding to it, takes the folder off again; `command -v rg` says which `rg` a
 tab will run.
 
+## Terminal session history
+
+Open **Terminal → Terminal Session History** or right-click a terminal and
+choose **Session History**. With Shell Integration enabled, newly launched
+local zsh sessions show recent commands and their available output and results.
+Search command text or output, expand a block, or bookmark it. **Compare**
+lines up two retained outputs from the same session or from split panes.
+**Session budget** sets scrollback and command history limits for that session.
+
+Use **Recording** to explicitly start and stop an in-memory timeline of visible
+terminal text. Displayed text can include echoed input and secrets. Playback
+supports pause, seeking and speed control. Delete the recording from the same
+tab when you are done.
+
 ## Roadmap
 
 - [x] AI assistant behind the `@ai` composer prefix (OpenAI-compatible; no tool calling)
 - [x] Pane attention notifications (OSC 9/777) via the event bus
-- [ ] Editable key bindings
+- [x] Editable app shortcuts
 - [x] Workspace snapshots: export/import with no account required
 - [x] HTTP client pane: request builder, response viewer, history
 - [x] HTTP client: declared-site explorer (`robots.txt` / `sitemap.xml` / links in fetched pages), command-line navigation
