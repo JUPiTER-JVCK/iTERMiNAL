@@ -75,14 +75,20 @@ extension ByteMapAnalysis {
         let bits = windowEntropy[w]
         let reading = EntropyReading.describe(bits: bits, bytes: Int64(windowBytes[w]), distinct: windowDistinct[w])
         let span = layout.windowRange(w)
-        return "\(ByteMapText.range(span)) · entropy \(ByteMapText.bits(bits)) bits per byte: \(reading)"
+        let bytesRead = windowBytes[w]
+        let windowSize = span.count
+        let coverage = bytesRead < windowSize ? "\(bytesRead.formatted()) of \(windowSize.formatted()) bytes read" : "\(windowSize.formatted()) bytes"
+        return "\(ByteMapText.range(span)) · \(coverage) · entropy \(ByteMapText.bits(bits)) bits per byte: \(reading)"
     }
 
     /// The whole file in a line.
     var summaryLine: String {
         let reading = EntropyReading.describe(bits: entropy, bytes: readBytes, distinct: distinctValues)
         let scope = isSampled ? "Sampled: " : ""
-        return "\(scope)entropy \(ByteMapText.bits(entropy)) bits per byte over \(ByteMapText.size(readBytes)): \(reading)"
+        let smallest = layout.windowRange(0).count
+        let largest = layout.windowRange(layout.windowCount - 1).count
+        let windowSize = smallest == largest ? "\(smallest.formatted())" : "\(smallest.formatted())–\(largest.formatted())"
+        return "\(scope)entropy \(ByteMapText.bits(entropy)) bits per byte over \(ByteMapText.size(readBytes)): \(reading) · graph windows \(windowSize) bytes"
     }
 
     /// Something to say about how much was read, or nil when all of it was and nothing was missed.

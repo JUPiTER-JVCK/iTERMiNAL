@@ -193,7 +193,22 @@ targets:
             ditto "$src" "$resources/$dir"
           done
     scheme:
-      testTargets: []
+      testTargets:
+        - EvidenceTests
+
+  EvidenceTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - Tests/Evidence
+    dependencies:
+      - target: iTERMiNAL
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_VERSION: "5.0"
+        CODE_SIGN_IDENTITY: "-"
+
 
   iterminalctl:
     type: tool

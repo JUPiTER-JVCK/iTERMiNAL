@@ -133,10 +133,23 @@ struct CompareView: View {
         VStack(spacing: 0) {
             header
             FadedDivider()
+            if let url = model.compareURL {
+                HStack {
+                    Text("Left · \(model.fileName)")
+                    Spacer()
+                    Text("Right · \(url.lastPathComponent)")
+                }
+                .lineLimit(1)
+                .font(.caption)
+                .padding(.horizontal, 10)
+                Text("Red · different bytes     Orange / -- · unmatched tail     ?? · unreadable")
+                    .font(.caption2)
+                    .foregroundStyle(theme.textSecondary)
+            }
             switch model.comparison {
             case .idle:
                 if model.compareURL == nil {
-                    BytesListNotice(text: "Choose a file to compare this one with. The bytes that differ, offset by offset, are listed here and coloured in the dump.", theme: theme)
+                    BytesListNotice(text: "Choose a file to compare this one with. The paired hex grids share the same offset and scroll position.", theme: theme)
                 } else {
                     BytesListNotice(text: "Comparing…", theme: theme)
                 }
@@ -235,7 +248,7 @@ struct CompareView: View {
         let theirs = isExtra ? [] : model.comparedBytes(run.lowerBound..<(run.lowerBound + shownLength))
         let more = run.upperBound - run.lowerBound > shownLength ? " …" : ""
         return Button {
-            model.selectRange(offset: run.lowerBound, length: run.upperBound - run.lowerBound)
+            model.showDifference(run)
         } label: {
             HStack(spacing: 8) {
                 Text("0x" + String(run.lowerBound, radix: 16, uppercase: true))
