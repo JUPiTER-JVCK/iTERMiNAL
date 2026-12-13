@@ -12,6 +12,7 @@ struct EvidenceSheet: View {
     @State private var progress = 0.0
     @State private var status = ""
     @State private var detail: Detail?
+    @State private var interruptedCaptures: [EvidencePackage.InterruptedCapture] = []
 
     private enum Detail: Identifiable {
         case timeline(UUID, EvidenceTimeline)
@@ -68,6 +69,12 @@ struct EvidenceSheet: View {
             Toggle("Include extended attribute values in new captures", isOn: $includeAttributeValues)
                 .help("Values may contain private data. Enabling this stores accessible values in the local evidence record.")
                 .disabled(job != nil)
+            Button("Review Interrupted Captures…") { findInterruptedCaptures() }
+                .disabled(job != nil)
+            if !interruptedCaptures.isEmpty {
+                recoveryList
+                    .disabled(job != nil)
+            }
             if job != nil { ProgressView(value: progress) }
             if !status.isEmpty {
                 Text(status).font(.callout).textSelection(.enabled)
@@ -200,6 +207,61 @@ struct EvidenceSheet: View {
             }
         } complete: { _ in
             status = "Verified capture saved at \(destination.path)"
+        }
+    }
+
+    private var recoveryList: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Staging folders may contain private data. Use Finder to keep or remove copies you do not recover.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 8) {
+                    ForEach(interruptedCaptures) { capture in
+                        HStack {
+                            VStack(alignment: .leading) {
+                                Text(capture.id.lastPathComponent).font(.caption.monospaced())
+                                switch capture.status {
+                                case .needsVerification: Text("Recorded copy available for verification")
+                                case .incomplete: Text("Incomplete copy")
+                                case .legacy: Text("Older staging folder. Check for an active capture before moving it.")
+                                }
+                            }
+                            Spacer()
+                            if case .needsVerification = capture.status {
+                                Button("Verify and Recover") { recover(capture) }
+                            }
+                            Button("Reveal") { NSWorkspace.shared.activateFileViewerSelecting([capture.id]) }
+                        }
+                    }
+                }
+            }
+            .frame(maxHeight: 145)
+        }
+    }
+
+    private func findInterruptedCaptures() {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.prompt = "Look for Captures"
+        panel.message = "Choose the folder where the evidence capture was meant to be saved."
+        guard panel.runModal() == .OK, let directory = panel.url else { return }
+        interruptedCaptures = []
+        run("Looking for interrupted captures…") { cancelled, _ in
+            try EvidencePackage.interruptedCaptures(in: directory, cancelled: cancelled)
+        } complete: { captures in
+            interruptedCaptures = captures
+            status = captures.isEmpty ? "No interrupted captures found in this folder." : ""
+        }
+    }
+
+    private func recover(_ capture: EvidencePackage.InterruptedCapture) {
+        run("Verifying the interrupted capture…") { cancelled, progress in
+            try EvidencePackage.recover(capture, cancelled: cancelled, progress: progress)
+        } complete: { folder in
+            interruptedCaptures.removeAll { $0.id == capture.id }
+            status = "Verified capture recovered at \(folder.path)"
         }
     }
 

@@ -21,6 +21,26 @@ final class AssistantPolicyTests: XCTestCase {
         }
     }
 
+    func testTerminalComparisonKeepsAnEvictedSelectionUntilExplicitReplacement() {
+        let left = UUID()
+        let right = UUID()
+        let newer = UUID()
+        var comparison = TerminalComparisonSelection()
+        comparison.selectInitial(left: [left], right: [left], sameSession: true)
+        XCTAssertEqual(comparison.left, left)
+        XCTAssertNil(comparison.right)
+
+        comparison.selectInitial(left: [right, left], right: [right, left], sameSession: true)
+        XCTAssertEqual(comparison.left, left)
+        XCTAssertEqual(comparison.right, right)
+        comparison.selectInitial(left: [newer], right: [newer], sameSession: true)
+        XCTAssertEqual(comparison.left, left)
+        XCTAssertEqual(comparison.right, right)
+        comparison.right = newer
+        comparison.selectInitial(left: [newer], right: [newer], sameSession: true)
+        XCTAssertEqual(comparison.right, newer)
+    }
+
     @MainActor
     func testImportedLocalPolicyRequiresApprovalBeforeCompletionOrDiscovery() async throws {
         for baseURL in ["http://127.0.0.1:11434/v1", "http://[::1]:11434/v1"] {

@@ -43,7 +43,77 @@ final class EvidenceTests: XCTestCase {
             XCTAssertFalse(FileManager.default.fileExists(atPath: package.path))
         }
         XCTAssertFalse(try FileManager.default.contentsOfDirectory(atPath: scratch.path)
-            .contains { $0.hasPrefix(".iterminal-incomplete-") })
+            .contains { $0.hasPrefix(".iterminal-capture-") })
+    }
+
+    func testInterruptedCaptureRecoveryRechecksIdentityAndPreservesCitation() throws {
+        let original = try file("source.txt", bytes: Data("stable evidence".utf8))
+        let package = destination("complete")
+        let manifest = try EvidencePackage.capture(from: original, to: package, actor: "Operator")
+        let locator = try EvidenceExcerptLocator(record: manifest.record, range: 0..<6)
+        let stage = scratch.appendingPathComponent(".iterminal-capture-AB1234")
+        try FileManager.default.moveItem(at: package, to: stage)
+        let marker = stage.appendingPathComponent(".capture-lock")
+        let fd = open(marker.path, O_RDWR | O_CREAT | O_EXCL, 0o600)
+        XCTAssertGreaterThanOrEqual(fd, 0)
+        guard fd >= 0 else { return }
+        defer { close(fd) }
+
+        XCTAssertEqual(flock(fd, LOCK_EX | LOCK_NB), 0)
+        XCTAssertTrue(try EvidencePackage.interruptedCaptures(in: scratch).isEmpty)
+        XCTAssertEqual(flock(fd, LOCK_UN), 0)
+        let staged = try XCTUnwrap(EvidencePackage.interruptedCaptures(in: scratch).first)
+        XCTAssertEqual(staged.status, .needsVerification)
+
+        XCTAssertThrowsError(try EvidencePackage.recover(staged, cancelled: { true }))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: stage.path))
+        let occupied = destination("Recovered-" + manifest.record.id.uuidString)
+        try Data("keep".utf8).write(to: occupied)
+        XCTAssertThrowsError(try EvidencePackage.recover(staged))
+        XCTAssertEqual(try Data(contentsOf: occupied), Data("keep".utf8))
+        try FileManager.default.removeItem(at: occupied)
+
+        let restored = try EvidencePackage.recover(staged)
+        XCTAssertEqual(restored, occupied.resolvingSymlinksInPath())
+        XCTAssertEqual(try locator.verify(in: restored).read(0..<6), Data("stable".utf8))
+        XCTAssertEqual(try EvidencePackage.read(restored), manifest)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: restored.appendingPathComponent(".capture-lock").path))
+        XCTAssertThrowsError(try EvidencePackage.recover(staged))
+    }
+
+    func testInterruptedCaptureListingAndRecoveryRejectTampering() throws {
+        let original = try file("source.txt", bytes: Data("original".utf8))
+        let package = destination("complete")
+        _ = try EvidencePackage.capture(from: original, to: package, actor: "Operator")
+        let stage = scratch.appendingPathComponent(".iterminal-capture-AB1234")
+        try FileManager.default.moveItem(at: package, to: stage)
+        try Data().write(to: stage.appendingPathComponent(".capture-lock"))
+
+        let legacy = scratch.appendingPathComponent(".iterminal-incomplete-CD5678")
+        let partial = scratch.appendingPathComponent(".iterminal-capture-EF1234")
+        for directory in [legacy, partial] {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false,
+                                                    attributes: [.posixPermissions: 0o700])
+        }
+        let alias = scratch.appendingPathComponent(".iterminal-capture-GH5678")
+        try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: stage)
+        let listed = try EvidencePackage.interruptedCaptures(in: scratch)
+        XCTAssertEqual(listed.count, 3)
+        XCTAssertEqual(listed.first { $0.id.lastPathComponent == legacy.lastPathComponent }?.status, .legacy)
+        XCTAssertEqual(listed.first { $0.id.lastPathComponent == partial.lastPathComponent }?.status, .incomplete)
+        let staged = try XCTUnwrap(listed.first { $0.status == .needsVerification })
+
+        let payload = EvidencePackage.payload(in: stage)
+        XCTAssertEqual(chmod(payload.path, 0o600), 0)
+        try Data("modified".utf8).write(to: payload)
+        XCTAssertThrowsError(try EvidencePackage.recover(staged))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: stage.path))
+
+        try FileManager.default.moveItem(at: stage, to: scratch.appendingPathComponent("moved-aside"))
+        try FileManager.default.createDirectory(at: stage, withIntermediateDirectories: false,
+                                                attributes: [.posixPermissions: 0o700])
+        XCTAssertThrowsError(try EvidencePackage.recover(staged))
+        XCTAssertEqual(try Data(contentsOf: original), Data("original".utf8))
     }
 
     func testTruncationDuringCaptureAndDestinationCollision() throws {
