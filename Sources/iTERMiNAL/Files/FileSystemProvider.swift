@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 
 /// One entry in a directory listing, local or remote.
@@ -20,6 +21,7 @@ struct DirectoryListing {
 }
 
 enum FileProviderError: LocalizedError {
+    case destinationExists(String)
     case unusablePath(String)
     case commandFailed(String)
     case timedOut
@@ -31,6 +33,7 @@ enum FileProviderError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
+        case .destinationExists(let name): return "“\(name)” already exists. Choose a different destination or rename the existing item."
         case .unusablePath(let path): return "Unusable path: \(path)"
         case .commandFailed(let message): return message
         case .timedOut: return "The remote server did not respond in time."
@@ -70,5 +73,49 @@ extension FileSystemProvider {
         guard let index = trimmed.lastIndex(of: "/") else { return trimmed }
         if index == trimmed.startIndex { return "/" }
         return String(trimmed[trimmed.startIndex..<index])
+    }
+}
+
+/// Stage on the destination volume, then publish without changing an existing item.
+struct StagedFileTransfer {
+    let directory: URL
+    let file: URL
+    let destination: URL
+
+    init(to destination: URL) throws {
+        self.destination = destination
+        let parent = destination.deletingLastPathComponent()
+        if FileManager.default.fileExists(atPath: destination.path) {
+            throw FileProviderError.destinationExists(destination.lastPathComponent)
+        }
+        directory = parent.appendingPathComponent(".iterminal-transfer-\(UUID().uuidString)", isDirectory: true)
+        file = directory.appendingPathComponent("payload")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false,
+                                                attributes: [.posixPermissions: 0o700])
+    }
+
+    func publish() throws {
+        guard renamex_np(file.path, destination.path, UInt32(RENAME_EXCL)) == 0 else {
+            let code = errno
+            if code == EEXIST { throw FileProviderError.destinationExists(destination.lastPathComponent) }
+            throw NSError(domain: NSPOSIXErrorDomain, code: Int(code))
+        }
+    }
+
+    func cleanUp() {
+        try? FileManager.default.removeItem(at: directory)
+    }
+
+    static func copy(from source: URL, to destination: URL) throws {
+        let sourcePath = source.resolvingSymlinksInPath().standardizedFileURL.pathComponents
+        let parentPath = destination.deletingLastPathComponent()
+            .resolvingSymlinksInPath().standardizedFileURL.pathComponents
+        guard !parentPath.starts(with: sourcePath) else {
+            throw FileProviderError.commandFailed("A folder can’t be copied into itself.")
+        }
+        let staged = try Self(to: destination)
+        defer { staged.cleanUp() }
+        try FileManager.default.copyItem(at: source, to: staged.file)
+        try staged.publish()
     }
 }

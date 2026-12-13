@@ -1,18 +1,11 @@
 import Foundation
 
-/// What becomes of a saved layout this build cannot read — one written by a
-/// newer build, say, when an older one is opened after it.
-///
-/// `WorkspaceStore` starts a new layout then, and saves it a second later where
-/// the old one was; the same launch used to prune every transcript and every
-/// HTTP history the old one pointed at, so nothing of it was left to go back
-/// to. So the file is moved aside first, under a name of its own in the same
-/// folder, and kept — and while a copy is kept, nothing it may refer to is
-/// pruned. Quit, rename it back to `state.json`, and a build that reads it has
-/// everything. Foundation only, so it is checked off a Mac.
+/// Recognizes saved layouts kept for manual recovery. History pruning
+/// leaves their associated data available until the recovery files are removed.
 enum UnreadableState {
     /// The start of a kept copy's name; the rest says when it was kept.
     static let prefix = "state.unreadable-"
+    static let beforeImportPrefix = "state.before-import-"
 
     /// `state.unreadable-20261108-143005.json`, in this Mac's time, with `-2`,
     /// `-3`… after the time for a later one in the same second.
@@ -47,9 +40,9 @@ enum UnreadableState {
         return nil
     }
 
-    /// Whether a copy is kept in `folder`.
+    /// Whether a layout awaiting recovery is kept in `folder`.
     static func isKept(in folder: URL) -> Bool {
         let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
-        return names.contains { $0.hasPrefix(prefix) }
+        return names.contains { $0.hasPrefix(prefix) || $0.hasPrefix(beforeImportPrefix) }
     }
 }

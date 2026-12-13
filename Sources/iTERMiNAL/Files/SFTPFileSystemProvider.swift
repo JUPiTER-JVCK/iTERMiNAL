@@ -74,25 +74,51 @@ final class SFTPFileSystemProvider: FileSystemProvider {
     }
 
     func download(_ remotePath: String, to localURL: URL, completion: @escaping (Result<URL, Error>) -> Void) {
-        guard let quotedRemote = Self.quote(remotePath),
-              let quotedLocal = Self.quote(localURL.path) else {
-            completion(.failure(FileProviderError.unusablePath(remotePath)))
-            return
-        }
-        run(["get \(quotedRemote) \(quotedLocal)"], timeout: 300) { result in
-            completion(result.map { _ in localURL })
+        do {
+            let staged = try StagedFileTransfer(to: localURL)
+            guard let quotedRemote = Self.quote(remotePath), let quotedLocal = Self.quote(staged.file.path) else {
+                staged.cleanUp()
+                completion(.failure(FileProviderError.unusablePath(remotePath)))
+                return
+            }
+            run(["get \(quotedRemote) \(quotedLocal)"], timeout: 300) { result in
+                defer { staged.cleanUp() }
+                completion(result.flatMap { _ in Result {
+                    try staged.publish()
+                    return localURL
+                } })
+            }
+        } catch {
+            completion(.failure(error))
         }
     }
 
     func upload(_ localURL: URL, toDirectory remoteDirectory: String, completion: @escaping (Result<String, Error>) -> Void) {
         let destination = joinPath(remoteDirectory, localURL.lastPathComponent)
+        let staging = joinPath(remoteDirectory, ".iterminal-transfer-\(UUID().uuidString)")
         guard let quotedLocal = Self.quote(localURL.path),
-              let quotedRemote = Self.quote(destination) else {
+              let quotedRemote = Self.quote(destination),
+              let quotedStaging = Self.quote(staging),
+              let quotedPayload = Self.quote(joinPath(staging, "payload")) else {
             completion(.failure(FileProviderError.unusablePath(destination)))
             return
         }
-        run(["put \(quotedLocal) \(quotedRemote)"], timeout: 300) { result in
-            completion(result.map { _ in destination })
+        // OpenSSH rename can replace the destination. Hard-link publication
+        // fails on a collision and keeps partial uploads out of the final path.
+        run(["mkdir \(quotedStaging)"]) { created in
+            guard case .success = created else {
+                completion(created.map { _ in destination })
+                return
+            }
+            self.run(["chmod 700 \(quotedStaging)", "put \(quotedLocal) \(quotedPayload)", "ln \(quotedPayload) \(quotedRemote)"], timeout: 300) { result in
+                self.run(["-rm \(quotedPayload)", "-rmdir \(quotedStaging)"]) { _ in
+                    completion(result.map { _ in destination }.mapError { error in
+                        FileProviderError.commandFailed(
+                            "Couldn’t upload “\(localURL.lastPathComponent)”. The destination must be new and the server must support SFTP hard links. \(error.localizedDescription)"
+                        )
+                    })
+                }
+            }
         }
     }
 

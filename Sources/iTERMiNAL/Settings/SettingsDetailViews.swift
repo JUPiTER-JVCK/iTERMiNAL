@@ -9,6 +9,9 @@ struct GeneralSettingsView: View {
             Section("Startup") {
                 Toggle("Launch at login", isOn: $settings.launchAtLogin)
                 Toggle("Restore spaces on launch", isOn: $settings.restoreSession)
+                Text("When off, the next launch uses temporary spaces and keeps your saved layout and history.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
             }
             Section("Menu bar") {
                 Toggle("Show in menu bar", isOn: $settings.showMenuBarItem)

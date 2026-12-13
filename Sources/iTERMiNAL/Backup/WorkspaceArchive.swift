@@ -330,6 +330,7 @@ enum WorkspaceArchiveIO {
 
         do {
             let archive = try ArchiveCodec.decode(Data(contentsOf: url))
+            try store.prepareSnapshotImport(archive.state)
             archive.preferences.apply(to: settings)
             store.applySnapshot(archive.state)
         } catch {

@@ -44,10 +44,7 @@ final class LocalFileSystemProvider: FileSystemProvider {
     func download(_ remotePath: String, to localURL: URL, completion: @escaping (Result<URL, Error>) -> Void) {
         queue.async {
             do {
-                if FileManager.default.fileExists(atPath: localURL.path) {
-                    try FileManager.default.removeItem(at: localURL)
-                }
-                try FileManager.default.copyItem(at: URL(fileURLWithPath: remotePath), to: localURL)
+                try StagedFileTransfer.copy(from: URL(fileURLWithPath: remotePath), to: localURL)
                 DispatchQueue.main.async { completion(.success(localURL)) }
             } catch {
                 DispatchQueue.main.async { completion(.failure(error)) }
@@ -59,10 +56,7 @@ final class LocalFileSystemProvider: FileSystemProvider {
         let destination = joinPath(remoteDirectory, localURL.lastPathComponent)
         queue.async {
             do {
-                if FileManager.default.fileExists(atPath: destination) {
-                    try FileManager.default.removeItem(atPath: destination)
-                }
-                try FileManager.default.copyItem(at: localURL, to: URL(fileURLWithPath: destination))
+                try StagedFileTransfer.copy(from: localURL, to: URL(fileURLWithPath: destination))
                 DispatchQueue.main.async { completion(.success(destination)) }
             } catch {
                 DispatchQueue.main.async { completion(.failure(error)) }
