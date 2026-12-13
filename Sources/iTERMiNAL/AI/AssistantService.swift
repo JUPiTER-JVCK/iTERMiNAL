@@ -38,6 +38,7 @@ enum AssistantError: LocalizedError {
     case notConfigured
     case workspaceUnavailable
     case localEndpointRequired
+    case staleTerminalBlock
     case routeChanged
     case reviewDeclined
     case reviewInProgress
@@ -55,6 +56,8 @@ enum AssistantError: LocalizedError {
             return "The workspace for this AI request is unavailable."
         case .localEndpointRequired:
             return "Local-only AI requires an approved endpoint at 127.0.0.1 or [::1]."
+        case .staleTerminalBlock:
+            return "The selected terminal block or output is no longer available. Select it again."
         case .routeChanged:
             return "The workspace’s AI policy, endpoint, or model changed. Review the request again."
         case .reviewDeclined:

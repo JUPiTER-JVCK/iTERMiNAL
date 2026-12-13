@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import XCTest
 @testable import iTERMiNAL
@@ -106,6 +107,89 @@ final class AssistantPolicyTests: XCTestCase {
             XCTFail("A cancelled review must end the request.")
         } catch AssistantError.reviewDeclined {}
         XCTAssertTrue(traffic.requests.isEmpty)
+    }
+
+    @MainActor
+    func testTerminalExcerptOnlySendsSelectedLinesAndRejectsEviction() async throws {
+        let sessionID = UUID()
+        var block = try XCTUnwrap(ShellIntegration.CommandBlock(
+            signedLine: "fixture command", finish: .init(exitCode: 0, seconds: nil), at: Date()
+        ))
+        block.output = "private prefix\nselected line\nprivate suffix"
+        let excerpt = try XCTUnwrap(TerminalAIBlockExcerpt(sessionID: sessionID, block: block, firstLine: 2, lastLine: 2))
+        let access = try AssistantAccess(baseURL: "http://127.0.0.1:11434/v1", model: "fixture", localOnly: true)
+        let traffic = Traffic()
+        var retained: ShellIntegration.CommandBlock? = block
+        var removeDuringReview = false
+        let service = OpenAICompatibleAssistant(
+            review: { draft in
+                if removeDuringReview { retained = nil }
+                return draft
+            },
+            session: { _ in traffic.session() },
+            access: {
+                guard excerpt.matches(sessionID: sessionID, block: retained) else { throw AssistantError.staleTerminalBlock }
+                return access
+            }
+        )
+        _ = try await service.complete(system: "Explain", user: excerpt.text, temperature: nil)
+        let body = try Traffic.body(of: XCTUnwrap(traffic.requests.first))
+        let json = String(decoding: body, as: UTF8.self)
+        XCTAssertTrue(json.contains("selected line"))
+        XCTAssertFalse(json.contains("private"))
+        removeDuringReview = true
+        do {
+            _ = try await service.complete(system: "Explain", user: excerpt.text, temperature: nil)
+            XCTFail("Eviction during review must invalidate the request.")
+        } catch AssistantError.staleTerminalBlock {}
+        XCTAssertEqual(traffic.requests.count, 1)
+    }
+
+    func testCommandComparisonTracksWarningChangesAndDraftRevision() {
+        let original = AssistantCommandDraft(text: "printf ok > output.txt")
+        let proposal = AssistantCommandComparison(original: original, proposed: "printf ok")
+        XCTAssertFalse(proposal.removedWarnings.isEmpty)
+        XCTAssertTrue(proposal.addedWarnings.isEmpty)
+        XCTAssertEqual(proposal.original, original)
+        XCTAssertNotEqual(proposal.original, AssistantCommandDraft(text: original.text))
+        XCTAssertEqual(proposal.before.change, " > output.txt")
+        XCTAssertTrue(proposal.after.change.isEmpty)
+    }
+
+    func testTerminalReferencesResolveOnlyAgainstApprovedFacts() throws {
+        let route = try AssistantRoute(baseURL: "http://127.0.0.1/v1", model: "fixture")
+        let output = TerminalAIExplanationSource(id: "source-1", title: "Retained output", text: "selected")
+        let exit = TerminalAIExplanationSource(id: "source-2", title: "Exit status", text: "1")
+        let request = try AssistantRequest(route: route, messages: [
+            .init(role: "system", content: exit.wireText),
+            .init(role: "user", content: output.wireText),
+        ], temperature: nil)
+        XCTAssertEqual(TerminalAIExplanationSource.approved([output, exit], in: request).map(\.id), ["source-1"])
+        let refs = TerminalAIExplanationSource.references(in: "[source-1] [source-91] [source-1]")
+        XCTAssertEqual(refs, ["source-1", "source-91"])
+    }
+
+    @MainActor
+    func testSuggestionEditorInsertionCanBeUndoneAndDoesNotSubmit() throws {
+        let frame = NSRect(x: 0, y: 0, width: 300, height: 40)
+        let window = NSWindow(contentRect: frame, styleMask: [.titled], backing: .buffered, defer: false)
+        let editor = CommandTextView(frame: frame)
+        window.contentView = editor
+        editor.allowsUndo = true
+        editor.string = "printf original"
+        let undo = try XCTUnwrap(editor.undoManager)
+        undo.groupsByEvent = false
+        undo.removeAllActions()
+        var submissions = 0
+        editor.onReturn = { submissions += 1 }
+        undo.beginUndoGrouping()
+        editor.apply(.init(range: nil, text: "printf proposed"))
+        undo.endUndoGrouping()
+        XCTAssertEqual(editor.string, "printf proposed")
+        XCTAssertTrue(undo.canUndo)
+        undo.undo()
+        XCTAssertEqual(editor.string, "printf original")
+        XCTAssertEqual(submissions, 0)
     }
 
     private final class Traffic {

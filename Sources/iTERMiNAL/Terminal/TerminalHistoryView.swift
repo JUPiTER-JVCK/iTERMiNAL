@@ -85,6 +85,7 @@ struct TerminalBlockList: View {
     @State private var query = ""
     @State private var bookmarksOnly = false
     @State private var expanded: Set<UUID> = []
+    @State private var assistantBlock: ShellIntegration.CommandBlock?
 
     private var blocks: [ShellIntegration.CommandBlock] {
         session.commandBlocks.filter { block in
@@ -130,6 +131,12 @@ struct TerminalBlockList: View {
         .onChange(of: session.commandBlocks.map(\.id)) { _, ids in
             expanded.formIntersection(ids)
         }
+        .sheet(item: $assistantBlock) { block in
+            TerminalBlockAISheet(
+                session: session, block: block,
+                workspaceID: WorkspaceStore.shared.assistantWorkspace(for: session.id)?.id
+            )
+        }
     }
 
     private var expiredBookmarks: [TerminalBlockBookmark] {
@@ -166,6 +173,7 @@ struct TerminalBlockList: View {
                 if block.output != nil && block.outputTruncated {
                     Text("Only the latest output was retained.").font(.caption).foregroundStyle(.secondary)
                 }
+                Button("Inspect Command Block…") { assistantBlock = block }
             } label: {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(verbatim: block.preview).font(.system(.body, design: .monospaced))

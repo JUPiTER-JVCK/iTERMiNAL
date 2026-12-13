@@ -55,7 +55,9 @@ struct ErrorHelpRequest: Equatable {
         workspaceName: String? = nil,
         workspaceID: UUID? = nil
     ) -> ErrorHelpRequest {
-        let output = ContextSanitizer.sanitizeRecentOutput(rawOutput)
+        let output = kind == .explainSelection
+            ? SecretRedactor.redact(ContextSanitizer.stripANSI(rawOutput))
+            : ContextSanitizer.sanitizeRecentOutput(rawOutput)
         let typed = command?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         // Masked whole, then cut: a token that straddles the limit would otherwise
         // be left as a fragment too short to be recognised as one.

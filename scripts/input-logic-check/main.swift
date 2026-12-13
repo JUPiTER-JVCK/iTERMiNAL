@@ -8315,9 +8315,38 @@ func checkExplainingASelection() {
     check(selected.preview.contains("Selected text:\n") && !selected.preview.contains("Output:\n"), "the preview is headed Selected text")
     check(output.preview.contains("Output:\n") && !output.preview.contains("Selected text:"), "and the others are still headed Output")
     check(!selected.output.contains(secret) && !selected.preview.contains(secret), "a key in a selection is masked before it is shown or sent")
+    let longSelection = String(repeating: "chosen line\n", count: 900)
+    let exactSelection = ErrorHelpRequest.make(
+        kind: .explainSelection, command: nil, rawOutput: longSelection, baseURL: "https://a.b"
+    )
+    check(exactSelection.output == longSelection, "an explicit terminal selection keeps its start and end")
     check(selected.consentMessage.contains("2 lines of selected text") && selected.consentMessage.contains("api.openai.com"), "the question names what and where: \(selected.consentMessage)")
     check(selected.command == nil && selected.workingDirectory == nil && selected.gitBranch == nil, "a selection carries no command or folder of its own")
 }
+
+func checkAssistantTerminalExcerpt() {
+    let sessionID = UUID()
+    let finish = ShellIntegration.Finished(exitCode: 0, seconds: 0.1)
+    guard var block = ShellIntegration.CommandBlock(signedLine: "example", finish: finish, at: Date()) else {
+        check(false, "fixture command block")
+        return
+    }
+    block.output = "outside before\nselected 🧪\n\nselected two\noutside after"
+    block.outputTruncated = true
+    guard let selected = TerminalAIBlockExcerpt(sessionID: sessionID, block: block, firstLine: 2, lastLine: 4) else {
+        check(false, "retained selection fixture")
+        return
+    }
+    check(selected.text == "selected 🧪\n\nselected two" && selected.truncated, "preserves exactly the selected retained lines")
+    check(selected.matches(sessionID: sessionID, block: block), "the original block resolves")
+    check(!selected.matches(sessionID: UUID(), block: block), "a block cannot resolve across sessions")
+    check(TerminalAIBlockExcerpt(sessionID: sessionID, block: block, firstLine: 2, lastLine: 6) == nil, "out-of-bounds selections never expand")
+    check(!selected.matches(sessionID: sessionID, block: nil), "an evicted block cannot resolve")
+    block.output = nil
+    check(!selected.matches(sessionID: sessionID, block: block), "evicted output invalidates approval")
+}
+
+checkAssistantTerminalExcerpt()
 checkExplainingASelection()
 
 // MARK: Explaining a typed command

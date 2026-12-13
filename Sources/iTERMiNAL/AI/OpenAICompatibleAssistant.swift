@@ -123,7 +123,7 @@ final class OpenAICompatibleAssistant: AssistantService {
 
     private func validate(_ approved: AssistantAccess) throws {
         try Task.checkCancellation()
-        guard (try? access()) == approved else { throw AssistantError.routeChanged }
+        guard try access() == approved else { throw AssistantError.routeChanged }
     }
 
     private func dispatch(_ request: URLRequest, under approved: AssistantAccess) async throws -> Data {

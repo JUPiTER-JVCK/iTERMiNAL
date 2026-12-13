@@ -217,8 +217,8 @@ private struct CodeBlockView: View {
 
             HStack(spacing: 8) {
                 if isShell {
-                    ChipButton(title: "Insert", theme: theme) { onInsert(code) }
-                        .help("Put this in the input to review. It doesn't run until you press Return.")
+                    ChipButton(title: "Review Change…", theme: theme) { onInsert(code) }
+                        .help("Compare this suggestion with the original draft.")
                 }
                 ChipButton(title: copied ? "Copied" : "Copy", theme: theme) { copy() }
                 ChipButton(title: saveNote ?? "Save…", theme: theme) { save() }
