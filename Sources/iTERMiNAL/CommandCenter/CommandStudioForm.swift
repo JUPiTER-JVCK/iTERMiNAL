@@ -9,6 +9,7 @@ struct StudioArguments: View {
     @ObservedObject var model: WorkbenchModel
     let theme: Theme
     let form: CommandDraft.Form
+    @Environment(\.studioDepth) private var depth
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -28,9 +29,32 @@ struct StudioArguments: View {
                             .accessibilityLabel("Remove: \(field.label)")
                         }
                     }
+                    if model.editorFocus == .argument(field.id) {
+                        argumentHelp(field)
+                    }
                 }
             }
         }
+    }
+
+    private func argumentHelp(_ field: CommandDraft.Field) -> some View {
+        let examples = field.kind.map { CommandDraft.suggestions(kind: $0, name: field.label) } ?? []
+        let example = examples.first.map { "Example value: \($0)." } ?? ""
+        let caveat: String
+        switch field.kind {
+        case .glob: caveat = "Quote the pattern so the program receives it intact."
+        case .regex: caveat = "Supported pattern syntax depends on the tool and its flags."
+        case .folder, .file: caveat = "Relative paths start from the terminal’s current directory."
+        default: caveat = "Spaces stay within this argument when the builder quotes it."
+        }
+        return VStack(alignment: .leading, spacing: 3) {
+            Text(field.label)
+            if depth != .concise, !example.isEmpty { Text(example).fontDesign(.monospaced) }
+            Text(caveat)
+        }
+        .font(.caption)
+        .foregroundStyle(theme.textSecondary)
+        .fixedSize(horizontal: false, vertical: true)
     }
 }
 
@@ -182,7 +206,17 @@ struct StudioValue: View {
     }
 
     private func text(_ placeholder: String) -> some View {
-        BuilderField(value: value, placeholder: placeholder, theme: theme) {
+        let focus = Binding(
+            get: { model.editorFocus == .argument(field.id) },
+            set: { focused in
+                if focused {
+                    model.editorFocus = .argument(field.id)
+                    model.selectedTokenRange = field.argumentRange
+                }
+            }
+        )
+        return BuilderField(value: value, placeholder: placeholder, theme: theme,
+                            focus: focus, focusRequest: model.editorFocusRequest) {
             model.set(field, to: $0, expand: field.isExpanded)
         }
         .accessibilityLabel(field.label)

@@ -295,15 +295,14 @@ enum ShellIntegration {
         let id = UUID()
         let preview: String
         let exitCode: Int?
-        let seconds: Double
+        let seconds: Double?
         let finishedAt: Date
 
         init?(signedLine: String?, finish: Finished, at date: Date) {
-            guard let signedLine, let first = signedLine.first, !first.isWhitespace,
-                  let seconds = finish.seconds else { return nil }
+            guard let signedLine, let first = signedLine.first, !first.isWhitespace else { return nil }
             preview = signedLine
             exitCode = finish.exitCode
-            self.seconds = seconds
+            self.seconds = finish.seconds
             finishedAt = date
         }
     }

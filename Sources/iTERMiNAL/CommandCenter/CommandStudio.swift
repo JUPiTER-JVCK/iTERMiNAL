@@ -13,6 +13,7 @@ struct StudioCommandBar: View {
     let onInsert: (String) -> Void
 
     @State private var copied = false
+    @FocusState private var commandFocused: Bool
 
     private var isEmpty: Bool { model.text.trimmingCharacters(in: .whitespaces).isEmpty }
 
@@ -37,6 +38,20 @@ struct StudioCommandBar: View {
             .accessibilityLabel("Clear command")
             TextField("Type a command, or press Build on any example", text: $model.text)
                 .textFieldStyle(.plain)
+                .focused($commandFocused)
+                .onAppear { commandFocused = model.editorFocus == .command }
+                .onChange(of: model.editorFocusRequest) { _, _ in
+                    if model.editorFocus == .command { commandFocused = true }
+                }
+                .onChange(of: commandFocused) { _, focused in
+                    if focused { model.editorFocus = .command }
+                }
+                .onKeyPress(characters: CharacterSet(charactersIn: "zZ")) { press in
+                    guard press.modifiers == .command || press.modifiers == [.command, .shift] else { return .ignored }
+                    if press.modifiers.contains(.shift) { model.draftUndo.redo() }
+                    else { model.draftUndo.undo() }
+                    return .handled
+                }
                 .font(.system(size: 13, weight: .medium, design: .monospaced))
                 .autocorrectionDisabled()
                 .onSubmit { onInsert(model.text) }
@@ -92,6 +107,17 @@ struct StudioCommandBar: View {
     /// Copy, Insert and Expand, drawn as the window bar's buttons are.
     private var actions: some View {
         HStack(spacing: 2) {
+            Menu {
+                Button("Undo Draft Edit") { model.draftUndo.undo() }
+                    .disabled(!model.draftUndo.canUndo)
+                Button("Redo Draft Edit") { model.draftUndo.redo() }
+                    .disabled(!model.draftUndo.canRedo)
+            } label: {
+                Image(systemName: "arrow.uturn.backward")
+                    .accessibilityLabel("Draft undo and redo")
+            }
+            .menuStyle(.borderlessButton)
+            .fixedSize()
             BarIconButton(icon: copied ? "checkmark" : "doc.on.doc",
                           help: copied ? "Copied" : "Copy this command",
                           isActive: copied) {

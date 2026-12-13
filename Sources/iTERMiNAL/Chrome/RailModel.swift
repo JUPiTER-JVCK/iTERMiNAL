@@ -96,7 +96,7 @@ enum RailItem: String, CaseIterable, Identifiable {
     /// view, and the five panels that were a toggle away in the panels menu are
     /// one click away here; the rest wait behind "···" until someone wants
     /// them there.
-    static let defaultPinned: [RailItem] = [.tasks, .browser, .files, .notes, .http, .bytes]
+    static let defaultPinned: [RailItem] = [.tasks, .browser, .files, .notes, .http, .bytes, .commandCenter]
 
     /// What a build that had the rail but not the panel buttons offered to
     /// pin. Someone who kept its rail as it was has not seen the five new
