@@ -8,12 +8,15 @@ import Foundation
 /// the app never has one (authentication is delegated to ssh-agent and key
 /// files). Machine-specific settings such as launch-at-login are also skipped.
 struct WorkspaceArchive: Codable {
-    static let currentVersion = 1
+    static let currentVersion = 2
 
     var version: Int
     var exportedAt: Date
     var state: AppStateSnapshot
     var preferences: PreferencesArchive
+    /// Explicit policies only. An empty map means every workspace inherits.
+    /// A missing map is a legacy archive whose policy intent is unknown.
+    var assistantPolicies: [String: AssistantWorkspacePolicy]? = nil
 }
 
 struct PreferencesArchive: Codable {
@@ -54,11 +57,8 @@ struct PreferencesArchive: Codable {
     /// Assistant provider configuration. Optional for the same reason as the
     /// composer fields above — older archives predate them.
     ///
-    /// The API key is deliberately absent: it lives in the keychain under
-    /// `assistant.apiKey` (or `assistant.apiKey.anthropic`) and never enters an
-    /// export, which is what the Backup
-    /// pane's "no secrets" promise rests on. The context switches travel so a
-    /// second Mac does not silently start sending more than the first did.
+    /// Endpoint-scoped API keys remain in Keychain. Context switches travel
+    /// with the archive so that restored workspaces keep their disclosure settings.
     var assistantBaseURL: String?
     var assistantModel: String?
     var assistantIncludeCwd: Bool?
@@ -305,14 +305,19 @@ enum WorkspaceArchiveIO {
         panel.message = "Spaces and preferences. Secrets are not included."
         guard panel.runModal() == .OK, let url = panel.url else { return }
 
-        let archive = WorkspaceArchive(
-            version: WorkspaceArchive.currentVersion,
-            exportedAt: Date(),
-            state: store.currentSnapshot(),
-            preferences: PreferencesArchive(settings: settings)
-        )
-
         do {
+            let snapshot = store.currentSnapshot()
+            var policies: [String: AssistantWorkspacePolicy] = [:]
+            for workspace in snapshot.workspaces {
+                policies[workspace.id.uuidString] = try settings.assistantWorkspacePolicy(for: workspace.id)
+            }
+            let archive = WorkspaceArchive(
+                version: WorkspaceArchive.currentVersion,
+                exportedAt: Date(),
+                state: snapshot,
+                preferences: PreferencesArchive(settings: settings),
+                assistantPolicies: policies
+            )
             try ArchiveCodec.encode(archive).write(to: url, options: .atomic)
         } catch {
             presentError(error)
@@ -330,9 +335,13 @@ enum WorkspaceArchiveIO {
 
         do {
             let archive = try ArchiveCodec.decode(Data(contentsOf: url))
-            try store.prepareSnapshotImport(archive.state)
-            archive.preferences.apply(to: settings)
-            store.applySnapshot(archive.state)
+            try settings.withImportedAssistantPolicies(
+                archive.assistantPolicies, workspaceIDs: archive.state.workspaces.map(\.id)
+            ) {
+                try store.prepareSnapshotImport(archive.state)
+                archive.preferences.apply(to: settings)
+                store.applySnapshot(archive.state)
+            }
         } catch {
             presentError(error)
         }

@@ -32,12 +32,14 @@ final class ComposerAIController: ObservableObject {
     private var task: Task<Void, Never>?
     /// Whether an assistant is set up, remembered briefly. Asking reads the
     /// keychain, and the composer asks on every command it sends.
-    private var configuredCheck: (value: Bool, at: Date)?
+    private var configuredCheck: (workspaceID: UUID, value: Bool, at: Date)?
 
-    func assistantIsConfigured() -> Bool {
-        if let check = configuredCheck, Date().timeIntervalSince(check.at) < 30 { return check.value }
-        let value = AssistantServiceProvider.current.isConfigured
-        configuredCheck = (value, Date())
+    func assistantIsConfigured(workspaceID: UUID?, store: WorkspaceStore) -> Bool {
+        guard let workspaceID else { return false }
+        if let check = configuredCheck, check.workspaceID == workspaceID,
+           Date().timeIntervalSince(check.at) < 30 { return check.value }
+        let value = AssistantServiceProvider.service(for: workspaceID, in: store).isConfigured
+        configuredCheck = (workspaceID, value, Date())
         return value
     }
 
@@ -67,13 +69,15 @@ final class ComposerAIController: ObservableObject {
     func submit(prompt: String, store: WorkspaceStore, settings: AppSettings) {
         task?.cancel()
 
-        let service = AssistantServiceProvider.current
-        guard service.isConfigured else {
-            banner = .notConfigured
+        let session = store.focusedSession ?? store.composerSession
+        let workspace = store.assistantWorkspace(for: session?.id)
+        let service = AssistantServiceProvider.service(for: workspace?.id, in: store)
+        if let issue = service.configurationIssue {
+            show(issue)
             return
         }
 
-        let context = Self.buildContext(store: store, settings: settings)
+        let context = Self.buildContext(session: session, workspace: workspace, settings: settings)
         banner = .thinking
         run(prompt: prompt, context: context, service: service)
     }
@@ -101,13 +105,26 @@ final class ComposerAIController: ObservableObject {
         offer: ErrorOffer?,
         selection: String? = nil,
         typed: String? = nil,
+        originatingWorkspaceID: UUID? = nil,
+        originatingSessionID: UUID? = nil,
         store: WorkspaceStore,
         settings: AppSettings
     ) {
         task?.cancel()
 
-        guard AssistantServiceProvider.current.isConfigured else {
-            banner = .notConfigured
+        let session = store.composerDestinationSession ?? store.focusedSession ?? store.composerSession
+        let workspaceID: UUID?
+        if let offer {
+            workspaceID = offer.workspaceID
+        } else if selection != nil || originatingWorkspaceID != nil {
+            workspaceID = originatingWorkspaceID
+        } else {
+            workspaceID = store.assistantWorkspace(for: session?.id)?.id
+        }
+        let workspace = store.workspaces.first { $0.id == workspaceID }
+        let service = AssistantServiceProvider.service(for: workspaceID, in: store)
+        if let issue = service.configurationIssue {
+            show(issue)
             return
         }
 
@@ -135,6 +152,10 @@ final class ComposerAIController: ObservableObject {
                 banner = .failure("There's nothing to look at yet — run something first.")
                 return
             }
+            if let originatingSessionID, originatingSessionID != session.id {
+                banner = .failure("The terminal changed. Ask again from the terminal you want to share.")
+                return
+            }
             output = session.captureVisibleText()
             // The exact command sent from the composer to this terminal — and
             // only while it is still on screen, so it cannot be a command whose
@@ -156,17 +177,17 @@ final class ComposerAIController: ObservableObject {
 
         // The context switches are applied here, once, and the result travels
         // inside the request: what the consent prompt shows is what is sent.
-        let session = store.composerDestinationSession ?? store.focusedSession ?? store.composerSession
         let request = ErrorHelpRequest.make(
             kind: kind,
             command: command,
             rawOutput: output,
-            baseURL: settings.assistantBaseURL,
+            baseURL: (try? service.endpoint().baseURL.absoluteString) ?? "",
             // Not for a selection: the folder and branch are the composer's
             // terminal's, which need not be where the text was selected.
-            workingDirectory: settings.assistantIncludeCwd && selection == nil ? session?.currentDirectory : nil,
-            gitBranch: settings.assistantIncludeGitBranch && selection == nil ? session?.gitBranch : nil,
-            workspaceName: settings.assistantIncludeWorkspace ? store.currentWorkspace?.name : nil
+            workingDirectory: settings.assistantIncludeCwd && selection == nil && offer == nil ? session?.currentDirectory : nil,
+            gitBranch: settings.assistantIncludeGitBranch && selection == nil && offer == nil ? session?.gitBranch : nil,
+            workspaceName: settings.assistantIncludeWorkspace ? workspace?.name : nil,
+            workspaceID: workspaceID
         )
         // Typed text is not "recent output", so the switch for output does not
         // stand in for agreeing to send it: it is always asked.
@@ -184,9 +205,9 @@ final class ComposerAIController: ObservableObject {
 
     private func send(_ request: ErrorHelpRequest, store: WorkspaceStore, settings: AppSettings) {
         task?.cancel()
-        let service = AssistantServiceProvider.current
-        guard service.isConfigured else {
-            banner = .notConfigured
+        let service = AssistantServiceProvider.service(for: request.workspaceID, in: store)
+        if let issue = service.configurationIssue {
+            show(issue)
             return
         }
         // From the request alone: nothing is gathered again here, so nothing
@@ -220,8 +241,15 @@ final class ComposerAIController: ObservableObject {
         }
     }
 
-    private static func buildContext(store: WorkspaceStore, settings: AppSettings) -> AssistantContext {
-        let session = store.focusedSession ?? store.composerSession
+    private func show(_ issue: any Error) {
+        if case AssistantError.notConfigured = issue {
+            banner = .notConfigured
+        } else {
+            banner = .failure(issue.localizedDescription)
+        }
+    }
+
+    private static func buildContext(session: TerminalSession?, workspace: Workspace?, settings: AppSettings) -> AssistantContext {
         var context = AssistantContext()
         if settings.assistantIncludeCwd {
             context.workingDirectory = session?.currentDirectory
@@ -230,7 +258,7 @@ final class ComposerAIController: ObservableObject {
             context.gitBranch = session?.gitBranch
         }
         if settings.assistantIncludeWorkspace {
-            context.workspaceName = store.currentWorkspace?.name
+            context.workspaceName = workspace?.name
         }
         if settings.assistantIncludeRecentOutput, let session {
             context.recentOutput = ContextSanitizer.sanitizeRecentOutput(

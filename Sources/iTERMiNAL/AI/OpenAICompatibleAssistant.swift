@@ -1,81 +1,143 @@
+import CFNetwork
 import Foundation
 
 /// OpenAI chat-completions client that also talks to compatible servers
 /// (Groq, local proxies, Ollama at `/v1`, etc.). No tool calling in v1.
+@MainActor
 final class OpenAICompatibleAssistant: AssistantService {
-    private let settings: AppSettings
-    private let urlSession: URLSession
+    private let access: () throws -> AssistantAccess
+    private let review: (AssistantRequest) async throws -> AssistantRequest
+    private let key: (AssistantEndpoint) -> String
+    private let session: (Bool) -> URLSession
+    private let scope: (AssistantAccess) -> String?
+    private let recordUsage: (AssistantCompletion.Usage?) -> Void
 
-    init(settings: AppSettings = .shared, urlSession: URLSession = .shared) {
-        self.settings = settings
-        self.urlSession = urlSession
+    init(
+        review: @escaping (AssistantRequest) async throws -> AssistantRequest = {
+            try await AssistantRequestReview.shared.review($0)
+        },
+        key: @escaping (AssistantEndpoint) -> String = {
+            KeychainStore.get($0.credentialAccount, allowInteraction: false) ?? ""
+        },
+        session: @escaping (Bool) -> URLSession = { direct in
+            URLSession(configuration: OpenAICompatibleAssistant.configuration(direct: direct))
+        },
+        scope: @escaping (AssistantAccess) -> String? = { _ in nil },
+        recordUsage: @escaping (AssistantCompletion.Usage?) -> Void = { _ in },
+        access: @escaping () throws -> AssistantAccess
+    ) {
+        self.review = review
+        self.key = key
+        self.session = session
+        self.scope = scope
+        self.recordUsage = recordUsage
+        self.access = access
     }
 
-    var isConfigured: Bool {
-        let base = settings.assistantBaseURL.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !base.isEmpty else { return false }
-        let key = (KeychainStore.get(AssistantDestination.keyAccount(forBaseURL: base)) ?? "")
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        if !key.isEmpty { return true }
-        // Ollama and similar local servers often need no key (or a dummy).
-        return Self.isLocalHost(base)
+    var isConfigured: Bool { configurationIssue == nil }
+
+    var configurationIssue: (any Error)? {
+        do {
+            let route = try access().route
+            guard !route.model.isEmpty else { return AssistantError.notConfigured }
+            let endpoint = route.endpoint
+            if !endpoint.isLoopback && key(endpoint).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                return AssistantError.credentialRequired(endpoint.baseURL.absoluteString)
+            }
+            return nil
+        } catch {
+            return error
+        }
+    }
+
+    func endpoint() throws -> AssistantEndpoint { try access().route.endpoint }
+
+    nonisolated static func configuration(direct: Bool) -> URLSessionConfiguration {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.httpShouldSetCookies = false
+        configuration.httpCookieStorage = nil
+        configuration.urlCredentialStorage = nil
+        if direct {
+            // An explicit override avoids inheriting system HTTP, SOCKS or
+            // automatic proxy configuration for a loopback request.
+            configuration.connectionProxyDictionary = [
+                kCFNetworkProxiesHTTPEnable as String: 0,
+                kCFNetworkProxiesHTTPSEnable as String: 0,
+                kCFNetworkProxiesSOCKSEnable as String: 0,
+                kCFNetworkProxiesProxyAutoConfigEnable as String: 0,
+                kCFNetworkProxiesProxyAutoDiscoveryEnable as String: 0,
+            ]
+        }
+        return configuration
     }
 
     func complete(prompt: String, context: AssistantContext) async throws -> String {
-        try await send(system: Self.systemPrompt, user: Self.userContent(prompt: prompt, context: context), temperature: nil)
+        try await complete(system: Self.systemPrompt, user: Self.userContent(prompt: prompt, context: context), temperature: nil)
     }
 
     func complete(system: String, user: String, temperature: Double?) async throws -> String {
-        try await send(system: system, user: user, temperature: temperature)
+        try await complete(messages: [
+            .init(role: "system", content: system),
+            .init(role: "user", content: user),
+        ], temperature: temperature)
     }
 
     func chat(system: String, messages: [AssistantMessage]) async throws -> String {
-        try await send(
+        try await complete(
             messages: [.init(role: "system", content: system)]
                 + messages.map { .init(role: $0.role, content: $0.content) },
             temperature: nil
         )
     }
 
-    private func send(system: String, user: String, temperature: Double?) async throws -> String {
-        try await send(
-            messages: [
-                .init(role: "system", content: system),
-                .init(role: "user", content: user),
-            ],
-            temperature: temperature
+    private func complete(messages: [AssistantRequest.Message], temperature: Double?) async throws -> String {
+        let approvedAccess = try access()
+        if let issue = configurationIssue { throw issue }
+        let draft = try AssistantRequest(
+            route: approvedAccess.route, messages: messages, temperature: temperature, reviewScope: scope(approvedAccess)
         )
+        let approved = try await review(draft)
+        guard approved.route == approvedAccess.route else { throw AssistantError.routeChanged }
+        guard approved.body.count <= AssistantRequest.maximumBytes else { throw AssistantError.requestTooLarge }
+        try validate(approvedAccess)
+        let endpoint = approvedAccess.route.endpoint
+        let credential = key(endpoint).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard endpoint.isLoopback || !credential.isEmpty else {
+            throw AssistantError.credentialRequired(endpoint.baseURL.absoluteString)
+        }
+        let data = try await dispatch(approved.urlRequest(apiKey: credential), under: approvedAccess)
+        let completion = try AssistantCompletion(data: data)
+        recordUsage(completion.usage)
+        return completion.text
     }
 
-    private func send(messages: [ChatCompletionRequest.Message], temperature: Double?) async throws -> String {
-        guard isConfigured else { throw AssistantError.notConfigured }
+    func listModels(at expected: AssistantEndpoint) async throws -> [String] {
+        let approvedAccess = try access()
+        let endpoint = approvedAccess.route.endpoint
+        guard endpoint == expected, endpoint.isLoopback else { throw AssistantError.localEndpointRequired }
+        var request = URLRequest(url: endpoint.modelsURL)
+        request.timeoutInterval = 5
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        let data = try await dispatch(request, under: approvedAccess)
+        try validate(approvedAccess)
+        return LocalModels.parse(data)
+    }
 
-        let base = settings.assistantBaseURL.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let endpoint = Self.chatCompletionsURL(from: base) else {
-            throw AssistantError.invalidURL(base)
-        }
+    private func validate(_ approved: AssistantAccess) throws {
+        try Task.checkCancellation()
+        guard try access() == approved else { throw AssistantError.routeChanged }
+    }
 
-        var request = URLRequest(url: endpoint)
-        request.httpMethod = "POST"
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        let key = (KeychainStore.get(AssistantDestination.keyAccount(forBaseURL: base)) ?? "")
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        if !key.isEmpty {
-            request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
-        }
-
-        let body = ChatCompletionRequest(
-            model: settings.assistantModel.trimmingCharacters(in: .whitespacesAndNewlines),
-            messages: messages,
-            temperature: AssistantDestination.temperature(temperature, forBaseURL: base)
-        )
-        request.httpBody = try JSONEncoder().encode(body)
-
+    private func dispatch(_ request: URLRequest, under approved: AssistantAccess) async throws -> Data {
+        try validate(approved)
+        let client = session(approved.route.endpoint.isLoopback)
+        defer { client.finishTasksAndInvalidate() }
         let data: Data
         let response: URLResponse
         do {
-            (data, response) = try await urlSession.data(for: request)
+            (data, response) = try await client.data(for: request, delegate: AssistantNoRedirects())
         } catch {
+            try Task.checkCancellation()
             throw AssistantError.transport(error.localizedDescription)
         }
 
@@ -84,40 +146,10 @@ final class OpenAICompatibleAssistant: AssistantService {
         }
         guard (200..<300).contains(http.statusCode) else {
             let snippet = String(data: data, encoding: .utf8)
-                .map { String($0.prefix(400)) }
+                .map { String(SecretRedactor.redact($0).prefix(400)) }
             throw AssistantError.httpStatus(http.statusCode, snippet)
         }
-
-        let decoded = try JSONDecoder().decode(ChatCompletionResponse.self, from: data)
-        let text = decoded.choices.first?.message.content?
-            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        guard !text.isEmpty else { throw AssistantError.emptyResponse }
-        return text
-    }
-
-    // MARK: - URL helpers
-
-    /// True when the base URL points at a loopback host (no API key required).
-    static func isLocalHost(_ baseURL: String) -> Bool {
-        guard let url = URL(string: baseURL), let host = url.host else {
-            return false
-        }
-        return AssistantDestination.isLoopback(host: host)
-    }
-
-    /// Accepts either `…/v1` or a full `…/v1/chat/completions` base.
-    static func chatCompletionsURL(from base: String) -> URL? {
-        // Build from `trimmed`, not `base`. Testing the trimmed string and
-        // then returning the original meant a pasted
-        // `…/v1/chat/completions/` kept its trailing slash and 404'd, with
-        // nothing in the error to suggest the URL was at fault.
-        let trimmed = base.trimmingCharacters(in: .whitespacesAndNewlines)
-            .trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-        guard !trimmed.isEmpty else { return nil }
-        if trimmed.lowercased().hasSuffix("/chat/completions") {
-            return URL(string: trimmed)
-        }
-        return URL(string: trimmed + "/chat/completions")
+        return data
     }
 
     // MARK: - Prompt
@@ -152,29 +184,4 @@ final class OpenAICompatibleAssistant: AssistantService {
         parts.append("Request:\n\(prompt)")
         return parts.joined(separator: "\n\n")
     }
-}
-
-// MARK: - Wire types
-
-private struct ChatCompletionRequest: Encodable {
-    struct Message: Encodable {
-        var role: String
-        var content: String
-    }
-
-    var model: String
-    var messages: [Message]
-    /// Left out of the request when nil, so the wire format of every other call
-    /// is what it always was.
-    var temperature: Double?
-}
-
-private struct ChatCompletionResponse: Decodable {
-    struct Choice: Decodable {
-        struct Message: Decodable {
-            var content: String?
-        }
-        var message: Message
-    }
-    var choices: [Choice]
 }

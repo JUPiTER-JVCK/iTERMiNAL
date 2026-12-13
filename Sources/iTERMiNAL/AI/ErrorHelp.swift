@@ -19,6 +19,7 @@ struct ErrorOffer: Equatable {
     var output: String
     /// A few words for a tooltip: "permission denied".
     var reason: String
+    var workspaceID: UUID?
 }
 
 /// What an Explain or Fix would send, prepared and ready to show for consent:
@@ -39,6 +40,7 @@ struct ErrorHelpRequest: Equatable {
     var workingDirectory: String?
     var gitBranch: String?
     var workspaceName: String?
+    var workspaceID: UUID?
 
     /// - Parameters:
     ///   - rawOutput: Straight from the terminal. Only the tail is kept.
@@ -50,9 +52,12 @@ struct ErrorHelpRequest: Equatable {
         baseURL: String,
         workingDirectory: String? = nil,
         gitBranch: String? = nil,
-        workspaceName: String? = nil
+        workspaceName: String? = nil,
+        workspaceID: UUID? = nil
     ) -> ErrorHelpRequest {
-        let output = ContextSanitizer.sanitizeRecentOutput(rawOutput)
+        let output = kind == .explainSelection
+            ? SecretRedactor.redact(ContextSanitizer.stripANSI(rawOutput))
+            : ContextSanitizer.sanitizeRecentOutput(rawOutput)
         let typed = command?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         // Masked whole, then cut: a token that straddles the limit would otherwise
         // be left as a fragment too short to be recognised as one.
@@ -65,7 +70,8 @@ struct ErrorHelpRequest: Equatable {
             destination: AssistantDestination.describe(baseURL: baseURL),
             workingDirectory: clean(workingDirectory),
             gitBranch: clean(gitBranch),
-            workspaceName: clean(workspaceName)
+            workspaceName: clean(workspaceName),
+            workspaceID: workspaceID
         )
     }
 

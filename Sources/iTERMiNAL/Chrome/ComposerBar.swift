@@ -19,7 +19,23 @@ struct ComposerBar: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.appThemeID) private var appThemeID
 
-    @State private var text = ""
+    @State private var input = AssistantCommandDraft(text: "")
+    @State private var assistantDraft: AssistantCommandDraft?
+    @State private var assistantTarget: AssistantDraftTarget?
+    @State private var comparison: AssistantCommandComparison?
+
+    private struct AssistantDraftTarget: Equatable {
+        let workspaceID: UUID?
+        let sessionID: UUID?
+        let target: ComposerTarget
+    }
+
+    private var text: String {
+        get { input.text }
+        nonmutating set {
+            if input.text != newValue { input = AssistantCommandDraft(text: newValue) }
+        }
+    }
     @StateObject private var ai = ComposerAIController()
     /// Ghost text, history search and file completion for the input.
     @StateObject private var suggestions = ComposerSuggestions()
@@ -81,6 +97,13 @@ struct ComposerBar: View {
             y: settings.composerOffsetY + dragDelta.height
         )
         .animation(Motion.morph, value: settings.composerCollapsed)
+        .sheet(item: $comparison) { change in
+            AssistantCommandComparisonSheet(
+                change: change,
+                canApply: canApply(change),
+                apply: { apply(change) }
+            )
+        }
         .onChange(of: bounds) { _, _ in clampToBounds() }
         .onAppear {
             // Asked when it is needed rather than kept: a session's directory
@@ -609,6 +632,7 @@ struct ComposerBar: View {
             text = ""
             historyIndex = nil
             draft = ""
+            rememberAssistantDraft()
             withAnimation(Motion.banner) {
                 ai.submit(prompt: prompt, store: store, settings: settings)
             }
@@ -620,8 +644,9 @@ struct ComposerBar: View {
         // What the terminal shows before the command, so an error already on
         // screen is not taken for this command's. Only if an offer could be
         // made at all.
-        let watching = settings.assistantOfferErrorHelp && ai.assistantIsConfigured()
         let target = store.composerDestinationSession
+        let workspaceID = store.assistantWorkspace(for: target?.id)?.id
+        let watching = settings.assistantOfferErrorHelp && ai.assistantIsConfigured(workspaceID: workspaceID, store: store)
         let baseline = watching ? (target?.captureScrollback(maxBytes: CommandOutcomeWatcher.captureBytes) ?? "") : ""
         // The composer's own shell prints into the transcript, so a command
         // sent to it brings a retracted one back. Another terminal prints in
@@ -637,7 +662,9 @@ struct ComposerBar: View {
         draft = ""
         if watching, let session = target ?? store.composerSession {
             outcome.start(session: session, command: command, baseline: baseline) { found in
-                withAnimation(Motion.banner) { ai.offer(found) }
+                var offer = found
+                offer.workspaceID = workspaceID
+                withAnimation(Motion.banner) { ai.offer(offer) }
             }
         }
     }
@@ -647,8 +674,9 @@ struct ComposerBar: View {
     /// What the banner's buttons do.
     private var bannerActions: ComposerAIBannerActions {
         ComposerAIBannerActions(
-            insert: { insertSuggestion($0) },
+            insert: { reviewSuggestion($0) },
             help: { kind, offer in
+                rememberAssistantDraft()
                 withAnimation(Motion.banner) {
                     ai.requestHelp(kind, offer: offer, store: store, settings: settings)
                 }
@@ -667,17 +695,33 @@ struct ComposerBar: View {
         )
     }
 
-    /// Puts a suggested command in the input, for review. Through the editor,
-    /// so it is one undo step and the caret lands in it. This is as far as a
-    /// suggestion goes: only Return sends anything.
-    private func insertSuggestion(_ command: String) {
+    private var draftTarget: AssistantDraftTarget {
+        AssistantDraftTarget(
+            workspaceID: store.currentWorkspace?.id, sessionID: store.composerDestinationSession?.id,
+            target: settings.composerTarget
+        )
+    }
+
+    private func rememberAssistantDraft() {
+        assistantDraft = input
+        assistantTarget = draftTarget
+    }
+
+    private func reviewSuggestion(_ command: String) {
+        guard let assistantDraft else { return }
+        comparison = AssistantCommandComparison(original: assistantDraft, proposed: command)
+    }
+
+    private func canApply(_ change: AssistantCommandComparison) -> Bool {
+        assistantTarget == draftTarget && change.original == input && suggestions.apply != nil
+    }
+
+    private func apply(_ change: AssistantCommandComparison) {
+        guard canApply(change), let replace = suggestions.apply else { return }
         historyIndex = nil
         draft = ""
-        if let apply = suggestions.apply {
-            apply(ComposerSuggestions.Replacement(range: nil, text: command))
-        } else {
-            text = command
-        }
+        replace(ComposerSuggestions.Replacement(range: nil, text: change.proposed))
+        comparison = nil
     }
 
     /// A request from the menu or the "+" menu to explain or fix what the
@@ -694,8 +738,12 @@ struct ComposerBar: View {
     private func handlePendingHelp() {
         guard let request = store.composerHelpPending else { return }
         store.composerHelpHandled = request.id
+        rememberAssistantDraft()
         withAnimation(Motion.banner) {
-            ai.requestHelp(request.kind, offer: nil, selection: request.selection, store: store, settings: settings)
+            ai.requestHelp(
+                request.kind, offer: nil, selection: request.selection, originatingWorkspaceID: request.workspaceID,
+                originatingSessionID: request.sessionID, store: store, settings: settings
+            )
         }
     }
 
@@ -712,7 +760,7 @@ struct ComposerBar: View {
             leadingControls(theme: theme)
 
             CommandInputView(
-                text: $text,
+                text: Binding(get: { text }, set: { text = $0 }),
                 placeholder: isChatting ? "Message the AI" : "Run anything",
                 style: inputStyle(theme),
                 workingDirectory: destinationDirectory,
@@ -774,6 +822,7 @@ struct ComposerBar: View {
                     isPresented: $showActions,
                     typedCommand: text,
                     explainTyped: {
+                        rememberAssistantDraft()
                         withAnimation(Motion.banner) {
                             ai.requestHelp(.explainCommand, offer: nil, typed: text, store: store, settings: settings)
                         }

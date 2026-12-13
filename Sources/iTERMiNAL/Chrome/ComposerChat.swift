@@ -85,20 +85,22 @@ final class ComposerChatModel: ObservableObject {
     /// far. Only the typed text and earlier turns are sent — never terminal
     /// output — plus the folder, branch and space name when Settings → AI has
     /// those switched on.
+    @MainActor
     func send(_ text: String, settings: AppSettings, store: WorkspaceStore) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, !isReplying else { return }
         append(ChatMessage(role: .user, text: trimmed))
 
-        let service = AssistantServiceProvider.current
-        guard service.isConfigured else {
-            append(ChatMessage(role: .error, text: "No AI model is set up yet. Add a provider in Settings → AI."))
+        let service = AssistantServiceProvider.service(for: workspaceID, in: store)
+        if let issue = service.configurationIssue {
+            append(ChatMessage(role: .error, text: issue.localizedDescription))
             return
         }
 
-        let session = store.focusedSession ?? store.composerSession
+        let focused = store.focusedSession ?? store.composerSession
+        let session = store.assistantWorkspace(for: focused?.id)?.id == workspaceID ? focused : nil
         var lines = [Self.systemPrompt]
-        if settings.assistantIncludeWorkspace, let name = store.currentWorkspace?.name { lines.append("Space: \(name)") }
+        if settings.assistantIncludeWorkspace, let name = store.workspaces.first(where: { $0.id == workspaceID })?.name { lines.append("Space: \(name)") }
         if settings.assistantIncludeCwd, let directory = session?.currentDirectory { lines.append("Working directory: \(directory)") }
         if settings.assistantIncludeGitBranch, let branch = session?.gitBranch { lines.append("Git branch: \(branch)") }
         let system = lines.joined(separator: "\n")

@@ -5,6 +5,7 @@ import AppKit
 struct LogAnalysisTarget: Identifiable, Equatable {
     let id = UUID()
     let path: String
+    let workspaceID: UUID?
 }
 
 /// Reads a log file and asks the assistant about it, one request at a time.
@@ -24,11 +25,13 @@ final class LogAnalysisModel: ObservableObject {
 
     @Published private(set) var phase: Phase = .reading
     let path: String
+    let workspaceID: UUID?
     private var prepared: PreparedLog?
     private var task: Task<Void, Never>?
 
-    init(path: String) {
+    init(path: String, workspaceID: UUID?) {
         self.path = path
+        self.workspaceID = workspaceID
     }
 
     /// Reads the file off the main thread: up to 200 KB, cleaned and masked.
@@ -52,9 +55,9 @@ final class LogAnalysisModel: ObservableObject {
 
     func ask(question: String) {
         guard let log = prepared else { return }
-        let service = AssistantServiceProvider.current
-        guard service.isConfigured else {
-            phase = .failed("The AI assistant isn't set up yet.")
+        let service = AssistantServiceProvider.service(for: workspaceID)
+        if let issue = service.configurationIssue {
+            phase = .failed(issue.localizedDescription)
             return
         }
         phase = .asking(LogProgress(step: 0, total: LogAnalysis.requestCount(chunkCount: log.chunks.count), label: "Starting"))
@@ -113,10 +116,11 @@ struct LogAnalysisSheet: View {
     @State private var showing = false
 
     init(target: LogAnalysisTarget) {
-        _model = StateObject(wrappedValue: LogAnalysisModel(path: target.path))
+        _model = StateObject(wrappedValue: LogAnalysisModel(path: target.path, workspaceID: target.workspaceID))
     }
 
-    private var isConfigured: Bool { AssistantServiceProvider.current.isConfigured }
+    private var service: OpenAICompatibleAssistant { AssistantServiceProvider.service(for: model.workspaceID) }
+    private var isConfigured: Bool { service.isConfigured }
 
     var body: some View {
         let theme = Theme.current(for: colorScheme, themeID: appThemeID)
@@ -217,7 +221,7 @@ struct LogAnalysisSheet: View {
     }
 
     private func ready(_ log: PreparedLog, theme: Theme) -> some View {
-        let destination = AssistantDestination.describe(baseURL: settings.assistantBaseURL)
+        let destination = AssistantDestination.describe(baseURL: (try? service.endpoint().baseURL.absoluteString) ?? "")
         return VStack(alignment: .leading, spacing: 12) {
             Text("It reads the end of the file, up to \(LogAnalysis.sizeLabel(LogAnalysis.maxBytes)), and asks the assistant about it a part at a time. Nothing is sent until you press Analyze.")
                 .font(.system(size: 11))
@@ -267,7 +271,7 @@ struct LogAnalysisSheet: View {
                 Spacer()
                 Button("Cancel") { dismiss() }
                     .keyboardShortcut(.cancelAction)
-                Button("Analyze") { model.ask(question: question) }
+                Button("Review Request") { model.ask(question: question) }
                     .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)
                     .disabled(!isConfigured)

@@ -1,5 +1,50 @@
 import Foundation
 
+struct AssistantCommandDraft: Equatable {
+    let text: String
+    let revision = UUID()
+}
+
+struct AssistantCommandComparison: Identifiable {
+    struct CommandText {
+        let prefix: String
+        let change: String
+        let suffix: String
+    }
+
+    let id = UUID()
+    let original: AssistantCommandDraft
+    let proposed: String
+    let addedWarnings: [String]
+    let removedWarnings: [String]
+    let before: CommandText
+    let after: CommandText
+
+    init(original: AssistantCommandDraft, proposed: String) {
+        self.original = original
+        self.proposed = proposed
+        let before = CommandRisk.warnings(for: original.text)
+        let after = CommandRisk.warnings(for: proposed)
+        addedWarnings = after.filter { !before.contains($0) }
+        removedWarnings = before.filter { !after.contains($0) }
+        let previous = Array(original.text)
+        let suggested = Array(proposed)
+        let prefix = zip(previous, suggested).prefix { $0.0 == $0.1 }.count
+        let suffix = zip(previous.dropFirst(prefix).reversed(), suggested.dropFirst(prefix).reversed())
+            .prefix { $0.0 == $0.1 }.count
+        self.before = Self.parts(previous, prefix: prefix, suffix: suffix)
+        self.after = Self.parts(suggested, prefix: prefix, suffix: suffix)
+    }
+
+    private static func parts(_ text: [Character], prefix: Int, suffix: Int) -> CommandText {
+        CommandText(
+            prefix: String(text.prefix(prefix)),
+            change: String(text[prefix..<(text.count - suffix)]),
+            suffix: String(text.suffix(suffix))
+        )
+    }
+}
+
 /// A model's reply, split into the prose around it and the code blocks in it,
 /// so a command can be offered as something to put in the input — and a
 /// snippet in another language can be offered as something to copy, and not

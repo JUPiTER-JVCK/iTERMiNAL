@@ -10,6 +10,7 @@ import UniformTypeIdentifiers
 /// the rows on screen do not need: a 4 GB video opens as fast as a note.
 struct BytesViewerPaneView: View {
     @ObservedObject var model: BytesViewerModel
+    var citationOnly = false
     @EnvironmentObject private var settings: AppSettings
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.appThemeID) private var appThemeID
@@ -17,8 +18,19 @@ struct BytesViewerPaneView: View {
     @State private var showsEvidence = false
     @FocusState private var findFocused: Bool
 
-    var body: some View {
+    @ViewBuilder var body: some View {
         let theme = Theme.current(for: colorScheme, themeID: appThemeID)
+        if citationOnly {
+            if let buffer = model.buffer {
+                dump(buffer: buffer, theme: theme)
+                    .background(theme.background)
+            }
+        } else {
+            fullPane(theme: theme)
+        }
+    }
+
+    private func fullPane(theme: Theme) -> some View {
         VStack(spacing: 0) {
             if let buffer = model.buffer {
                 header(theme: theme)
@@ -148,6 +160,7 @@ struct BytesViewerPaneView: View {
             onSelect: { model.select($0) },
             onCopy: { model.copySelection(as: .spacedHex) },
             onFind: { command in
+                guard !citationOnly else { return }
                 switch command {
                 case .show:
                     model.showFind()

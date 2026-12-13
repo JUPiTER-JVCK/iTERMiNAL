@@ -335,6 +335,8 @@ final class WorkspaceStore: ObservableObject {
         /// Text selected in a terminal, when the request is about that and not
         /// about what the composer's terminal last printed.
         var selection: String? = nil
+        let workspaceID: UUID?
+        let sessionID: UUID?
     }
     @Published private(set) var composerHelpRequest: ComposerHelpRequest?
     var composerHelpHandled = 0
@@ -604,6 +606,22 @@ final class WorkspaceStore: ObservableObject {
         guard rightPanelExpanded else { return }
         withAnimation(Motion.panel) { rightPanelExpanded = false }
         scheduleSave()
+    }
+
+    func assistantWorkspace(for sessionID: UUID? = nil) -> Workspace? {
+        if let sessionID, let location = paneLocation(ofSessionID: sessionID) {
+            return location.workspace
+        }
+        return currentWorkspace
+    }
+
+    func assistantWorkspace(for extraction: PageExtractionModel) -> Workspace? {
+        if panelHTTPClient.extraction === extraction { return currentWorkspace }
+        return workspaces.first { space in
+            space.tabs.contains { tab in
+                tab.root.allHTTPClients().contains { $0.extraction === extraction }
+            }
+        }
     }
 
     func workspace(containingTab tabID: UUID) -> Workspace? {
@@ -1485,7 +1503,7 @@ final class WorkspaceStore: ObservableObject {
     }
 
     func analyzeLog(at path: String) {
-        logAnalysisTarget = LogAnalysisTarget(path: path)
+        logAnalysisTarget = LogAnalysisTarget(path: path, workspaceID: currentWorkspace?.id)
     }
 
     /// Asks which file, then analyzes it.
@@ -1541,12 +1559,16 @@ final class WorkspaceStore: ObservableObject {
     /// Asks the composer's assistant to explain, or suggest a fix for, what the
     /// composer's terminal last printed — un-hiding the composer first, since
     /// the answer appears there.
-    func requestComposerHelp(_ kind: ErrorHelpKind, selection: String? = nil) {
+    func requestComposerHelp(_ kind: ErrorHelpKind, selection: String? = nil, sessionID: UUID? = nil) {
+        let sessionID = sessionID ?? composerDestinationSession?.id
+        let workspaceID = assistantWorkspace(for: sessionID)?.id
         showTerminalSurface()
         AppSettings.shared.composerEnabled = true
         AppSettings.shared.composerCollapsed = false
         composerHelpCounter += 1
-        composerHelpRequest = ComposerHelpRequest(id: composerHelpCounter, kind: kind, selection: selection)
+        composerHelpRequest = ComposerHelpRequest(
+            id: composerHelpCounter, kind: kind, selection: selection, workspaceID: workspaceID, sessionID: sessionID
+        )
     }
 
     // MARK: Composer routing

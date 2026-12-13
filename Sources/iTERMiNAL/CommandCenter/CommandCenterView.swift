@@ -260,7 +260,7 @@ struct CommandCenterView: View {
                                theme: theme)
                 .help("Letters finds what contains them in order, as fzf does: gitcm finds git commit -m. Words finds what a sentence means: undo my last commit. Auto decides from what you typed.")
                 Button {
-                    commandCenter.beginAsk(baseURL: settings.assistantBaseURL)
+                    commandCenter.beginAsk(workspaceID: workspace.currentWorkspace?.id)
                 } label: {
                     Image(systemName: "sparkles")
                 }
@@ -1028,7 +1028,7 @@ private struct CommandCenterAskSheet: View {
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
 
-            if case .confirming(let request) = commandCenter.ask {
+            if case .confirming(let request, _) = commandCenter.ask {
                 Text(request.consentMessage)
                     .font(.system(size: 12))
                     .fixedSize(horizontal: false, vertical: true)
@@ -1056,7 +1056,7 @@ private struct CommandCenterAskSheet: View {
                 Spacer()
                 Button("Cancel") { commandCenter.cancelAsk() }
                     .keyboardShortcut(.cancelAction)
-                Button("Ask") { commandCenter.confirmAsk() }
+                Button("Review Request") { commandCenter.confirmAsk() }
                     .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)
             }

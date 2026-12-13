@@ -410,10 +410,44 @@ final class AppSettings: ObservableObject {
 
     // MARK: Assistant
     /// OpenAI-compatible API root (no trailing `/chat/completions` required).
-    /// Non-secret; the API key lives in the keychain under `assistant.apiKey`
-    /// (`assistant.apiKey.anthropic` when this is Anthropic's address).
+    /// The default endpoint and model for workspaces without an override.
     @Published var assistantBaseURL: String { didSet { defaults.set(assistantBaseURL, forKey: "assistantBaseURL") } }
     @Published var assistantModel: String { didSet { defaults.set(assistantModel, forKey: "assistantModel") } }
+    @Published private var assistantWorkspacePolicies: [String: Data] {
+        didSet { defaults.set(assistantWorkspacePolicies, forKey: "assistantWorkspacePolicies") }
+    }
+    @Published var assistantLastUsage: [UUID: AssistantCompletion.Usage] = [:]
+
+    func assistantWorkspacePolicy(for workspaceID: UUID) throws -> AssistantWorkspacePolicy? {
+        guard let data = assistantWorkspacePolicies[workspaceID.uuidString] else { return nil }
+        return try JSONDecoder().decode(AssistantWorkspacePolicy.self, from: data)
+    }
+
+    func setAssistantWorkspacePolicy(_ policy: AssistantWorkspacePolicy?, for workspaceID: UUID) throws {
+        assistantWorkspacePolicies[workspaceID.uuidString] = try policy.map { try JSONEncoder().encode($0) }
+    }
+    func withImportedAssistantPolicies(
+        _ archived: [String: AssistantWorkspacePolicy]?, workspaceIDs: [UUID], apply: () throws -> Void
+    ) throws {
+        let previous = assistantWorkspacePolicies
+        var updated = previous
+        let encoder = JSONEncoder()
+        for id in workspaceIDs {
+            let existing = try assistantWorkspacePolicy(for: id)
+            let policy = AssistantWorkspacePolicy.afterImport(
+                archived: archived?[id.uuidString], existing: existing, legacyArchive: archived == nil
+            )
+            updated[id.uuidString] = try policy.map { try encoder.encode($0) }
+        }
+        assistantWorkspacePolicies = updated
+        do {
+            try apply()
+        } catch {
+            assistantWorkspacePolicies = previous
+            throw error
+        }
+    }
+
     @Published var assistantIncludeCwd: Bool { didSet { defaults.set(assistantIncludeCwd, forKey: "assistantIncludeCwd") } }
     /// Off by default, unlike the other context switches. This one uploads the
     /// visible screen to a third party, and the screen may be showing the
@@ -663,6 +697,7 @@ final class AppSettings: ObservableObject {
 
         assistantBaseURL = defaults.string(forKey: "assistantBaseURL") ?? "https://api.openai.com/v1"
         assistantModel = defaults.string(forKey: "assistantModel") ?? "gpt-4o-mini"
+        assistantWorkspacePolicies = defaults.dictionary(forKey: "assistantWorkspacePolicies") as? [String: Data] ?? [:]
         assistantIncludeCwd = defaults.object(forKey: "assistantIncludeCwd") as? Bool ?? true
         assistantIncludeRecentOutput = defaults.object(forKey: "assistantIncludeRecentOutput") as? Bool ?? false
         assistantIncludeGitBranch = defaults.object(forKey: "assistantIncludeGitBranch") as? Bool ?? true

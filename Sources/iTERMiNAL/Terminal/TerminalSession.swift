@@ -389,7 +389,7 @@ final class TerminalSession: ObservableObject, Identifiable {
             })
         }
         items.append(TerminalMenuAction(title: "Explain Selection", modifiers: []) {
-            WorkspaceStore.shared.requestComposerHelp(.explainSelection, selection: text)
+            WorkspaceStore.shared.requestComposerHelp(.explainSelection, selection: text, sessionID: self.id)
         })
         return items
     }

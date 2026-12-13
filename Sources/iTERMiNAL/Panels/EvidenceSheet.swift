@@ -4,13 +4,26 @@ import SwiftUI
 struct EvidenceSheet: View {
     @ObservedObject var model: BytesViewerModel
     @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject private var store: WorkspaceStore
     @State private var actor = ""
     @State private var recipient = ""
     @State private var includeAttributeValues = false
     @State private var job: ParseCancellation?
     @State private var progress = 0.0
     @State private var status = ""
-    @State private var timeline: EvidenceTimeline?
+    @State private var detail: Detail?
+
+    private enum Detail: Identifiable {
+        case timeline(UUID, EvidenceTimeline)
+        case summary(EvidenceSummarySeed)
+
+        var id: UUID {
+            switch self {
+            case .timeline(let id, _): return id
+            case .summary(let seed): return seed.id
+            }
+        }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -21,6 +34,12 @@ struct EvidenceSheet: View {
                 Button("Capture Original…") { capture(parent: nil) }
                 Button("Open Evidence Folder…") { openPackage() }
                 Button("Correlate Logs…") { correlate() }
+                Button("Summarize Evidence…") {
+                    detail = .summary(EvidenceSummarySeed(
+                        workspaceID: store.currentWorkspace?.id, package: model.evidencePackageURL,
+                        record: model.evidence?.record, selection: model.selection
+                    ))
+                }
             }
             .disabled(job != nil)
             if let manifest = model.evidence, let package = model.evidencePackageURL {
@@ -69,8 +88,11 @@ struct EvidenceSheet: View {
         .frame(width: 575)
         .interactiveDismissDisabled(job != nil)
         .onDisappear { job?.cancel() }
-        .sheet(isPresented: Binding(get: { timeline != nil }, set: { if !$0 { timeline = nil } })) {
-            if let timeline { EvidenceTimelineSheet(timeline: timeline) }
+        .sheet(item: $detail) { detail in
+            switch detail {
+            case .timeline(_, let timeline): EvidenceTimelineSheet(timeline: timeline)
+            case .summary(let seed): EvidenceSummarySheet(seed: seed)
+            }
         }
     }
 
@@ -232,7 +254,7 @@ struct EvidenceSheet: View {
         run("Reading log timelines locally…") { cancelled, _ in
             try EvidenceTimeline.read(urls, cancelled: cancelled)
         } complete: { result in
-            timeline = result
+            detail = .timeline(UUID(), result)
             status = ""
         }
     }
