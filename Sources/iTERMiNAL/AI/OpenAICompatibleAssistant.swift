@@ -42,7 +42,7 @@ final class OpenAICompatibleAssistant: AssistantService {
             guard !route.model.isEmpty else { return AssistantError.notConfigured }
             let endpoint = route.endpoint
             if !endpoint.isLoopback && key(endpoint).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                return AssistantError.notConfigured
+                return AssistantError.credentialRequired(endpoint.baseURL.absoluteString)
             }
             return nil
         } catch {
@@ -102,7 +102,9 @@ final class OpenAICompatibleAssistant: AssistantService {
         try validate(approvedAccess)
         let endpoint = approvedAccess.route.endpoint
         let credential = key(endpoint).trimmingCharacters(in: .whitespacesAndNewlines)
-        guard endpoint.isLoopback || !credential.isEmpty else { throw AssistantError.notConfigured }
+        guard endpoint.isLoopback || !credential.isEmpty else {
+            throw AssistantError.credentialRequired(endpoint.baseURL.absoluteString)
+        }
         let data = try await dispatch(approved.urlRequest(apiKey: credential), under: approvedAccess)
         let completion = try AssistantCompletion(data: data)
         recordUsage(completion.usage)

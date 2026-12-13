@@ -298,7 +298,15 @@ struct DataPanelView: View {
         let panel = NSSavePanel()
         panel.nameFieldStringValue = tab.title
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        try? Data(tab.source.utf8).write(to: url, options: .atomic)
+        do {
+            try Data(tab.source.utf8).write(to: url, options: .atomic)
+        } catch {
+            let alert = NSAlert()
+            alert.messageText = "Couldn’t save \(tab.title)"
+            alert.informativeText = error.localizedDescription
+            alert.alertStyle = .warning
+            alert.runModal()
+        }
     }
 
     private func copy(_ text: String) {

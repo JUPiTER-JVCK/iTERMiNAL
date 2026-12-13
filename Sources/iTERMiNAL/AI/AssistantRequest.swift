@@ -51,9 +51,28 @@ struct AssistantWorkspacePolicy: Codable, Hashable {
     var baseURL: String
     var model: String
     var localOnly: Bool
+    // Optional so settings written before archive support still decode.
+    var requiresEndpointApproval: Bool? = nil
+
+    static func afterImport(archived: Self?, existing: Self?, legacyArchive: Bool) -> Self? {
+        if var policy = existing, policy.localOnly, archived?.localOnly != true {
+            // Do not weaken an existing local restriction through an import.
+            policy.requiresEndpointApproval = true
+            return policy
+        }
+        if var policy = archived {
+            if policy.localOnly { policy.requiresEndpointApproval = true }
+            return policy
+        }
+        if legacyArchive {
+            return Self(baseURL: "", model: "", localOnly: true, requiresEndpointApproval: true)
+        }
+        return nil
+    }
 
     func access() throws -> AssistantAccess {
-        try AssistantAccess(baseURL: baseURL, model: model, localOnly: localOnly)
+        guard requiresEndpointApproval != true else { throw AssistantError.workspaceApprovalRequired }
+        return try AssistantAccess(baseURL: baseURL, model: model, localOnly: localOnly)
     }
 }
 

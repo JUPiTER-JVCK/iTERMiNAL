@@ -426,6 +426,28 @@ final class AppSettings: ObservableObject {
     func setAssistantWorkspacePolicy(_ policy: AssistantWorkspacePolicy?, for workspaceID: UUID) throws {
         assistantWorkspacePolicies[workspaceID.uuidString] = try policy.map { try JSONEncoder().encode($0) }
     }
+    func withImportedAssistantPolicies(
+        _ archived: [String: AssistantWorkspacePolicy]?, workspaceIDs: [UUID], apply: () throws -> Void
+    ) throws {
+        let previous = assistantWorkspacePolicies
+        var updated = previous
+        let encoder = JSONEncoder()
+        for id in workspaceIDs {
+            let existing = try assistantWorkspacePolicy(for: id)
+            let policy = AssistantWorkspacePolicy.afterImport(
+                archived: archived?[id.uuidString], existing: existing, legacyArchive: archived == nil
+            )
+            updated[id.uuidString] = try policy.map { try encoder.encode($0) }
+        }
+        assistantWorkspacePolicies = updated
+        do {
+            try apply()
+        } catch {
+            assistantWorkspacePolicies = previous
+            throw error
+        }
+    }
+
     @Published var assistantIncludeCwd: Bool { didSet { defaults.set(assistantIncludeCwd, forKey: "assistantIncludeCwd") } }
     /// Off by default, unlike the other context switches. This one uploads the
     /// visible screen to a third party, and the screen may be showing the

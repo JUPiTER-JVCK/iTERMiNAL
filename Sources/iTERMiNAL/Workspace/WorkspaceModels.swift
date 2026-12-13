@@ -155,6 +155,17 @@ extension PaneNode {
 // MARK: - Persistence snapshots
 
 struct AppStateSnapshot: Codable {
+    static let currentVersion = 1
+    /// State written before the version field is version 1.
+    var schemaVersion: Int? = nil
+
+    func validateVersion() throws {
+        let version = schemaVersion ?? 1
+        guard (1...Self.currentVersion).contains(version) else {
+            throw ArchiveError.unsupportedVersion(version)
+        }
+    }
+
     var workspaces: [WorkspaceSnapshot]
     var selectedTabID: UUID?
     /// Optional so older state files still decode.

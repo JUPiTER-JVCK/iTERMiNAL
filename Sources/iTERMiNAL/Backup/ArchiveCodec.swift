@@ -23,6 +23,7 @@ enum ArchiveCodec {
         guard archive.version <= WorkspaceArchive.currentVersion else {
             throw ArchiveError.unsupportedVersion(archive.version)
         }
+        try archive.state.validateVersion()
         return archive
     }
 }

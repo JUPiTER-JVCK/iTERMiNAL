@@ -37,6 +37,8 @@ protocol AssistantService: AnyObject {
 enum AssistantError: LocalizedError {
     case notConfigured
     case workspaceUnavailable
+    case workspaceApprovalRequired
+    case credentialRequired(String)
     case localEndpointRequired
     case staleTerminalBlock
     case routeChanged
@@ -54,6 +56,10 @@ enum AssistantError: LocalizedError {
             return "No AI assistant is configured yet."
         case .workspaceUnavailable:
             return "The workspace for this AI request is unavailable."
+        case .workspaceApprovalRequired:
+            return "Review the imported workspace’s AI policy in Settings → AI before using AI."
+        case .credentialRequired(let address):
+            return "No usable API key for \(address). In Settings → AI, save a key or choose Use Previously Saved Key if available."
         case .localEndpointRequired:
             return "Local-only AI requires an approved endpoint at 127.0.0.1 or [::1]."
         case .staleTerminalBlock:

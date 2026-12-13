@@ -22,6 +22,54 @@ final class AssistantPolicyTests: XCTestCase {
     }
 
     @MainActor
+    func testImportedLocalPolicyRequiresApprovalBeforeCompletionOrDiscovery() async throws {
+        for baseURL in ["http://127.0.0.1:11434/v1", "http://[::1]:11434/v1"] {
+            let original = AssistantWorkspacePolicy(baseURL: baseURL, model: "fixture", localOnly: true)
+            let archived = try JSONDecoder().decode(
+                AssistantWorkspacePolicy.self, from: JSONEncoder().encode(original)
+            )
+            let imported = try XCTUnwrap(AssistantWorkspacePolicy.afterImport(
+                archived: archived, existing: nil, legacyArchive: false
+            ))
+            let traffic = Traffic()
+            var policy = imported
+            let service = OpenAICompatibleAssistant(
+                review: { $0 }, session: { _ in traffic.session() }, access: { try policy.access() }
+            )
+            do {
+                _ = try await service.complete(system: "Instructions", user: "Question", temperature: nil)
+                XCTFail("An imported Local-only policy must wait for endpoint approval.")
+            } catch AssistantError.workspaceApprovalRequired {}
+            do {
+                _ = try await service.listModels(at: AssistantEndpoint(baseURL))
+                XCTFail("Model discovery must also wait for endpoint approval.")
+            } catch AssistantError.workspaceApprovalRequired {}
+            XCTAssertTrue(traffic.requests.isEmpty)
+
+            policy.requiresEndpointApproval = nil
+            let models = try await service.listModels(at: AssistantEndpoint(baseURL))
+            XCTAssertEqual(models, ["fixture"])
+        }
+    }
+
+    func testLegacyArchiveCannotInheritSilentlyAndImportKeepsExistingLocalRestriction() throws {
+        let legacy = try XCTUnwrap(AssistantWorkspacePolicy.afterImport(
+            archived: nil, existing: nil, legacyArchive: true
+        ))
+        XCTAssertThrowsError(try legacy.access())
+        XCTAssertNil(AssistantWorkspacePolicy.afterImport(archived: nil, existing: nil, legacyArchive: false))
+
+        let local = AssistantWorkspacePolicy(baseURL: "http://127.0.0.1/v1", model: "fixture", localOnly: true)
+        let remote = AssistantWorkspacePolicy(baseURL: "https://provider.example/v1", model: "fixture", localOnly: false)
+        let protected = try XCTUnwrap(AssistantWorkspacePolicy.afterImport(
+            archived: remote, existing: local, legacyArchive: false
+        ))
+        XCTAssertTrue(protected.localOnly)
+        XCTAssertEqual(protected.baseURL, local.baseURL)
+        XCTAssertThrowsError(try protected.access())
+    }
+
+    @MainActor
     func testApprovedPayloadAndUnauthenticatedDiscoveryUseDirectSession() async throws {
         let endpoint = "http://127.0.0.1:11434/v1"
         let access = try AssistantAccess(baseURL: endpoint, model: "fixture", localOnly: true)

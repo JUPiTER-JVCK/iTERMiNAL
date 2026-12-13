@@ -47,6 +47,11 @@ struct WorkspaceAISettingsView: View {
     private var sections: some View {
         Section("AI in \(workspace.name)") {
             LabeledContent("Active policy", value: savedMode.rawValue)
+            if saved?.requiresEndpointApproval == true {
+                Text("AI is paused for this imported workspace. Review its policy and approve the endpoint to continue.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
             Picker("Workspace policy", selection: $mode) {
                 ForEach(Mode.allCases) { Text($0.rawValue).tag($0) }
             }
@@ -100,6 +105,9 @@ struct WorkspaceAISettingsView: View {
         mode = savedMode
         baseURL = saved?.baseURL ?? settings.assistantBaseURL
         model = saved?.model ?? settings.assistantModel
+        if mode == .local, baseURL.isEmpty {
+            baseURL = "http://127.0.0.1:11434/v1"
+        }
     }
 
     private func save() {
@@ -189,6 +197,11 @@ struct AssistantCredentialFields: View {
             Text(note ?? (hasSavedKey ? "Key saved for this endpoint." : "Keys are stored in Keychain and scoped to this endpoint."))
                 .font(.callout)
                 .foregroundStyle(.secondary)
+            if !hasSavedKey && !endpoint.isLoopback {
+                Text("After upgrading, save a key here or confirm the previously saved key belongs to this endpoint.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
         }
         .onAppear { refresh() }
         .confirmationDialog("Use the previously saved key for this endpoint?", isPresented: $confirmsMigration, titleVisibility: .visible) {
