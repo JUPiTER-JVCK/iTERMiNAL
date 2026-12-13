@@ -8886,8 +8886,9 @@ checkTheCommandCenter4()
 // MARK: Rail item for the Command Center
 
 func checkRailItemForTheCommandCenter() {
-    check(RailItem.commandCenter.isPinnable && !RailItem.defaultPinned.contains(.commandCenter),
-          "the Command Center can be pinned, and starts out under the menu")
+    check(RailItem.commandCenter.isPinnable && RailItem.defaultPinned.contains(.commandCenter),
+          "Command Studio is pinned by default for a new profile")
+    check(RailPins.decode(["tasks"]) == [.tasks], "existing rail pins do not gain Command Studio")
     check(RailPins.decode(["cheatsheet", "tasks", "cheatsheet", "bogus"]) == [.commandCenter, .tasks], "it is kept when pins are read back")
 }
 checkRailItemForTheCommandCenter()
@@ -20939,9 +20940,11 @@ func checkPathMark() {
     check(block?.preview == "echo fixture" && block?.exitCode == 7 && block?.seconds == 2 && block?.finishedAt == ended,
           "a live command block preserves the shell's preview and result")
     check(ShellIntegration.CommandBlock(signedLine: " echo private", finish: finish, at: ended) == nil
-          && ShellIntegration.CommandBlock(signedLine: nil, finish: finish, at: ended) == nil
-          && ShellIntegration.CommandBlock(signedLine: "echo fixture", finish: .init(exitCode: 0, seconds: nil), at: ended) == nil,
-          "history omits private commands and incomplete shell boundaries")
+          && ShellIntegration.CommandBlock(signedLine: nil, finish: finish, at: ended) == nil,
+          "history omits private commands and unsigned lines")
+    let unknown = ShellIntegration.CommandBlock(signedLine: "echo fixture", finish: .init(exitCode: nil, seconds: nil), at: ended)
+    check(unknown?.preview == "echo fixture" && unknown?.exitCode == nil && unknown?.seconds == nil,
+          "signed history preserves commands with unavailable result fields")
 }
 checkPathMark()
 
@@ -23341,6 +23344,13 @@ func checkChecksAndTokens() {
     check(field("ls | grep x", "x")?.stage == 1, "in the right step")
     check(field("grep x f", "grep") == nil && field("nonesuch -a", "-a") == nil, "a command, or a tool the table lacks, has none")
 }
+let findLesson = CommandSimulator.checkFindCountLesson(CommandSimulator.findCountExample)
+check(findLesson.passed && findLesson.output.first.flatMap({ Int($0.trimmingCharacters(in: .whitespaces)) }) ?? 0 > 0,
+      "the Studio lesson counts matching files in the synthetic fixture")
+check(!CommandSimulator.checkFindCountLesson("find . -type f -name '*.txt' -print0 | wc -l").passed
+      && !CommandSimulator.checkFindCountLesson("find . -type f -name '*.txt' | wc -l > count").passed,
+      "the file-count lesson rejects NUL-delimited output and redirects")
+
 checkChecksAndTokens()
 
 // MARK: The command simulator

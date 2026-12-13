@@ -9,8 +9,21 @@ final class WorkbenchModel: ObservableObject {
     nonisolated static let sample = "ls -lth | head -3"
 
     @Published var text: String {
-        didSet { if text != oldValue { refresh() } }
+        didSet {
+            guard text != oldValue else { return }
+            let previous = oldValue
+            draftUndo.registerUndo(withTarget: self) { model in model.text = previous }
+            refresh()
+        }
     }
+    let draftUndo = UndoManager()
+    @Published var section = StudioSection.reference
+    @Published var inspectorMode = StudioWorkbenchMode.build
+    @Published var buildMode = StudioWorkbenchMode.build
+    @Published var lessonAnswers: [StudioLesson: String] = [:]
+    @Published var editorFocus: StudioEditorFocus?
+    @Published var editorFocusRequest = 0
+    var priorArrangement: DockArrangement = .tiled
     @Published private(set) var explanation: CommandExplainer.Explanation
     @Published private(set) var pipelines: [CommandSimulator.Pipeline]
     /// The line as structured data, read from the same explanation.
@@ -36,6 +49,7 @@ final class WorkbenchModel: ObservableObject {
         self.explanation = e
         self.draft = CommandDraft(e)
         self.pipelines = CommandSimulator.simulate(e)
+        draftUndo.levelsOfUndo = 100
     }
 
     private func refresh() {
@@ -43,7 +57,11 @@ final class WorkbenchModel: ObservableObject {
         explanation = e
         draft = CommandDraft(e)
         pipelines = CommandSimulator.simulate(e)
-        selectedTokenRange = nil
+        if case .argument(let id) = editorFocus {
+            selectedTokenRange = forms.lazy.flatMap(\.arguments).first { $0.id == id }?.argumentRange
+        } else {
+            selectedTokenRange = nil
+        }
         if let i = fillIndex, i >= e.placeholders.count { fillIndex = nil }
     }
 
@@ -196,6 +214,8 @@ final class WorkbenchModel: ObservableObject {
     }
 }
 
+enum StudioWorkbenchMode: Hashable { case build, explain, preview }
+
 struct WorkbenchDock: View {
     @ObservedObject var model: WorkbenchModel
     let theme: Theme
@@ -208,10 +228,7 @@ struct WorkbenchDock: View {
     let standaloneBuild: Bool
     let onInsert: (String) -> Void
 
-    private enum Mode: Hashable { case build, explain, preview }
-
-    @State private var mode = Mode.build
-    @State private var standaloneMode = Mode.build
+    private typealias Mode = StudioWorkbenchMode
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage(WorkbenchModel.collapsedKey) private var collapsed = false
     @AppStorage("cheatsheet.workbench.height") private var height = 380.0
@@ -234,14 +251,14 @@ struct WorkbenchDock: View {
 
     /// The pane the picker is on; a mode no longer on offer falls back to Build.
     private var shown: Mode {
-        let selected = standaloneBuild ? standaloneMode : mode
+        let selected = standaloneBuild ? model.buildMode : model.inspectorMode
         return modes.contains { $0.value == selected } ? selected : .build
     }
 
     private var picker: some View {
         StudioSegments(title: "Workbench view", options: modes,
                        selection: Binding(get: { shown }, set: { newMode in
-                           if standaloneBuild { standaloneMode = newMode } else { mode = newMode }
+                           if standaloneBuild { model.buildMode = newMode } else { model.inspectorMode = newMode }
                        }), theme: theme)
     }
 
@@ -457,6 +474,7 @@ struct WorkbenchDock: View {
 
     private var preview: some View {
         VStack(alignment: .leading, spacing: 10) {
+            if !x.stages.isEmpty { StudioStreams(explanation: x, theme: theme) }
             if let lens = x.lens {
                 lensView(lens)
                 // The diagram says what the mode means; the trees say which files get it.
@@ -740,6 +758,7 @@ struct WorkbenchDock: View {
 /// The Blueprint: the command taken apart, one piece to a row, in the Command Center's right-hand column.
 /// A flag's row ends in an X that takes the flag out of the command.
 struct BlueprintPanel: View {
+    @Environment(\.studioDepth) private var depth
     @ObservedObject var model: WorkbenchModel
     let theme: Theme
     let accent: Color
@@ -766,13 +785,18 @@ struct BlueprintPanel: View {
             } else {
                 Text(x.sentence).font(.system(size: 14)).foregroundStyle(theme.textPrimary).fixedSize(horizontal: false, vertical: true)
             }
-            if let p = x.pattern { Text(p).font(.system(size: 12)).foregroundStyle(accent) }
-            StudioRiskBanner(model: model, theme: theme)
-            let stages = visibleStages
-            ForEach(Array(stages.enumerated()), id: \.offset) { k, st in
-                if k > 0 { pipeCaption(before: st.index, step: k) }
-                stageCard(st, number: stages.count > 1 ? k + 1 : nil)
+            if depth != .concise, let p = x.pattern {
+                Text(p).font(.system(size: 12)).foregroundStyle(accent)
             }
+            StudioRiskBanner(model: model, theme: theme)
+            if depth != .concise {
+                let stages = visibleStages
+                ForEach(Array(stages.enumerated()), id: \.offset) { k, st in
+                    if k > 0 { pipeCaption(before: st.index, step: k) }
+                    stageCard(st, number: stages.count > 1 ? k + 1 : nil)
+                }
+            }
+            if depth == .detailed { StudioStreams(explanation: x, theme: theme) }
             StudioChecks(model: model, theme: theme)
             // Warnings are in the checks and risks in the banner; what is left is worth knowing.
             let remarks = x.notes.filter { $0.level == .info && $0.risk == .normal }

@@ -19,8 +19,13 @@ struct CommandCenterView: View {
     @Environment(\.openSettings) private var openSettings
 
     @FocusState private var searchFocused: Bool
-    @State private var section = Section.reference
-    @State private var lessonAnswer = ""
+    @AppStorage("studio.explanationDepth") private var depth = StudioDepth.guided
+    @AppStorage("studio.savedExamples") private var savedExampleData = Data()
+    @State private var savedTab = false
+    private var section: StudioSection {
+        get { workbench.section }
+        nonmutating set { workbench.section = newValue }
+    }
     @State private var copiedKey: String?
     @State private var showAllExamples = false
     @State private var expandedSubcommands: Set<String> = []
@@ -37,16 +42,6 @@ struct CommandCenterView: View {
     private static let chevronColumn: CGFloat = 16
     private static let blueprintWidth: CGFloat = 380
     private static let detailTop = "command-center-detail-top"
-
-    private enum Section: String, CaseIterable {
-        case reference = "Reference"
-        case build = "Build"
-        case explain = "Explain"
-        case validate = "Validate"
-        case learn = "Learn"
-        case history = "History"
-        case saved = "Saved"
-    }
 
     /// Wide enough for the Blueprint to have a column. When not, the workbench offers it as a mode.
     private var showsBlueprint: Bool { width >= 880 }
@@ -68,12 +63,24 @@ struct CommandCenterView: View {
     private var page: some View {
         let theme = Theme.current(for: colorScheme, themeID: appThemeID)
         return VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 6) {
+                layoutControls
+                Spacer(minLength: 0)
+                Picker("Explanation depth", selection: $depth) {
+                    ForEach(StudioDepth.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                }
+                .labelsHidden()
+                .fixedSize()
+                .help("Choose how much detail explanations show")
+            }
+            .padding(.horizontal, 12)
+            .padding(.top, 6)
             ViewThatFits(in: .horizontal) {
                 StudioSegments(title: "Command Studio view",
-                               options: Section.allCases.map { (value: $0, label: $0.rawValue) },
-                               selection: $section, theme: theme)
-                Picker("Command Studio view", selection: $section) {
-                    ForEach(Section.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                               options: StudioSection.allCases.map { (value: $0, label: $0.rawValue) },
+                               selection: $workbench.section, theme: theme)
+                Picker("Command Studio view", selection: $workbench.section) {
+                    ForEach(StudioSection.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                 }
                 .pickerStyle(.menu)
                 .labelsHidden()
@@ -86,8 +93,18 @@ struct CommandCenterView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         // Before the sheet, which keeps the system's buttons.
         .buttonStyle(StudioButtonStyle(theme: theme))
+        .environment(\.studioDepth, depth)
         .onAppear {
             searchFocused = section == .reference && !workbench.expanded
+                && (workbench.editorFocus == nil || workbench.editorFocus == .search)
+        }
+        .onChange(of: workbench.editorFocusRequest) { _, _ in
+            if workbench.editorFocus == .search, section == .reference, !workbench.expanded {
+                searchFocused = true
+            }
+        }
+        .onChange(of: searchFocused) { _, focused in
+            if focused { workbench.editorFocus = .search }
         }
         .onChange(of: section) { _, newSection in
             searchFocused = newSection == .reference && !workbench.expanded
@@ -115,6 +132,21 @@ struct CommandCenterView: View {
         )) {
             CommandCenterAskSheet(commandCenter: commandCenter)
         }
+    }
+
+    private var layoutControls: some View {
+        let full = workspace.arrangement(of: .commandCenter) == .fillWindow
+        return Button(full ? "Return to Inspector" : "Open Full Workspace",
+                      systemImage: full ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right") {
+            if full {
+                workspace.setArrangement(workbench.priorArrangement, for: .commandCenter)
+            } else {
+                workbench.priorArrangement = workspace.arrangement(of: .commandCenter)
+                workspace.setArrangement(.fillWindow, for: .commandCenter)
+            }
+            workbench.editorFocusRequest += 1
+        }
+        .controlSize(.small)
     }
 
     @ViewBuilder
@@ -165,11 +197,11 @@ struct CommandCenterView: View {
                 }
                 .focusSection()
             } else {
-                StudioValidation(model: workbench, theme: theme, accent: settings.accentColor)
+                StudioValidation(model: workbench, theme: theme, accent: settings.accentColor, session: workspace.focusedSession)
                     .focusSection()
             }
         case .learn:
-            StudioLearn(answer: $lessonAnswer, theme: theme)
+            StudioLearn(model: workbench, theme: theme)
         case .history:
             if let session = workspace.focusedSession {
                 StudioHistory(session: session, theme: theme)
@@ -179,7 +211,23 @@ struct CommandCenterView: View {
                     .padding(16)
             }
         case .saved:
-            SkillsView(studio: .init(draft: workbench.text, openReference: commandCenter.showReference))
+            HStack {
+                Picker("Saved view", selection: $savedTab) {
+                    Text("Skills").tag(false)
+                    Text("Favorites").tag(true)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+            }
+            .padding(12)
+            if savedTab {
+                StudioFavorites(data: $savedExampleData, theme: theme) { item in
+                    workbench.set(item.command)
+                    section = .build
+                }
+            } else {
+                SkillsView(studio: .init(draft: workbench.text, openReference: commandCenter.showReference))
+            }
         }
     }
 
@@ -889,6 +937,7 @@ struct CommandCenterView: View {
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 HStack(spacing: 10) {
+                    StudioFavoriteButton(data: $savedExampleData, example: example, theme: theme)
                     Button("Build") { workbench.set(example.command) }
                         .controlSize(.small)
                         .help("Open this in the Workbench to see it explained")

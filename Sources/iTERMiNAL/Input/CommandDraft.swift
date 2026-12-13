@@ -179,6 +179,7 @@ extension CommandDraft {
         var isExpanded = false
         /// What is wrong with the value for its kind.
         var problem: String?
+        var argumentRange: Range<Int>? = nil
 
         var id: String {
             switch source {
@@ -223,6 +224,7 @@ extension CommandDraft {
                     let word = n < words.count ? words[n] : nil
                     var field = Field(stage: st.index, source: .argument(slot: j, occurrence: n), label: slot.role, detail: "",
                                       kind: slot.kind, group: "", isOn: word != nil, value: word?.value, disabledReason: nil)
+                    field.argumentRange = word.map { $0.start..<$0.end }
                     if let word, !CommandExplainer.isPlaceholder(word.value) {
                         field.isExpanded = CommandExplainer.isExpanded(raw: word.raw, value: word.value)
                         if !field.isExpanded { field.problem = CommandExplainer.mismatch(word.value, slot.kind, named: "“\(slot.role)”") }

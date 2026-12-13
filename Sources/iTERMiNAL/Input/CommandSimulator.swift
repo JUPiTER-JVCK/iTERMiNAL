@@ -74,6 +74,27 @@ enum CommandSimulator {
         return (passed, passed ? "Correct. Only the ERROR lines are shown." : "The output should contain every ERROR line and only those lines.", result.out)
     }
 
+    static let findCountExample = "find . -type f -name '*.txt' | wc -l"
+    static let findCountCaveat = "wc -l counts newline characters. A filename containing a newline can add to the count."
+
+    static func checkFindCountLesson(_ text: String) -> (passed: Bool, feedback: String, output: [String]) {
+        let command = CommandExplainer.explain(text)
+        let failure = (false, "Pipe newline-delimited .txt file paths from find into wc -l.", [String]())
+        guard command.stages.count == 2, command.links.map(\.op) == ["|"],
+              let find = command.stages.first, let wc = command.stages.last,
+              find.command == "find", wc.command == "wc", find.has("-type"),
+              find.value("-type") == "f", find.value("-name") == "*.txt",
+              !find.has("-print0", "-delete"), wc.has("-l"), wc.positional.isEmpty,
+              command.stages.allSatisfy({ $0.redirects.isEmpty && $0.prefixes.isEmpty && $0.unknown.isEmpty }),
+              !command.issues.contains(where: { $0.level == .danger }),
+              let steps = simulate(command).first?.stages, steps.count == 2,
+              steps.allSatisfy({ $0.status == .ok && $0.sample == nil && $0.unshown.isEmpty && $0.err.isEmpty }),
+              let result = steps.last else { return failure }
+        let fixture = simulate(CommandExplainer.explain(findCountExample)).first?.stages
+        let matches = steps.first?.out == fixture?.first?.out && result.out == fixture?.last?.out
+        return (matches, matches ? "Correct. The count matches the sample folder." : failure.1, result.out)
+    }
+
     /// Runs each pipeline of the line over the made-up folder.
     static func simulate(_ explanation: CommandExplainer.Explanation) -> [Pipeline] {
         var groups: [(stages: [CommandExplainer.Stage], link: String?)] = []
