@@ -1165,8 +1165,8 @@ xcodegen generate
 open iTERMiNAL.xcodeproj
 ```
 
-Then build and run the `iTERMiNAL` scheme. CI builds every push on a macOS
-runner (`.github/workflows/build.yml`), using the XcodeGen release pinned in
+Then build and run the `iTERMiNAL` scheme. CI builds pull requests, main pushes,
+and version releases on macOS (`.github/workflows/build.yml`), using the XcodeGen release pinned in
 `scripts/tools.env`. Homebrew's may be newer; if a generated project misbehaves,
 that pinned version is the one CI has proven.
 
@@ -1177,18 +1177,13 @@ into `Vendor/`, which the build copies in when it is there.
 
 ### Cutting a release
 
-Two routes, and neither needs `MARKETING_VERSION` bumped in `project.yml` — CI
-overrides it from the version being released, so the About box always agrees
-with the release it came from.
+CI sets the About box version from the release input or tag. Keep
+`MARKETING_VERSION` in `project.yml` aligned with the latest stable release for
+local builds and CI snapshots.
 
 **From the Actions tab.** Run the **Build** workflow with a `version` input
 (`0.112` or `v0.112` — the `v` is optional). It builds first and only then
 creates the tag and the release, using `GITHUB_TOKEN` from inside the run.
-
-This exists because pushing a tag is not something every client driving this
-repository can do. The Claude Code GitHub relay refuses `refs/tags/*` writes
-and the releases API outright, so an agent can open and merge pull requests but
-cannot cut a release. `GITHUB_TOKEN` inside Actions is not subject to that.
 
 **Or push a tag**, if you have a checkout and the access:
 
@@ -1201,11 +1196,8 @@ runs from the previous `v*` tag — stated explicitly, because the default
 baseline would be the `build-*` prerelease published minutes earlier at the
 same commit, which is no range at all.
 
-The version is checked before anything is built: the workflow refuses a tag
-that already exists or is not shaped like a version. That check is not
-politeness. This repository has immutable releases enabled, so a tag name that
-has ever backed a published release is reserved permanently — a typo cannot be
-deleted and retried, which is how `latest` was burned here for good.
+The workflow validates the version before compiling the app. A manual run
+also requires an unused version tag.
 
 ## Shell integration
 

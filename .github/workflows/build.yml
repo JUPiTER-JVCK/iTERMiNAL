@@ -1,33 +1,19 @@
 name: Build
 
-# Branches with an open PR are covered by the pull_request trigger, so the
-# push trigger is scoped to main — otherwise every PR push builds twice.
+# Pull requests cover feature branches. Main pushes and version tags publish builds.
 on:
   push:
     branches: [main]
-    # A version tag cuts a real release. branches and tags are OR'd, so this
-    # does not narrow the main-branch trigger above.
     tags: ['v*']
   pull_request:
-  # Cuts a version release without anyone pushing a tag.
-  #
-  # Tag writes are not available to every client that drives this repository
-  # (the Claude Code GitHub relay refuses refs/tags/* and the releases API
-  # outright), so "push a tag" is not a step everyone can perform. GITHUB_TOKEN
-  # inside Actions is not subject to that, and `gh release create --target`
-  # creates the tag as a side effect — the same mechanism the per-build
-  # releases below already rely on.
   workflow_dispatch:
     inputs:
       version:
-        description: 'Version to release, with or without the v (e.g. 0.112 or v0.112)'
+        description: 'Version to release, with or without the v (e.g. 6.7.6)'
         required: true
         type: string
 
-# A newer push to a pull request makes the run before it pointless, and macOS
-# runners are the scarce part, so those are cancelled. Anything else gets a
-# group of its own: every push to main publishes a per-build release, and a
-# shared group would throw away the queued ones.
+# Cancel superseded PR runs. Each main push can publish its own build.
 concurrency:
   group: ${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || format('run-{0}', github.run_id) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -419,20 +405,21 @@ jobs:
   command-variants:
     name: Command variants (Linux)
     runs-on: ubuntu-24.04
-    strategy:
-      matrix:
-        include:
-          - profile: gnu
-            image: debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
-          - profile: busybox
-            image: busybox:1.37.0@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec
     steps:
       - uses: actions/checkout@v7
-      - name: Check ${{ matrix.profile }} command variants
+        id: checkout
+      - name: Check GNU command variants
         run: |
-          set -euo pipefail
-          docker run --rm --network none -i "${{ matrix.image }}" sh -s -- "${{ matrix.profile }}" \
-            < scripts/command-metadata/check-variants.sh
+          docker run --rm --network none -i \
+            debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e \
+            sh -s -- gnu < scripts/command-metadata/check-variants.sh
+
+      - name: Check BusyBox command variants
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
+        run: |
+          docker run --rm --network none -i \
+            busybox:1.37.0@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec \
+            sh -s -- busybox < scripts/command-metadata/check-variants.sh
 
   build:
     name: Build (macOS)
@@ -443,77 +430,55 @@ jobs:
     # CODEX_LMS CI run for the same kind of icon).
     runs-on: macos-26
     steps:
-      # fetch-depth: 0 because CFBundleVersion below is the commit count, and
-      # the default depth-1 checkout would make that 1 — every build claiming
-      # to be the first. The repository is small enough that the cost is noise.
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 0
+          fetch-depth: 1
+          fetch-tags: false
 
-      # Check this before spending three minutes on a build. Immutable
-      # releases reserve a tag name permanently once it has backed a published
-      # release, so a name that is already taken cannot be recovered by
-      # deleting anything — the run has to stop before it creates one.
-      - name: Check the version is free
-        if: github.event_name == 'workflow_dispatch'
+      # Fetch the checked-out commit's ancestry for CFBundleVersion. Fetching
+      # all refs on macOS collides on tags that differ only by case.
+      - name: Fetch build history
+        run: |
+          if [ "$(git rev-parse --is-shallow-repository)" = true ]; then
+            git fetch --no-tags --unshallow origin "$(git rev-parse HEAD)"
+          fi
+
+      - name: Resolve build version
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_VERSION: ${{ inputs.version }}
         run: |
           set -euo pipefail
-          tag="v${RELEASE_VERSION#v}"
-          # A malformed tag is as permanent as a duplicate one.
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            tag="v${RELEASE_VERSION#v}"
+          elif [ "$GITHUB_REF_TYPE" = tag ]; then
+            tag="$GITHUB_REF_NAME"
+          else
+            tag="v$(awk '/^ *MARKETING_VERSION:/ { print $2; exit }' project.yml)"
+          fi
           if ! printf '%s' "$tag" | grep -Eq '^v[0-9]+(\.[0-9]+)*$'; then
-            echo "::error::'$tag' is not a version tag (expected v1, v0.112, v1.2.3)."
+            echo "::error::Invalid version '$tag' (expected v6, v6.7 or v6.7.6)."
             exit 1
           fi
-          if gh release view "$tag" >/dev/null 2>&1; then
-            echo "::error::Release $tag already exists. Immutable releases reserve a tag name for good, so pick the next version."
-            exit 1
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            if gh release view "$tag" >/dev/null 2>&1; then
+              echo "::error::Release $tag already exists. Choose a new version."
+              exit 1
+            fi
+            if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" >/dev/null 2>&1; then
+              echo "::error::Tag $tag already exists. Choose a new version."
+              exit 1
+            fi
           fi
-          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" >/dev/null 2>&1; then
-            echo "::error::Tag $tag already exists without a release. Delete it by hand, or pick the next version."
-            exit 1
-          fi
-          echo "$tag is free."
+          {
+            echo "EXPECTED_SHORT_VERSION=${tag#v}"
+            echo "EXPECTED_BUNDLE_VERSION=$(git rev-list --count HEAD)"
+          } >> "$GITHUB_ENV"
 
-      # Not `brew install xcodegen`. The runner image ships an untrusted
-      # `aws/tap`, so every brew invocation printed a tap-trust warning that
-      # had nothing to do with this project. Taking the tool straight from its
-      # own release skips Homebrew entirely — no warning, and much faster than
-      # letting brew update itself first.
-      #
-      # The release is the one scripts/tools.env pins, checked against its
-      # hash. This used to take whatever release was newest, unchecked, so a
-      # new XcodeGen could change the generated project between two builds of
-      # the same commit, and nothing said which version had made it.
       - name: Install XcodeGen
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          . scripts/tools.env
-          dir="$RUNNER_TEMP/xcodegen"
-          mkdir -p "$dir"
-          gh release download "$XCODEGEN_VERSION" --repo yonaskolb/XcodeGen \
-            --pattern 'xcodegen.zip' --dir "$dir" --clobber
-          got=$(shasum -a 256 "$dir/xcodegen.zip" | awk '{print $1}')
-          if [ "$got" != "$XCODEGEN_SHA256" ]; then
-            echo "::error::xcodegen.zip $XCODEGEN_VERSION hash mismatch: expected $XCODEGEN_SHA256, got $got"
-            exit 1
-          fi
-          unzip -q "$dir/xcodegen.zip" -d "$dir"
-          # Locate the binary rather than assuming where in the archive it
-          # sits; unzip preserves the layout either way, so the tool still
-          # finds its own share/ resources next to it.
-          binary=$(find "$dir" -type f -name xcodegen -perm -u+x | head -1)
-          if [ -z "$binary" ]; then
-            echo "::error::no xcodegen binary in the XcodeGen release archive"
-            exit 1
-          fi
-          echo "$(dirname "$binary")" >> "$GITHUB_PATH"
-          # Fail here, with a clear reason, rather than at project generation.
-          "$binary" --version
+        run: bash scripts/install-xcodegen.sh
 
       # Each slice lands in its own btop-slices/btop-<arch>/ directory.
       - uses: actions/download-artifact@v8
@@ -577,55 +542,7 @@ jobs:
             xcode-${{ runner.os }}-${{ hashFiles('project.yml', 'scripts/**') }}-
 
       - name: Build
-        env:
-          RELEASE_VERSION: ${{ inputs.version }}
         run: |
-          # A tag build has to carry the tag's version, or v0.3.0 would ship an
-          # app whose About box still says whatever project.yml last hardcoded.
-          # The empty-array expansion below is safe because Actions runs
-          # `bash -e`, not `bash -u` — under set -u, bash 3.2 on macOS treats
-          # "${ARR[@]}" on an empty array as an unbound variable.
-          # A manual run reports GITHUB_REF_TYPE as "branch" even though it is
-          # cutting a version, so the input has to be checked first — keying
-          # off the ref alone would ship the version hardcoded in project.yml
-          # under a v-numbered release.
-          VERSION_ARG=()
-          short_version=""
-          if [ -n "${RELEASE_VERSION:-}" ]; then
-            short_version="${RELEASE_VERSION#v}"
-          elif [ "$GITHUB_REF_TYPE" = "tag" ]; then
-            short_version="${GITHUB_REF_NAME#v}"
-          fi
-          if [ -n "$short_version" ]; then
-            VERSION_ARG+=("MARKETING_VERSION=$short_version")
-          else
-            # Not a release, so project.yml's value stands. Read it back rather
-            # than restating it here, or the two drift and the check below
-            # starts asserting a number nothing produces.
-            short_version=$(awk '/^ *MARKETING_VERSION:/ { print $2; exit }' project.yml)
-          fi
-
-          # CFBundleVersion is how macOS decides which of two bundles is newer.
-          # It was a constant 3 in project.yml, so all 116 builds published so
-          # far are indistinguishable to the system. The commit count is
-          # monotonic and survives what GITHUB_RUN_NUMBER does not: that one is
-          # scoped to a single workflow and restarts at 1 if this file is ever
-          # renamed, walking back over numbers already shipped.
-          build_number=$(git rev-list --count HEAD)
-          VERSION_ARG+=("CURRENT_PROJECT_VERSION=$build_number")
-
-          # Hand both to the verification step, so it checks what this step
-          # actually asked for instead of a value copied by hand.
-          {
-            echo "EXPECTED_SHORT_VERSION=$short_version"
-            echo "EXPECTED_BUNDLE_VERSION=$build_number"
-          } >> "$GITHUB_ENV"
-          # Xcode is told not to sign, so this bundle comes out unsealed: at
-          # most the linker's own signature on its binaries (the Sign app step
-          # reports it as an existing signature it replaces), and nothing
-          # signing the bundle as a whole. The signature is put on afterwards,
-          # in that step, so that how the bundle is signed is written out in
-          # one place and checked by the step after it.
           xcodebuild \
             -project iTERMiNAL.xcodeproj \
             -scheme iTERMiNAL \
@@ -636,7 +553,8 @@ jobs:
             -skipMacroValidation \
             ONLY_ACTIVE_ARCH=NO \
             CODE_SIGNING_ALLOWED=NO \
-            "${VERSION_ARG[@]}" \
+            "MARKETING_VERSION=$EXPECTED_SHORT_VERSION" \
+            "CURRENT_PROJECT_VERSION=$EXPECTED_BUNDLE_VERSION" \
             build
 
       - name: Run native XCTest suites
@@ -796,12 +714,7 @@ jobs:
             fi
           done
 
-          # The versions the build was told to use have to be the versions in
-          # the bundle. Nothing checked this before, which is how
-          # MARKETING_VERSION sat two major versions behind the release series
-          # and CFBundleVersion stayed a constant 3 across every build
-          # published — both silent, both only visible in an About box nobody
-          # opens.
+          # Verify the versions embedded in the packaged app.
           plist="$APP/Contents/Info.plist"
           got_short=$(plutil -extract CFBundleShortVersionString raw -o - "$plist" 2>/dev/null || echo "")
           got_bundle=$(plutil -extract CFBundleVersion raw -o - "$plist" 2>/dev/null || echo "")
@@ -947,12 +860,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      # Full history, because the v* arm below picks the previous version tag
-      # out of the tag list and the default depth-1 checkout fetches no tags
-      # at all. The repository is small enough that the cost is noise.
       - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
 
       # Extracts iTERMiNAL.zip (the packaged bundle) into the working directory.
       - name: Download the built app
@@ -1008,27 +916,10 @@ jobs:
             asset="iTERMiNAL-${TARGET_TAG}-universal.zip"
             mv iTERMiNAL.zip "$asset"
 
-            # State where the changelog starts rather than letting the API
-            # choose. Left to itself generate-notes picks the previous
-            # release, and every main build now publishes a `build-*`
-            # prerelease — so the baseline would be a build from minutes
-            # earlier at this very commit, and the one release people are
-            # meant to download would ship an empty changelog. What the
-            # endpoint does when previous_tag_name is omitted is not
-            # documented either way, which is reason enough to say it.
-            # The previous version is the highest tag sorting *below* this
-            # one, which is not the same as the newest tag that isn't this
-            # one: cutting a v0.9.1 hotfix once v0.10.0 exists would pick
-            # v0.10.0 and ask for a range running backwards. Walk the list in
-            # ascending version order and keep the last tag seen before this
-            # one. Empty means this is the earliest version tag.
-            # On a manual run this tag does not exist yet, so walking only
-            # the existing tags would never reach it and `last` would end up
-            # as the newest tag of all — which for a v0.9.1 cut after v0.10.0
-            # is the same backwards range the ascending walk exists to avoid.
-            # Fold the target into the list first, so its position is real
-            # whether or not the tag has been created.
-            prev=$( { printf '%s\n' "$TARGET_TAG"; git tag --list 'v*'; } \
+            # Use the preceding numeric version tag, excluding per-build releases.
+            version_refs=$(git ls-remote --refs --tags origin 'v[0-9]*')
+            prev=$( { printf '%s\n' "$TARGET_TAG"; printf '%s\n' "$version_refs" \
+                | awk '$2 ~ /^refs\/tags\/v[0-9]+(\.[0-9]+)*$/ { sub(/^refs\/tags\//, "", $2); print $2 }'; } \
               | sort -u -V \
               | awk -v cur="$TARGET_TAG" '$0 == cur { exit } { last = $0 } END { print last }')
 

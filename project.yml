@@ -129,18 +129,9 @@ targets:
         # XcodeGen doesn't set this the way Xcode's own app template does, so
         # without it actool compiles the icon and nothing ever uses it.
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
-        # The version a build reports when it is NOT a release: local Xcode
-        # builds and the per-build `build-*` CI releases. A tagged or
-        # dispatched release overrides this from the version being cut, so
-        # this value is never what a real release ships.
-        #
-        # It is set to the newest published release (v5.2.3 now); bump it when a
-        # newer one is cut. Left behind, a build reports an older version than
-        # exists. Left at 0.3.0 it claimed to be two major versions behind: Build 116
-        # reported 0.3.0 while the newest release was v3.9.5. Left at 4.0.0 it was
-        # behind again once v4.1.1 was out, and the crawl's User-Agent said so.
-        # Left at 4.2.0 it was behind again once v5.2.3 was out.
-        MARKETING_VERSION: 5.2.3
+        # Default for local builds and CI snapshots. Keep it aligned with the
+        # latest stable release. Versioned CI releases supply their own value.
+        MARKETING_VERSION: 6.7.5
         CURRENT_PROJECT_VERSION: 3
         SWIFT_VERSION: "5.0"
         SWIFT_STRICT_CONCURRENCY: minimal
