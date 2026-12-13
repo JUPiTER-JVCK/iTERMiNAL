@@ -9,12 +9,21 @@ struct BuilderField: View {
     let value: String
     let placeholder: String
     let theme: Theme
+    var focus: Binding<Bool>? = nil
+    var focusRequest = 0
     let commit: (String) -> Void
     @State private var draft = ""
+    @FocusState private var focused: Bool
 
     var body: some View {
         TextField(placeholder, text: $draft)
             .textFieldStyle(.plain)
+            .focused($focused)
+            .onAppear { focused = focus?.wrappedValue ?? false }
+            .onChange(of: focusRequest) { _, _ in
+                if focus?.wrappedValue == true { focused = true }
+            }
+            .onChange(of: focused) { _, active in focus?.wrappedValue = active }
             .font(.system(size: 12, design: .monospaced))
             .autocorrectionDisabled()
             .padding(.horizontal, 8)

@@ -4,6 +4,7 @@ struct StudioValidation: View {
     @ObservedObject var model: WorkbenchModel
     let theme: Theme
     let accent: Color
+    let session: TerminalSession?
     @State private var selectedRange: Range<Int>?
     @State private var replacement = ""
     @FocusState private var editingSource: Bool
@@ -31,7 +32,7 @@ struct StudioValidation: View {
                             }
                         }
                         StudioRiskBanner(model: model, theme: theme)
-                        StudioChecks(model: model, theme: theme) { issue in
+                        StudioChecks(model: model, theme: theme, showsHostEnvironment: false) { issue in
                             guard let range = issue.sourceRange else { return }
                             let source = model.text as NSString
                             guard !range.isEmpty, range.lowerBound >= 0, range.upperBound <= source.length else { return }
@@ -39,6 +40,8 @@ struct StudioValidation: View {
                             selectedRange = range
                             proxy.scrollTo("validation-source", anchor: .top)
                         }
+                        StudioPrerequisites(stages: model.explanation.stages, session: session, theme: theme)
+                        StudioComparison(stages: model.explanation.stages, theme: theme)
                     }
                 }
                 .padding(16)
@@ -114,15 +117,16 @@ struct StudioRiskBanner: View {
 struct StudioChecks: View {
     @ObservedObject var model: WorkbenchModel
     let theme: Theme
+    var showsHostEnvironment = true
     var editSource: ((CommandExplainer.Issue) -> Void)? = nil
 
     var body: some View {
         if !model.text.trimmingCharacters(in: .whitespaces).isEmpty {
-            let checks = CommandDraft.checks(for: model.explanation, presence: Self.presence)
+            let checks = CommandDraft.checks(for: model.explanation, presence: showsHostEnvironment ? Self.presence : { _ in .notChecked })
             VStack(alignment: .leading, spacing: 10) {
                 issues("Structure", checks.structural)
                 issues("Compatibility", checks.compatibility)
-                if !checks.environment.isEmpty { environment(checks.environment) }
+                if showsHostEnvironment, !checks.environment.isEmpty { environment(checks.environment) }
             }
             .padding(10)
             .frame(maxWidth: .infinity, alignment: .leading)
