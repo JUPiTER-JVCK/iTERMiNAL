@@ -330,6 +330,8 @@ final class Snapshots: XCTestCase {
             } else {
                 type(36, in: window)
                 XCTAssertTrue(model.urlText.contains("/intent-"), "\(content): Return did not load")
+                // Let go first: an opened request with its address cleared is an unsaved edit.
+                model.closeOpened()
                 model.urlText = ""
                 click(at, in: window, count: 1, then: 0.05)
                 click(at, in: window, count: 2)

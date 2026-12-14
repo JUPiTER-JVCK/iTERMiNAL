@@ -1495,11 +1495,13 @@ final class WorkspaceStore: ObservableObject {
         UserDefaults.standard.set("shown", forKey: "httpHistoryPlacement")
         openPanel(.http)
         let model = panelHTTPClient
-        model.collectionID = id
         model.libraryRevealPending = true
         if let file = collections.collection(id)?.files.first(where: { $0.url.standardizedFileURL == url }),
            let first = file.content?.requests.first {
-            model.open(first, index: 0, file: file.url, collection: id)
+            // Sets the collection too, once nothing unsent would be lost.
+            model.askToOpen(first, index: 0, file: file.url, collection: id)
+        } else {
+            model.collectionID = id
         }
     }
 

@@ -37,7 +37,7 @@ struct HTTPHistoryListView: View {
                 list(theme: theme)
                 FadedDivider()
                 HStack {
-                    Button("Load") { if let chosen { model.loadFromHistory(chosen) } }
+                    Button("Load") { if let chosen { model.askToLoad(chosen) } }
                         .buttonStyle(PanelActionStyle(height: PanelMetrics.iconTarget, horizontalPadding: 8, fontSize: 11))
                         .disabled(chosen == nil)
                         .help("Puts the selected request in the builder. Nothing is sent.")
@@ -104,7 +104,7 @@ struct HTTPHistoryListView: View {
                 HTTPHistoryRow(entry: entry, label: labels[HTTPRedaction.redactedURL(entry.url)], theme: theme)
                     .tag(entry.id)
                     .contentShape(Rectangle())
-                    .gesture(TapGesture(count: 2).onEnded { model.loadFromHistory(entry) })
+                    .gesture(TapGesture(count: 2).onEnded { model.askToLoad(entry) })
                     // The row's own gestures take the click, so the list is
                     // given the keyboard here or Return and arrows go nowhere.
                     .simultaneousGesture(TapGesture().onEnded {
@@ -112,7 +112,7 @@ struct HTTPHistoryListView: View {
                         listFocused = true
                     })
                     .contextMenu {
-                        Button("Load") { model.loadFromHistory(entry) }
+                        Button("Load") { model.askToLoad(entry) }
                         Button(entry.isPinned ? "Unpin" : "Pin") { model.togglePin(entry) }
                         Divider()
                         Button("Copy Address") { copy(entry.url) }
@@ -129,7 +129,7 @@ struct HTTPHistoryListView: View {
                 guard let selection = library.history, let entry = model.history.first(where: { $0.id == selection }) else {
                     return .ignored
                 }
-                model.loadFromHistory(entry)
+                model.askToLoad(entry)
                 return .handled
             }
             .onDeleteCommand {

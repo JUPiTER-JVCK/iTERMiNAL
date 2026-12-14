@@ -424,6 +424,38 @@ final class HTTPClientModel: ObservableObject, Identifiable {
         return !now.isEmpty && now != kept
     }
 
+    /// A load waiting on a yes, because it would replace unsent work.
+    struct PendingReplacement {
+        let confirm: String
+        let perform: () -> Void
+    }
+
+    @Published var pendingReplacement: PendingReplacement?
+
+    /// Loads at once when nothing would be lost, and asks first when it would.
+    /// Every list that fills the builder comes through here.
+    private func replaceBuilder(confirm: String = "Replace", _ load: @escaping (HTTPClientModel) -> Void) {
+        guard holdsUnsentWork else { return load(self) }
+        pendingReplacement = PendingReplacement(confirm: confirm) { [weak self] in
+            if let self { load(self) }
+        }
+    }
+
+    func askToLoad(_ entry: HTTPHistoryEntry) {
+        replaceBuilder { $0.loadFromHistory(entry) }
+    }
+
+    func askToOpen(_ request: HTTPFile.Request, index: Int, file: URL, collection: UUID) {
+        replaceBuilder { $0.open(request, index: index, file: file, collection: collection) }
+    }
+
+    func askToFetch(_ visit: BrowserVisit, settings: AppSettings, sendCookies: Bool) {
+        guard !isBusy else { return }
+        replaceBuilder(confirm: "Replace and Fetch") {
+            $0.loadBrowserVisit(visit, settings: settings, sendCookies: sendCookies)
+        }
+    }
+
     /// Whether the builder no longer says what the open request's file says.
     var openedIsEdited: Bool {
         guard let opened else { return false }
@@ -559,6 +591,8 @@ final class HTTPClientModel: ObservableObject, Identifiable {
         headerFields = entry.headers.isEmpty ? [HTTPHeaderField(name: "", value: "")] : entry.headers
         bodyText = entry.body ?? ""
         kept = builderState
+        // It was about the request that was here before.
+        builderNote = nil
     }
 
     /// Clears what is not pinned: a pin is how a request is kept.
@@ -813,6 +847,15 @@ struct HTTPClientPaneView: View {
             if model.mode == .request { urlFieldFocused = true }
         }
         .onChange(of: model.id) { _, _ in drawerOpen = false }
+        .confirmationDialog("Replace the request in the builder?",
+                            isPresented: Binding(get: { model.pendingReplacement != nil },
+                                                 set: { if !$0 { model.pendingReplacement = nil } }),
+                            presenting: model.pendingReplacement) { pending in
+            Button(pending.confirm, role: .destructive, action: pending.perform)
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in
+            Text("The builder holds changes that were never sent or saved.")
+        }
         .onChange(of: model.mode) { _, mode in
             if mode == .request { urlFieldFocused = true }
         }
