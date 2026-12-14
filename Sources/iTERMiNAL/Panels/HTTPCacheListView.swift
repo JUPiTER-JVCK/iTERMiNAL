@@ -13,8 +13,6 @@ struct HTTPCacheListView: View {
     @EnvironmentObject private var settings: AppSettings
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.appThemeID) private var appThemeID
-    /// Waiting on a yes, because fetching it would lose what is in the builder.
-    @State private var replacing: BrowserVisit?
     /// Off by default, so a fetch does not carry a signed-in session unless that is the point.
     /// Kept across launches, and shared by every pane.
     @AppStorage("httpCacheSendCookies") private var sendCookies = false
@@ -50,14 +48,6 @@ struct HTTPCacheListView: View {
             }
         }
         .background(theme.background)
-        .confirmationDialog("Replace the request in the builder?",
-                            isPresented: Binding(get: { replacing != nil }, set: { if !$0 { replacing = nil } }),
-                            presenting: replacing) { visit in
-            Button("Replace and Fetch", role: .destructive) { model.loadBrowserVisit(visit, settings: settings, sendCookies: sendCookies) }
-            Button("Cancel", role: .cancel) {}
-        } message: { _ in
-            Text("The builder holds changes that were never sent or saved.")
-        }
     }
 
     /// The chosen visit, only while the filter still shows it.
@@ -66,9 +56,7 @@ struct HTTPCacheListView: View {
     }
 
     private func fetch(_ visit: BrowserVisit) {
-        guard !model.isBusy else { return }
-        if model.holdsUnsentWork { replacing = visit }
-        else { model.loadBrowserVisit(visit, settings: settings, sendCookies: sendCookies) }
+        model.askToFetch(visit, settings: settings, sendCookies: sendCookies)
     }
 
     private func footer(theme: Theme) -> some View {

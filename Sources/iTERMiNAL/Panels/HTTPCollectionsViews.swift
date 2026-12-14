@@ -158,7 +158,7 @@ struct HTTPCollectionsListView: View {
 
     private func loadSelected() -> Bool {
         guard let chosen else { return false }
-        model.open(chosen.request, index: chosen.key.index, file: chosen.key.file, collection: chosen.collection)
+        model.askToOpen(chosen.request, index: chosen.key.index, file: chosen.key.file, collection: chosen.collection)
         return true
     }
 
@@ -290,16 +290,16 @@ struct HTTPCollectionsListView: View {
         }
         .id(key)
         .contentShape(Rectangle())
-        .gesture(TapGesture(count: 2).onEnded { model.open(request, index: index, file: file, collection: collection.id) })
+        .gesture(TapGesture(count: 2).onEnded { model.askToOpen(request, index: index, file: file, collection: collection.id) })
         .simultaneousGesture(TapGesture().onEnded {
             library.request = key
             listFocused = true
         })
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
-        .accessibilityAction { model.open(request, index: index, file: file, collection: collection.id) }
+        .accessibilityAction { model.askToOpen(request, index: index, file: file, collection: collection.id) }
         .contextMenu {
-            Button("Load") { model.open(request, index: index, file: file, collection: collection.id) }
+            Button("Load") { model.askToOpen(request, index: index, file: file, collection: collection.id) }
             Button("Delete…", role: .destructive) { deleting = (request, index, file) }
         }
         .help(request.url)

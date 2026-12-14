@@ -132,6 +132,57 @@ final class NetworkingTests: XCTestCase {
         XCTAssertEqual(server.requests, ["/redirect", "/text", "/binary"])
     }
 
+    /// History, collections and Browser visits all ask before replacing a request
+    /// that was never sent, and replace anything else at once.
+    @MainActor
+    func testLoadingAsksBeforeReplacingUnsentWork() throws {
+        let model = HTTPClientModel(id: UUID())
+        defer { model.clearHistory() }
+        let entry = HTTPHistoryEntry(
+            id: UUID(), sentAt: Date(), method: "GET", url: "http://127.0.0.1/history",
+            headers: [], body: nil, statusCode: 200, errorDescription: nil, pinned: false)
+        let saved = try XCTUnwrap(HTTPFile(text: "### Saved\nGET http://127.0.0.1/saved\n").requests.first)
+        let file = scratch.appendingPathComponent("saved.http")
+        let collection = UUID()
+        let visit = BrowserVisit(id: UUID(), visitedAt: Date(), url: "http://127.0.0.1/visit",
+                                 title: "Visit", statusCode: 200, userAgent: nil)
+
+        model.builderNote = "About the request before"
+        model.askToLoad(entry)
+        XCTAssertNil(model.pendingReplacement, "an empty builder has nothing to lose")
+        XCTAssertEqual(model.urlText, entry.url)
+        XCTAssertNil(model.builderNote, "a note about another request is cleared")
+
+        let asks: [(name: String, ask: () -> Void)] = [
+            ("history", { model.askToLoad(entry) }),
+            ("collection", { model.askToOpen(saved, index: 0, file: file, collection: collection) }),
+            ("visit", { model.askToFetch(visit, settings: .shared, sendCookies: false) }),
+        ]
+        for (name, ask) in asks {
+            model.urlText = "http://127.0.0.1/unsent"
+            model.builderNote = "About the unsent request"
+            ask()
+            XCTAssertNotNil(model.pendingReplacement, "\(name): did not ask")
+            XCTAssertEqual(model.urlText, "http://127.0.0.1/unsent", "\(name): replaced without asking")
+            XCTAssertEqual(model.builderNote, "About the unsent request", name)
+            XCTAssertNil(model.collectionID, "\(name): changed the draft's collection")
+            XCTAssertFalse(model.isBusy, "\(name): sent without asking")
+            model.pendingReplacement = nil
+        }
+
+        model.askToOpen(saved, index: 0, file: file, collection: collection)
+        try XCTUnwrap(model.pendingReplacement).perform()
+        model.pendingReplacement = nil
+        XCTAssertEqual(model.urlText, saved.url, "a yes loads it")
+        XCTAssertEqual(model.collectionID, collection)
+
+        model.urlText += "-edited"
+        model.askToLoad(entry)
+        XCTAssertNotNil(model.pendingReplacement, "edits to a saved request are work too")
+        try XCTUnwrap(model.pendingReplacement).perform()
+        XCTAssertEqual(model.urlText, entry.url)
+    }
+
     /// Item 06: only an explicit fetch of a Browser visit reaches the network.
     func testBrowserVisitFetchesOnceAndOnlyWhenAsked() async throws {
         let server = try HTTPFixture()
