@@ -87,6 +87,8 @@ ui-qa/capture.sh . /tmp/uiqa-copy /tmp/uiqa-build "$PWD/ui-qa/after/shots"
 python3 -I ui-qa/check_frames.py ui-qa/after/shots
 ```
 
+The click-and-key test (`testRequestIntent`) brings the test app to the front, because a single click never reaches a row in a background app. It takes the screen for about ten seconds, and is skipped if the app cannot be brought forward.
+
 Release build: succeeded on the final source (unsigned, from the isolated copy, for analysis only).
 
 The Tasks captures were deleted because they show the account name.

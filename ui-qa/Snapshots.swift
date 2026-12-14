@@ -306,10 +306,7 @@ final class Snapshots: XCTestCase {
             let host = NSHostingView(rootView: HTTPSidebarView(model: model)
                 .environmentObject(settings).environmentObject(store))
             window.contentView = host
-            NSApp.setActivationPolicy(.regular)
-            NSApp.activate(ignoringOtherApps: true)
-            window.makeKeyAndOrderFront(nil)
-            settle(0.8)
+            try bringToFront(window)
             let at = try XCTUnwrap(centre(of: row, in: host, window: window), "\(content): no row \(row)")
             // The first click on a new window only gives it the keyboard.
             click(at, in: window, count: 1)
@@ -349,6 +346,20 @@ final class Snapshots: XCTestCase {
         override var canBecomeKey: Bool { true }
         override var isKeyWindow: Bool { true }
         override var isMainWindow: Bool { true }
+    }
+
+    /// Real clicks only land in the active app: behind another one, a row never
+    /// gets a single click, and Return has nothing to load. macOS will not let a
+    /// test host activate itself, so it is opened again, as the Dock would.
+    private func bringToFront(_ window: NSWindow) throws {
+        NSApp.setActivationPolicy(.regular)
+        window.makeKeyAndOrderFront(nil)
+        // The `open` command: asking from inside the process is ignored.
+        _ = try Process.run(URL(fileURLWithPath: "/usr/bin/open"), arguments: [Bundle.main.bundlePath])
+        let deadline = Date().addingTimeInterval(8)
+        while !NSApp.isActive && Date() < deadline { pump(0.2) }
+        try XCTSkipUnless(NSApp.isActive, "the test app could not be brought to the front; leave the Mac alone and run it again")
+        settle(0.8)
     }
 
     private func centre(of label: String, in host: NSView, window: NSWindow) -> NSPoint? {
