@@ -15,7 +15,7 @@ struct StudioStreams: View {
                         .foregroundStyle(theme.textSecondary)
                 }
                 ForEach(stages, id: \.index) { stage in
-                    let paths = routes(stage, count: stages.count)
+                    let paths = StreamRoutes(explanation: explanation, stage: stage, count: stages.count)
                     VStack(alignment: .leading, spacing: 5) {
                         Text("\(stage.index + 1). \(stage.command ?? "Unresolved command")")
                             .font(.system(.body, design: .monospaced))
@@ -43,15 +43,24 @@ struct StudioStreams: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(name) \(incoming ? "from" : "to") \(endpoint)")
     }
+}
 
-    private func routes(_ stage: CommandExplainer.Stage, count: Int) -> (input: String, output: String, error: String) {
+/// Where one step's input, output and errors go, read from the line's pipes and redirects.
+struct StreamRoutes {
+    var input: String
+    var output: String
+    var error: String
+
+    /// `offset` is how many steps come before this pipeline, so that the numbers
+    /// match the ones on its boxes.
+    init(explanation: CommandExplainer.Explanation, stage: CommandExplainer.Stage, count: Int, offset: Int = 0) {
         let links = explanation.links
         let previous = stage.index > 0 && links.indices.contains(stage.index - 1) ? links[stage.index - 1].op : ""
         let next = links.indices.contains(stage.index) ? links[stage.index].op : ""
         let pipeInput = ["|", "|&"].contains(previous)
         let pipeOutput = ["|", "|&"].contains(next) && stage.index + 1 < count
-        var input = pipeInput ? "pipe from step \(stage.index)" : "inherited input"
-        var output = pipeOutput ? "pipe to step \(stage.index + 2)" : "inherited output"
+        var input = pipeInput ? "pipe from step \(stage.index - offset)" : "inherited input"
+        var output = pipeOutput ? "pipe to step \(stage.index + 2 - offset)" : "inherited output"
         var error = "inherited error stream"
         var inputSources = pipeInput ? 1 : 0
         var outputSinks = pipeOutput ? 1 : 0
@@ -100,7 +109,51 @@ struct StudioStreams: View {
             // Shells differ in their handling of this operator with explicit redirects.
             error = stage.redirects.isEmpty && stage.index + 1 < count ? output : "unresolved pipe/redirect order"
         }
-        return (input, output, error)
+        self.input = input
+        self.output = output
+        self.error = error
+    }
+}
+
+/// The same routes on one line, for the foot of a step's output box. What the
+/// shell already does is quiet; a pipe says which step, and a redirect stands out.
+struct StreamRouteLine: View {
+    let routes: StreamRoutes
+    let theme: Theme
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: PanelMetrics.section) { lanes }.fixedSize()
+            VStack(alignment: .leading, spacing: 2) { lanes }
+        }
+        .font(.system(size: 11))
+    }
+
+    @ViewBuilder
+    private var lanes: some View {
+        lane("stdin", routes.input, incoming: true)
+        lane("stdout", routes.output)
+        lane("stderr", routes.error)
+    }
+
+    private func lane(_ name: String, _ endpoint: String, incoming: Bool = false) -> some View {
+        let inherited = endpoint.hasPrefix("inherited")
+        let piped = endpoint.hasPrefix("pipe ")
+        let short = inherited ? "inherited"
+            : piped ? String(endpoint.drop { $0 != "s" }) : endpoint
+        return HStack(spacing: PanelMetrics.iconGap) {
+            Text(name).font(.system(size: 11, design: .monospaced))
+            Image(systemName: incoming ? "arrow.left" : "arrow.right")
+                .font(.system(size: 9))
+                .foregroundStyle(inherited ? theme.textSecondary : Color.ink(.redirect))
+            Text(short)
+                .foregroundStyle(inherited || piped ? theme.textSecondary : theme.textPrimary)
+                .fontWeight(inherited || piped ? .regular : .semibold)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .foregroundStyle(theme.textSecondary)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(name) \(incoming ? "from" : "to") \(endpoint)")
     }
 }
 

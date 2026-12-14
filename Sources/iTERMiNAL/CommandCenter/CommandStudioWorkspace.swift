@@ -14,6 +14,22 @@ enum StudioEditorFocus: Equatable {
     case search, command, argument(String)
 }
 
+/// How much detail explanations show. It sits with what it changes: the
+/// Blueprint's title, and the command line above the Build form.
+struct StudioDepthPicker: View {
+    @AppStorage("studio.explanationDepth") private var depth = StudioDepth.guided
+
+    var body: some View {
+        Picker("Explanation depth", selection: $depth) {
+            ForEach(StudioDepth.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+        }
+        .labelsHidden()
+        .controlSize(.small)
+        .fixedSize()
+        .help("Choose how much detail explanations show")
+    }
+}
+
 extension EnvironmentValues {
     @Entry var studioDepth = StudioDepth.guided
 }

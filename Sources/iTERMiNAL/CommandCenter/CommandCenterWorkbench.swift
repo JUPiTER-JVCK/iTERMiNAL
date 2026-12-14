@@ -23,7 +23,6 @@ final class WorkbenchModel: ObservableObject {
     @Published var lessonAnswers: [StudioLesson: String] = [:]
     @Published var editorFocus: StudioEditorFocus?
     @Published var editorFocusRequest = 0
-    var priorArrangement: DockArrangement = .tiled
     @Published private(set) var explanation: CommandExplainer.Explanation
     @Published private(set) var pipelines: [CommandSimulator.Pipeline]
     /// The line as structured data, read from the same explanation.
@@ -343,7 +342,10 @@ struct WorkbenchDock: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
                 if standaloneBuild, !model.text.isEmpty {
-                    CommandTokenLine(model: model, theme: theme, accent: accent)
+                    HStack(alignment: .top, spacing: 8) {
+                        CommandTokenLine(model: model, theme: theme, accent: accent)
+                        StudioDepthPicker()
+                    }
                 }
                 CommandBuilder(model: model, theme: theme, accent: accent)
             }
@@ -503,15 +505,16 @@ struct WorkbenchDock: View {
 
     private var preview: some View {
         VStack(alignment: .leading, spacing: 10) {
-            if !x.stages.isEmpty { StudioStreams(explanation: x, theme: theme) }
             if let lens = x.lens {
                 lensView(lens)
                 // The diagram says what the mode means; the trees say which files get it.
                 if case .chmod = lens, model.pipelines.contains(where: { $0.stages.contains { $0.change != nil } }) {
                     ForEach(Array(model.pipelines.enumerated()), id: \.offset) { _, pl in pipelineView(pl) }
+                } else if x.stages.contains(where: { !$0.redirects.isEmpty }) {
+                    StudioStreams(explanation: x, theme: theme)
                 }
             } else if !model.pipelines.contains(where: { $0.stages.contains { $0.stage.command != nil } }) {
-                EmptyView()
+                if x.stages.contains(where: { !$0.redirects.isEmpty }) { StudioStreams(explanation: x, theme: theme) }
             } else {
                 ForEach(Array(model.pipelines.enumerated()), id: \.offset) { _, pl in pipelineView(pl) }
             }
@@ -604,15 +607,36 @@ struct WorkbenchDock: View {
                 Divider()
                 skippedFlags(r)
             }
-            if let foot = footer(r, next: next, pipeline: pipeline, last: last) {
-                Divider()
-                Text(foot).font(.system(size: 11)).foregroundStyle(theme.textSecondary).padding(.horizontal, 10).padding(.vertical, 5)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+            Divider()
+            footerBar(r, note: footer(r, next: next, pipeline: pipeline, last: last), count: pipeline.stages.count, step: number ?? 1)
         }
         .background(last ? theme.surface : theme.background)
         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(theme.surfaceBorder))
+    }
+
+    /// The foot of a step's box: what happens to its output on the left, where
+    /// its streams go on the right, or under it when the box is narrow.
+    private func footerBar(_ r: CommandSimulator.StageResult, note: String?, count: Int, step: Int) -> some View {
+        let offset = r.stage.index - (step - 1)
+        let line = StreamRouteLine(routes: StreamRoutes(explanation: x, stage: r.stage, count: offset + count, offset: offset),
+                                   theme: theme)
+        let caveat = x.effects.coverage == .checked ? "Where this step reads from and writes to"
+            : "Routing shown for recognized syntax. Other routing may be unresolved."
+        return ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline, spacing: PanelMetrics.section) {
+                if let note { Text(note).lineLimit(1).fixedSize() }
+                Spacer(minLength: 0)
+                line.fixedSize().help(caveat)
+            }
+            VStack(alignment: .leading, spacing: PanelMetrics.iconGap) {
+                if let note { Text(note).fixedSize(horizontal: false, vertical: true) }
+                line.help(caveat)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .font(.system(size: 11)).foregroundStyle(theme.textSecondary)
+        .padding(.horizontal, 10).padding(.vertical, 5)
     }
 
     /// The flags the output above does not reflect, each with what it would do.
@@ -806,7 +830,10 @@ struct BlueprintPanel: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            paneTitle("Blueprint")
+            HStack(spacing: 8) {
+                paneTitle("Blueprint")
+                StudioDepthPicker()
+            }
             if !model.text.isEmpty { highlighted }
             if x.sentence.isEmpty {
                 Text("Type a command and it is explained here, one piece at a time.")

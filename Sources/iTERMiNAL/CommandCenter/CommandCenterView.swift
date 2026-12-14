@@ -80,18 +80,6 @@ struct CommandCenterView: View {
         let theme = Theme.current(for: colorScheme, themeID: appThemeID)
         return VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 0) {
-                HStack(spacing: 6) {
-                    layoutControls
-                    Spacer(minLength: 0)
-                    Picker("Explanation depth", selection: $depth) {
-                        ForEach(StudioDepth.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                    }
-                    .labelsHidden()
-                    .fixedSize()
-                    .help("Choose how much detail explanations show")
-                }
-                .padding(.horizontal, 12)
-                .padding(.top, 6)
                 PanelChoice(title: "Command Studio view",
                             options: StudioSection.allCases.map { PanelChoiceOption(value: $0, label: $0.rawValue) },
                             selection: $workbench.section)
@@ -146,21 +134,6 @@ struct CommandCenterView: View {
         )) {
             CommandCenterAskSheet(commandCenter: commandCenter)
         }
-    }
-
-    private var layoutControls: some View {
-        let full = workspace.arrangement(of: .commandCenter) == .fillWindow
-        return Button(full ? "Return to Inspector" : "Open Full Workspace",
-                      systemImage: full ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right") {
-            if full {
-                workspace.setArrangement(workbench.priorArrangement, for: .commandCenter)
-            } else {
-                workbench.priorArrangement = workspace.arrangement(of: .commandCenter)
-                workspace.setArrangement(.fillWindow, for: .commandCenter)
-            }
-            workbench.editorFocusRequest += 1
-        }
-        .controlSize(.small)
     }
 
     @ViewBuilder

@@ -268,10 +268,7 @@ struct HTTPCollectionsListView: View {
         let key = RequestKey(file: file, index: index, name: request.displayName)
         let isSelected = library.request == key
         return HStack(spacing: 6) {
-            Text(request.method)
-                .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                .foregroundStyle(HTTPCollectionsListView.methodColor(request.method))
-                .frame(width: 46, alignment: .leading)
+            HTTPMethodLabel(method: request.method, color: HTTPCollectionsListView.methodColor(request.method))
             Text(request.displayName)
                 .font(.system(size: 12))
                 .foregroundStyle(theme.textPrimary)

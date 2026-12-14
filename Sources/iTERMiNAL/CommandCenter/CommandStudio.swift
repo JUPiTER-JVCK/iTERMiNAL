@@ -73,54 +73,58 @@ struct StudioCommandBar: View {
         StudioCheck(model: model, theme: theme)
     }
 
-    @ViewBuilder
+    /// The clear button and the field, drawn as one bar.
     private var commandParts: some View {
-        // Between the label and the field, so it clears what is typed. Its room is kept when
-        // there is nothing to clear, so the field does not move as you type.
-        Button {
-            model.text = ""
-        } label: {
-            Image(systemName: "xmark.circle.fill")
-                .font(.system(size: 13))
-                .foregroundStyle(theme.textSecondary)
-                .frame(width: PanelMetrics.iconTarget, height: PanelMetrics.iconTarget)
-                .contentShape(Rectangle())
+        HStack(spacing: 0) {
+            // At the bar's leading edge. Its room is kept when there is nothing to
+            // clear, so what you type does not move.
+            Button {
+                model.text = ""
+            } label: {
+                Image(systemName: "xmark.circle.fill")
+                    .font(.system(size: 13))
+                    .foregroundStyle(theme.textSecondary)
+                    .frame(width: PanelMetrics.iconTarget, height: PanelMetrics.iconTarget)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .opacity(isEmpty ? 0 : 1)
+            .disabled(isEmpty)
+            .help("Clear the command")
+            .accessibilityLabel("Clear command")
+            TextField("Type a command, or press Build on any example", text: $model.text)
+                .textFieldStyle(.plain)
+                .focused($commandFocused)
+                .onAppear { commandFocused = model.editorFocus == .command }
+                .onChange(of: model.editorFocusRequest) { _, _ in
+                    if model.editorFocus == .command { commandFocused = true }
+                }
+                .onChange(of: commandFocused) { _, focused in
+                    if focused { model.editorFocus = .command }
+                }
+                .onKeyPress(characters: CharacterSet(charactersIn: "zZ")) { press in
+                    guard press.modifiers == .command || press.modifiers == [.command, .shift] else { return .ignored }
+                    if press.modifiers.contains(.shift) { model.draftUndo.redo() }
+                    else { model.draftUndo.undo() }
+                    return .handled
+                }
+                .font(.system(size: 13, weight: .medium, design: .monospaced))
+                .autocorrectionDisabled()
+                .onSubmit { onInsert(model.text) }
+                // The field takes Escape for itself, so the dock never hears it from here.
+                .onKeyPress(.escape) {
+                    guard showsLayoutControls, model.expanded else { return .ignored }
+                    model.expanded = false
+                    return .handled
+                }
+                .accessibilityLabel("Command")
+                .padding(.leading, PanelMetrics.iconGap)
+                .padding(.trailing, 10)
         }
-        .buttonStyle(.plain)
-        .opacity(isEmpty ? 0 : 1)
-        .disabled(isEmpty)
-        .help("Clear the command")
-        .accessibilityLabel("Clear command")
-        TextField("Type a command, or press Build on any example", text: $model.text)
-            .textFieldStyle(.plain)
-            .focused($commandFocused)
-            .onAppear { commandFocused = model.editorFocus == .command }
-            .onChange(of: model.editorFocusRequest) { _, _ in
-                if model.editorFocus == .command { commandFocused = true }
-            }
-            .onChange(of: commandFocused) { _, focused in
-                if focused { model.editorFocus = .command }
-            }
-            .onKeyPress(characters: CharacterSet(charactersIn: "zZ")) { press in
-                guard press.modifiers == .command || press.modifiers == [.command, .shift] else { return .ignored }
-                if press.modifiers.contains(.shift) { model.draftUndo.redo() }
-                else { model.draftUndo.undo() }
-                return .handled
-            }
-            .font(.system(size: 13, weight: .medium, design: .monospaced))
-            .autocorrectionDisabled()
-            .onSubmit { onInsert(model.text) }
-            // The field takes Escape for itself, so the dock never hears it from here.
-            .onKeyPress(.escape) {
-                guard showsLayoutControls, model.expanded else { return .ignored }
-                model.expanded = false
-                return .handled
-            }
-            .accessibilityLabel("Command")
-            .padding(.horizontal, 10)
-            .frame(height: 28)
-            .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(theme.background))
-            .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(theme.surfaceBorder))
+        .padding(.leading, PanelMetrics.choiceInset)
+        .frame(height: PanelMetrics.prominentHeight)
+        .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(theme.background))
+        .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(theme.surfaceBorder))
     }
 
     private var collapseButton: some View {

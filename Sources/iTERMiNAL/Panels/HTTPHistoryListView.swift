@@ -150,6 +150,28 @@ struct HTTPHistoryListView: View {
     }
 }
 
+/// The method's column in the library's lists: as wide as OPTIONS, the longest
+/// of the usual ones, so none is cut off. A longer custom method is drawn a
+/// little smaller.
+struct HTTPMethodLabel: View {
+    let method: String
+    let color: Color
+
+    var body: some View {
+        Text("OPTIONS")
+            .hidden()
+            .accessibilityHidden(true)
+            .fixedSize()
+            .overlay(alignment: .leading) {
+                Text(method)
+                    .foregroundStyle(color)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+            .font(.system(size: 10, weight: .semibold, design: .monospaced))
+    }
+}
+
 /// Two lines, so the part of an address that tells it from its neighbours is
 /// read whole at the library's width (item 14). Everything shown comes from the
 /// redacted address.
@@ -174,11 +196,7 @@ private struct HTTPHistoryRow: View {
                 }
             }
             .frame(width: 10)
-            Text(entry.method)
-                .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                .foregroundStyle(theme.textSecondary)
-                .lineLimit(1)
-                .frame(width: 40, alignment: .leading)
+            HTTPMethodLabel(method: entry.method, color: theme.textSecondary)
             VStack(alignment: .leading, spacing: 1) {
                 Text(label.path)
                     .font(.system(size: 12, weight: .medium))
