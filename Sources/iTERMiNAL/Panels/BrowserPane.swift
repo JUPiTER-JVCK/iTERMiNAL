@@ -208,7 +208,7 @@ final class BrowserModel: NSObject, ObservableObject, Identifiable {
     /// Clears cookies, caches and local storage for every site. Scoped to
     /// this app's data store, so it touches nothing Safari owns.
     func clearBrowsingData(completion: @escaping () -> Void) {
-        // The Cache list in the HTTP client goes with the data it points at.
+        // The HTTP client's Browser visits list goes with the data it points at.
         BrowserVisitLog.shared.clear()
         network.clear()
         let types = WKWebsiteDataStore.allWebsiteDataTypes()
@@ -428,7 +428,7 @@ extension BrowserModel: WKNavigationDelegate {
         syncNavigationState()
     }
 
-    /// The status the page was served with, for the Cache list in the HTTP client.
+    /// The status the page was served with, for the HTTP client's Browser visits list.
     func webView(
         _ webView: WKWebView,
         decidePolicyFor navigationResponse: WKNavigationResponse,
@@ -554,17 +554,23 @@ struct BrowserPaneView: View {
     var body: some View {
         let theme = Theme.current(for: colorScheme, themeID: appThemeID)
         VStack(spacing: 0) {
-            HStack(spacing: 8) {
+            HStack(spacing: PanelMetrics.iconGap) {
                 Button(action: model.goBack) {
                     Image(systemName: "chevron.left")
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PanelIconStyle())
+                .focusEffectDisabled()
+                .help("Back")
+                .accessibilityLabel("Back")
                 .disabled(!model.canGoBack)
 
                 Button(action: model.goForward) {
                     Image(systemName: "chevron.right")
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PanelIconStyle())
+                .focusEffectDisabled()
+                .help("Forward")
+                .accessibilityLabel("Forward")
                 .disabled(!model.canGoForward)
 
                 Button {
@@ -572,8 +578,10 @@ struct BrowserPaneView: View {
                 } label: {
                     Image(systemName: model.isLoading ? "xmark" : "arrow.clockwise")
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PanelIconStyle())
+                .focusEffectDisabled()
                 .help(model.isLoading ? "Stop loading" : "Reload")
+                .accessibilityLabel(model.isLoading ? "Stop loading" : "Reload")
 
                 TextField("Search or enter address", text: $model.urlText)
                     .textFieldStyle(.plain)
@@ -587,13 +595,16 @@ struct BrowserPaneView: View {
                 Button(action: model.goHome) {
                     Image(systemName: "house")
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PanelIconStyle())
+                .focusEffectDisabled()
+                .help("Home")
+                .accessibilityLabel("Home")
 
                 PopOutButton()
             }
             .foregroundStyle(theme.textSecondary)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 8)
+            .padding(.horizontal, PanelMetrics.inset)
+            .padding(.vertical, 6)
 
             FadedDivider()
 
@@ -696,7 +707,7 @@ struct BrowserPanelView: View {
 
     private func tabStrip(theme: Theme) -> some View {
         HStack(spacing: 6) {
-            ScrollView(.horizontal, showsIndicators: false) {
+            SelectedTabScroll(selected: model.active?.id) {
                 HStack(spacing: 6) {
                     ForEach(model.pinnedTabs) { tab in
                         chip(for: tab)
@@ -718,11 +729,10 @@ struct BrowserPanelView: View {
             } label: {
                 Image(systemName: "plus")
                     .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(theme.textSecondary)
-                    .frame(width: 22, height: 22)
-                    .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PanelIconStyle())
+            .focusEffectDisabled()
+            .accessibilityLabel("New tab")
             .help("New tab")
 
             Spacer(minLength: 0)
@@ -757,10 +767,6 @@ private struct BrowserTabChip: View {
     let onTogglePin: () -> Void
     let onClose: () -> Void
 
-    @State private var hovering = false
-    @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.appThemeID) private var appThemeID
-
     /// Read here, from the tab this chip observes, and not handed down by the
     /// panel: the panel does not redraw when a page names itself, so a title it
     /// passed in would stay what it was when the strip was last drawn — "New
@@ -770,47 +776,18 @@ private struct BrowserTabChip: View {
     }
 
     var body: some View {
-        let theme = Theme.current(for: colorScheme, themeID: appThemeID)
-        HStack(spacing: 6) {
-            Image(systemName: isPinned ? "pin.fill" : "globe")
-                .font(.system(size: 10))
-                .foregroundStyle(theme.textSecondary)
-            Text(title)
-                .font(.system(size: 12))
-                .foregroundStyle(theme.textPrimary)
-                .lineLimit(1)
-                // What a pinned tab's shortened title cannot say. On the title and
-                // not the whole chip, so it cannot cover the close button's own
-                // tip; the other tabs have none here, as before.
-                .help(isPinned ? "\(title)\n\(tab.urlText)" : "")
-            if !isPinned {
-                Button(action: onClose) {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 9, weight: .semibold))
-                        .foregroundStyle(theme.textSecondary)
-                        .frame(width: 14, height: 14)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .help("Close tab")
-            }
-        }
-        .padding(.horizontal, 9)
-        .padding(.vertical, 5)
         // A pinned tab is kept short, so several still leave room for the rest.
-        .frame(maxWidth: isPinned ? 120 : 190)
-        .background(
-            RoundedRectangle(cornerRadius: 7, style: .continuous)
-                .fill(isSelected ? theme.surface : (hovering ? theme.surface.opacity(0.5) : Color.clear))
-        )
-        .contentShape(Rectangle())
-        .onTapGesture(perform: onSelect)
-        .onHover { hovering = $0 }
-        .contextMenu {
-            Button(isPinned ? "Unpin Tab" : "Pin Tab", action: onTogglePin)
-            Divider()
-            Button("Close Tab", action: onClose)
-        }
+        PanelTab(title: title, icon: isPinned ? "pin.fill" : "globe", isSelected: isSelected,
+                 closeSize: PanelMetrics.denseTarget, closeHelp: "Close tab",
+                 titleLimit: isPinned ? 80 : 132,
+                 // What a pinned tab's shortened title cannot say.
+                 help: isPinned ? "\(title)\n\(tab.urlText)" : "",
+                 select: onSelect, close: isPinned ? nil : onClose)
+            .contextMenu {
+                Button(isPinned ? "Unpin Tab" : "Pin Tab", action: onTogglePin)
+                Divider()
+                Button("Close Tab", action: onClose)
+            }
     }
 }
 
@@ -833,15 +810,19 @@ private struct BrowserNavigationRow: View {
             Button(action: model.goBack) {
                 Image(systemName: "arrow.left")
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PanelIconStyle())
+            .focusEffectDisabled()
             .disabled(!model.canGoBack)
+            .accessibilityLabel("Back")
             .help("Back")
 
             Button(action: model.goForward) {
                 Image(systemName: "arrow.right")
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PanelIconStyle())
+            .focusEffectDisabled()
             .disabled(!model.canGoForward)
+            .accessibilityLabel("Forward")
             .help("Forward")
 
             Button {
@@ -849,7 +830,9 @@ private struct BrowserNavigationRow: View {
             } label: {
                 Image(systemName: model.isLoading ? "xmark" : "arrow.clockwise")
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PanelIconStyle())
+            .focusEffectDisabled()
+            .accessibilityLabel(model.isLoading ? "Stop loading" : "Reload")
             .help(model.isLoading ? "Stop loading" : "Reload")
 
             TextField("Enter a URL", text: $model.urlText)
@@ -873,9 +856,11 @@ private struct BrowserNavigationRow: View {
             } label: {
                 Image(systemName: "arrow.up.right")
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PanelIconStyle())
+            .focusEffectDisabled()
             .disabled(model.urlText.isEmpty)
             .help("Open in your default browser")
+            .accessibilityLabel("Open in your default browser")
 
             Menu {
                 Button("Reload", action: model.reload)

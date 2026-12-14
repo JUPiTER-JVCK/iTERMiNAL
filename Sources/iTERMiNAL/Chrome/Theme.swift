@@ -432,19 +432,35 @@ enum ConnectionPresentation: String, CaseIterable {
     }
 }
 
+/// What a panel shows when it has nothing to show: what it is for, and the one
+/// thing to do next (item 28). Centred in the space there is, and scrolled from
+/// the top, every action still reachable, when there is too little.
 struct PanelNotice: View {
     let title: String
     let icon: String
     let detail: String
     let theme: Theme
+    var iconTint: Color? = nil
     var actionTitle: String? = nil
     var action: (() -> Void)? = nil
+    var secondTitle: String? = nil
+    var second: (() -> Void)? = nil
+    /// Progress, a refusal, an error: what has happened, under what to do.
+    var status: AnyView? = nil
 
     var body: some View {
-        VStack(spacing: 6) {
+        ViewThatFits(in: .vertical) {
+            block.frame(maxWidth: .infinity, maxHeight: .infinity)
+            ScrollView { block.frame(maxWidth: .infinity) }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private var block: some View {
+        VStack(spacing: PanelMetrics.compact) {
             Image(systemName: ChromeSymbol.available(icon, fallback: "info.circle"))
-                .font(.system(size: 24, weight: .light))
-                .foregroundStyle(theme.textSecondary)
+                .font(.system(size: 30, weight: .light))
+                .foregroundStyle(iconTint ?? theme.textSecondary)
                 .accessibilityHidden(true)
             Text(title)
                 .font(.system(size: 14, weight: .medium))
@@ -454,12 +470,30 @@ struct PanelNotice: View {
                 .font(.system(size: 12))
                 .foregroundStyle(theme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
-            if let actionTitle, let action {
-                Button(actionTitle, action: action)
+                .frame(maxWidth: 320)
+            if actionTitle != nil || secondTitle != nil {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: PanelMetrics.compact) { actions }
+                    VStack(spacing: PanelMetrics.compact) { actions }
+                }
+                .padding(.top, PanelMetrics.section - PanelMetrics.compact)
             }
+            if let status { status.frame(maxWidth: 320) }
         }
         .multilineTextAlignment(.center)
-        .padding(12)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(PanelMetrics.inset)
+    }
+
+    /// The first is filled; the second is the neutral button beside it.
+    @ViewBuilder
+    private var actions: some View {
+        if let actionTitle, let action {
+            Button(actionTitle, action: action)
+                .buttonStyle(PanelActionStyle(height: PanelMetrics.prominentHeight, horizontalPadding: 12, prominent: true))
+        }
+        if let secondTitle, let second {
+            Button(secondTitle, action: second)
+                .buttonStyle(PanelActionStyle(height: PanelMetrics.prominentHeight, horizontalPadding: 12))
+        }
     }
 }

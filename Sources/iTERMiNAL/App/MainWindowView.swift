@@ -150,7 +150,7 @@ struct MainWindowView: View {
                         )
                     )
                     .shadow(color: theme.contactShadow, radius: 1.5, y: 1)
-                    .shadow(color: theme.elevatedShadow, radius: 18, y: 6)
+                    .shadow(color: theme.elevatedShadow, radius: Elevation.floatingSidebar.radius, y: Elevation.floatingSidebar.y)
                     .padding(inset)
                     .transition(Motion.railPanelTransition(reduceMotion: reduceMotion))
             }
@@ -368,12 +368,15 @@ private struct DetailBottomStrip: View {
     var body: some View {
         HStack(spacing: 14) {
             // Where the globe used to be: what the focused terminal is doing.
+            // It places the figures too, and gives them up before a warning.
             if showStatus {
-                StatusBarReadout()
-            }
-            Spacer(minLength: 12)
-            if showMetrics {
-                SystemMetricsReadout()
+                StatusBarReadout(trailing: showMetrics ? AnyView(SystemMetricsReadout()) : nil)
+                    .layoutPriority(1)
+            } else {
+                Spacer(minLength: 12)
+                if showMetrics {
+                    SystemMetricsReadout()
+                }
             }
             // Beside the globe, in the bottom-right corner: it hides the
             // composer, and its pill with it, from the terminal.
@@ -385,6 +388,13 @@ private struct DetailBottomStrip: View {
         }
         .padding(.horizontal, 14)
         .frame(height: WindowChrome.bottomStripHeight)
+        // Sampled here, not by the figures: a narrow strip swaps them out and
+        // back, and each leaving copy would stop the clock for the next.
+        .onAppear { if showMetrics { SystemMetrics.shared.start() } }
+        .onDisappear { SystemMetrics.shared.stop() }
+        .onChange(of: showMetrics) { _, shown in
+            shown ? SystemMetrics.shared.start() : SystemMetrics.shared.stop()
+        }
     }
 }
 
@@ -440,12 +450,6 @@ private struct SystemMetricsReadout: View {
             MetricReadout(label: "NET", value: system.networkText, theme: theme)
         }
         .help(tooltip)
-        .onAppear {
-            system.start()
-        }
-        .onDisappear {
-            system.stop()
-        }
     }
 
     /// The detail four figures have no room for — including the app's own
@@ -843,27 +847,25 @@ struct TaskManagerView: View {
         let tasks = matching(all)
 
         VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(alignment: .firstTextBaseline, spacing: 12) {
-                    Text("Tasks")
-                        .font(.system(size: 26, weight: .semibold))
-                        .foregroundStyle(theme.textPrimary)
-
-                    Spacer(minLength: 12)
-
-                    // Only worth the width once there is enough here to lose
-                    // something in.
-                    if all.count > 3 {
-                        TaskFilterField(text: $filter, theme: theme)
+            VStack(alignment: .leading, spacing: PanelMetrics.compact) {
+                // The filter goes to the next line before the title is squeezed.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: PanelMetrics.inset) {
+                        heading(theme)
+                        Spacer(minLength: 0)
+                        if showsFilter(all) { TaskFilterField(text: $filter, theme: theme).frame(width: 200) }
+                    }
+                    VStack(alignment: .leading, spacing: PanelMetrics.compact) {
+                        heading(theme)
+                        if showsFilter(all) { TaskFilterField(text: $filter, theme: theme) }
                     }
                 }
                 Text(summary(for: all))
                     .font(.system(size: 13))
                     .foregroundStyle(theme.textSecondary)
             }
-            .padding(.horizontal, 28)
-            .padding(.top, 26)
-            .padding(.bottom, 18)
+            .panelEdges()
+            .padding(.vertical, PanelMetrics.section)
 
             if tasks.isEmpty {
                 PanelNotice(
@@ -888,14 +890,26 @@ struct TaskManagerView: View {
                             TaskRow(task: task, now: now)
                         }
                     }
-                    .padding(.horizontal, 20)
-                    .padding(.bottom, 20)
+                    .panelEdges()
+                    .padding(.bottom, PanelMetrics.section)
                 }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .onReceive(Self.clock) { now = $0 }
     }
+
+    private func heading(_ theme: Theme) -> some View {
+        Text("Tasks")
+            .font(.system(size: 26, weight: .semibold))
+            .foregroundStyle(theme.textPrimary)
+            .fixedSize()
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    /// Only worth the room once there is enough here to lose something in, or
+    /// while something is typed in it.
+    private func showsFilter(_ all: [RunningTask]) -> Bool { all.count > 3 || !filter.isEmpty }
 
     /// Filters on the things visible in a row — title, where it lives, and
     /// its directory — so what you type matches what you can see.
@@ -937,7 +951,6 @@ private struct TaskFilterField: View {
             TextField("Filter", text: $text)
                 .textFieldStyle(.plain)
                 .font(.system(size: 12))
-                .frame(width: 150)
 
             if !text.isEmpty {
                 Button {
@@ -1010,26 +1023,21 @@ private struct TaskRow: View {
                 .monospacedDigit()
                 .foregroundStyle(theme.textSecondary)
 
-            // Faded rather than absent when not hovering: removing them
-            // entirely takes them out of the keyboard and VoiceOver order,
-            // and makes the row's layout jump under the pointer.
-            HStack(spacing: 10) {
+            // Always shown, and in full ink: they are the row's actions, for
+            // the keyboard and VoiceOver as much as for the pointer.
+            HStack(spacing: PanelMetrics.iconGap) {
                 Button("Go to") { store.reveal(task) }
-                    .buttonStyle(.plain)
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(theme.textPrimary)
                     .help("Show this session")
+                    .accessibilityLabel("Go to \(session.displayTitle)")
 
                 if session.isRunning {
                     Button("Stop") { store.stopTask(task) }
-                        .buttonStyle(.plain)
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(Color(p3: 0xE0605C))
                         .help("End this session and move it to Recents")
+                        .accessibilityLabel("Stop \(session.displayTitle)")
                 }
             }
-            .opacity(hovering ? 1 : 0.35)
-            .animation(Motion.disclosure, value: hovering)
+            .buttonStyle(PanelActionStyle(height: PanelMetrics.iconTarget, horizontalPadding: 8, fontSize: 11))
+            .fixedSize()
         }
         .padding(.horizontal, 12)
         .frame(height: 46)
@@ -1120,42 +1128,12 @@ struct PanelTabChip: View {
     let panel: SidePanel
     let isSelected: Bool
     let onSelect: () -> Void
-    let onClose: () -> Void
-
-    @State private var hovering = false
-    @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.appThemeID) private var appThemeID
+    /// Nil when the region's own close button is the one way to close it.
+    let onClose: (() -> Void)?
 
     var body: some View {
-        let theme = Theme.current(for: colorScheme, themeID: appThemeID)
-        HStack(spacing: 6) {
-            Image(systemName: panel.icon)
-                .font(.system(size: 11))
-                .foregroundStyle(theme.textSecondary)
-            Text(panel.title)
-                .font(.system(size: 12))
-                .foregroundStyle(isSelected ? theme.textPrimary : theme.textSecondary)
-            Button(action: onClose) {
-                Image(systemName: "xmark")
-                    .font(.system(size: 9, weight: .semibold))
-                    .foregroundStyle(theme.textSecondary)
-                    .frame(width: 14, height: 14)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .help("Close \(panel.title)")
-        }
-        .padding(.horizontal, 9)
-        .padding(.vertical, 5)
-        .background(
-            RoundedRectangle(cornerRadius: 7, style: .continuous)
-                .fill(isSelected ? theme.surface : theme.surface.opacity(hovering ? 0.5 : 0))
-        )
-        .animation(Motion.hover, value: hovering)
-        .animation(Motion.hover, value: isSelected)
-        .contentShape(Rectangle())
-        .onTapGesture(perform: onSelect)
-        .onHover { hovering = $0 }
+        PanelTab(title: panel.title, icon: panel.icon, isSelected: isSelected,
+                 select: onSelect, close: onClose)
     }
 }
 
@@ -1305,7 +1283,7 @@ struct TerminalDockView: View {
         let theme = Theme.current(for: colorScheme, themeID: appThemeID)
         VStack(spacing: 0) {
             HStack(spacing: 6) {
-                ScrollView(.horizontal, showsIndicators: false) {
+                SelectedTabScroll(selected: store.selectedDockSession?.id) {
                     HStack(spacing: 6) {
                         ForEach(store.dockSessions) { session in
                             DockTabChip(
@@ -1347,13 +1325,13 @@ struct TerminalDockView: View {
                 } label: {
                     Image(systemName: "plus")
                         .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(theme.textSecondary)
-                        .frame(width: 22, height: 22)
-                        .contentShape(Rectangle())
                 }
-                .menuStyle(.borderlessButton)
+                .menuStyle(.button)
+                .buttonStyle(PanelIconStyle())
+                .focusEffectDisabled()
                 .menuIndicator(.hidden)
                 .fixedSize()
+                .accessibilityLabel("New dock terminal")
                 .help("New dock terminal — local, a saved connection, or a shell moved down from a pane")
 
                 Spacer(minLength: 0)
@@ -1363,11 +1341,10 @@ struct TerminalDockView: View {
                 } label: {
                     Image(systemName: "xmark")
                         .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(theme.textSecondary)
-                        .frame(width: 22, height: 22)
-                        .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PanelIconStyle())
+                .focusEffectDisabled()
+                .accessibilityLabel("Close terminal dock")
                 .help("Close terminal dock")
             }
             // The same 38pt header, inset and seam as a side panel's tab
@@ -1400,42 +1377,9 @@ private struct DockTabChip: View {
     let onSelect: () -> Void
     let onClose: () -> Void
 
-    @State private var hovering = false
-    @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.appThemeID) private var appThemeID
-
     var body: some View {
-        let theme = Theme.current(for: colorScheme, themeID: appThemeID)
-        HStack(spacing: 6) {
-            Image(systemName: session.isRemote ? "network" : "apple.terminal")
-                .font(.system(size: 10))
-                .foregroundStyle(theme.textSecondary)
-            Text(label)
-                .font(.system(size: 12))
-                .foregroundStyle(theme.textPrimary)
-                .lineLimit(1)
-            Button(action: onClose) {
-                Image(systemName: "xmark")
-                    .font(.system(size: 9, weight: .semibold))
-                    .foregroundStyle(theme.textSecondary)
-                    .frame(width: 14, height: 14)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .help("Close this terminal")
-        }
-        .padding(.horizontal, 9)
-        .padding(.vertical, 5)
-        .frame(maxWidth: 190)
-        .background(
-            RoundedRectangle(cornerRadius: 7, style: .continuous)
-                .fill(isSelected ? theme.surface : theme.surface.opacity(hovering ? 0.5 : 0))
-        )
-        .animation(Motion.hover, value: hovering)
-        .animation(Motion.hover, value: isSelected)
-        .contentShape(Rectangle())
-        .onTapGesture(perform: onSelect)
-        .onHover { hovering = $0 }
+        PanelTab(title: label, icon: session.isRemote ? "network" : "apple.terminal", isSelected: isSelected,
+                 closeHelp: "Close this terminal", titleLimit: 132, select: onSelect, close: onClose)
     }
 }
 

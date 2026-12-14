@@ -74,7 +74,7 @@ struct StudioRiskBanner: View {
     var body: some View {
         if let words = model.draft.riskBadge {
             let risk = model.draft.risk
-            let tint: Color = risk.level == .destructive ? .red : (risk.level == .careful ? .orange : theme.textSecondary)
+            let tint: Color = risk.level == .destructive ? .ink(.danger) : (risk.level == .careful ? .ink(.caution) : theme.textSecondary)
             let unread = model.draft.uncheckedParts
             let effects = model.draft.effects
             VStack(alignment: .leading, spacing: 6) {
@@ -87,8 +87,11 @@ struct StudioRiskBanner: View {
                 .foregroundStyle(tint)
                 if !effects.summary.isEmpty {
                     line(effects.summary, tint)
-                    ForEach(Array(effects.findings.enumerated()), id: \.offset) { _, finding in
-                        line("\(finding.effect.rawValue) · \(finding.reason)", theme.textPrimary)
+                    let steps = model.explanation.stages.enumerated().map {
+                        (range: $0.element.range, name: $0.element.command ?? "step", whole: model.draft.readsWhole(step: $0.offset))
+                    }
+                    ForEach(CommandDraft.findingLines(effects.findings, steps: steps), id: \.self) { words in
+                        line(words, theme.textPrimary)
                     }
                     if let reason = effects.coverageReason { line(reason, theme.textSecondary) }
                 }
@@ -130,8 +133,8 @@ struct StudioChecks: View {
         if !model.text.trimmingCharacters(in: .whitespaces).isEmpty {
             let checks = CommandDraft.checks(for: model.explanation, presence: showsHostEnvironment ? Self.presence : { _ in .notChecked })
             VStack(alignment: .leading, spacing: 10) {
-                issues("Structure", checks.structural)
-                issues("Compatibility", checks.compatibility)
+                issues("Structure", checks.structural, outcome: model.draft.structureOutcome)
+                issues("Compatibility", checks.compatibility, outcome: model.draft.compatibilityOutcome)
                 if showsHostEnvironment, !checks.environment.isEmpty { environment(checks.environment) }
             }
             .padding(10)
@@ -153,14 +156,20 @@ struct StudioChecks: View {
             .accessibilityAddTraits(.isHeader)
     }
 
-    private func issues(_ name: String, _ found: [CommandExplainer.Issue]) -> some View {
+    private func issues(_ name: String, _ found: [CommandExplainer.Issue],
+                        outcome: CommandDraft.CheckOutcome) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             title(name)
-            if found.isEmpty {
-                Text("Nothing found").font(.system(size: 12)).foregroundStyle(theme.textSecondary)
+            switch outcome {
+            case .noIssues:
+                if found.isEmpty { row("checkmark.circle", .ink(.good), "No issues found") }
+            case .partial(let reason):
+                row("questionmark.circle", theme.textSecondary, "Partially checked. \(reason)")
+            case .notChecked(let reason):
+                row("questionmark.circle", theme.textSecondary, "Not checked. \(reason)")
             }
             ForEach(Array(found.enumerated()), id: \.offset) { _, issue in
-                let tint: Color = issue.level == .danger ? .red : (issue.level == .warn ? .orange : theme.textSecondary)
+                let tint: Color = issue.level == .danger ? .ink(.danger) : (issue.level == .warn ? .ink(.caution) : theme.textSecondary)
                 HStack(alignment: .top, spacing: 6) {
                     row(issue.level == .danger ? "xmark.octagon.fill" : (issue.level == .warn ? "exclamationmark.triangle.fill" : "info.circle"),
                         tint, issue.text, said: issue.level == .danger ? "Error: " : (issue.level == .warn ? "Warning: " : ""))
@@ -180,7 +189,7 @@ struct StudioChecks: View {
             ForEach(programs) { program in
                 let known = program.presence != .notChecked
                 row(known ? "checkmark.circle" : "questionmark.circle",
-                    known ? Color(nsColor: .systemGreen) : theme.textSecondary,
+                    known ? .ink(.good) : theme.textSecondary,
                     "\(program.name): \(program.words)")
             }
             if programs.contains(where: { $0.presence == .notChecked }) {

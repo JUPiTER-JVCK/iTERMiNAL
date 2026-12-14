@@ -106,14 +106,12 @@ struct NetworkInspectorView: View {
     var body: some View {
         let theme = Theme.current(for: colorScheme, themeID: appThemeID)
         VStack(alignment: .leading, spacing: 0) {
-            Picker("Inspector section", selection: $section) {
-                ForEach(Section.allCases, id: \.self) { section in
-                    Text(section.rawValue).tag(section)
-                }
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .padding(8)
+            PanelChoice(title: "Inspector section",
+                        options: Section.allCases.map { PanelChoiceOption(value: $0, label: $0.rawValue) },
+                        selection: $section, menuShowsTitle: true)
+            .padding(.horizontal, PanelMetrics.inset)
+            .padding(.vertical, PanelMetrics.compact)
+            .frame(maxWidth: .infinity, alignment: .leading)
             FadedDivider()
             switch section {
             case .endpoint:
@@ -134,13 +132,20 @@ struct NetworkInspectorView: View {
         }
         .background(theme.background)
         .onAppear { model.start() }
+        .onChange(of: model.refreshing) { old, new in
+            for finished in old.subtracting(new) {
+                let problem = model.snapshots[finished]?.problem
+                AccessibilityNotification.Announcement(
+                    problem.map { "\(finished.rawValue): \($0)" } ?? "\(finished.rawValue) refreshed").post()
+            }
+        }
     }
 
     private var endpoint: some View {
         VStack(alignment: .leading, spacing: 0) {
             if let response {
                 Toggle("Show last HTTP connection", isOn: $showsResponse)
-                    .padding(8)
+                    .padding(PanelMetrics.inset)
                 if showsResponse {
                     HStack {
                         Text("HTTP response · \(response.startedAt.formatted(date: .abbreviated, time: .standard))")
@@ -151,7 +156,7 @@ struct NetworkInspectorView: View {
                                 .controlSize(.small)
                         }
                     }
-                    .padding(.horizontal, 8)
+                    .padding(.horizontal, PanelMetrics.inset)
                     ConnectionTabView(response: response)
                 } else {
                     lookupView
@@ -181,27 +186,25 @@ struct NetworkInspectorView: View {
             } else {
                 Text("Network path unknown · waiting for macOS")
             }
-            HStack {
-                Picker("Snapshot", selection: $category) {
-                    ForEach(LocalNetworkSnapshot.allCases) { category in
-                        Text(category.rawValue).tag(category)
-                    }
+            // Refresh moves under the picker before the chosen name is squeezed.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: PanelMetrics.compact) {
+                    snapshotPicker.fixedSize()
+                    refreshButton
                 }
-                Button("Refresh") { model.refresh(category) }
-                    .disabled(model.refreshing.contains(category))
-                    .accessibilityHint("Reads local system information once.")
+                VStack(alignment: .leading, spacing: PanelMetrics.compact) {
+                    snapshotPicker
+                    refreshButton
+                }
             }
             Text(category.source).font(.headline).accessibilityAddTraits(.isHeader)
             Text(category.note).font(.caption).foregroundStyle(.secondary)
-            if model.refreshing.contains(category) {
-                ProgressView().controlSize(.small)
-            }
             if let reading = model.snapshots[category] {
                 HStack {
                     TimelineView(.periodic(from: .now, by: 30)) { clock in
                         let status = reading.status(at: clock.date, pathObservedAt: model.path?.at)
                         Label(status.rawValue, systemImage: status == .current ? "checkmark.circle" : "exclamationmark.circle")
-                            .foregroundStyle(status == .current ? Color.secondary : Color.orange)
+                            .foregroundStyle(status == .current ? Color.secondary : Color.ink(.caution))
                     }
                     Text(reading.at, format: .dateTime.month().day().hour().minute())
                     Text(reading.at, style: .relative)
@@ -209,7 +212,7 @@ struct NetworkInspectorView: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 if let problem = reading.problem {
-                    Text(problem).foregroundStyle(.orange)
+                    Text(problem).foregroundStyle(Color.ink(.caution))
                 }
                 if !reading.output.isEmpty {
                     ScrollView(.horizontal) {
@@ -226,6 +229,37 @@ struct NetworkInspectorView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var snapshotPicker: some View {
+        Picker("Snapshot", selection: $category) {
+            ForEach(LocalNetworkSnapshot.allCases) { category in
+                Text(category.rawValue).tag(category)
+            }
+        }
+    }
+
+    /// Stays the same size while it reads: only the symbol gives way to a
+    /// spinner (item 04).
+    private var refreshButton: some View {
+        let busy = model.refreshing.contains(category)
+        return Button { model.refresh(category) } label: {
+            HStack(spacing: 5) {
+                ZStack {
+                    if busy {
+                        ProgressView().controlSize(.mini)
+                    } else {
+                        Image(systemName: "arrow.clockwise").font(.system(size: 12, weight: .medium))
+                    }
+                }
+                .frame(width: 14, height: 14)
+                Text("Refresh").fixedSize()
+            }
+        }
+        .buttonStyle(PanelActionStyle(busy: busy))
+        .disabled(busy)
+        .accessibilityLabel(busy ? "Refreshing \(category.rawValue)" : "Refresh \(category.rawValue)")
+        .accessibilityHint("Reads local system information once.")
     }
 
     private var history: some View {

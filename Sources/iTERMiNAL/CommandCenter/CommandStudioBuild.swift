@@ -85,7 +85,7 @@ struct CommandBuilder: View {
         if !issues.isEmpty {
             VStack(alignment: .leading, spacing: 4) {
                 ForEach(Array(issues.enumerated()), id: \.offset) { _, issue in
-                    let tint: Color = issue.level == .danger ? .red : (issue.level == .warn ? .orange : theme.textSecondary)
+                    let tint: Color = issue.level == .danger ? .ink(.danger) : (issue.level == .warn ? .ink(.caution) : theme.textSecondary)
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                         Image(systemName: issue.level == .danger ? "xmark.octagon.fill" : "exclamationmark.triangle.fill")
                             .font(.system(size: 10)).foregroundStyle(tint)
@@ -189,7 +189,7 @@ struct CommandBuilder: View {
                 }
             } label: {
                 HStack(spacing: 6) {
-                    Text(op).font(.system(size: 12, weight: .semibold, design: .monospaced)).foregroundStyle(Color(nsColor: .systemBlue))
+                    Text(op).font(.system(size: 12, weight: .semibold, design: .monospaced)).foregroundStyle(Color.ink(.redirect))
                     Text(Self.connectors.first { $0.op == op }?.words ?? "")
                         .font(.system(size: 11)).foregroundStyle(theme.textSecondary)
                 }

@@ -69,6 +69,8 @@ final class CommandCenterStore: ObservableObject {
     }
     @Published var selectedProgram: String?
     @Published private(set) var referenceRequest = UUID()
+    /// A program's page was asked for and the Studio has yet to show it.
+    var pageAsked = false
     /// The programs in the list: best match first while searching; otherwise A to Z.
     @Published private(set) var rows: [Row] = []
     @Published private(set) var result = CommandCenterSearchResult()
@@ -122,6 +124,7 @@ final class CommandCenterStore: ObservableObject {
         query = program
         linkedProgram = program
         selectedProgram = program
+        pageAsked = true
         referenceRequest = UUID()
     }
 

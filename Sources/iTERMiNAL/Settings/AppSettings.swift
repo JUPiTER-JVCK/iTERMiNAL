@@ -231,7 +231,7 @@ final class AppSettings: ObservableObject {
             }
         }
     }
-    /// Which service, if any, the HTTP client's Lookup tab asks about a public
+    /// Which service, if any, the Network Inspector's Endpoint section asks about a public
     /// address (`GeoProvider`'s raw value). Disabled until one is chosen: the
     /// choice is the person's consent to send addresses to that service.
     @Published var ipLookupProviderTag: String { didSet { defaults.set(ipLookupProviderTag, forKey: "ipLookupProviderTag") } }

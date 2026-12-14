@@ -10,14 +10,12 @@ struct HTTPSidebarView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Picker("", selection: $content) {
-                Text("History").tag("history")
-                Text("Collections").tag("collections")
-                Text("Cache").tag("cache")
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .padding(8)
+            PanelChoice(title: "Library section", options: [
+                PanelChoiceOption(value: "history", label: "History"),
+                PanelChoiceOption(value: "collections", label: "Collections"),
+                PanelChoiceOption(value: "cache", label: "Browser visits", short: "Visits"),
+            ], selection: $content)
+            .padding(PanelMetrics.compact)
             FadedDivider()
             if content == "collections" {
                 HTTPCollectionsListView(model: model)
@@ -30,17 +28,23 @@ struct HTTPSidebarView: View {
     }
 }
 
-/// Collections, their `.http` files, and the requests in each. A click loads a
-/// request into the builder; nothing is ever sent from here.
+/// Collections, their `.http` files, and the requests in each. A click selects;
+/// Load, Return or a double-click puts the request in the builder. Nothing is
+/// ever sent from here.
 struct HTTPCollectionsListView: View {
     @ObservedObject var model: HTTPClientModel
+    @ObservedObject private var library: HTTPLibraryState
     @ObservedObject private var collections = HTTPCollections.shared
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.appThemeID) private var appThemeID
-    @State private var query = ""
-    @State private var collapsed: Set<String> = []
+    @FocusState private var listFocused: Bool
     @State private var deleting: (request: HTTPFile.Request, index: Int, file: URL)?
     @State private var postmanImport: HTTPPostmanImport?
+
+    init(model: HTTPClientModel) {
+        self.model = model
+        library = model.library
+    }
 
     var body: some View {
         let theme = Theme.current(for: colorScheme, themeID: appThemeID)
@@ -49,14 +53,14 @@ struct HTTPCollectionsListView: View {
                 Image(systemName: "magnifyingglass")
                     .font(.system(size: 11))
                     .foregroundStyle(theme.textSecondary)
-                TextField("Filter requests", text: $query)
+                TextField("Filter requests", text: $library.requestQuery)
                     .textFieldStyle(.plain)
                     .font(.system(size: 12))
             }
-            .padding(.horizontal, 10)
+            .padding(.horizontal, PanelMetrics.inset)
             .padding(.vertical, 6)
             FadedDivider()
-            ScrollView {
+            ScrollViewReader { reader in ScrollView {
                 LazyVStack(alignment: .leading, spacing: 2) {
                     ForEach(collections.collections) { collection in
                         collectionRows(collection, theme: theme)
@@ -64,6 +68,22 @@ struct HTTPCollectionsListView: View {
                 }
                 .padding(.vertical, 6)
             }
+            .focusable()
+            .focused($listFocused)
+            .focusEffectDisabled()
+            .onKeyPress(.upArrow) { moveSelection(-1, in: reader) }
+            .onKeyPress(.downArrow) { moveSelection(1, in: reader) }
+            .onKeyPress(.return) { loadSelected() ? .handled : .ignored }
+            }
+            FadedDivider()
+            HStack {
+                Button("Load") { _ = loadSelected() }
+                    .buttonStyle(PanelActionStyle(height: PanelMetrics.iconTarget, horizontalPadding: 8, fontSize: 11))
+                    .disabled(chosen == nil)
+                    .help("Puts the selected request in the builder. Nothing is sent.")
+                Spacer()
+            }
+            .padding(PanelMetrics.compact)
             FadedDivider()
             HStack(spacing: 12) {
                 Button("Add Folder…", action: addFolder)
@@ -102,15 +122,55 @@ struct HTTPCollectionsListView: View {
         }
     }
 
+    private typealias RequestKey = HTTPLibraryState.RequestKey
+
+    private struct Row {
+        let key: RequestKey
+        let request: HTTPFile.Request
+        let collection: UUID
+    }
+
+    /// The requests on screen, in the order they are drawn.
+    private var rows: [Row] {
+        collections.collections.flatMap { collection -> [Row] in
+            guard !library.collapsed.contains(collection.id.uuidString) else { return [] }
+            return collection.files.flatMap { file -> [Row] in
+                guard !library.collapsed.contains(file.url.path) else { return [] }
+                return (file.content?.requests ?? []).enumerated().filter { matches($0.element) }.map {
+                    Row(key: RequestKey(file: file.url, index: $0.offset, name: $0.element.displayName),
+                        request: $0.element, collection: collection.id)
+                }
+            }
+        }
+    }
+
+    private var chosen: Row? { rows.first { $0.key == library.request } }
+
+    private func moveSelection(_ step: Int, in reader: ScrollViewProxy) -> KeyPress.Result {
+        let keys = rows.map(\.key)
+        guard !keys.isEmpty else { return .ignored }
+        let at = library.request.flatMap { keys.firstIndex(of: $0) }
+        library.request = keys[min(max((at ?? (step > 0 ? -1 : keys.count)) + step, 0), keys.count - 1)]
+        // Return loads what is chosen, so what is chosen is kept in view.
+        if let chosen = library.request { reader.scrollTo(chosen) }
+        return .handled
+    }
+
+    private func loadSelected() -> Bool {
+        guard let chosen else { return false }
+        model.open(chosen.request, index: chosen.key.index, file: chosen.key.file, collection: chosen.collection)
+        return true
+    }
+
     private func matches(_ request: HTTPFile.Request) -> Bool {
-        let needle = query.trimmingCharacters(in: .whitespaces).lowercased()
+        let needle = library.requestQuery.trimmingCharacters(in: .whitespaces).lowercased()
         guard !needle.isEmpty else { return true }
         return "\(request.displayName) \(request.method) \(request.url)".lowercased().contains(needle)
     }
 
     @ViewBuilder
     private func collectionRows(_ collection: HTTPCollections.Collection, theme: Theme) -> some View {
-        let isCollapsed = collapsed.contains(collection.id.uuidString)
+        let isCollapsed = library.collapsed.contains(collection.id.uuidString)
         HStack(spacing: 6) {
             Image(systemName: isCollapsed ? "chevron.right" : "chevron.down")
                 .font(.system(size: 9, weight: .semibold))
@@ -123,7 +183,7 @@ struct HTTPCollectionsListView: View {
             Spacer(minLength: 0)
         }
         .foregroundStyle(theme.textPrimary)
-        .padding(.horizontal, 10)
+        .padding(.horizontal, PanelMetrics.inset)
         .padding(.vertical, 3)
         .contentShape(Rectangle())
         .onTapGesture { toggle(collection.id.uuidString) }
@@ -142,7 +202,7 @@ struct HTTPCollectionsListView: View {
             if let problem = collection.problem {
                 Text(problem)
                     .font(.system(size: 11))
-                    .foregroundStyle(.red)
+                    .foregroundStyle(Color.ink(.danger))
                     .padding(.leading, 30)
             } else if collection.files.isEmpty {
                 Text(collection.isDefault ? "Requests you save land here." : "No .http files in this folder.")
@@ -160,9 +220,9 @@ struct HTTPCollectionsListView: View {
     @ViewBuilder
     private func fileRows(_ file: HTTPCollections.File, collection: HTTPCollections.Collection, theme: Theme) -> some View {
         let key = file.url.path
-        let isCollapsed = collapsed.contains(key)
+        let isCollapsed = library.collapsed.contains(key)
         let requests = (file.content?.requests ?? []).enumerated().filter { matches($0.element) }
-        if query.isEmpty || !requests.isEmpty {
+        if library.requestQuery.isEmpty || !requests.isEmpty {
             HStack(spacing: 6) {
                 Image(systemName: isCollapsed ? "chevron.right" : "chevron.down")
                     .font(.system(size: 9, weight: .semibold))
@@ -186,7 +246,7 @@ struct HTTPCollectionsListView: View {
             if let problem = file.problem {
                 Text(problem)
                     .font(.system(size: 11))
-                    .foregroundStyle(.red)
+                    .foregroundStyle(Color.ink(.danger))
                     .padding(.leading, 52)
             }
             if !isCollapsed {
@@ -205,11 +265,10 @@ struct HTTPCollectionsListView: View {
         theme: Theme
     ) -> some View {
         let isOpen = model.opened?.file == file && model.opened?.index == index
+        let key = RequestKey(file: file, index: index, name: request.displayName)
+        let isSelected = library.request == key
         return HStack(spacing: 6) {
-            Text(request.method)
-                .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                .foregroundStyle(HTTPCollectionsListView.methodColor(request.method))
-                .frame(width: 46, alignment: .leading)
+            HTTPMethodLabel(method: request.method, color: HTTPCollectionsListView.methodColor(request.method))
             Text(request.displayName)
                 .font(.system(size: 12))
                 .foregroundStyle(theme.textPrimary)
@@ -221,13 +280,26 @@ struct HTTPCollectionsListView: View {
         .padding(.vertical, 3)
         .background(
             RoundedRectangle(cornerRadius: 5, style: .continuous)
-                .fill(isOpen ? theme.surfaceHover : Color.clear)
+                .fill(isSelected ? theme.surface : isOpen ? theme.surfaceHover : Color.clear)
                 .padding(.horizontal, 4)
         )
+        .overlay(alignment: .leading) {
+            if isSelected {
+                Capsule().fill(theme.textPrimary).frame(width: 2, height: 12).padding(.leading, 7)
+            }
+        }
+        .id(key)
         .contentShape(Rectangle())
-        .onTapGesture { model.open(request, index: index, file: file, collection: collection.id) }
+        .gesture(TapGesture(count: 2).onEnded { model.open(request, index: index, file: file, collection: collection.id) })
+        .simultaneousGesture(TapGesture().onEnded {
+            library.request = key
+            listFocused = true
+        })
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAction { model.open(request, index: index, file: file, collection: collection.id) }
         .contextMenu {
-            Button("Open") { model.open(request, index: index, file: file, collection: collection.id) }
+            Button("Load") { model.open(request, index: index, file: file, collection: collection.id) }
             Button("Delete…", role: .destructive) { deleting = (request, index, file) }
         }
         .help(request.url)
@@ -235,16 +307,16 @@ struct HTTPCollectionsListView: View {
 
     static func methodColor(_ method: String) -> Color {
         switch method {
-        case "GET": return .green
-        case "POST": return .orange
-        case "PUT", "PATCH": return .blue
-        case "DELETE": return .red
+        case "GET": return .ink(.good)
+        case "POST": return .ink(.caution)
+        case "PUT", "PATCH": return .ink(.redirect)
+        case "DELETE": return .ink(.danger)
         default: return .secondary
         }
     }
 
     private func toggle(_ key: String) {
-        if collapsed.contains(key) { collapsed.remove(key) } else { collapsed.insert(key) }
+        if library.collapsed.contains(key) { library.collapsed.remove(key) } else { library.collapsed.insert(key) }
     }
 
     private func addFolder() {
@@ -406,7 +478,7 @@ struct HTTPEnvironmentEditorSheet: View {
                 }
             }
             if let problem {
-                Text(problem).font(.caption).foregroundStyle(.red)
+                Text(problem).font(.caption).foregroundStyle(Color.ink(.danger))
             }
             Text("Values are written to http-client.env.json in the collection's folder. A secret's value goes to the Keychain instead, its name goes in the file with an empty value, and it is sent only to the hosts listed for it.")
                 .font(.caption)

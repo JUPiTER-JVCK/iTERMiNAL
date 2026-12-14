@@ -382,7 +382,7 @@ struct ContainersPanelView: View {
             HStack(spacing: 6) {
                 Text(container.status)
                     .font(.system(size: 10))
-                    .foregroundStyle(failed(container.state) ? Color.red : theme.textSecondary)
+                    .foregroundStyle(failed(container.state) ? Color.ink(.danger) : theme.textSecondary)
                 ForEach(container.publishedPorts, id: \.text) { port in
                     if let hostPort = port.hostPort {
                         Button(port.text) {

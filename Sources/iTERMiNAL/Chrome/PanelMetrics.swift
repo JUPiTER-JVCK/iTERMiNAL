@@ -1,0 +1,64 @@
+import SwiftUI
+
+/// The spacing, target and depth values the panels share. Sizes are points.
+///
+/// The frame's own measurements (rail, bars, sidebar guide) stay in
+/// `WindowChrome`; these are for what goes inside a pane.
+enum PanelMetrics {
+    // Rhythm
+    static let inset: CGFloat = 12
+    static let compact: CGFloat = 8
+    static let iconGap: CGFloat = 4
+    static let section: CGFloat = 16
+    static let roomy: CGFloat = 24
+    /// The content width from which a standalone page takes `roomy` edges.
+    static let roomyFrom: CGFloat = 640
+
+    // Targets
+    static let textButtonHeight: CGFloat = 26
+    static let prominentHeight: CGFloat = 28
+    static let iconTarget: CGFloat = 24
+    static let denseTarget: CGFloat = 22
+    static let focusWidth: CGFloat = 2
+    static let focusGap: CGFloat = 1
+
+    // Exclusive choice
+    static let choiceTrackHeight: CGFloat = 26
+    static let choiceTrackRadius: CGFloat = 8
+    static let choiceInset: CGFloat = 2
+    static let choiceFaceHeight: CGFloat = 22
+    static let choiceFaceRadius: CGFloat = 6
+    static let choiceGap: CGFloat = 2
+    static let choiceMarker = CGSize(width: 2, height: 10)
+    static let choiceMarkerInset: CGFloat = 3
+}
+
+/// How far each kind of surface sits above what is under it. One shadow owner
+/// per layer: a control embedded in a surface casts none.
+struct Elevation {
+    let radius: CGFloat
+    let y: CGFloat
+
+    static let pane = Elevation(radius: 5, y: 2)
+    static let composer = Elevation(radius: 14, y: 4)
+    static let suggestions = Elevation(radius: 16, y: 6)
+    static let floatingSidebar = Elevation(radius: 18, y: 6)
+    static let composerExpanded = Elevation(radius: 22, y: 8)
+}
+
+private struct PanelEdges: ViewModifier {
+    @State private var width: CGFloat = 0
+
+    func body(content: Content) -> some View {
+        content
+            .padding(.horizontal, width >= PanelMetrics.roomyFrom ? PanelMetrics.roomy : PanelMetrics.inset)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+    }
+}
+
+extension View {
+    /// A page's outer edges: 12 in a docked panel, 24 once it has the room of a
+    /// page of its own. Applied once, by whatever owns the edge (item 27).
+    func panelEdges() -> some View { modifier(PanelEdges()) }
+}

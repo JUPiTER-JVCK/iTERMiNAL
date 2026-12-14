@@ -477,6 +477,11 @@ struct FilePaneView: View {
     @Environment(\.appThemeID) private var appThemeID
     @Environment(\.openSettings) private var openSettings
     @State private var showingProblemDetails = false
+    /// Where only one of the preview and the list fits: which of them. Only its
+    /// button changes it. Choosing a file does not, or the arrows and the
+    /// second click of a double-click would land on the preview.
+    @State private var listInFront = true
+    @FocusState private var listFocused: Bool
 
     private static let dateFormatter: DateFormatter = {
         let formatter = DateFormatter()
@@ -484,6 +489,10 @@ struct FilePaneView: View {
         formatter.timeStyle = .short
         return formatter
     }()
+
+    private static let listMinimum: CGFloat = 180
+    private static let listMaximum: CGFloat = 240
+    private static let previewMinimum: CGFloat = 240
 
     var body: some View {
         let theme = Theme.current(for: colorScheme, themeID: appThemeID)
@@ -511,17 +520,23 @@ struct FilePaneView: View {
     }
 
     private func toolbar(theme: Theme) -> some View {
-        HStack(spacing: 8) {
+        HStack(spacing: PanelMetrics.iconGap) {
             Button(action: model.goBack) {
-                Image(systemName: "chevron.left")
+                Image(systemName: "chevron.left").font(.system(size: 12))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PanelIconStyle(size: PanelMetrics.denseTarget))
+            .focusEffectDisabled()
+            .accessibilityLabel("Back")
+            .help("Back")
             .disabled(!model.canGoBack)
 
             Button(action: model.goUp) {
-                Image(systemName: "arrow.up")
+                Image(systemName: "arrow.up").font(.system(size: 12))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PanelIconStyle(size: PanelMetrics.denseTarget))
+            .focusEffectDisabled()
+            .accessibilityLabel("Enclosing folder")
+            .help("Enclosing folder")
 
             Menu {
                 Button {
@@ -580,30 +595,39 @@ struct FilePaneView: View {
                     session.refreshDirectoryFromProcess()
                     model.navigate(to: session.currentDirectory)
                 } label: {
-                    Image(systemName: "terminal")
+                    Image(systemName: "terminal").font(.system(size: 12))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PanelIconStyle(size: PanelMetrics.denseTarget))
+                .focusEffectDisabled()
+                .accessibilityLabel("Go to the focused terminal's directory")
                 .help("Go to the focused terminal's directory")
             }
 
             if model.isRemote {
                 Button(action: model.promptUpload) {
-                    Image(systemName: "arrow.up.doc")
+                    Image(systemName: "arrow.up.doc").font(.system(size: 12))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PanelIconStyle(size: PanelMetrics.denseTarget))
+                .focusEffectDisabled()
+                .accessibilityLabel("Upload files here")
                 .help("Upload files here")
             }
 
             Button(action: model.reload) {
-                Image(systemName: "arrow.clockwise")
+                Image(systemName: "arrow.clockwise").font(.system(size: 12))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PanelIconStyle(size: PanelMetrics.denseTarget))
+            .focusEffectDisabled()
+            .accessibilityLabel("Refresh")
+            .help("Refresh")
 
             if !model.isRemote {
                 Button(action: model.revealInFinder) {
-                    Image(systemName: "arrow.up.forward.app")
+                    Image(systemName: "arrow.up.forward.app").font(.system(size: 12))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PanelIconStyle(size: PanelMetrics.denseTarget))
+                .focusEffectDisabled()
+                .accessibilityLabel("Reveal in Finder")
                 .help("Reveal in Finder")
             }
 
@@ -647,17 +671,40 @@ struct FilePaneView: View {
     @ViewBuilder
     private func content(theme: Theme) -> some View {
         let previewing = model.showPreview && !isPreviewEmpty
-        if model.showTree && previewing {
-            HStack(spacing: 0) {
-                FilePreviewView(model: model, theme: theme)
-                Rectangle().fill(theme.surfaceBorder).frame(width: 1)
-                listing(theme: theme)
-                    .frame(minWidth: 140, idealWidth: 180, maxWidth: 240)
+        if model.showTree {
+            GeometryReader { space in
+                let narrow = space.size.width < Self.previewMinimum + Self.listMinimum + 1
+                let split = previewing && !narrow
+                let showsPreview = split || (previewing && !listInFront)
+                let showsList = split || !showsPreview
+                VStack(spacing: 0) {
+                    // There whatever is chosen: coming and going with the
+                    // selection, it would move the list between two clicks.
+                    if narrow && model.showPreview {
+                        narrowBar(theme: theme, canPreview: previewing)
+                        FadedDivider()
+                    }
+                    // One list at every width and for every selection, so its
+                    // place, its focus and a double-click in progress survive a
+                    // file that can be previewed being chosen.
+                    PreviewAndList(split: split, previewMinimum: Self.previewMinimum,
+                                   listMinimum: Self.listMinimum, listMaximum: Self.listMaximum) {
+                        // Gone, not only unseen: its text could still take the keyboard.
+                        ZStack { if showsPreview { FilePreviewView(model: model, theme: theme) } }
+                        Rectangle().fill(theme.surfaceBorder)
+                            .opacity(split ? 1 : 0)
+                        listing(theme: theme)
+                            .opacity(showsList ? 1 : 0)
+                            .allowsHitTesting(showsList)
+                            .disabled(!showsList)
+                            .accessibilityHidden(!showsList)
+                    }
+                }
             }
+            // Nothing left to preview, so the next file chosen is chosen in the list.
+            .onChange(of: previewing) { _, now in if !now { listInFront = true } }
         } else if previewing {
             FilePreviewView(model: model, theme: theme)
-        } else if model.showTree {
-            listing(theme: theme)
         } else {
             VStack {
                 Spacer()
@@ -668,6 +715,25 @@ struct FilePaneView: View {
             }
             .frame(maxWidth: .infinity)
         }
+    }
+
+    private func narrowBar(theme: Theme, canPreview: Bool) -> some View {
+        HStack {
+            Button {
+                listInFront.toggle()
+                // Back on the list, the arrows go on from where they were.
+                if listInFront { DispatchQueue.main.async { listFocused = true } }
+            } label: {
+                Label(listInFront ? "Show Preview" : "Back to Files",
+                      systemImage: listInFront ? "eye" : "chevron.left")
+            }
+            .buttonStyle(PanelActionStyle(height: PanelMetrics.iconTarget, horizontalPadding: 8))
+            .disabled(!canPreview)
+            .help(canPreview ? "" : "Select a file to preview it")
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, PanelMetrics.inset)
+        .padding(.vertical, PanelMetrics.iconGap)
     }
 
     private var isPreviewEmpty: Bool {
@@ -777,6 +843,7 @@ struct FilePaneView: View {
                         }
                     }
             }
+            .focused($listFocused)
             .listStyle(.inset)
             .scrollContentBackground(.hidden)
             // Space, as in Finder. A folder is left alone, so the key does
@@ -805,7 +872,7 @@ struct FilePaneView: View {
                     .font(.system(size: 11))
             }
         }
-        .foregroundStyle(isError ? Color.red : theme.textSecondary)
+        .foregroundStyle(isError ? Color.ink(.danger) : theme.textSecondary)
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
         .background(theme.surface)
@@ -836,7 +903,7 @@ struct FilePaneView: View {
                 .buttonStyle(.plain)
                 .font(.system(size: 11))
         }
-        .foregroundStyle(Color.red)
+        .foregroundStyle(Color.ink(.danger))
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
         .background(theme.surface)
@@ -977,25 +1044,87 @@ private struct FileRowView: View {
                 // is the system's.
                 .foregroundStyle(item.isDirectory ? (onHighlight ? primary : AnyShapeStyle(.tint)) : secondary)
                 .frame(width: 16)
-            Text(item.name)
-                .font(.system(size: 12))
-                .foregroundStyle(primary)
-                .lineLimit(1)
-                // Cut in the middle, so a long name keeps its extension.
-                .truncationMode(.middle)
-            Spacer(minLength: 8)
+            // The name comes first. The date takes what room is left: in
+            // full, then the day alone, then a line of its own (item 25).
             if let modified = item.modified {
-                Text(dateFormatter.string(from: modified))
-                    .font(.system(size: 10))
-                    .foregroundStyle(secondary)
-                    .lineLimit(1)
-                    // The name gives way first. With the two at the same
-                    // priority a narrow pane cut the date as well, down to
-                    // "6:05…", which loses the AM or PM and leaves the
-                    // column ragged.
-                    .layoutPriority(1)
+                ViewThatFits(in: .horizontal) {
+                    line(date: dateFormatter.string(from: modified), primary: primary, secondary: secondary)
+                    line(date: Self.day.string(from: modified), primary: primary, secondary: secondary)
+                    VStack(alignment: .leading, spacing: 1) {
+                        name(primary)
+                        Text(Self.day.string(from: modified))
+                            .font(.system(size: 10))
+                            .foregroundStyle(secondary)
+                            .lineLimit(1)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            } else {
+                name(primary)
+                Spacer(minLength: 0)
             }
         }
+        .help(spoken)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(spoken)
         .padding(.vertical, 1)
+    }
+
+    private static let day: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.dateStyle = .short
+        formatter.timeStyle = .none
+        return formatter
+    }()
+
+    private var spoken: String {
+        [item.name, item.isDirectory ? "folder" : nil,
+         item.modified.map { "modified " + dateFormatter.string(from: $0) }]
+            .compactMap { $0 }.joined(separator: ", ")
+    }
+
+    /// Cut in the middle, so a long name keeps its extension.
+    private func name(_ style: AnyShapeStyle) -> some View {
+        Text(item.name)
+            .font(.system(size: 12))
+            .foregroundStyle(style)
+            .lineLimit(1)
+            .truncationMode(.middle)
+    }
+
+    private func line(date: String, primary: AnyShapeStyle, secondary: AnyShapeStyle) -> some View {
+        HStack(spacing: 8) {
+            name(primary)
+            Spacer(minLength: 0)
+            Text(date)
+                .font(.system(size: 10))
+                .foregroundStyle(secondary)
+                .lineLimit(1)
+        }
+    }
+}
+
+/// The preview on the left of the list, or, where they do not both fit, each
+/// filling the space with the other kept behind it.
+private struct PreviewAndList: Layout {
+    let split: Bool
+    let previewMinimum: CGFloat
+    let listMinimum: CGFloat
+    let listMaximum: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        proposal.replacingUnspecifiedDimensions()
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard subviews.count == 3 else { return }
+        let list = min(listMaximum, max(listMinimum, bounds.width - 1 - previewMinimum * 1.5))
+        let preview = bounds.width - 1 - list
+        let widths: [CGFloat] = split ? [preview, 1, list] : [bounds.width, 1, bounds.width]
+        let starts: [CGFloat] = split ? [0, preview, preview + 1] : [0, 0, 0]
+        for (index, subview) in subviews.enumerated() {
+            subview.place(at: CGPoint(x: bounds.minX + starts[index], y: bounds.minY),
+                          proposal: ProposedViewSize(width: widths[index], height: bounds.height))
+        }
     }
 }

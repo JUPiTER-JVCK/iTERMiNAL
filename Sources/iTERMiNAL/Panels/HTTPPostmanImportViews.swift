@@ -84,7 +84,7 @@ struct HTTPPostmanImportSheet: View {
                 environmentForm(imported, source: source)
             }
             if let problem {
-                Text(problem).font(.caption).foregroundStyle(.red)
+                Text(problem).font(.caption).foregroundStyle(Color.ink(.danger))
             }
             HStack {
                 Spacer()
@@ -167,7 +167,7 @@ struct HTTPPostmanImportSheet: View {
             TextField("Environment", text: $environmentName, prompt: Text("staging"))
             if let collection, collections.environmentNames(collection).contains(environmentName) {
                 Text("\(collection.name) already has \(environmentName). Values with the same names are replaced; the others stay.")
-                    .font(.caption).foregroundStyle(.orange)
+                    .font(.caption).foregroundStyle(Color.ink(.caution))
             }
             if !secrets.isEmpty {
                 TextField("Secrets sent only to", text: $hosts, prompt: Text("api.example.com"))

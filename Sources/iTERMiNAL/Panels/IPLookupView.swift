@@ -1,7 +1,7 @@
 import SwiftUI
 import AppKit
 
-/// The HTTP client's Lookup tab: what this Mac's resolver says about a name or
+/// The Network Inspector's Endpoint section: what this Mac's resolver says about a name or
 /// an address, and — once a provider is chosen, and only for a public address —
 /// the network and country that provider says it belongs to.
 final class IPLookupModel: ObservableObject {
@@ -345,12 +345,10 @@ struct IPLookupView: View {
                     ProgressView().controlSize(.small)
                 }
                 Button("Look Up", action: lookUp)
-                    .buttonStyle(.plain)
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(theme.textPrimary)
+                    .buttonStyle(PanelActionStyle(height: PanelMetrics.iconTarget))
                     .disabled(model.isWorking || model.query.trimmingCharacters(in: .whitespaces).isEmpty)
             }
-            .padding(.horizontal, 10)
+            .padding(.horizontal, PanelMetrics.inset)
             .padding(.vertical, 8)
             FadedDivider()
             ScrollView {
@@ -428,7 +426,7 @@ struct IPLookupView: View {
                                     .foregroundStyle(settings.accentColor)
                             }
                         }
-                        .padding(.horizontal, 10)
+                        .padding(.horizontal, PanelMetrics.inset)
                         .padding(.vertical, 6)
                         .contentShape(Rectangle())
                     }
@@ -448,7 +446,7 @@ struct IPLookupView: View {
                     Button("Clear Geo Cache") { model.clearCache() }
                         .buttonStyle(.plain)
                         .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(.red)
+                        .foregroundStyle(Color.ink(.danger))
                         .disabled(model.cacheCount == 0)
                     Spacer(minLength: 0)
                     Text("\(model.cacheCount) \(model.cacheCount == 1 ? "entry" : "entries")")
@@ -509,7 +507,7 @@ struct IPLookupView: View {
             if let problem = model.locationProblems[address.text] {
                 Label(problem, systemImage: "exclamationmark.triangle.fill")
                     .font(.system(size: 11))
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(Color.ink(.caution))
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -641,7 +639,7 @@ extension IPLookupView {
                     if let problem = probe.problem {
                         Text(problem)
                             .font(.system(size: 12))
-                            .foregroundStyle(.red)
+                            .foregroundStyle(Color.ink(.danger))
                     }
                     if let version = probe.tlsVersion {
                         Text([version, probe.applicationProtocol].compactMap { $0 }.joined(separator: " · "))

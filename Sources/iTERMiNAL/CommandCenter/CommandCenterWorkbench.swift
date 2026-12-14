@@ -23,7 +23,6 @@ final class WorkbenchModel: ObservableObject {
     @Published var lessonAnswers: [StudioLesson: String] = [:]
     @Published var editorFocus: StudioEditorFocus?
     @Published var editorFocusRequest = 0
-    var priorArrangement: DockArrangement = .tiled
     @Published private(set) var explanation: CommandExplainer.Explanation
     @Published private(set) var pipelines: [CommandSimulator.Pipeline]
     /// The line as structured data, read from the same explanation.
@@ -223,8 +222,8 @@ struct WorkbenchDock: View {
     let width: CGFloat
     /// The Blueprint has a column of its own. When not, it is one of the dock's modes.
     let showsBlueprint: Bool
-    /// False while the panel is still sliding in: the panes' room is kept, but left empty.
-    let settled: Bool
+    /// What the page can spare for the whole dock; nil when the dock fills it.
+    let room: CGFloat?
     let standaloneBuild: Bool
     let onInsert: (String) -> Void
 
@@ -233,18 +232,35 @@ struct WorkbenchDock: View {
     @AppStorage(WorkbenchModel.collapsedKey) private var collapsed = false
     @AppStorage("cheatsheet.workbench.height") private var height = 380.0
     @State private var dragStart: Double?
+    /// The command bar's height while it is open, in one row and in two. Never
+    /// the folded bar's: a fold decided by the bar it produces would undo itself.
+    @State private var rowBar: CGFloat = 40
+    @State private var stackedBar: CGFloat = 72
+    @State private var fillsHeight: CGFloat = 0
     @State private var fillValue = ""
 
     private var x: CommandExplainer.Explanation { model.explanation }
 
     private var sideBySide: Bool { width >= 720 }
+    private var narrow: Bool { width < 560 }
     private var fillsPage: Bool { standaloneBuild || model.expanded }
     private var isCollapsed: Bool { !standaloneBuild && collapsed }
 
+    /// The body's height; nil when the dock fills the page.
+    private var bodyHeight: Double? {
+        guard !fillsPage, let room else { return nil }
+        // The grip and the divider under the fill-in row.
+        let bar = narrow ? stackedBar : rowBar
+        let fills = x.placeholders.isEmpty ? 0 : fillsHeight
+        return PanelFit.draftBody(available: Double(room - bar - fills) - 8, preferred: height)
+    }
+    /// Too little room for a body: only the command, and a way to open it up.
+    private var folded: Bool { !fillsPage && room != nil && bodyHeight == nil }
+
     /// The modes on offer where only one pane fits, or where Explain has no column.
     private var modes: [(value: Mode, label: String)] {
-        var out: [(value: Mode, label: String)] = [(.build, "Build")]
-        if !showsBlueprint, !standaloneBuild { out.append((.explain, "Explain")) }
+        var out: [(value: Mode, label: String)] = [(.build, "Editor")]
+        if !showsBlueprint, !standaloneBuild { out.append((.explain, "Details")) }
         if !sideBySide { out.append((.preview, "Preview")) }
         return out
     }
@@ -256,28 +272,33 @@ struct WorkbenchDock: View {
     }
 
     private var picker: some View {
-        StudioSegments(title: "Workbench view", options: modes,
-                       selection: Binding(get: { shown }, set: { newMode in
-                           if standaloneBuild { model.buildMode = newMode } else { model.inspectorMode = newMode }
-                       }), theme: theme)
+        PanelChoice(title: "Draft view",
+                    options: modes.map { PanelChoiceOption(value: $0.value, label: $0.label) },
+                    selection: Binding(get: { shown }, set: { newMode in
+                        if standaloneBuild { model.buildMode = newMode } else { model.inspectorMode = newMode }
+                    }))
     }
 
     private var headerHeight: CGFloat { showsBlueprint && sideBySide ? 14 : 24 }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if !fillsPage { grip }
-            StudioCommandBar(model: model, theme: theme, collapsed: $collapsed, narrow: width < 560,
-                             showsLayoutControls: !standaloneBuild, onInsert: onInsert)
-                .padding(.top, fillsPage ? 8 : 0)
+            if !fillsPage, !folded { grip }
+            StudioCommandBar(model: model, theme: theme, collapsed: $collapsed, narrow: narrow,
+                             showsLayoutControls: !standaloneBuild, folded: folded, roomy: sideBySide,
+                             onInsert: onInsert)
+                .padding(.top, fillsPage || folded ? 8 : 0)
                 .focusSection()
-            if !isCollapsed {
-                fills
-                FadedDivider()
-                ZStack(alignment: .topLeading) {
-                    if settled { panes } else { Color.clear }
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { measured in
+                    guard !folded, !isCollapsed, !fillsPage else { return }
+                    if narrow { stackedBar = measured } else { rowBar = measured }
                 }
-                    .frame(height: fillsPage ? nil : CGFloat(height))
+            if !isCollapsed, !folded {
+                VStack(alignment: .leading, spacing: 0) { fills }
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { fillsHeight = $0 }
+                FadedDivider()
+                panes
+                    .frame(height: bodyHeight.map { CGFloat($0) })
                     .frame(maxHeight: fillsPage ? .infinity : nil)
             }
         }
@@ -321,7 +342,10 @@ struct WorkbenchDock: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
                 if standaloneBuild, !model.text.isEmpty {
-                    CommandTokenLine(model: model, theme: theme, accent: accent)
+                    HStack(alignment: .top, spacing: 8) {
+                        CommandTokenLine(model: model, theme: theme, accent: accent)
+                        StudioDepthPicker()
+                    }
                 }
                 CommandBuilder(model: model, theme: theme, accent: accent)
             }
@@ -340,6 +364,13 @@ struct WorkbenchDock: View {
 
     // MARK: Chrome
 
+    /// A taller draft than the page has room for is already what is saved, so
+    /// asking for more there leaves the saved height alone.
+    private func resize(to wanted: Double) {
+        if let shown = bodyHeight, shown < height, wanted >= shown { return }
+        height = max(180, min(620, wanted))
+    }
+
     private var grip: some View {
         Rectangle()
             .fill(Color.clear)
@@ -348,18 +379,18 @@ struct WorkbenchDock: View {
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 1)
                 .onChanged { value in
-                    let start = dragStart ?? height
+                    let start = dragStart ?? bodyHeight ?? height
                     dragStart = start
-                    height = max(180, min(620, start - Double(value.translation.height)))
+                    resize(to: start - Double(value.translation.height))
                 }
                 .onEnded { _ in dragStart = nil })
-            .help("Drag to resize the workbench")
+            .help("Drag to resize the draft")
             .opacity(collapsed ? 0 : 1)
             .accessibilityElement()
-            .accessibilityLabel("Workbench height")
-            .accessibilityValue("\(Int(height)) points")
+            .accessibilityLabel("Draft height")
+            .accessibilityValue("\(Int(bodyHeight ?? height)) points")
             .accessibilityAdjustableAction { direction in
-                height = max(180, min(620, height + (direction == .increment ? 40 : -40)))
+                resize(to: (bodyHeight ?? height) + (direction == .increment ? 40 : -40))
             }
             .accessibilityHidden(collapsed)
     }
@@ -371,7 +402,7 @@ struct WorkbenchDock: View {
             ScrollView(.horizontal, showsIndicators: false) { HStack(spacing: 8) {
                 Text("Fill in").font(.system(size: 11)).foregroundStyle(theme.textSecondary)
                 if let i = model.fillIndex, i < phs.count {
-                    Text("{{\(phs[i].name)}}").font(.system(size: 12, design: .monospaced)).italic().foregroundStyle(Color.orange)
+                    Text("{{\(phs[i].name)}}").font(.system(size: 12, design: .monospaced)).italic().foregroundStyle(Color.ink(.caution))
                     TextField("value", text: $fillValue)
                         .textFieldStyle(.roundedBorder)
                         .frame(width: 140)
@@ -384,9 +415,9 @@ struct WorkbenchDock: View {
                 } else {
                     ForEach(Array(phs.enumerated()), id: \.offset) { i, p in
                         Button { fillValue = ""; model.fillIndex = i } label: {
-                            Text("{{\(p.name)}}").font(.system(size: 12, design: .monospaced)).italic().foregroundStyle(Color.orange)
+                            Text("{{\(p.name)}}").font(.system(size: 12, design: .monospaced)).italic().foregroundStyle(Color.ink(.caution))
                                 .padding(.horizontal, 8).padding(.vertical, 1)
-                                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.orange.opacity(0.7)))
+                                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.ink(.caution)))
                         }
                         .buttonStyle(.plain)
                         .help("Give \(p.name) a value")
@@ -409,11 +440,11 @@ struct WorkbenchDock: View {
 
     static func color(_ kind: CommandExplainer.RowKind, placeholder: Bool, quoted: Bool) -> Color {
         switch kind {
-        case .command, .prefix: return Color(nsColor: .systemGreen)
-        case .flag, .sub, .unknown: return Color(nsColor: .systemTeal)
-        case .assign: return Color(nsColor: .systemPurple)
-        case .redirect: return Color(nsColor: .systemBlue)
-        case .arg: return placeholder ? Color.orange : (quoted ? Color(nsColor: .systemBrown) : Color.primary)
+        case .command, .prefix: return .ink(.command)
+        case .flag, .sub, .unknown: return .ink(.flag)
+        case .assign: return .ink(.assign)
+        case .redirect: return .ink(.redirect)
+        case .arg: return placeholder ? .ink(.caution) : (quoted ? .ink(.quoted) : Color.primary)
         }
     }
 
@@ -429,7 +460,7 @@ struct WorkbenchDock: View {
     private var builderHeader: some View {
         HStack(spacing: 8) {
             if showsBlueprint || standaloneBuild {
-                Text("VISUAL COMMAND BUILDER").font(.system(size: 10, weight: .semibold)).tracking(0.6)
+                Text("EDITOR").font(.system(size: 10, weight: .semibold)).tracking(0.6)
                     .foregroundStyle(theme.textSecondary).lineLimit(1)
                     .accessibilityAddTraits(.isHeader)
             } else {
@@ -474,15 +505,16 @@ struct WorkbenchDock: View {
 
     private var preview: some View {
         VStack(alignment: .leading, spacing: 10) {
-            if !x.stages.isEmpty { StudioStreams(explanation: x, theme: theme) }
             if let lens = x.lens {
                 lensView(lens)
                 // The diagram says what the mode means; the trees say which files get it.
                 if case .chmod = lens, model.pipelines.contains(where: { $0.stages.contains { $0.change != nil } }) {
                     ForEach(Array(model.pipelines.enumerated()), id: \.offset) { _, pl in pipelineView(pl) }
+                } else if x.stages.contains(where: { !$0.redirects.isEmpty }) {
+                    StudioStreams(explanation: x, theme: theme)
                 }
             } else if !model.pipelines.contains(where: { $0.stages.contains { $0.stage.command != nil } }) {
-                EmptyView()
+                if x.stages.contains(where: { !$0.redirects.isEmpty }) { StudioStreams(explanation: x, theme: theme) }
             } else {
                 ForEach(Array(model.pipelines.enumerated()), id: \.offset) { _, pl in pipelineView(pl) }
             }
@@ -496,7 +528,7 @@ struct WorkbenchDock: View {
                     .font(.system(size: 11)).foregroundStyle(theme.textSecondary)
             }
             ForEach(Array(pl.stages.enumerated()), id: \.offset) { k, r in
-                if k > 0 { Image(systemName: "arrow.down").font(.system(size: 11, weight: .semibold)).foregroundStyle(Color(nsColor: .systemBlue)).padding(.leading, 12) }
+                if k > 0 { Image(systemName: "arrow.down").font(.system(size: 11, weight: .semibold)).foregroundStyle(Color.ink(.redirect)).padding(.leading, 12) }
                 panel(r, number: pl.stages.count > 1 ? k + 1 : nil, last: k == pl.stages.count - 1,
                       next: k + 1 < pl.stages.count ? pl.stages[k + 1] : nil, pipeline: pl)
             }
@@ -530,13 +562,13 @@ struct WorkbenchDock: View {
                                 .font(.system(size: 11.5, design: .monospaced))
                                 .foregroundStyle(theme.textPrimary)
                                 .opacity((r.dropped?[safe: i] ?? false) ? 0.3 : 1)
-                                .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: r.dropped?[safe: i] ?? false)
+                                .animation(reduceMotion ? nil : Motion.dropped, value: r.dropped?[safe: i] ?? false)
                                 .fixedSize()
                                 // Fading is all that shows it, so it is said as well.
                                 .accessibilityValue((r.dropped?[safe: i] ?? false) ? "left out by the next step" : "")
                         }
                         ForEach(Array(r.err.enumerated()), id: \.offset) { _, line in
-                            Text(line).font(.system(size: 11.5, design: .monospaced)).foregroundStyle(Color.red).fixedSize()
+                            Text(line).font(.system(size: 11.5, design: .monospaced)).foregroundStyle(Color.ink(.danger)).fixedSize()
                         }
                         if r.out.isEmpty && r.err.isEmpty {
                             Text(r.sink ?? "(no output)").font(.system(size: 11.5)).italic().foregroundStyle(theme.textSecondary)
@@ -575,22 +607,43 @@ struct WorkbenchDock: View {
                 Divider()
                 skippedFlags(r)
             }
-            if let foot = footer(r, next: next, pipeline: pipeline, last: last) {
-                Divider()
-                Text(foot).font(.system(size: 11)).foregroundStyle(theme.textSecondary).padding(.horizontal, 10).padding(.vertical, 5)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+            Divider()
+            footerBar(r, note: footer(r, next: next, pipeline: pipeline, last: last), count: pipeline.stages.count, step: number ?? 1)
         }
         .background(last ? theme.surface : theme.background)
         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(theme.surfaceBorder))
     }
 
+    /// The foot of a step's box: what happens to its output on the left, where
+    /// its streams go on the right, or under it when the box is narrow.
+    private func footerBar(_ r: CommandSimulator.StageResult, note: String?, count: Int, step: Int) -> some View {
+        let offset = r.stage.index - (step - 1)
+        let line = StreamRouteLine(routes: StreamRoutes(explanation: x, stage: r.stage, count: offset + count, offset: offset),
+                                   theme: theme)
+        let caveat = x.effects.coverage == .checked ? "Where this step reads from and writes to"
+            : "Routing shown for recognized syntax. Other routing may be unresolved."
+        return ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline, spacing: PanelMetrics.section) {
+                if let note { Text(note).lineLimit(1).fixedSize() }
+                Spacer(minLength: 0)
+                line.fixedSize().help(caveat)
+            }
+            VStack(alignment: .leading, spacing: PanelMetrics.iconGap) {
+                if let note { Text(note).fixedSize(horizontal: false, vertical: true) }
+                line.help(caveat)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .font(.system(size: 11)).foregroundStyle(theme.textSecondary)
+        .padding(.horizontal, 10).padding(.vertical, 5)
+    }
+
     /// The flags the output above does not reflect, each with what it would do.
     private func skippedFlags(_ r: CommandSimulator.StageResult) -> some View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 5) {
-                Image(systemName: "exclamationmark.circle.fill").foregroundStyle(Color.orange).accessibilityHidden(true)
+                Image(systemName: "exclamationmark.circle.fill").foregroundStyle(Color.ink(.caution)).accessibilityHidden(true)
                 Text("Not reflected in this output:").foregroundStyle(theme.textPrimary)
             }
             ForEach(r.unshown, id: \.self) { flag in
@@ -610,9 +663,9 @@ struct WorkbenchDock: View {
         switch kind {
         case .heading: return theme.textSecondary
         case .plain: return theme.textPrimary
-        case .added: return Color(nsColor: .systemGreen)
-        case .removed: return Color(nsColor: .systemRed)
-        case .changed: return Color(nsColor: .systemOrange)
+        case .added: return .ink(.good)
+        case .removed: return .ink(.danger)
+        case .changed: return .ink(.caution)
         }
     }
 
@@ -725,7 +778,7 @@ struct WorkbenchDock: View {
                 if items.isEmpty { Text(empty).font(.system(size: 11)).italic().foregroundStyle(theme.textSecondary) }
                 ForEach(items, id: \.self) {
                     Text($0).font(.system(size: 11, design: .monospaced)).strikethrough(struck)
-                        .foregroundStyle(struck ? Color.red : theme.textPrimary)
+                        .foregroundStyle(struck ? Color.ink(.danger) : theme.textPrimary)
                 }
             }
             .padding(8).frame(maxWidth: .infinity, alignment: .leading)
@@ -777,7 +830,10 @@ struct BlueprintPanel: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            paneTitle("Blueprint")
+            HStack(spacing: 8) {
+                paneTitle("Blueprint")
+                StudioDepthPicker()
+            }
             if !model.text.isEmpty { highlighted }
             if x.sentence.isEmpty {
                 Text("Type a command and it is explained here, one piece at a time.")
@@ -821,11 +877,11 @@ struct BlueprintPanel: View {
                 .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(theme.surfaceBorder))
             // A key to colours, which a screen reader has no use for.
             HStack(spacing: 10) {
-                legend("program", Color(nsColor: .systemGreen))
-                legend("flag", Color(nsColor: .systemTeal))
-                legend("text", Color(nsColor: .systemBrown))
-                legend("pipe", Color(nsColor: .systemBlue))
-                legend("{{fill in}}", Color.orange)
+                legend("program", .ink(.command))
+                legend("flag", .ink(.flag))
+                legend("text", .ink(.quoted))
+                legend("pipe", .ink(.redirect))
+                legend("{{fill in}}", .ink(.caution))
             }
             .accessibilityHidden(true)
         }
@@ -846,7 +902,7 @@ struct BlueprintPanel: View {
         default: words = "step \(step) runs in the background"
         }
         return HStack(spacing: 8) {
-            Text(op).font(.system(size: 12, weight: .semibold, design: .monospaced)).foregroundStyle(Color(nsColor: .systemBlue))
+            Text(op).font(.system(size: 12, weight: .semibold, design: .monospaced)).foregroundStyle(Color.ink(.redirect))
             Text(words).font(.system(size: 11)).foregroundStyle(theme.textSecondary)
         }
         .padding(.leading, 14)
@@ -911,7 +967,7 @@ struct BlueprintPanel: View {
     }
 
     private func noteRow(_ n: CommandExplainer.Note) -> some View {
-        let tint: Color = n.level == .danger ? .red : (n.level == .warn ? .orange : theme.textSecondary)
+        let tint: Color = n.level == .danger ? .ink(.danger) : (n.level == .warn ? .ink(.caution) : theme.textSecondary)
         return HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(n.level == .danger ? "Careful" : (n.level == .warn ? "Heads up" : "Note"))
                 .font(.system(size: 10, weight: .semibold)).textCase(.uppercase).foregroundStyle(tint)

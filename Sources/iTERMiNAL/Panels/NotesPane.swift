@@ -268,7 +268,7 @@ struct NotesPaneView: View {
 
     private func tabStrip(theme: Theme) -> some View {
         HStack(spacing: 4) {
-            ScrollView(.horizontal, showsIndicators: false) {
+            SelectedTabScroll(selected: model.selectedID) {
                 HStack(spacing: 4) {
                     ForEach(model.openNotes) { note in
                         NoteTabChip(
@@ -286,11 +286,9 @@ struct NotesPaneView: View {
             } label: {
                 Image(systemName: "plus")
                     .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(theme.textSecondary)
-                    .frame(width: 24, height: 24)
-                    .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PanelIconStyle())
+            .focusEffectDisabled()
             .help("New note")
             .accessibilityLabel("New note")
         }
@@ -385,7 +383,7 @@ struct NotesPaneView: View {
         case .failed(let reason):
             Label("Couldn't save", systemImage: "exclamationmark.triangle")
                 .font(.system(size: 11))
-                .foregroundStyle(Color.red)
+                .foregroundStyle(Color.ink(.danger))
                 .help(reason)
         }
     }
@@ -478,38 +476,9 @@ private struct NoteTabChip: View {
     let onSelect: () -> Void
     let onClose: () -> Void
 
-    @State private var hovering = false
-    @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.appThemeID) private var appThemeID
-
     var body: some View {
-        let theme = Theme.current(for: colorScheme, themeID: appThemeID)
-        HStack(spacing: 6) {
-            Text(title)
-                .font(.system(size: 12))
-                .foregroundStyle(isSelected ? theme.textPrimary : theme.textSecondary)
-                .lineLimit(1)
-                .frame(maxWidth: 140, alignment: .leading)
-            Button(action: onClose) {
-                Image(systemName: "xmark")
-                    .font(.system(size: 9, weight: .semibold))
-                    .foregroundStyle(theme.textSecondary)
-                    .frame(width: 14, height: 14)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .help("Close tab — the note stays saved")
-        }
-        .padding(.horizontal, 9)
-        .padding(.vertical, 5)
-        .background(
-            RoundedRectangle(cornerRadius: 7, style: .continuous)
-                .fill(isSelected ? theme.surface : theme.surface.opacity(hovering ? 0.5 : 0))
-        )
-        .animation(Motion.hover, value: hovering)
-        .animation(Motion.hover, value: isSelected)
-        .contentShape(Rectangle())
-        .onTapGesture(perform: onSelect)
-        .onHover { hovering = $0 }
+        PanelTab(title: title, isSelected: isSelected, closeSize: PanelMetrics.denseTarget,
+                 closeHelp: "Close tab — the note stays saved", titleLimit: 140,
+                 select: onSelect, close: onClose)
     }
 }

@@ -58,74 +58,87 @@ struct PageExtractView: View {
 
     // MARK: Header and chips
 
+    /// The kind, its size and the two sheet-opening actions (item 03). The size
+    /// goes first, then the pair moves down together, then stacks; no label is
+    /// ever cut.
     private func header(_ result: ResponseExtraction, theme: Theme) -> some View {
-        HStack(spacing: 8) {
-            Text(result.kindLabel)
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(theme.textPrimary)
-                .lineLimit(1)
-            Text(ByteCountFormatter.string(fromByteCount: Int64(result.byteCount), countStyle: .file))
-                .font(.system(size: 11, design: .monospaced))
-                .foregroundStyle(theme.textSecondary)
-            Spacer(minLength: 0)
-            // A crawl is a thing to ask for, in its own words, not a side effect
-            // of looking at a list: it opens a sheet that says what it will do.
-            if result.page != nil {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: PanelMetrics.compact) {
+                kind(result, theme: theme)
+                size(result, theme: theme)
+                Spacer(minLength: 0)
+                pageActions(result, stacked: false)
+            }
+            HStack(spacing: PanelMetrics.compact) {
+                kind(result, theme: theme)
+                Spacer(minLength: 0)
+                pageActions(result, stacked: false)
+            }
+            VStack(alignment: .leading, spacing: PanelMetrics.iconGap) {
+                HStack(spacing: PanelMetrics.compact) {
+                    kind(result, theme: theme)
+                    size(result, theme: theme)
+                }
+                pageActions(result, stacked: false)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            VStack(alignment: .leading, spacing: PanelMetrics.iconGap) {
+                kind(result, theme: theme)
+                pageActions(result, stacked: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.horizontal, PanelMetrics.inset)
+        .padding(.top, PanelMetrics.compact)
+        .padding(.bottom, 2)
+    }
+
+    private func kind(_ result: ResponseExtraction, theme: Theme) -> some View {
+        Text(result.kindLabel)
+            .font(.system(size: 12, weight: .semibold))
+            .foregroundStyle(theme.textPrimary)
+            .lineLimit(1)
+            .fixedSize()
+    }
+
+    private func size(_ result: ResponseExtraction, theme: Theme) -> some View {
+        Text(ByteCountFormatter.string(fromByteCount: Int64(result.byteCount), countStyle: .file))
+            .font(.system(size: 11, design: .monospaced))
+            .foregroundStyle(theme.textSecondary)
+            .lineLimit(1)
+            .fixedSize()
+    }
+
+    // A crawl is a thing to ask for, in its own words, not a side effect of
+    // looking at a list: each of these opens a sheet that says what it will do.
+    @ViewBuilder
+    private func pageActions(_ result: ResponseExtraction, stacked: Bool) -> some View {
+        if result.page != nil {
+            let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: PanelMetrics.iconGap))
+                : AnyLayout(HStackLayout(spacing: PanelMetrics.compact))
+            layout {
                 Button {
                     extraction.proposeAsk()
                 } label: {
                     Label("Ask…", systemImage: "sparkles")
-                        .font(.system(size: 11, weight: .medium))
                 }
-                .buttonStyle(.plain)
-                .foregroundStyle(theme.textPrimary)
                 .disabled(extraction.assistant.phase == .asking)
                 .help("Ask the AI assistant to pull something out of this page's text, after showing you what would be sent and where")
                 Button {
                     extraction.proposeCrawl(settings: settings)
                 } label: {
                     Label("Crawl…", systemImage: "arrow.triangle.branch")
-                        .font(.system(size: 11, weight: .medium))
                 }
-                .buttonStyle(.plain)
-                .foregroundStyle(theme.textPrimary)
                 .disabled(extraction.crawler.isActive)
                 .help("Follow this page's links to the other pages of the site, a few at a time, after showing you what it will do")
             }
+            .buttonStyle(PanelActionStyle(height: PanelMetrics.iconTarget, horizontalPadding: 8, fontSize: 11))
+            .fixedSize()
         }
-        .padding(.horizontal, 10)
-        .padding(.top, 8)
-        .padding(.bottom, 2)
     }
 
     private func chipRow(_ result: ResponseExtraction, theme: Theme) -> some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 5) {
-                ForEach(extraction.chips(for: result)) { chip in
-                    let selected = extraction.section == chip.section
-                    Button {
-                        extraction.select(chip.section)
-                    } label: {
-                        HStack(spacing: 4) {
-                            Text(chip.title)
-                            if let count = chip.count {
-                                Text("\(count)")
-                                    .foregroundStyle(theme.textSecondary)
-                                    .monospacedDigit()
-                            }
-                        }
-                        .font(.system(size: 11, weight: selected ? .semibold : .regular))
-                        .foregroundStyle(theme.textPrimary)
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 4)
-                        .background(Capsule().fill(selected ? settings.accentColor.opacity(0.24) : theme.surface))
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
-        }
+        ExtractChipRow(extraction: extraction, chips: extraction.chips(for: result), theme: theme)
     }
 
     // MARK: Body of a section
@@ -157,7 +170,7 @@ struct PageExtractView: View {
                             .fixedSize()
                             Spacer()
                         }
-                        .padding(.horizontal, 10)
+                        .padding(.horizontal, PanelMetrics.inset)
                         .padding(.vertical, 4)
                     }
                     if let table = extraction.table(for: .tables, in: result) {
@@ -190,7 +203,7 @@ struct PageExtractView: View {
                     }
                     .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(theme.textSecondary)
-                    .padding(.horizontal, 10)
+                    .padding(.horizontal, PanelMetrics.inset)
                     .padding(.vertical, 6)
                 }
             }
@@ -238,23 +251,6 @@ private struct ExtractOverview: View {
                     if let image = page.previewImage { fact("Preview image", image, address: true) }
                     ForEach(page.feeds.rows) { row in
                         fact("Feed", row.cells[0].isEmpty ? row.cells[1] : "\(row.cells[0]) — \(row.cells[1])", address: false, url: row.cells[1])
-                    }
-                    FadedDivider().padding(.vertical, 2)
-                    Text("On this page")
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(theme.textSecondary)
-                    FlowLayout(spacing: 6) {
-                        ForEach(extraction.chips(for: result).filter { $0.count != nil }) { chip in
-                            Button { extraction.select(chip.section) } label: {
-                                Text("\(chip.count ?? 0) \(chip.title.lowercased())")
-                                    .font(.system(size: 11))
-                                    .foregroundStyle(theme.textPrimary)
-                                    .padding(.horizontal, 9)
-                                    .padding(.vertical, 3)
-                                    .background(Capsule().fill(theme.surface))
-                            }
-                            .buttonStyle(.plain)
-                        }
                     }
                     ForEach(footnotes(for: page), id: \.self) { line in
                         Text(line)
@@ -351,7 +347,7 @@ private struct ExtractText: View {
                     .font(.system(size: 11, weight: .medium))
                 }
             }
-            .padding(.horizontal, 10)
+            .padding(.horizontal, PanelMetrics.inset)
             .padding(.vertical, 6)
             FadedDivider()
             if text.isEmpty {
@@ -373,5 +369,123 @@ private struct ExtractText: View {
                 }
             }
         }
+    }
+}
+
+// MARK: Chips
+
+/// The sections as a scrolling strip, with a menu of all of them that never
+/// scrolls away (item 15).
+private struct ExtractChipRow: View {
+    @ObservedObject var extraction: PageExtractionModel
+    let chips: [PageExtractionModel.Chip]
+    let theme: Theme
+
+    @ObservedObject private var settings = AppSettings.shared
+    @State private var strip = CGRect.zero
+    @State private var viewport: CGFloat = 0
+    // From both, so a narrower pane marks what it has just cut off.
+    private var hiddenBefore: Bool { strip.minX < -1 }
+    private var hiddenAfter: Bool { strip.maxX > viewport + 1 }
+    /// An answer or a crawl that arrived while something else was being read.
+    @State private var arrived: ExtractSection?
+
+    private static let space = "extract-chips"
+
+    var body: some View {
+        HStack(spacing: PanelMetrics.iconGap) {
+            ScrollViewReader { reader in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 5) {
+                        ForEach(chips) { chip in
+                            chipButton(chip).id(chip.id)
+                        }
+                    }
+                    .padding(.leading, PanelMetrics.inset)
+                    .padding(.vertical, 6)
+                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.space)) } action: { strip = $0 }
+                }
+                .coordinateSpace(name: Self.space)
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
+                    viewport = width
+                    reader.scrollTo(extraction.section.id)
+                }
+                .onChange(of: extraction.section) { _, section in
+                    reader.scrollTo(section.id)
+                    if section == arrived { arrived = nil }
+                }
+                .overlay(alignment: .leading) { fade(.leading, shown: hiddenBefore) }
+                .overlay(alignment: .trailing) { fade(.trailing, shown: hiddenAfter) }
+            }
+            allSections
+                .padding(.trailing, PanelMetrics.inset)
+        }
+        .onChange(of: chips.map(\.id)) { old, new in
+            for chip in chips where !old.contains(chip.id) && (chip.section == .ask || chip.section == .crawl) {
+                guard extraction.section != chip.section else { continue }
+                arrived = chip.section
+                AccessibilityNotification.Announcement("\(chip.title) is available").post()
+            }
+        }
+    }
+
+    private func chipButton(_ chip: PageExtractionModel.Chip) -> some View {
+        let selected = extraction.section == chip.section
+        return Button {
+            extraction.select(chip.section)
+        } label: {
+            HStack(spacing: PanelMetrics.iconGap) {
+                Text(chip.title)
+                if let count = chip.count {
+                    Text("\(count)")
+                        .foregroundStyle(theme.textSecondary)
+                        .monospacedDigit()
+                }
+            }
+            .font(.system(size: 11, weight: selected ? .semibold : .regular))
+            .foregroundStyle(theme.textPrimary)
+            .lineLimit(1)
+            .padding(.horizontal, 9)
+            .frame(minHeight: PanelMetrics.denseTarget)
+            .background(Capsule().fill(selected ? settings.accentColor.opacity(0.24) : theme.surface))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(PanelPressStyle())
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private func fade(_ edge: HorizontalAlignment, shown: Bool) -> some View {
+        LinearGradient(colors: [theme.background, theme.background.opacity(0)],
+                       startPoint: edge == .leading ? .leading : .trailing,
+                       endPoint: edge == .leading ? .trailing : .leading)
+            .frame(width: 20)
+            .opacity(shown ? 1 : 0)
+            .allowsHitTesting(false)
+    }
+
+    private var allSections: some View {
+        Menu {
+            ForEach(chips) { chip in
+                Toggle(chip.count.map { "\(chip.title) (\($0))" } ?? chip.title,
+                       isOn: Binding(get: { extraction.section == chip.section },
+                                     set: { _ in extraction.select(chip.section) }))
+            }
+        } label: {
+            Image(systemName: "list.bullet")
+                .font(.system(size: 11, weight: .medium))
+                .frame(width: PanelMetrics.iconTarget, height: PanelMetrics.iconTarget)
+                .overlay(alignment: .topTrailing) {
+                    if arrived != nil {
+                        Circle().fill(settings.accentColor).frame(width: 6, height: 6)
+                    }
+                }
+                .contentShape(Rectangle())
+        }
+        .menuStyle(.button)
+        .buttonStyle(PanelPressStyle())
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help("All sections")
+        .accessibilityLabel("All sections")
     }
 }

@@ -25,14 +25,14 @@ struct ByteToolsPaneView: View {
                 ScrollView {
                     ByteToolBody(tool: tool, model: model, ui: ui)
                         .id(tool.rawValue)
-                        .padding(14)
+                        .padding(PanelMetrics.inset)
                 }
             } else {
                 homeHeader(ui: ui)
                 FadedDivider()
                 ScrollView {
                     homeContent(ui: ui)
-                        .padding(14)
+                        .padding(PanelMetrics.inset)
                 }
             }
         }
@@ -72,7 +72,12 @@ struct ByteToolsPaneView: View {
         let query = model.search.trimmingCharacters(in: .whitespacesAndNewlines)
         return VStack(alignment: .leading, spacing: 18) {
             if query.isEmpty {
-                ForEach(ByteToolGroup.allCases) { group in
+                // One tool does not make a grid: the converter is a row of its
+                // own above the groups (item 32).
+                ForEach(ByteTool.tools(in: .convert)) { tool in
+                    BTToolRow(ui: ui, tool: tool) { model.open(tool) }
+                }
+                ForEach(ByteToolGroup.allCases.filter { $0 != .convert }) { group in
                     VStack(alignment: .leading, spacing: 8) {
                         BTLabel(ui: ui, text: group.title)
                         LazyVGrid(columns: columns, spacing: 10) {

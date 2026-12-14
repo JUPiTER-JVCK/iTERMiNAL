@@ -90,7 +90,7 @@ struct StringsListView: View {
             HStack(spacing: 8) {
                 Text("0x" + String(found.offset, radix: 16, uppercase: true))
                     .font(.system(size: 10, design: .monospaced))
-                    .foregroundStyle(theme.textSecondary.opacity(0.8))
+                    .foregroundStyle(theme.textSecondary)
                     .frame(width: 84, alignment: .leading)
                 Text(found.text.replacingOccurrences(of: "\t", with: "→"))
                     .font(.system(size: 12, design: .monospaced))
@@ -253,7 +253,7 @@ struct CompareView: View {
             HStack(spacing: 8) {
                 Text("0x" + String(run.lowerBound, radix: 16, uppercase: true))
                     .font(.system(size: 10, design: .monospaced))
-                    .foregroundStyle(theme.textSecondary.opacity(0.8))
+                    .foregroundStyle(theme.textSecondary)
                     .frame(width: 84, alignment: .leading)
                 if isExtra {
                     Text("Only in the longer file: \(FieldText.bytes(run.upperBound - run.lowerBound))")
@@ -372,7 +372,7 @@ struct BookmarksView: View {
                         Spacer(minLength: 6)
                         Text("0x" + String(mark.offset, radix: 16, uppercase: true) + " · " + FieldText.bytes(mark.length))
                             .font(.system(size: 10, design: .monospaced))
-                            .foregroundStyle(theme.textSecondary.opacity(0.8))
+                            .foregroundStyle(theme.textSecondary)
                             .fixedSize()
                     }
                     .contentShape(Rectangle())

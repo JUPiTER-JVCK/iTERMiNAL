@@ -168,7 +168,7 @@ struct NetworkInfrastructureView: View {
                 Text(name(host)).font(.subheadline.bold())
                 ForEach(host.forwards) { rule in
                     Text(rule.summary)
-                    if let problem = rule.problem { Text(problem).foregroundStyle(.orange) }
+                    if let problem = rule.problem { Text(problem).foregroundStyle(Color.ink(.caution)) }
                 }
                 if host.transport != .ssh {
                     Text("These rules apply to sessions using SSH transport.").foregroundStyle(.secondary)
@@ -232,13 +232,13 @@ struct NetworkInfrastructureView: View {
                     .disabled(inventory.isRefreshing(host))
                 if inventory.isRefreshing(host) { ProgressView().controlSize(.small) }
                 if let failure = inventory.failure(for: host) {
-                    Text(failure.label).foregroundStyle(.orange)
+                    Text(failure.label).foregroundStyle(Color.ink(.caution))
                 }
                 if let snapshot = inventory.snapshot(for: host) {
                     snapshotStatus(snapshot, host: host)
                     if !snapshot.resources.missingLists.isEmpty {
                         Text("Partial inventory · \(snapshot.resources.missingLists.joined(separator: ", "))")
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(Color.ink(.caution))
                     }
                     ForEach(snapshot.resources.nodes) { node in
                         Text("\(node.node) · \(node.status ?? "Status unavailable")").font(.subheadline.bold())
@@ -264,7 +264,7 @@ struct NetworkInfrastructureView: View {
         let stale = snapshot.isStale() || inventory.failure(for: host) != nil
         return Text("\(stale ? "Stale snapshot" : "Observed") · \(snapshot.at.formatted(date: .abbreviated, time: .standard))")
             .font(.caption)
-            .foregroundStyle(stale ? .orange : .secondary)
+            .foregroundStyle(stale ? Color.ink(.caution) : .secondary)
     }
 
     private var healthSettings: some View {

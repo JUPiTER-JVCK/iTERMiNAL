@@ -56,16 +56,23 @@ final class HTTPClientModel: ObservableObject, Identifiable {
     /// layout: a map is rebuilt by asking, never by reopening the app.
     let explorer = SiteExplorerModel()
 
-    /// The Lookup tab: names, addresses and, if allowed, where an address is.
+    /// The Network Inspector: names, addresses and, if allowed, where an address is.
     /// Rebuilt by asking, like the explorer.
     let lookup = IPLookupModel()
     let networkInspector = NetworkInspectorModel()
+    /// What is chosen and filtered in the library, kept while its lists come and go.
+    let library = HTTPLibraryState()
 
     /// The response read into lists, tables and queries (the Extract tab).
     /// Like the explorer, it is rebuilt by asking and is not saved with a layout.
     let extraction = PageExtractionModel()
 
     @Published private(set) var isSending = false
+    /// The request height a person dragged to; nil while the pane decides.
+    @Published var requestHeight: CGFloat?
+    /// Set when something outside the pane opens into its library, so a narrow
+    /// pane shows it once.
+    @Published var libraryRevealPending = false
     @Published private(set) var lastResponse: HTTPResponseSummary?
     @Published private(set) var responseComparison = HTTPResponseComparison()
 
@@ -128,6 +135,34 @@ final class HTTPClientModel: ObservableObject, Identifiable {
 
     private let executor = HTTPRequestExecutor()
     private var sendTask: Task<Void, Never>?
+    /// A Browser visit between being asked for and being sent: its cookies are
+    /// looked up first, and nothing else reads as busy in that gap.
+    @Published private(set) var isFetchingVisit = false
+    private var visitTask: Task<Void, Never>?
+    var isBusy: Bool { isSending || isFetchingVisit }
+    /// A variable so the checks can supply a cookie without a real cookie store.
+    var cookieHeader: (String) async -> String? = { await BrowserVisitLog.cookieHeader(for: $0) }
+    /// What the builder said when it was last sent or filled from somewhere.
+    private var kept: BuilderState?
+
+    /// Everything in the builder, rows switched off and a body the method hides
+    /// included: what replacing it would lose.
+    private struct BuilderState: Equatable {
+        var method: String
+        var url: String
+        var headers: [Row]
+        var body: String
+
+        struct Row: Equatable { var name: String; var value: String; var isEnabled: Bool }
+        var isEmpty: Bool { url.isEmpty && headers.isEmpty && body.isEmpty }
+    }
+
+    private var builderState: BuilderState {
+        BuilderState(method: method.rawValue, url: urlText,
+                     headers: headerFields.filter { !$0.name.isEmpty || !$0.value.isEmpty }
+                         .map { BuilderState.Row(name: $0.name, value: $0.value, isEnabled: $0.isEnabled) },
+                     body: bodyText)
+    }
     private var draftSaver: AnyCancellable?
     /// What the draft was last written as, so a change that comes to nothing
     /// writes nothing. Touched only on `draftQueue`.
@@ -210,7 +245,9 @@ final class HTTPClientModel: ObservableObject, Identifiable {
     /// shows one Send/Cancel control.
     func send(settings: AppSettings) {
         sendTask?.cancel()
+        endVisitFetch()
         guard let (spec, recorded) = prepared() else { return }
+        kept = builderState
         let responseKey = opened.flatMap { opened in opened.name.map { Self.chainKey(opened.file, $0) } }
         isSending = true
         lastError = nil
@@ -379,6 +416,14 @@ final class HTTPClientModel: ObservableObject, Identifiable {
         )
     }
 
+    /// Whether replacing the builder would lose something: edits to the open
+    /// request, or a request written here and never sent.
+    var holdsUnsentWork: Bool {
+        if openedIsEdited { return true }
+        let now = builderState
+        return !now.isEmpty && now != kept
+    }
+
     /// Whether the builder no longer says what the open request's file says.
     var openedIsEdited: Bool {
         guard let opened else { return false }
@@ -396,6 +441,7 @@ final class HTTPClientModel: ObservableObject, Identifiable {
         collectionID = collection
         mode = .request
         opened = OpenedRequest(file: file, index: index, name: request.name, snapshot: snapshot)
+        kept = builderState
         builderNote = request.notes.isEmpty ? nil
             : "This request has " + request.notes.joined(separator: ", and ") + ". It stays in the file as it is."
     }
@@ -435,6 +481,7 @@ final class HTTPClientModel: ObservableObject, Identifiable {
         do {
             try HTTPCollections.shared.write(updated, to: opened.file)
             self.opened = OpenedRequest(file: opened.file, index: index, name: opened.name, snapshot: now)
+            kept = builderState
             builderNote = headerFields.contains(where: { !$0.isEnabled && !$0.name.isEmpty })
                 ? "Saved. Header rows that are switched off weren't written: a .http file has no way to keep one switched off."
                 : nil
@@ -456,6 +503,7 @@ final class HTTPClientModel: ObservableObject, Identifiable {
             try HTTPCollections.shared.write(updated, to: file)
             collectionID = HTTPCollections.shared.collection(containing: file)?.id ?? collectionID
             opened = OpenedRequest(file: file, index: updated.requests.count - 1, name: trimmed.isEmpty ? nil : trimmed, snapshot: now)
+            kept = builderState
             builderNote = nil
         } catch {
             builderNote = "Couldn't save: \(error.localizedDescription)"
@@ -488,7 +536,14 @@ final class HTTPClientModel: ObservableObject, Identifiable {
         explorer.mapSite(urlText, settings: settings)
     }
 
+    private func endVisitFetch() {
+        visitTask?.cancel()
+        visitTask = nil
+        isFetchingVisit = false
+    }
+
     func cancelInFlightRequest() {
+        endVisitFetch()
         sendTask?.cancel()
         sendTask = nil
         isSending = false
@@ -503,6 +558,7 @@ final class HTTPClientModel: ObservableObject, Identifiable {
         urlText = entry.url
         headerFields = entry.headers.isEmpty ? [HTTPHeaderField(name: "", value: "")] : entry.headers
         bodyText = entry.body ?? ""
+        kept = builderState
     }
 
     /// Clears what is not pinned: a pin is how a request is kept.
@@ -560,10 +616,20 @@ final class HTTPClientModel: ObservableObject, Identifiable {
     /// builder as headers, so what was sent is there to read and to change. The cookies are
     /// masked in history like any other credential.
     func loadBrowserVisit(_ visit: BrowserVisit, settings: AppSettings, sendCookies: Bool) {
-        Task { @MainActor [weak self] in
+        guard !isBusy else { return }
+        isFetchingVisit = true
+        let before = builderState
+        visitTask = Task { @MainActor [weak self] in
             guard let self else { return }
             // Left out unless asked for: a cookie ties the request to whoever is signed in.
-            let cookie = sendCookies ? await BrowserVisitLog.cookieHeader(for: visit.url) : nil
+            let cookie = sendCookies ? await self.cookieHeader(visit.url) : nil
+            guard !Task.isCancelled else { return }
+            // What was typed or loaded during the lookup was never asked about.
+            guard self.builderState == before else {
+                self.endVisitFetch()
+                self.builderNote = "The request changed while the Browser's cookies were being read, so nothing was fetched."
+                return
+            }
             var fields: [HTTPHeaderField] = []
             if let agent = visit.userAgent { fields.append(HTTPHeaderField(name: "User-Agent", value: agent)) }
             if let cookie { fields.append(HTTPHeaderField(name: "Cookie", value: cookie)) }
@@ -576,6 +642,7 @@ final class HTTPClientModel: ObservableObject, Identifiable {
             self.responseTab = .body
             let identity = sendCookies ? "the Browser's cookies and user agent" : "the Browser's user agent and no cookies"
             self.builderNote = "Fetched again, with \(identity). This is the page as the site returns it now, which may differ from what the Browser showed."
+            self.visitTask = nil
             self.send(settings: settings)
         }
     }
@@ -605,6 +672,7 @@ final class HTTPClientModel: ObservableObject, Identifiable {
         headerFields = [HTTPHeaderField(name: "", value: "")]
         bodyText = ""
         mode = .request
+        kept = builderState
         builderNote = nil
     }
 
@@ -695,18 +763,14 @@ struct HTTPClientPaneView: View {
     @State private var savingToCollection = false
     @State private var editingEnvironments = false
     @State private var comparingResponses = false
-
-    /// Under this the history is left out unless it was asked for: at the
-    /// right-hand panel's narrowest it would take most of the room the request has.
-    private static let historyMinimumPaneWidth: CGFloat = 560
-
-    private func showsHistory(width: CGFloat) -> Bool {
-        switch historyPlacement {
-        case "shown": return true
-        case "hidden": return false
-        default: return width >= Self.historyMinimumPaneWidth
-        }
-    }
+    /// This pane's own temporary drawer; never saved, and never opened by a resize.
+    @State private var drawerOpen = false
+    @State private var drawerFromToggle = false
+    @FocusState private var libraryToggleFocused: Bool
+    /// The library width last dragged to. Clamped where it is used, so a narrow
+    /// moment does not overwrite it.
+    @AppStorage("httpLibraryWidth") private var libraryWidth = 260.0
+    @State private var libraryDragStart: Double?
 
     var body: some View {
         let theme = Theme.current(for: colorScheme, themeID: appThemeID)
@@ -716,28 +780,8 @@ struct HTTPClientPaneView: View {
             switch model.mode {
             case .request:
                 GeometryReader { proxy in
-                    let historyShown = showsHistory(width: proxy.size.width)
-                    VStack(spacing: 0) {
-                        toolbar(theme: theme, historyShown: historyShown)
-                        FadedDivider()
-                        if let note = model.builderNote {
-                            noteBanner(note, theme: theme)
-                            FadedDivider()
-                        }
-                        HSplitView {
-                            if historyShown {
-                                HTTPSidebarView(model: model)
-                                    .frame(minWidth: 180, idealWidth: 220, maxWidth: 320)
-                            }
-                            VSplitView {
-                                HTTPRequestBuilderView(model: model)
-                                    .frame(minHeight: 120)
-                                HTTPResponseView(model: model)
-                                    .frame(minHeight: 120)
-                            }
-                        }
-                    }
-                    .frame(width: proxy.size.width, height: proxy.size.height)
+                    requestMode(theme: theme, width: proxy.size.width)
+                        .frame(width: proxy.size.width, height: proxy.size.height)
                 }
             case .explore:
                 SiteExplorerView(explorer: model.explorer)
@@ -765,129 +809,355 @@ struct HTTPClientPaneView: View {
             save()
             return .handled
         }
-        .onAppear { if model.mode == .request { urlFieldFocused = true } }
+        .onAppear {
+            if model.mode == .request { urlFieldFocused = true }
+        }
+        .onChange(of: model.id) { _, _ in drawerOpen = false }
         .onChange(of: model.mode) { _, mode in
             if mode == .request { urlFieldFocused = true }
+        }
+    }
+
+    private func requestMode(theme: Theme, width: CGFloat) -> some View {
+        let library = PanelFit.library(width: Double(width), placement: historyPlacement,
+                                       drawerOpen: drawerOpen, preferred: libraryWidth)
+        let drawer: CGFloat? = { if case .drawer(let w) = library { return CGFloat(w) }; return nil }()
+        return VStack(spacing: 0) {
+            toolbar(theme: theme, width: width, library: library)
+                // Behind the drawer too, so Tab stays inside it.
+                .disabled(drawer != nil)
+            FadedDivider()
+            if let note = model.builderNote {
+                noteBanner(note, theme: theme)
+                FadedDivider()
+            }
+            HStack(spacing: 0) {
+                if case .beside(let beside) = library {
+                    HTTPSidebarView(model: model)
+                        .frame(width: CGFloat(beside))
+                    libraryDivider(current: beside, width: Double(width), theme: theme)
+                }
+                HTTPRequestStack(model: model)
+                    .frame(maxWidth: .infinity)
+                    .disabled(drawer != nil)
+            }
+            .overlay(alignment: .leading) {
+                if let drawer {
+                    HTTPLibraryDrawer(model: model, width: drawer, close: closeDrawer)
+                }
+            }
+        }
+        .onAppear { revealLibraryIfAsked(width: width) }
+        .onChange(of: model.libraryRevealPending) { _, _ in revealLibraryIfAsked(width: width) }
+        // Room to set it beside again: the drawer has nothing left to do.
+        .onChange(of: PanelFit.splits(width: Double(width))) { _, splits in
+            if splits { drawerOpen = false }
+        }
+    }
+
+    private func libraryDivider(current: Double, width: Double, theme: Theme) -> some View {
+        Rectangle()
+            .fill(theme.divider)
+            .frame(width: CGFloat(PanelFit.divider))
+            .overlay {
+                SeamGrabArea(
+                    horizontal: true, help: "Drag to resize the library. Double-click to reset.",
+                    onHover: { _ in },
+                    onChange: { travel in
+                        let start = libraryDragStart ?? current
+                        libraryDragStart = start
+                        let cap = min(PanelFit.libraryMaximum, width - PanelFit.divider - PanelFit.responseMinimum)
+                        libraryWidth = min(max(start + Double(travel), PanelFit.libraryMinimum), cap)
+                    },
+                    onEnd: { _ in libraryDragStart = nil },
+                    onReset: { libraryWidth = 260 })
+                    .frame(width: 8)
+            }
+            .zIndex(1)
+    }
+
+    private func revealLibraryIfAsked(width: CGFloat) {
+        guard model.libraryRevealPending else { return }
+        // Beside the request it is already in view, and a drawer left open
+        // there would spring out at the next narrow moment.
+        if !PanelFit.splits(width: Double(width)) { openDrawer() }
+        model.libraryRevealPending = false
+    }
+
+    private func openDrawer() {
+        drawerFromToggle = libraryToggleFocused
+        drawerOpen = true
+    }
+
+    /// Back to whatever the keyboard was on when it opened.
+    private func closeDrawer() {
+        drawerOpen = false
+        if drawerFromToggle { DispatchQueue.main.async { libraryToggleFocused = true } }
+        else { DispatchQueue.main.async { urlFieldFocused = true } }
+    }
+
+    /// Show and Hide change the saved choice. In a pane too narrow to set the
+    /// library beside, showing it also opens the drawer.
+    private func toggleLibrary(_ library: PanelFit.Library, width: CGFloat) {
+        switch library {
+        case .beside, .drawer:
+            historyPlacement = "hidden"
+            drawerOpen = false
+        case .away:
+            historyPlacement = "shown"
+            if !PanelFit.splits(width: Double(width)) { openDrawer() }
         }
     }
 
     /// Request or Explore. A segmented control rather than a menu item: the
     /// explorer is half of what this pane is for, and should be visible.
     private func modeBar(theme: Theme) -> some View {
-        HStack {
-            UnderlinedTabBar(
-                selection: $model.mode,
-                items: [
-                    (HTTPPaneMode.request, "Request"),
-                    (HTTPPaneMode.explore, "Explore"),
-                    (HTTPPaneMode.lookup, "Network Inspector")
-                ]
-            )
+        let modes: [(value: HTTPPaneMode, title: String)] = [
+            (.request, "Request"), (.explore, "Explore"), (.lookup, "Network Inspector")
+        ]
+        return HStack {
+            // At large text sizes the three no longer fit: a named menu then.
+            ViewThatFits(in: .horizontal) {
+                UnderlinedTabBar(selection: $model.mode, items: modes)
+                Picker("Mode", selection: $model.mode) {
+                    ForEach(modes, id: \.value) { Text($0.title).tag($0.value) }
+                }
+                .fixedSize()
+            }
             .help("Request: build and send one request · Explore: walk the paths a site publishes, like a directory · Network Inspector: endpoint and local network details")
             Spacer(minLength: 0)
             PopOutButton()
                 .foregroundStyle(.secondary)
         }
-        .padding(.horizontal, 10)
+        .padding(.horizontal, PanelMetrics.inset)
         .padding(.vertical, 6)
     }
 
-    private func toolbar(theme: Theme, historyShown: Bool) -> some View {
-        HStack(spacing: 8) {
-            Button {
-                historyPlacement = historyShown ? "hidden" : "shown"
-            } label: {
-                Image(systemName: "sidebar.left")
-            }
-            .buttonStyle(.plain)
-            .help(historyShown ? "Hide history and collections" : "Show history and collections")
-            .accessibilityLabel(historyShown ? "Hide history and collections" : "Show history and collections")
+    /// The least the address is given before other controls make way (item 13).
+    private static let addressMinimum: CGFloat = 160
 
-            if let opened = model.opened {
-                HStack(spacing: 4) {
-                    Image(systemName: "doc.text")
-                        .font(.system(size: 10))
-                    Text(opened.name ?? opened.file.deletingPathExtension().lastPathComponent)
-                        .font(.system(size: 11, weight: .medium))
-                        .lineLimit(1)
-                        .frame(maxWidth: 140, alignment: .leading)
-                    if model.openedIsEdited {
-                        Circle().frame(width: 6, height: 6)
-                            .help("Changed since it was saved.")
-                        Button("Save", action: save)
-                            .buttonStyle(.plain)
-                            .font(.system(size: 11, weight: .medium))
-                            .help("Save it to \(opened.file.lastPathComponent) (⌘S)")
-                    }
-                    Button {
-                        model.closeOpened()
-                    } label: {
-                        Image(systemName: "xmark")
-                            .font(.system(size: 8, weight: .semibold))
-                    }
-                    .buttonStyle(.plain)
-                    .help("Stop editing this saved request. The builder keeps what it has.")
-                }
-                .help("Open from \(opened.file.lastPathComponent)")
-            }
-            HTTPEnvironmentMenu(model: model, editingEnvironments: $editingEnvironments)
+    private func toolbar(theme: Theme, width: CGFloat, library: PanelFit.Library) -> some View {
+        let methodText = (model.method.rawValue as NSString).size(withAttributes: [
+            .font: NSFont.monospacedSystemFont(ofSize: 12, weight: .semibold)
+        ]).width
+        let methodWidth = max(64, methodText + 16)
+        // Edges, the library toggle, Send's slot, More, and the gaps between them.
+        let fixed = 2 * PanelMetrics.inset + PanelMetrics.iconTarget + 64 + 36 + 4 * PanelMetrics.compact
+        let methodBelow = width - fixed - methodWidth < Self.addressMinimum
+        let mapShown = !methodBelow
+            && width - fixed - methodWidth - PanelMetrics.iconTarget - PanelMetrics.compact >= Self.addressMinimum
 
-            Menu {
-                ForEach(HTTPMethod.common, id: \.self) { method in
-                    Button(method.rawValue) { model.method = method }
+        // A host cut off by the field is said in full under it.
+        let field = width - fixed + (methodBelow ? PanelMetrics.iconTarget + PanelMetrics.compact : -methodWidth)
+            - (mapShown ? PanelMetrics.iconTarget + PanelMetrics.compact : 0)
+        let hiddenHost = Self.hiddenHost(of: model.urlText, field: field)
+
+        return VStack(spacing: PanelMetrics.compact) {
+            HStack(spacing: PanelMetrics.compact) {
+                if !methodBelow {
+                    libraryToggle(library, width: width)
+                    methodMenu
                 }
-                Divider()
-                Button("Other…") {
-                    customMethodText = HTTPMethod.common.contains(model.method) ? "" : model.method.rawValue
-                    customMethodOpen = true
+                addressField
+                // Next to Send, so an address typed here can be mapped as well as
+                // sent. It is also in More, at every width.
+                if mapShown {
+                    Button(action: mapSite) { Image(systemName: "list.bullet.indent") }
+                        .buttonStyle(PanelIconStyle())
+                        .focusEffectDisabled()
+                        .help("Map this site — read the paths it publishes (robots.txt, sitemaps) and walk them like a directory")
+                        .accessibilityLabel("Map site")
                 }
-            } label: {
+                sendButton
+                moreMenu
+            }
+            if methodBelow || model.opened != nil || model.collectionID != nil || hiddenHost != nil {
+                HStack(spacing: PanelMetrics.compact) {
+                    if methodBelow {
+                        libraryToggle(library, width: width)
+                        methodMenu
+                    }
+                    openedRequest
+                    if let hiddenHost {
+                        Text(hiddenHost)
+                            .font(.system(size: 11, design: .monospaced))
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                            .help("Where this request goes")
+                            .accessibilityLabel("Host \(hiddenHost)")
+                    }
+                    Spacer(minLength: 0)
+                    HTTPEnvironmentMenu(model: model, editingEnvironments: $editingEnvironments)
+                }
+            }
+        }
+        .foregroundStyle(theme.textSecondary)
+        .padding(.horizontal, PanelMetrics.inset)
+        .padding(.vertical, PanelMetrics.compact)
+        .background(
+            // ⌘Return sends from anywhere in the pane, not only the URL
+            // field — an invisible button carrying only the shortcut.
+            // `allowsHitTesting(false)` keeps it from swallowing a stray
+            // click that lands in a gap between the real toolbar controls.
+            Button(action: send) { EmptyView() }
+                .keyboardShortcut(.return, modifiers: .command)
+                .opacity(0)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        )
+    }
+
+    /// The host, when `field` points of the address end before it does.
+    private static func hiddenHost(of address: String, field: CGFloat) -> String? {
+        let redacted = HTTPRedaction.redactedURL(address)
+        guard let scheme = redacted.range(of: "://") else { return nil }
+        let host = PanelFit.addressLabel(redacted: redacted).host
+        guard host.count > 1, host != "/" else { return nil }
+        let shown = String(redacted[..<scheme.upperBound]) + host
+        let width = (shown as NSString).size(withAttributes: [
+            .font: NSFont.monospacedSystemFont(ofSize: 12, weight: .regular)
+        ]).width
+        return width > field ? host : nil
+    }
+
+    private func libraryToggle(_ library: PanelFit.Library, width: CGFloat) -> some View {
+        let showing = library != .away
+        let label = showing ? "Hide history and collections" : "Show history and collections"
+        return Button { toggleLibrary(library, width: width) } label: {
+            Image(systemName: "sidebar.left")
+                // Kept shown, with no room beside: the mark says it is one press away.
+                .overlay(alignment: .topTrailing) {
+                    if !showing && historyPlacement == "shown" {
+                        Circle().fill(settings.accentColor).frame(width: 5, height: 5).offset(x: 3, y: -3)
+                    }
+                }
+        }
+        .buttonStyle(PanelIconStyle(isActive: showing))
+        .focusEffectDisabled()
+        .focused($libraryToggleFocused)
+        .help(label)
+        .accessibilityLabel(label)
+        .contextMenu {
+            Picker("History Placement", selection: $historyPlacement) {
+                Text("Automatic").tag("auto")
+                Text("Shown").tag("shown")
+                Text("Hidden").tag("hidden")
+            }
+            .pickerStyle(.inline)
+        }
+    }
+
+    private var methodMenu: some View {
+        Menu {
+            ForEach(HTTPMethod.common, id: \.self) { method in
+                Button(method.rawValue) { model.method = method }
+            }
+            Divider()
+            Button("Other…") {
+                customMethodText = HTTPMethod.common.contains(model.method) ? "" : model.method.rawValue
+                customMethodOpen = true
+            }
+        } label: {
+            HStack(spacing: PanelMetrics.iconGap) {
                 Text(model.method.rawValue)
                     .font(.system(size: 12, weight: .semibold, design: .monospaced))
-                    .frame(minWidth: 64, alignment: .leading)
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 8, weight: .semibold))
+                    .accessibilityHidden(true)
             }
-            .menuStyle(.borderlessButton)
-            .fixedSize()
-            .popover(isPresented: $customMethodOpen, arrowEdge: .bottom) {
-                customMethodEditor
+                .frame(minWidth: 64, minHeight: PanelMetrics.iconTarget, alignment: .leading)
+                .contentShape(Rectangle())
+        }
+        .menuStyle(.button)
+        .menuIndicator(.hidden)
+        .buttonStyle(PanelPressStyle())
+        .fixedSize()
+        .popover(isPresented: $customMethodOpen, arrowEdge: .bottom) {
+            customMethodEditor
+        }
+    }
+
+    private var addressField: some View {
+        TextField("https://example.com", text: $model.urlText)
+            .textFieldStyle(.plain)
+            .font(.system(size: 12, design: .monospaced))
+            .focused($urlFieldFocused)
+            .onSubmit(send)
+            // A paste that is a curl command fills the builder instead.
+            .onChange(of: model.urlText) { old, new in
+                model.noteAddressEdit(from: old, to: new)
             }
+            .frame(minWidth: 0, maxWidth: .infinity, minHeight: PanelMetrics.prominentHeight)
+            .help(HTTPRedaction.redactedURL(model.urlText))
+    }
 
-            TextField("https://example.com", text: $model.urlText)
-                .textFieldStyle(.plain)
-                .font(.system(size: 12, design: .monospaced))
-                .focused($urlFieldFocused)
-                .onSubmit(send)
-                // A paste that is a curl command fills the builder instead.
-                .onChange(of: model.urlText) { old, new in
-                    model.noteAddressEdit(from: old, to: new)
-                }
-
-            // Next to Send, so an address typed here can be mapped as well as
-            // sent: Explore reads what the site publishes and lets you walk it.
-            Button(action: mapSite) {
-                Image(systemName: "list.bullet.indent")
-            }
-            .buttonStyle(.plain)
-            .help("Map this site — read the paths it publishes (robots.txt, sitemaps) and walk them like a directory")
-            .accessibilityLabel("Map site")
-
-            if model.isSending {
+    /// Send and Cancel share one slot, so the field beside it never shifts.
+    private var sendButton: some View {
+        let accent = settings.resolvedAccentHex
+        return Group {
+            if model.isBusy {
                 Button("Cancel", action: model.cancelInFlightRequest)
-                    .buttonStyle(.plain)
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(.red)
+                    .buttonStyle(PanelActionStyle(height: PanelMetrics.prominentHeight))
             } else {
-                Button("Send", action: send)
-                    .buttonStyle(.plain)
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(theme.textPrimary)
+                Button(action: send) {
+                    Text("Send")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(Color(hex: PanelInk.ink(on: accent)))
+                        .frame(maxWidth: .infinity, minHeight: PanelMetrics.prominentHeight)
+                        .background(RoundedRectangle(cornerRadius: 7, style: .continuous)
+                            .fill(settings.accentColor))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(PanelPressStyle())
             }
+        }
+        .frame(width: 64)
+    }
 
+    @ViewBuilder
+    private var openedRequest: some View {
+        if let opened = model.opened {
+            HStack(spacing: PanelMetrics.iconGap) {
+                Image(systemName: "doc.text")
+                    .font(.system(size: 10))
+                Text(opened.name ?? opened.file.deletingPathExtension().lastPathComponent)
+                    .font(.system(size: 11, weight: .medium))
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                if model.openedIsEdited {
+                    Circle().frame(width: 6, height: 6)
+                        .help("Changed since it was saved.")
+                        .accessibilityLabel("Unsaved changes")
+                    Button("Save", action: save)
+                        .buttonStyle(PanelActionStyle(height: PanelMetrics.denseTarget, fontSize: 11))
+                        .help("Save it to \(opened.file.lastPathComponent) (⌘S)")
+                }
+                Button {
+                    model.closeOpened()
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 8, weight: .semibold))
+                }
+                .buttonStyle(PanelIconStyle(size: PanelMetrics.denseTarget))
+                .focusEffectDisabled()
+                .help("Stop editing this saved request. The builder keeps what it has.")
+                .accessibilityLabel("Close saved request")
+            }
+            .help("Open from \(opened.file.lastPathComponent)")
+        }
+    }
+
+    private var moreMenu: some View {
             Menu {
                 if model.opened != nil {
                     Button("Save", action: save)
                 }
                 Button("Save to Collection…") { savingToCollection = true }
+                Picker("History Placement", selection: $historyPlacement) {
+                    Text("Automatic").tag("auto")
+                    Text("Shown").tag("shown")
+                    Text("Hidden").tag("hidden")
+                }
                 if model.collectionID != nil {
                     Button("Edit Environments…") { editingEnvironments = true }
                 }
@@ -909,25 +1179,13 @@ struct HTTPClientPaneView: View {
                 Button("Paste cURL", action: model.pasteCurl)
             } label: {
                 Image(systemName: "ellipsis.circle")
+                    .frame(width: PanelMetrics.iconTarget, height: PanelMetrics.iconTarget)
+                    .contentShape(Rectangle())
             }
-            .menuStyle(.borderlessButton)
-            .fixedSize()
-        }
-        .foregroundStyle(theme.textSecondary)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 8)
-        .background(
-            // ⌘Return sends from anywhere in the pane, not only the URL
-            // field — an invisible button carrying only the shortcut.
-            // `allowsHitTesting(false)` keeps it from swallowing a stray
-            // click that lands in a gap between the real toolbar controls.
-            Button(action: send) { EmptyView() }
-                .keyboardShortcut(.return, modifiers: .command)
-                .opacity(0)
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-        )
-
+            .menuStyle(.button)
+            .buttonStyle(PanelPressStyle())
+        .fixedSize()
+        .accessibilityLabel("More")
     }
 
     /// What the "Other…" entry in the method menu opens: a method nobody listed,
@@ -946,7 +1204,7 @@ struct HTTPClientPaneView: View {
             if !customMethodText.isEmpty, HTTPMethod.custom(from: customMethodText) == nil {
                 Text("Letters, digits and symbols such as - or _. No spaces.")
                     .font(.system(size: 11))
-                    .foregroundStyle(.red)
+                    .foregroundStyle(Color.ink(.danger))
             }
             HStack {
                 Spacer()
@@ -982,11 +1240,13 @@ struct HTTPClientPaneView: View {
             .foregroundStyle(theme.textSecondary)
             .accessibilityLabel("Dismiss")
         }
-        .padding(.horizontal, 10)
+        .padding(.horizontal, PanelMetrics.inset)
         .padding(.vertical, 6)
     }
 
     private func send() {
+        // A repeated key while one is on its way must not cancel and send again.
+        guard !model.isBusy else { return }
         model.send(settings: settings)
     }
 
@@ -1021,35 +1281,58 @@ struct UnderlinedTabBar<Value: Hashable>: View {
     @Binding var selection: Value
     let items: [(value: Value, title: String)]
 
-    @Namespace private var underline
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.appThemeID) private var appThemeID
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let theme = Theme.current(for: colorScheme, themeID: appThemeID)
         HStack(spacing: 16) {
             ForEach(items, id: \.value) { item in
                 let isSelected = selection == item.value
+                // Written at once, outside any animation: only the line moves (item 24).
                 Button {
-                    withAnimation(Motion.hover) { selection = item.value }
+                    selection = item.value
                 } label: {
-                    Text(item.title)
-                        .font(.system(size: 13, weight: isSelected ? .medium : .regular))
-                        .foregroundStyle(isSelected ? theme.textPrimary : theme.textSecondary)
-                        .padding(.vertical, 4)
-                        .overlay(alignment: .bottom) {
-                            if isSelected {
-                                Rectangle()
-                                    .fill(theme.textPrimary)
-                                    .frame(height: 2)
-                                    .matchedGeometryEffect(id: "underline", in: underline)
-                            }
-                        }
-                        .contentShape(Rectangle())
+                    ZStack {
+                        // Holds the heavier weight's width, so no label shifts.
+                        Text(item.title).fontWeight(.medium).hidden()
+                        Text(item.title)
+                            .fontWeight(isSelected ? .medium : .regular)
+                            .foregroundStyle(isSelected ? theme.textPrimary : theme.textSecondary)
+                    }
+                    .font(.system(size: 13))
+                    .lineLimit(1)
+                    .fixedSize()
+                    .padding(.vertical, 4)
+                    .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PanelPressStyle())
+                .id(item.value)
+                .anchorPreference(key: UnderlineAnchor.self, value: .bounds) { isSelected ? $0 : nil }
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
         }
+        .overlayPreferenceValue(UnderlineAnchor.self) { anchor in
+            GeometryReader { space in
+                if let anchor {
+                    let frame = space[anchor]
+                    Rectangle()
+                        .fill(theme.textPrimary)
+                        .frame(width: frame.width, height: 2)
+                        .offset(x: frame.minX, y: frame.maxY - 2)
+                        .animation(reduceMotion ? nil : Motion.hover, value: selection)
+                        .accessibilityHidden(true)
+                }
+            }
+            .allowsHitTesting(false)
+        }
+    }
+}
+
+private struct UnderlineAnchor: PreferenceKey {
+    static var defaultValue: Anchor<CGRect>? { nil }
+    static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) {
+        value = value ?? nextValue()
     }
 }

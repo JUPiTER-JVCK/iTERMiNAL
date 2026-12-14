@@ -23,7 +23,7 @@ struct RemoteProblemView: View {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Image(systemName: "exclamationmark.triangle.fill")
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(Color.ink(.caution))
                     Text(problem.title)
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(theme.textPrimary)

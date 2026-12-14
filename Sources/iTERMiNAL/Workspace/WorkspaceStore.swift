@@ -1496,6 +1496,7 @@ final class WorkspaceStore: ObservableObject {
         openPanel(.http)
         let model = panelHTTPClient
         model.collectionID = id
+        model.libraryRevealPending = true
         if let file = collections.collection(id)?.files.first(where: { $0.url.standardizedFileURL == url }),
            let first = file.content?.requests.first {
             model.open(first, index: 0, file: file.url, collection: id)

@@ -52,7 +52,7 @@ struct SuggestionList: View {
                 // Opaque, so the text on it is read against one known colour.
                 .fill(Color(p3: Theme.floatingSurfaceHex(for: colorScheme, themeID: appThemeID)))
                 .shadow(color: theme.contactShadow, radius: 1.5, y: 1)
-                .shadow(color: theme.elevatedShadow, radius: 16, y: 6)
+                .shadow(color: theme.elevatedShadow, radius: Elevation.suggestions.radius, y: Elevation.suggestions.y)
         )
         .overlay(
             // Lit like the card it rises from. No sheen across the face:

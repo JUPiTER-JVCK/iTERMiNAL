@@ -1,24 +1,28 @@
 import SwiftUI
 import AppKit
 
-/// The sidebar's Cache list: the pages the built-in Browser has loaded, newest first. A click
-/// asks the site for the page again, with the Browser's user agent (and its cookies, when
-/// Send cookies is on), and the
-/// response fills Body, Extract and Connection as any other request's does.
-///
-/// This is the one list in the sidebar where a click sends something: the whole point of the
-/// list is to look at a page, and the request is a plain GET of an address the Browser already
-/// opened. What was sent shows in the builder, cookies included, before the answer arrives.
+/// The sidebar's Browser visits list (stored as `cache`): the pages the built-in Browser has
+/// loaded, newest first. A click selects and sends nothing. Fetch again asks the site for the
+/// page, with the Browser's user agent (and its cookies, when Send cookies is on), and the
+/// response fills Body, Extract and Connection as any other request's does. What was sent
+/// shows in the builder, cookies included, before the answer arrives.
 struct HTTPCacheListView: View {
     @ObservedObject var model: HTTPClientModel
+    @ObservedObject private var library: HTTPLibraryState
     @ObservedObject private var log = BrowserVisitLog.shared
     @EnvironmentObject private var settings: AppSettings
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.appThemeID) private var appThemeID
-    @State private var query = ""
+    /// Waiting on a yes, because fetching it would lose what is in the builder.
+    @State private var replacing: BrowserVisit?
     /// Off by default, so a fetch does not carry a signed-in session unless that is the point.
     /// Kept across launches, and shared by every pane.
     @AppStorage("httpCacheSendCookies") private var sendCookies = false
+
+    init(model: HTTPClientModel) {
+        self.model = model
+        library = model.library
+    }
 
     var body: some View {
         let theme = Theme.current(for: colorScheme, themeID: appThemeID)
@@ -29,9 +33,9 @@ struct HTTPCacheListView: View {
                     Text("No pages loaded yet")
                         .font(.system(size: 12))
                         .foregroundStyle(theme.textSecondary)
-                    Text("Pages you open in the Browser are listed here. Click one to fetch it again and look at it here.")
+                    Text("Pages you open in the Browser are listed here. Select one, then choose Fetch again to look at it here.")
                         .font(.system(size: 11))
-                        .foregroundStyle(theme.textSecondary.opacity(0.8))
+                        .foregroundStyle(theme.textSecondary)
                         .multilineTextAlignment(.center)
                     Spacer()
                 }
@@ -42,23 +46,55 @@ struct HTTPCacheListView: View {
                 FadedDivider()
                 list(theme: theme)
                 FadedDivider()
-                HStack {
-                    Toggle("Send cookies", isOn: $sendCookies)
-                        .toggleStyle(.checkbox)
-                        .font(.system(size: 11))
-                        .foregroundStyle(theme.textSecondary)
-                        .help("Send the Browser's cookies for the page with the fetch, as if signed in. Off, the site sees no session.")
-                    Spacer()
-                    Button("Clear Cache List", role: .destructive) { log.clear() }
-                        .buttonStyle(.plain)
-                        .font(.system(size: 11))
-                        .foregroundStyle(theme.textSecondary)
-                        .padding(8)
-                        .help("Removes the list. The Browser's own pages and cookies are not touched.")
-                }
+                footer(theme: theme)
             }
         }
         .background(theme.background)
+        .confirmationDialog("Replace the request in the builder?",
+                            isPresented: Binding(get: { replacing != nil }, set: { if !$0 { replacing = nil } }),
+                            presenting: replacing) { visit in
+            Button("Replace and Fetch", role: .destructive) { model.loadBrowserVisit(visit, settings: settings, sendCookies: sendCookies) }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in
+            Text("The builder holds changes that were never sent or saved.")
+        }
+    }
+
+    /// The chosen visit, only while the filter still shows it.
+    private var chosen: BrowserVisit? {
+        BrowserVisitLog.visible(log.visits, query: library.visitQuery).first { $0.id == library.visit }
+    }
+
+    private func fetch(_ visit: BrowserVisit) {
+        guard !model.isBusy else { return }
+        if model.holdsUnsentWork { replacing = visit }
+        else { model.loadBrowserVisit(visit, settings: settings, sendCookies: sendCookies) }
+    }
+
+    private func footer(theme: Theme) -> some View {
+        VStack(alignment: .leading, spacing: PanelMetrics.compact) {
+            Text(chosen.map { HTTPRedaction.redactedURL($0.url) } ?? "Select a visit to fetch it again.")
+                .font(.system(size: 11))
+                .foregroundStyle(theme.textSecondary)
+                .lineLimit(2)
+                .truncationMode(.middle)
+            Toggle("Send cookies", isOn: $sendCookies)
+                .toggleStyle(.checkbox)
+                .font(.system(size: 11))
+                .foregroundStyle(theme.textPrimary)
+                .help("Send the Browser's cookies for the page with the fetch, as if signed in. Off, the site sees no session.")
+            HStack {
+                Button("Fetch again") { if let chosen { fetch(chosen) } }
+                    .buttonStyle(PanelActionStyle(height: PanelMetrics.iconTarget, horizontalPadding: 8, fontSize: 11))
+                    .disabled(chosen == nil || model.isBusy)
+                    .help("Sends a GET for the selected page and replaces the request in the builder")
+                Spacer()
+                Button("Clear Visits", role: .destructive) { log.clear() }
+                    .buttonStyle(PanelActionStyle(height: PanelMetrics.iconTarget, horizontalPadding: 8, fontSize: 11))
+                    .help("Removes the list. The Browser's own pages and cookies are not touched.")
+            }
+        }
+        .padding(PanelMetrics.compact)
     }
 
     private func searchField(theme: Theme) -> some View {
@@ -66,12 +102,12 @@ struct HTTPCacheListView: View {
             Image(systemName: "magnifyingglass")
                 .font(.system(size: 11))
                 .foregroundStyle(theme.textSecondary)
-            TextField("Filter pages", text: $query)
+            TextField("Filter pages", text: $library.visitQuery)
                 .textFieldStyle(.plain)
                 .font(.system(size: 12))
-            if !query.isEmpty {
+            if !library.visitQuery.isEmpty {
                 Button {
-                    query = ""
+                    library.visitQuery = ""
                 } label: {
                     Image(systemName: "xmark.circle.fill")
                         .font(.system(size: 11))
@@ -81,49 +117,41 @@ struct HTTPCacheListView: View {
                 .accessibilityLabel("Clear the filter")
             }
         }
-        .padding(.horizontal, 10)
+        .padding(.horizontal, PanelMetrics.inset)
         .padding(.vertical, 6)
     }
 
     @ViewBuilder
     private func list(theme: Theme) -> some View {
-        let shown = BrowserVisitLog.visible(log.visits, query: query)
+        let shown = BrowserVisitLog.visible(log.visits, query: library.visitQuery)
         if shown.isEmpty {
             VStack {
                 Spacer()
-                Text("Nothing matches “\(query.trimmingCharacters(in: .whitespaces))”")
+                Text("Nothing matches “\(library.visitQuery.trimmingCharacters(in: .whitespaces))”")
                     .font(.system(size: 12))
                     .foregroundStyle(theme.textSecondary)
                 Spacer()
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
-            ScrollView {
-                LazyVStack(spacing: 0) {
-                    ForEach(shown) { visit in
-                        Button {
-                            model.loadBrowserVisit(visit, settings: settings, sendCookies: sendCookies)
-                        } label: {
-                            CacheRow(visit: visit, theme: theme, selected: model.lastRequestedURL == visit.url)
-                                .contentShape(Rectangle())
+            List(shown, selection: $library.visit) { visit in
+                CacheRow(visit: visit, theme: theme)
+                    .tag(visit.id)
+                    .contentShape(Rectangle())
+                    .help(HTTPRedaction.redactedURL(visit.url))
+                    .contextMenu {
+                        Button(sendCookies ? "Fetch Again with Cookies" : "Fetch Again without Cookies") { fetch(visit) }
+                            .disabled(model.isBusy)
+                        Button("Copy Address") {
+                            NSPasteboard.general.clearContents()
+                            NSPasteboard.general.setString(visit.url, forType: .string)
                         }
-                        .buttonStyle(.plain)
-                        .help(sendCookies
-                              ? "Fetch this page again with the Browser's cookies and user agent, and show it here"
-                              : "Fetch this page again with the Browser's user agent and no cookies, and show it here")
-                        .contextMenu {
-                            Button("Fetch") { model.loadBrowserVisit(visit, settings: settings, sendCookies: sendCookies) }
-                            Button("Copy Address") {
-                                NSPasteboard.general.clearContents()
-                                NSPasteboard.general.setString(visit.url, forType: .string)
-                            }
-                            Divider()
-                            Button("Remove", role: .destructive) { log.remove(visit) }
-                        }
+                        Divider()
+                        Button("Remove", role: .destructive) { log.remove(visit) }
                     }
-                }
-                .padding(.vertical, 4)
             }
+            .listStyle(.inset)
+            .scrollContentBackground(.hidden)
         }
     }
 }
@@ -131,7 +159,6 @@ struct HTTPCacheListView: View {
 private struct CacheRow: View {
     let visit: BrowserVisit
     let theme: Theme
-    let selected: Bool
 
     var body: some View {
         HStack(alignment: .top, spacing: 8) {
@@ -140,7 +167,7 @@ private struct CacheRow: View {
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(theme.textPrimary)
                     .lineLimit(1)
-                Text(visit.url)
+                Text(HTTPRedaction.redactedURL(visit.url))
                     .font(.system(size: 10))
                     .foregroundStyle(theme.textSecondary)
                     .lineLimit(1)
@@ -150,7 +177,7 @@ private struct CacheRow: View {
             VStack(alignment: .trailing, spacing: 1) {
                 Text(HTTPHistoryList.ageLabel(for: visit.visitedAt))
                     .font(.system(size: 10))
-                    .foregroundStyle(theme.textSecondary.opacity(0.8))
+                    .foregroundStyle(theme.textSecondary)
                     .help(visit.visitedAt.formatted(date: .abbreviated, time: .standard))
                 if let status = visit.statusCode {
                     Text("\(status)")
@@ -159,10 +186,8 @@ private struct CacheRow: View {
                 }
             }
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 5)
+        .padding(.vertical, 2)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(selected ? theme.surface : Color.clear)
     }
 
     private var host: String { URL(string: visit.url)?.host ?? visit.url }

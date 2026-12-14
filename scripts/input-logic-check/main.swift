@@ -571,6 +571,45 @@ func checkAppThemes() {
                 check(ratio >= SyntaxPalette.minimumContrast,
                       "\(name): the \(kind) fallback \(ColorMath.hex(color)) is \(String(format: "%.2f", ratio)):1 on the field")
             }
+
+            // The states a control takes (PanelInk). Text on every face it can
+            // sit on, and the marks that have to be seen at all.
+            let ink = PanelInk(palette: palette)
+            let onFaces: [(String, UInt32, UInt32)] = [
+                ("chosen", palette.textPrimary, ink.selectedFace),
+                ("chosen, held", palette.textPrimary, ink.selectedPressedFace),
+                ("pointed at", palette.textPrimary, ink.hoverFace),
+                ("held", palette.textPrimary, ink.pressedFace),
+                ("not chosen", palette.textSecondary, ink.track),
+            ]
+            for (state, text, face) in onFaces {
+                let ratio = ColorMath.contrast(text, face)
+                check(ratio >= 4.5, "\(name): the label of a \(state) control is \(String(format: "%.2f", ratio)):1")
+            }
+            check(ColorMath.contrast(palette.textPrimary, ink.selectedFace) >= PanelInk.markContrast,
+                  "\(name): the mark on a chosen option reads on its face")
+            for ground in [palette.background, palette.floatingSurface, palette.surface, palette.sidebar] {
+                let ratio = ColorMath.contrast(ink.actionStroke, ground)
+                check(ratio >= PanelInk.markContrast, "\(name): a utility button's rim is \(String(format: "%.2f", ratio)):1")
+            }
+            // The twelve accents, and the hardest of a person's own.
+            let accents: [UInt32] = [0xEF4444, 0xF97316, 0xF59E0B, 0x65A30D, 0x10A37F, 0x14B8A6, 0x0EA5E9, 0x3B82F6,
+                                     0x6366F1, 0x8B5CF6, 0xEC4899, 0x8E8EA0, 0xFFFFFF, 0xFFFF00, 0x00FF00, 0x010101]
+            for accent in accents {
+                let badge = ColorMath.contrast(PanelInk.ink(on: accent), accent)
+                check(badge >= 4.5, "a count on \(ColorMath.hex(accent)) is \(String(format: "%.2f", badge)):1")
+                let faces = PanelInk.accentFaces(accent: accent)
+                for face in [faces.rest, faces.hovered, faces.pressed] {
+                    let ratio = ColorMath.contrast(faces.ink, face)
+                    check(ratio >= 4.5, "a filled action on \(ColorMath.hex(accent)) is \(String(format: "%.2f", ratio)):1")
+                }
+                let ring = PanelInk.focusRing(accent: accent, palette: palette)
+                for ground in [palette.background, palette.surface] {
+                    let ratio = ColorMath.contrast(ring, ground)
+                    check(ratio >= PanelInk.markContrast,
+                          "\(name): the focus ring for \(ColorMath.hex(accent)) is \(String(format: "%.2f", ratio)):1")
+                }
+            }
         }
     }
 
@@ -23441,6 +23480,14 @@ checkBuildForm()
 
 /// The Studio's sorted checks, and the line cut into tokens with the control for each.
 func checkChecksAndTokens() {
+    let near = ["https://h/v2/projects/alpha/members/settings", "https://h/v2/projects/beta/members/settings",
+                "https://h/guides", "https://other/guides", "https://h/guides?token=x"]
+    let told = PanelFit.addressLabels(redacted: near)
+    check(told[near[0]]?.path == "alpha/…/settings" && told[near[1]]?.path == "beta/…/settings",
+          "two deep paths that end alike are told apart: \(told)")
+    check(told[near[2]]?.path == "/guides" && told[near[3]]?.path == "/guides" && told[near[3]]?.host == "other",
+          "one path on two hosts keeps its short label")
+    check(told[near[4]]?.path == "/guides", "a query is never added to tell rows apart")
     typealias D = CommandDraft
     func explain(_ line: String) -> CommandExplainer.Explanation { CommandExplainer.explain(line) }
     func checks(_ line: String) -> D.Checks { D.checks(for: explain(line)) { $0 == "cd" ? .builtIn : ($0 == "nonesuch" ? .notChecked : .found) } }
@@ -23457,8 +23504,31 @@ func checkChecksAndTokens() {
     let risky = explain("rm -rf build")
     check(!risky.risk.reasons.isEmpty && Set(checks("rm -rf build").structural.map(\.text)).isDisjoint(with: risky.risk.reasons.map(\.text)),
           "what the risk reading says is not listed again")
-    check(CommandDraft("ls -l").nothingFoundWords == "The command checks out"
-          && CommandDraft("echo $(date)").nothingFoundWords == "Nothing found in what was checked", "an unread part is not called checked")
+    check(CommandDraft("ls -l").nothingFoundWords == "No issues found"
+          && CommandDraft("echo $(date)").nothingFoundWords == "Partially checked", "an unread part is not called checked")
+    check(CommandDraft("ls -l").compatibilityOutcome == .noIssues, "a known program's flags are compared")
+    check(CommandDraft("nonesuch -x").compatibilityOutcome == .notChecked("Nothing is known about the flags of nonesuch."),
+          "nothing known is not checked, not clean")
+    check(CommandDraft("ls -l | nonesuch -x").compatibilityOutcome == .partial("Flags were not compared for nonesuch."),
+          "one unknown step is a partial check")
+    func said(_ line: String) -> [String] {
+        let e = explain(line)
+        let draft = D(line)
+        return D.findingLines(e.effects.findings, steps: e.stages.enumerated().map {
+            (range: $0.element.range, name: $0.element.command ?? "step", whole: draft.readsWhole(step: $0.offset))
+        })
+    }
+    check(said("ls -lth | head -3") == ["Both steps only read data"], "two reads are said once: \(said("ls -lth | head -3"))")
+    check(said("ls -l") == ["Read-only · This stage reads or lists information."], "one step keeps its own words: \(said("ls -l"))")
+    check(!said("echo $(rm -rf build) ; echo done").contains { $0.hasPrefix("Both") }, "a step not read in full is never merged")
+    for line in ["# list the files", "|"] {
+        check(CommandDraft(line).nothingFoundWords != "No issues found" && CommandDraft(line).structureOutcome != .noIssues
+              && CommandDraft(line).compatibilityOutcome != .noIssues, "\(line) holds no command, so nothing was checked")
+    }
+    check(CommandDraft("ls --bogus").compatibilityOutcome != .noIssues, "a flag nobody knows was not compared")
+    let mixed = said("ls -l | rm -rf build")
+    check(!mixed.contains { $0.hasPrefix("Both") } && mixed.contains { $0.hasPrefix("Step 2 · rm — Destructive") },
+          "a risky step is named and never merged: \(mixed)")
 
     for line in ["ls -lth | head -3", "grep -in --include='*.swift' -r 'a b' . > out.txt 2>&1", "head -3 f && tail -n +5 g ; echo hi # note",
                  "sudo env A=1 find . -name '*.log' -delete", "grep -A3 x f", "git commit -am 'x y'", "echo \"é 🙂\" | wc", "  ls  ", "", "cat 'open"] {
@@ -24225,6 +24295,77 @@ func checkVisualDesignMetrics() {
           "an unbound action can retain its description")
 }
 checkVisualDesignMetrics()
+
+// The HTTP client's fit rules: pure arithmetic, so the boundaries are pinned here.
+func checkPanelFit() {
+    check(!PanelFit.splits(width: 600) && PanelFit.splits(width: 601),
+          "the library splits only with room for itself and the response")
+    check(PanelFit.library(width: 601, placement: "auto", drawerOpen: false, preferred: 320) == .beside(width: 240),
+          "the library gives way before the response does")
+    check(PanelFit.library(width: 900, placement: "auto", drawerOpen: false, preferred: 500) == .beside(width: 320),
+          "the library is capped")
+    check(PanelFit.library(width: 900, placement: "hidden", drawerOpen: true, preferred: 260) == .away,
+          "a hidden library stays hidden where it would split")
+    check(PanelFit.library(width: 360, placement: "shown", drawerOpen: false, preferred: 260) == .away,
+          "a kept library is not forced into a narrow pane")
+    check(PanelFit.library(width: 280, placement: "auto", drawerOpen: true, preferred: 260) == .drawer(width: 280),
+          "the drawer is never wider than its pane")
+
+    func stack(_ height: Double, needs: Double = 220, dragged: Double? = nil, answered: Bool = false) -> PanelFit.Stack {
+        PanelFit.stack(height: height, responseNeeds: needs, dragged: dragged, natural: 200,
+                       hasResponse: true, answered: answered)
+    }
+    check(stack(680) == .split(request: 200), "the request takes what its rows need")
+    check(stack(680, dragged: 900) == .split(request: 459), "a dragged seam leaves the response its room")
+    check(stack(680, dragged: 10) == .split(request: 120), "a dragged seam leaves the request its room")
+    check(stack(300, answered: true) == .summary, "a finished request is put down to one line")
+    check(stack(300) == .tabs && stack(250, answered: true) == .tabs, "too short for both is one at a time")
+
+    let deep = PanelFit.addressLabel(redacted: "https://user:pw@api.example.test:8080/v2/projects/alpha/settings?key=1#top")
+    check(deep.path == "…/alpha/settings" && deep.host == "api.example.test:8080",
+          "a long address keeps its end and drops credentials, query and fragment")
+    check(PanelFit.addressLabel(redacted: "http://example.test/a/b").path == "/a/b", "a short path is whole")
+    check(PanelFit.addressLabel(redacted: "http://example.test/guides").path == "/guides", "one segment is whole")
+    check(PanelFit.addressLabel(redacted: "http://example.test").path == "example.test", "no path shows the host")
+    check(PanelFit.draftBody(available: 179, preferred: 380) == nil, "under 180 the draft folds to its bar")
+    check(PanelFit.draftBody(available: 180, preferred: 620) == 180, "a tall saved height is shown as what fits")
+    check(PanelFit.draftBody(available: 900, preferred: 900) == 620
+              && PanelFit.draftBody(available: 900, preferred: 40) == 180, "the draft height stays in its range")
+    check(PanelFit.studio(width: 530).oneColumn && !PanelFit.studio(width: 531).oneColumn, "two columns from 531")
+    check(PanelFit.studio(width: 531).programs == 210 && PanelFit.studio(width: 900).programs == 250,
+          "the program list grows from 210 to 250")
+    check(!PanelFit.studio(width: 1111).sideBlueprint && PanelFit.studio(width: 1112).sideBlueprint,
+          "the Blueprint takes a column only from 1112")
+}
+checkPanelFit()
+
+// The palette's keyboard row is held by identity while the list changes under it.
+do {
+    let ids = ["a", "b", "c", "files.truncated"]
+    let inert: Set<String> = ["files.truncated"]
+    check(ListSelection.resolve(ids: ids, selected: nil, last: 0, inert: inert) == 0, "nothing chosen is the first row")
+    check(ListSelection.resolve(ids: ["x", "b"], selected: "b", last: 0) == 1, "the chosen row is followed")
+    check(ListSelection.resolve(ids: ["a", "c"], selected: "b", last: 1) == 1, "a row that left gives way to the next")
+    check(ListSelection.resolve(ids: ["a", "files.truncated"], selected: "b", last: 1, inert: inert) == 0,
+          "a note is never chosen")
+    check(ListSelection.resolve(ids: [], selected: "a", last: 3) == nil, "an empty list has no row")
+    check(ListSelection.move(ids: ids, from: 2, by: 1, inert: inert) == 2, "an arrow stops before the note")
+    check(ListSelection.move(ids: ids, from: 1, by: -1, inert: inert) == 0
+              && ListSelection.move(ids: ids, from: 0, by: -1, inert: inert) == 0, "the ends hold")
+}
+
+// Command Studio's hues must read on every surface of every theme.
+for theme in AppThemes.all {
+    for dark in [false, true] {
+        let palette = theme.palette(dark: dark)
+        for tone in PanelInk.Tone.allCases {
+            let ink = PanelInk.tone(tone, palette: palette, dark: dark)
+            let grounds = palette.grounds + [ColorMath.mix(palette.background, ink, 0.12)]
+            check(grounds.allSatisfy { ColorMath.contrast(ink, $0) >= 4.5 },
+                  "\(theme.id) \(dark ? "dark" : "light") \(tone) is readable")
+        }
+    }
+}
 
 print("\(checks - failures)/\(checks) checks passed")
 exit(failures == 0 ? 0 : 1)

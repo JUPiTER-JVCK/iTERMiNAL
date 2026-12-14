@@ -255,8 +255,8 @@ struct PaneCard: ViewModifier {
     /// (`ElevatedSurface` defaults to 14 and 4): a pane is raised off the
     /// well, not floating over the window, and a wider blur would fill the
     /// 8pt gap edge to edge and read as a darker gap rather than as depth.
-    static let shadowRadius: CGFloat = 5
-    static let shadowY: CGFloat = 2
+    static let shadowRadius = Elevation.pane.radius
+    static let shadowY = Elevation.pane.y
 
     @ViewBuilder
     func body(content: Content) -> some View {

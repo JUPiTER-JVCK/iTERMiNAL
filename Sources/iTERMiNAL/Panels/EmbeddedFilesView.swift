@@ -152,7 +152,7 @@ struct EmbeddedFilesView: View {
                     Spacer(minLength: 8)
                     Text("\(hex(file.offset)) · \(FieldText.bytes(file.length))")
                         .font(.system(size: 10, design: .monospaced))
-                        .foregroundStyle(theme.textSecondary.opacity(0.8))
+                        .foregroundStyle(theme.textSecondary)
                         .lineLimit(1)
                         .fixedSize()
                 }

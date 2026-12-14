@@ -156,7 +156,7 @@ struct BrowserConsoleSheet: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("› " + entry.command).foregroundStyle(.secondary)
                             Text(entry.output.isEmpty ? "undefined" : entry.output)
-                                .foregroundStyle(entry.failed ? Color.red : Color.primary)
+                                .foregroundStyle(entry.failed ? Color.ink(.danger) : Color.primary)
                         }
                         .font(.system(size: 11, design: .monospaced))
                         .textSelection(.enabled)

@@ -6,10 +6,10 @@ extension HTTPStatusClass {
     /// a success — a 4xx orange, and a 5xx red.
     var color: Color {
         switch self {
-        case .success: return .green
-        case .redirect: return .blue
-        case .clientError: return .orange
-        case .serverError, .unknown: return .red
+        case .success: return .ink(.good)
+        case .redirect: return .ink(.redirect)
+        case .clientError: return .ink(.caution)
+        case .serverError, .unknown: return .ink(.danger)
         case .informational: return .secondary
         }
     }
@@ -67,7 +67,7 @@ struct HTTPResponseView: View {
                 .foregroundStyle(theme.textSecondary)
             Text("Return in the address field, or ⌘↩ anywhere in the pane, sends it.")
                 .font(.system(size: 11))
-                .foregroundStyle(theme.textSecondary.opacity(0.7))
+                .foregroundStyle(theme.textSecondary)
             Spacer()
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -79,7 +79,7 @@ struct HTTPResponseView: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Image(systemName: "exclamationmark.triangle")
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(Color.ink(.caution))
                 Text(error.errorDescription ?? "The request failed.")
                     .font(.system(size: 12))
                     .foregroundStyle(theme.textPrimary)
@@ -139,41 +139,7 @@ struct HTTPResponseView: View {
         theme: Theme
     ) -> some View {
         VStack(spacing: 0) {
-            HStack(spacing: 8) {
-                statusLine(response, theme: theme)
-                Picker("Show", selection: $model.responseTab) {
-                    Text("Body").tag(HTTPResponseTab.body)
-                    Text("Extract").tag(HTTPResponseTab.extract)
-                    Text("Connection").tag(HTTPResponseTab.connection)
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .fixedSize()
-                .help("Body: the response as it came · Extract: links, images, media, files, tables, text, and a query box · Connection: protocol, TLS, timing, certificates and security headers")
-                if let format = Self.dataFormat(of: response) {
-                    Button("Open in Data") {
-                        WorkspaceStore.shared.openInData(
-                            text: String(decoding: response.body, as: UTF8.self),
-                            title: URL(string: response.finalURL)?.lastPathComponent ?? "Response",
-                            format: format
-                        )
-                    }
-                    .buttonStyle(.plain)
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(theme.textPrimary)
-                    .help("Read the body as a tree in the Data panel")
-                }
-                Button("Save…") { model.extraction.saveBody(response) }
-                    .buttonStyle(.plain)
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(theme.textPrimary)
-                    .help("Save the response body to a file")
-            }
-            .padding(.horizontal, 10)
-            .padding(.top, 8)
-            .padding(.bottom, 6)
-
-            detailLine(response, theme: theme)
+            responseHeader(response, theme: theme)
 
             switch model.responseTab {
             case .body:
@@ -204,44 +170,185 @@ struct HTTPResponseView: View {
         response.headers.first { $0.name.lowercased() == "content-type" }?.value
     }
 
-    private func statusLine(_ response: HTTPResponseSummary, theme: Theme) -> some View {
-        let statusClass = HTTPStatusClass(code: response.statusCode)
-        return HStack(spacing: 8) {
-            Text("\(response.statusCode)")
-                .font(.system(size: 13, weight: .semibold, design: .monospaced))
-                .foregroundStyle(statusClass.color)
-                .help(statusClass.summary)
-                .accessibilityLabel("Status \(response.statusCode), \(statusClass.summary)")
-            Text(String(format: "%.0f ms", response.duration * 1000))
-                .font(.system(size: 11, design: .monospaced))
-                .foregroundStyle(theme.textSecondary)
-            Text(ByteCountFormatter.string(fromByteCount: Int64(response.body.count), countStyle: .file))
-                .font(.system(size: 11, design: .monospaced))
-                .foregroundStyle(theme.textSecondary)
-            if let summary = response.connection?.summary() {
-                Button {
-                    model.responseTab = .connection
-                } label: {
-                    Label(summary, systemImage: response.connection?.trust == .trusted ? "lock" : "lock.open")
-                        .font(.system(size: 11, design: .monospaced))
+    /// Status, timing, size, the tabs and the actions, in whichever of these
+    /// fits (item 01). Each value is one unbreakable line, the status code and a
+    /// trust warning are always shown, and nothing is squeezed to make room.
+    private func responseHeader(_ response: HTTPResponseSummary, theme: Theme) -> some View {
+        ViewThatFits(in: .horizontal) {
+            // One row, with the connection in it.
+            VStack(spacing: 0) {
+                HStack(spacing: PanelMetrics.compact) {
+                    statusCode(response)
+                    metrics(response, theme: theme)
+                    connectionLink(response, theme: theme)
+                    Spacer(minLength: 0)
+                    tabChoice.fixedSize()
+                    actions(response)
                 }
-                .buttonStyle(.plain)
-                .foregroundStyle(theme.textSecondary)
-                .help("The connection: protocol, TLS, timing and certificates")
+                detailLine(response, theme: theme, connection: false)
             }
-            Spacer()
+            // Values and actions, then the tabs.
+            VStack(spacing: 0) {
+                HStack(spacing: PanelMetrics.compact) {
+                    statusCode(response)
+                    trustWarning(response)
+                    metrics(response, theme: theme)
+                    Spacer(minLength: 0)
+                    actions(response)
+                }
+                tabRow
+                detailLine(response, theme: theme, connection: true)
+            }
+            // The actions in a menu.
+            VStack(spacing: 0) {
+                HStack(spacing: PanelMetrics.compact) {
+                    statusCode(response)
+                    trustWarning(response)
+                    metrics(response, theme: theme)
+                    Spacer(minLength: 0)
+                    actionsMenu(response)
+                }
+                tabRow
+                detailLine(response, theme: theme, connection: true)
+            }
+            // Timing and size on their own line.
+            VStack(spacing: 0) {
+                HStack(spacing: PanelMetrics.compact) {
+                    statusCode(response)
+                    trustWarning(response)
+                    Spacer(minLength: 0)
+                    actionsMenu(response)
+                }
+                HStack(spacing: PanelMetrics.compact) {
+                    metrics(response, theme: theme)
+                    Spacer(minLength: 0)
+                }
+                .padding(.top, PanelMetrics.iconGap)
+                tabRow
+                detailLine(response, theme: theme, connection: true)
+            }
+        }
+        .padding(.horizontal, PanelMetrics.inset)
+        .padding(.top, PanelMetrics.compact)
+        .padding(.bottom, 6)
+    }
+
+    private var tabChoice: some View {
+        PanelChoice(title: "Show",
+                    options: [PanelChoiceOption(value: HTTPResponseTab.body, label: "Body"),
+                              PanelChoiceOption(value: HTTPResponseTab.extract, label: "Extract"),
+                              PanelChoiceOption(value: HTTPResponseTab.connection, label: "Connection")],
+                    selection: $model.responseTab)
+        .help("Body: the response as it came · Extract: links, images, media, files, tables, text, and a query box · Connection: protocol, TLS, timing, certificates and security headers")
+    }
+
+    private var tabRow: some View {
+        HStack {
+            tabChoice
+            Spacer(minLength: 0)
+        }
+        .padding(.top, 6)
+    }
+
+    private func statusCode(_ response: HTTPResponseSummary) -> some View {
+        let statusClass = HTTPStatusClass(code: response.statusCode)
+        return Text("\(response.statusCode)")
+            .font(.system(size: 13, weight: .semibold, design: .monospaced))
+            .foregroundStyle(statusClass.color)
+            .fixedSize()
+            .help(statusClass.summary)
+            .accessibilityLabel("Status \(response.statusCode), \(statusClass.summary)")
+    }
+
+    private func metrics(_ response: HTTPResponseSummary, theme: Theme) -> some View {
+        HStack(spacing: PanelMetrics.compact) {
+            Text(String(format: "%.0f ms", response.duration * 1000))
+            Text(ByteCountFormatter.string(fromByteCount: Int64(response.body.count), countStyle: .file))
+        }
+        .font(.system(size: 11, design: .monospaced))
+        .foregroundStyle(theme.textSecondary)
+        .lineLimit(1)
+        .fixedSize()
+    }
+
+    @ViewBuilder
+    private func connectionLink(_ response: HTTPResponseSummary, theme: Theme) -> some View {
+        if let summary = response.connection?.summary() {
+            Button {
+                model.responseTab = .connection
+            } label: {
+                Label(summary, systemImage: response.connection?.trust == .trusted ? "lock" : "lock.open")
+                    .font(.system(size: 11, design: .monospaced))
+                    .lineLimit(1)
+                    .fixedSize()
+                    .frame(minHeight: PanelMetrics.iconTarget)
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(theme.textSecondary)
+            .help("The connection: protocol, TLS, timing and certificates")
         }
     }
 
-    /// Under the status: what kind of thing came back, and — when the request was
-    /// redirected — where it was really from. Nothing at all when there is
-    /// neither, so a plain response takes no extra line.
+    /// Where the connection summary has left the row, a failed trust stays on it.
     @ViewBuilder
-    private func detailLine(_ response: HTTPResponseSummary, theme: Theme) -> some View {
+    private func trustWarning(_ response: HTTPResponseSummary) -> some View {
+        // Only what the system refused: a resumed session is often never asked about.
+        if case .refused? = response.connection?.trust {
+            Button {
+                model.responseTab = .connection
+            } label: {
+                Label("Not trusted", systemImage: "lock.open")
+                    .font(.system(size: 11, weight: .semibold))
+                    .lineLimit(1)
+                    .fixedSize()
+                    .frame(minHeight: PanelMetrics.iconTarget)
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(Color.ink(.caution))
+            .help("The connection: protocol, TLS, timing and certificates")
+        }
+    }
+
+    private func openInData(_ response: HTTPResponseSummary, format: DataFormat) {
+        WorkspaceStore.shared.openInData(
+            text: String(decoding: response.body, as: UTF8.self),
+            title: URL(string: response.finalURL)?.lastPathComponent ?? "Response",
+            format: format
+        )
+    }
+
+    private func actions(_ response: HTTPResponseSummary) -> some View {
+        HStack(spacing: PanelMetrics.compact) {
+            if let format = Self.dataFormat(of: response) {
+                Button("Open in Data") { openInData(response, format: format) }
+                    .help("Read the body as a tree in the Data panel")
+            }
+            Button("Save…") { model.extraction.saveBody(response) }
+                .help("Save the response body to a file")
+        }
+        .buttonStyle(PanelActionStyle(height: PanelMetrics.iconTarget, horizontalPadding: 8, fontSize: 11))
+        .fixedSize()
+    }
+
+    private func actionsMenu(_ response: HTTPResponseSummary) -> some View {
+        Menu("Actions") {
+            if let format = Self.dataFormat(of: response) {
+                Button("Open in Data") { openInData(response, format: format) }
+            }
+            Button("Save…") { model.extraction.saveBody(response) }
+        }
+        .font(.system(size: 11, weight: .medium))
+        .fixedSize()
+    }
+
+    /// Under the status: what kind of thing came back, where it really came from
+    /// after a redirect, and the connection when the row above has no room for it.
+    @ViewBuilder
+    private func detailLine(_ response: HTTPResponseSummary, theme: Theme, connection: Bool) -> some View {
         let mediaType = HTTPAddress.mediaType(fromContentType: contentType(of: response))
         let redirect = HTTPAddress.redirectTarget(requested: model.lastRequestedURL ?? "", final: response.finalURL)
-        if mediaType != nil || redirect != nil {
-            HStack(spacing: 8) {
+        if mediaType != nil || redirect != nil || (connection && response.connection?.summary() != nil) {
+            HStack(spacing: PanelMetrics.compact) {
                 if let mediaType {
                     Text(mediaType)
                         .font(.system(size: 10, weight: .medium, design: .monospaced))
@@ -251,6 +358,15 @@ struct HTTPResponseView: View {
                         .background(Capsule().fill(theme.surface))
                         .lineLimit(1)
                         .help("The Content-Type the server sent")
+                }
+                if connection, let summary = response.connection?.summary() {
+                    Button(summary) { model.responseTab = .connection }
+                        .buttonStyle(.plain)
+                        .font(.system(size: 10, design: .monospaced))
+                        .foregroundStyle(theme.textSecondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .help("The connection: protocol, TLS, timing and certificates · \(summary)")
                 }
                 if let redirect {
                     Image(systemName: "arrow.turn.down.right")
@@ -266,8 +382,8 @@ struct HTTPResponseView: View {
                 }
                 Spacer(minLength: 0)
             }
-            .padding(.horizontal, 10)
-            .padding(.bottom, 6)
+            .frame(minWidth: 0, idealWidth: 0)
+            .padding(.top, 6)
         }
     }
 
@@ -312,7 +428,7 @@ struct HTTPResponseView: View {
         }
         .font(.system(size: 11, weight: .medium))
         .foregroundStyle(theme.textSecondary)
-        .padding(.horizontal, 10)
+        .padding(.horizontal, PanelMetrics.inset)
         .padding(.bottom, 6)
     }
 
@@ -320,9 +436,7 @@ struct HTTPResponseView: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 10) {
                 Button("Find") { textController.showFind() }
-                    .buttonStyle(.plain)
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(theme.textPrimary)
+                    .buttonStyle(PanelActionStyle(height: PanelMetrics.iconTarget, horizontalPadding: 8, fontSize: 11))
                     .help("Search the response (⌘F while it has the keyboard)")
                 Toggle("Wrap", isOn: $wrapLines)
                     .toggleStyle(.checkbox)
@@ -330,17 +444,12 @@ struct HTTPResponseView: View {
                     .foregroundStyle(theme.textSecondary)
                     .help("Wrap long lines to the pane, or scroll sideways")
                 Button(copied ? "Copied" : "Copy") { copy(formatted.text) }
-                    .buttonStyle(.plain)
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(theme.textPrimary)
-                    .padding(.horizontal, 9)
-                    .padding(.vertical, 2)
-                    .background(Capsule().fill(settings.accentColor.opacity(0.16)))
+                    .buttonStyle(PanelActionStyle(height: PanelMetrics.iconTarget, horizontalPadding: 8, fontSize: 11))
                 Spacer(minLength: 0)
                 if formatted.wasTruncated {
                     Text("Only the start is shown")
                         .font(.system(size: 11))
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(Color.ink(.caution))
                         .help("Rendering stops at \(HTTPClientModel.maxRenderedCharacters) characters. Save… keeps the whole response.")
                 }
             }
@@ -361,7 +470,7 @@ struct HTTPResponseView: View {
             RoundedRectangle(cornerRadius: 8, style: .continuous)
                 .fill(Color(hex: Theme.inputFieldHex(for: colorScheme, themeID: appThemeID)))
         )
-        .padding(.horizontal, 10)
+        .padding(.horizontal, PanelMetrics.inset)
         .padding(.bottom, 10)
     }
 
@@ -434,7 +543,7 @@ private struct BinaryResponseView: View {
                 if let problem {
                     Text(problem)
                         .font(.system(size: 11))
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(Color.ink(.caution))
                 }
                 Spacer(minLength: 0)
             }
