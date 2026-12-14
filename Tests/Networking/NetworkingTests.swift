@@ -132,6 +132,51 @@ final class NetworkingTests: XCTestCase {
         XCTAssertEqual(server.requests, ["/redirect", "/text", "/binary"])
     }
 
+    /// Item 06: only an explicit fetch of a Browser visit reaches the network.
+    func testBrowserVisitFetchesOnceAndOnlyWhenAsked() async throws {
+        let server = try HTTPFixture()
+        defer { server.stop() }
+        let port = try await server.port()
+        let settings = AppSettings.shared
+        let model = HTTPClientModel()
+        defer { model.clearHistory() }
+        let visit = BrowserVisit(id: UUID(), visitedAt: Date(), url: "http://127.0.0.1:\(port)/visit",
+                                 title: "Visit", statusCode: 200, userAgent: "synthetic-agent")
+        XCTAssertFalse(model.holdsUnsentWork, "an untouched builder can be replaced")
+
+        model.loadFromHistory(HTTPHistoryEntry(
+            id: UUID(), sentAt: Date(), method: "GET", url: "http://127.0.0.1:\(port)/draft",
+            headers: [], body: nil, statusCode: 200, errorDescription: nil, pinned: false))
+        XCTAssertFalse(model.holdsUnsentWork, "a loaded request is still on file")
+        model.urlText += "-edited"
+        XCTAssertTrue(model.holdsUnsentWork)
+        XCTAssertEqual(server.requests, [], "loading a draft sends nothing")
+
+        model.loadBrowserVisit(visit, settings: settings, sendCookies: false)
+        model.loadBrowserVisit(visit, settings: settings, sendCookies: false)
+        XCTAssertTrue(model.isBusy, "busy from the moment it is asked for")
+        try await waitUntil("visit fetched") { !model.isBusy }
+        XCTAssertEqual(server.requests, ["/visit"], "a repeat while busy sends nothing")
+        XCTAssertFalse(try XCTUnwrap(server.heads.last).contains("Cookie:"))
+        XCTAssertFalse(model.holdsUnsentWork)
+
+        model.cookieHeader = { _ in "session=synthetic" }
+        model.loadBrowserVisit(visit, settings: settings, sendCookies: true)
+        try await waitUntil("visit fetched with a cookie") { !model.isBusy }
+        XCTAssertEqual(server.requests.count, 2)
+        XCTAssertTrue(try XCTUnwrap(server.heads.last).contains("Cookie: session=synthetic"))
+
+        model.cookieHeader = { _ in
+            try? await Task.sleep(nanoseconds: 300_000_000)
+            return "session=synthetic"
+        }
+        model.loadBrowserVisit(visit, settings: settings, sendCookies: true)
+        model.cancelInFlightRequest()
+        XCTAssertFalse(model.isBusy)
+        try await Task.sleep(nanoseconds: 700_000_000)
+        XCTAssertEqual(server.requests.count, 2, "cancelled during the cookie lookup sends nothing")
+    }
+
     func testHeaderDuplicatesAndIncompleteTiming() throws {
         let date = Date()
         var comparison = HTTPResponseComparison()

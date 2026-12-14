@@ -782,6 +782,15 @@ private struct SidebarTabRow: View {
     @Environment(\.appThemeID) private var appThemeID
     @State private var hovering = false
 
+    private enum Part: Hashable { case row, pin, close }
+    /// The actions show while the pointer or the keyboard is on the row or on
+    /// one of them, so tabbing into them does not take them away.
+    @FocusState private var focus: Part?
+    private var revealed: Bool { hovering || focus != nil }
+    /// Two actions and the gap between them, kept whether or not they show, so
+    /// a long name never runs under one.
+    private var actionSlot: CGFloat { settings.interfaceDensity.actionTarget * 2 + 2 }
+
     var body: some View {
         let theme = Theme.current(for: colorScheme, themeID: appThemeID)
         // A real Button for the row — it keeps keyboard activation and the
@@ -796,13 +805,15 @@ private struct SidebarTabRow: View {
                             tab: tab,
                             session: session,
                             isSelected: isSelected,
-                            isHovering: hovering
+                            isRevealed: revealed,
+                            actionSlot: actionSlot
                         )
                     } else {
                         Text(tab.displayName)
                             .font(.system(size: 13))
                             .lineLimit(1)
                         Spacer(minLength: 0)
+                        Color.clear.frame(width: actionSlot, height: 1)
                     }
                 }
                 .padding(.leading, indented ? 22 : 9)
@@ -830,26 +841,31 @@ private struct SidebarTabRow: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .focused($focus, equals: .row)
             .accessibilityAddTraits(isSelected ? .isSelected : [])
+            .accessibilityAction(named: Text("\(tab.isPinned ? "Unpin" : "Pin") \(tab.displayName)")) { store.togglePin(tab) }
+            .accessibilityAction(named: Text("Close \(tab.displayName)")) { store.closeTab(tab) }
 
-            if hovering {
                 HStack(spacing: 2) {
                     RowIconButton(
                         icon: tab.isPinned ? "pin.slash" : "pin",
-                        help: tab.isPinned ? "Unpin" : "Pin",
+                        help: "\(tab.isPinned ? "Unpin" : "Pin") \(tab.displayName)",
                         theme: theme
                     ) {
                         store.togglePin(tab)
                     }
-                    RowIconButton(icon: "xmark", help: isSelected ? ShortcutCatalog.tooltip("Close tab", shortcut: "tab.close") : "Close tab", theme: theme) {
+                    .focused($focus, equals: .pin)
+                    RowIconButton(icon: "xmark", help: isSelected ? ShortcutCatalog.tooltip("Close tab", shortcut: "tab.close") : "Close tab",
+                                  label: "Close \(tab.displayName)", theme: theme) {
                         store.closeTab(tab)
                     }
+                    .focused($focus, equals: .close)
                 }
                 .padding(.trailing, 7)
-                .transition(.opacity)
-            }
+                .opacity(revealed ? 1 : 0)
+                .allowsHitTesting(revealed)
         }
-        .animation(Motion.hover, value: hovering)
+        .animation(Motion.hover, value: revealed)
         .animation(Motion.hover, value: isSelected)
         .foregroundStyle(theme.textPrimary)
         .onHover { hovering = $0 }
@@ -907,8 +923,10 @@ private struct SessionRowContent: View {
     @ObservedObject var tab: WorkspaceTab
     @ObservedObject var session: TerminalSession
     let isSelected: Bool
-    /// Hover lives on the parent row, which owns the whole hit area.
-    var isHovering = false
+    /// Whether the parent row is showing its pin and close buttons, and the
+    /// room it keeps for them.
+    var isRevealed = false
+    var actionSlot: CGFloat = 0
 
     @EnvironmentObject private var store: WorkspaceStore
     @Environment(\.colorScheme) private var colorScheme
@@ -939,10 +957,11 @@ private struct SessionRowContent: View {
 
             Spacer(minLength: 6)
 
-            // Hovering hands this space to the pin and close buttons, which
+            // The status gives up this space to the pin and close buttons, which
             // the parent overlays as siblings — they cannot live here without
-            // nesting a Button inside the row's own Button.
-            if !isHovering {
+            // nesting a Button inside the row's own Button. It keeps its width
+            // while unseen, so the title does not move when they show.
+            ZStack(alignment: .trailing) {
                 if let status = session.connectionPresentation, status != .unknown {
                     Text(status.rawValue)
                         .font(.system(size: 10))
@@ -955,7 +974,7 @@ private struct SessionRowContent: View {
                 } else if let failed = session.failedCommandNote {
                     Text(failed)
                         .font(.system(size: 10))
-                        .foregroundStyle(Color.red.opacity(0.85))
+                        .foregroundStyle(Color.ink(.danger))
                         .monospacedDigit()
                 } else if let idle = idleTime {
                     Text(idle)
@@ -964,6 +983,8 @@ private struct SessionRowContent: View {
                         .monospacedDigit()
                 }
             }
+            .opacity(isRevealed ? 0 : 1)
+            .frame(minWidth: actionSlot, alignment: .trailing)
         }
         .help(tooltip)
         .accessibilityValue(sessionStatusValue(session))
@@ -980,7 +1001,7 @@ private struct SessionRowContent: View {
 
     private func glyphColor(_ theme: Theme) -> Color {
         if session.statusNote == nil, session.failedCommandNote != nil {
-            return Color.red.opacity(0.85)
+            return .ink(.danger)
         }
         return isSelected ? theme.textPrimary : theme.textSecondary
     }
@@ -1019,6 +1040,10 @@ private struct SidebarPaneRow: View {
     @Environment(\.appThemeID) private var appThemeID
     @State private var hovering = false
 
+    private enum Part: Hashable { case row, close }
+    @FocusState private var focus: Part?
+    private var revealed: Bool { hovering || focus != nil }
+
     var body: some View {
         let theme = Theme.current(for: colorScheme, themeID: appThemeID)
         let accent = (workspace.accentID).flatMap(Accents.named)?.color ?? settings.accentColor
@@ -1040,6 +1065,7 @@ private struct SidebarPaneRow: View {
                         .lineLimit(1)
 
                     Spacer(minLength: 6)
+                    Color.clear.frame(width: settings.interfaceDensity.actionTarget, height: 1)
                 }
                 // Further in than a tab's row: it belongs to the tab above it.
                 .padding(.leading, 34)
@@ -1064,17 +1090,21 @@ private struct SidebarPaneRow: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .focused($focus, equals: .row)
             .accessibilityAddTraits(isSelected ? .isSelected : [])
+            .accessibilityAction(named: Text("Close \(session.displayTitle)"), close)
 
-            if hovering {
-                RowIconButton(icon: "xmark", help: isSelected ? ShortcutCatalog.tooltip("Close pane", shortcut: "pane.close") : "Close pane", theme: theme) {
-                    store.stopTask(RunningTask(session: session, origin: .tab(tab, workspace)))
-                }
+            RowIconButton(icon: "xmark", help: isSelected ? ShortcutCatalog.tooltip("Close pane", shortcut: "pane.close") : "Close pane",
+                          label: "Close \(session.displayTitle)", theme: theme, action: close)
+                .focused($focus, equals: .close)
                 .padding(.trailing, 7)
-                .transition(.opacity)
-            }
+                .opacity(revealed ? 1 : 0)
+                .allowsHitTesting(revealed)
         }
-        .animation(Motion.hover, value: hovering)
+        .contextMenu {
+            Button("Close Pane", action: close)
+        }
+        .animation(Motion.hover, value: revealed)
         .animation(Motion.hover, value: isSelected)
         .foregroundStyle(theme.textPrimary)
         .onHover { hovering = $0 }
@@ -1101,6 +1131,10 @@ private struct SidebarPaneRow: View {
         )
         .help([session.abbreviatedDirectory, session.connectionPresentation?.rawValue].compactMap { $0 }.joined(separator: " · "))
         .accessibilityValue(sessionStatusValue(session))
+    }
+
+    private func close() {
+        store.stopTask(RunningTask(session: session, origin: .tab(tab, workspace)))
     }
 
     /// The slot just after this pane's tab, marked only on the last pane so the
@@ -1153,6 +1187,8 @@ private func sessionStatusValue(_ session: TerminalSession) -> String {
 struct RowIconButton: View {
     let icon: String
     let help: String
+    /// The spoken name, where the tip is not one.
+    var label: String? = nil
     let theme: Theme
     let action: () -> Void
 
@@ -1175,7 +1211,7 @@ struct RowIconButton: View {
         .animation(Motion.hover, value: hovering)
         .onHover { hovering = $0 }
         .help(help)
-        .accessibilityLabel(help)
+        .accessibilityLabel(label ?? help)
     }
 }
 

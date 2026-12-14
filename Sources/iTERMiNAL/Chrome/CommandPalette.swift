@@ -45,10 +45,14 @@ struct CommandPaletteView: View {
     @Environment(\.openSettings) private var openSettings
 
     @State private var query = ""
-    @State private var selectedIndex = 0
-    /// Set when the pointer, not the keyboard, changed `selectedIndex`, so the
-    /// list is not scrolled to follow it.
-    @State private var selectionFromPointer = false
+    /// The keyboard's row, by identity: what Return runs. The pointer only
+    /// tints the row under it.
+    @State private var selectedID: String?
+    @State private var selectedAt = 0
+    @State private var hoveredID: String?
+    /// Bumped by an arrow key, the one thing that should scroll the list.
+    @State private var scrolls = 0
+    private static let inertRows: Set<String> = ["files.truncated"]
     @FocusState private var searchFocused: Bool
     /// The files under the focused terminal's folder, listed once when the
     /// palette opens. Nil until that finishes, or when there is nothing to
@@ -65,6 +69,7 @@ struct CommandPaletteView: View {
         // Read once: the rows and the headings between them have to agree on
         // one list.
         let rows = matches
+        let selected = selection(in: rows)
         VStack(spacing: 0) {
             // The glass is set in the rows' own icon column, with the rows'
             // own gap after it, so what is typed starts where the titles
@@ -80,8 +85,15 @@ struct CommandPaletteView: View {
                     .font(.system(size: 15))
                     .focused($searchFocused)
                     .onSubmit(runSelected)
+                    // Taken at the field, which has the keyboard: a move command
+                    // only reaches the palette when the field passes it on.
+                    .onKeyPress(keys: [.upArrow, .downArrow], phases: [.down, .repeat]) { press in
+                        move(by: press.key == .downArrow ? 1 : -1)
+                        return .handled
+                    }
                     .onChange(of: query) { _, _ in
-                        selectedIndex = 0
+                        selectedID = nil
+                        selectedAt = 0
                         updateFileHits()
                     }
             }
@@ -93,13 +105,15 @@ struct CommandPaletteView: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(spacing: 2) {
+                        Color.clear.frame(height: 0).id(Self.top)
                         ForEach(Array(rows.enumerated()), id: \.element.id) { index, action in
                             if let heading = sectionHeading(at: index, in: rows) {
                                 PaletteSectionHeading(title: heading, theme: theme)
                             }
                             PaletteRow(
                                 action: action,
-                                isSelected: index == selectedIndex,
+                                isSelected: index == selected,
+                                isHovered: hoveredID == action.id,
                                 theme: theme,
                                 accent: settings.accentColor
                             )
@@ -107,26 +121,21 @@ struct CommandPaletteView: View {
                                 .contentShape(Rectangle())
                                 .onTapGesture { run(action) }
                                 .onHover { hovering in
-                                    guard hovering, selectedIndex != index else { return }
-                                    // The pointer is already looking at this
-                                    // row: highlight it, but never scroll to it.
-                                    selectionFromPointer = true
-                                    selectedIndex = index
+                                    if hovering { hoveredID = action.id }
+                                    else if hoveredID == action.id { hoveredID = nil }
                                 }
+                                .accessibilityElement(children: .combine)
+                                .accessibilityAddTraits(index == selected ? [.isButton, .isSelected] : .isButton)
+                                .accessibilityAction { run(action) }
                         }
                     }
                     .padding(6)
                 }
-                .onChange(of: selectedIndex) { _, index in
-                    // Only the keyboard (and typing) moves the list; hovering
-                    // used to recentre it under the pointer, which put a new
-                    // row under the pointer, and so on down the list.
-                    if selectionFromPointer {
-                        selectionFromPointer = false
-                        return
-                    }
-                    guard matches.indices.contains(index) else { return }
-                    proxy.scrollTo(matches[index].id, anchor: .center)
+                .onChange(of: scrolls) { _, _ in
+                    if let selectedID { proxy.scrollTo(selectedID, anchor: .center) }
+                }
+                .onChange(of: query) { _, _ in
+                    proxy.scrollTo(Self.top, anchor: .top)
                 }
             }
             .frame(height: 320)
@@ -145,8 +154,8 @@ struct CommandPaletteView: View {
         }
         .onMoveCommand { direction in
             switch direction {
-            case .down: selectedIndex = min(selectedIndex + 1, max(matches.count - 1, 0))
-            case .up: selectedIndex = max(selectedIndex - 1, 0)
+            case .down: move(by: 1)
+            case .up: move(by: -1)
             default: break
             }
         }
@@ -157,6 +166,9 @@ struct CommandPaletteView: View {
         }
         .onDisappear { rankTask?.cancel() }
     }
+
+    /// Above the first heading, which a scroll to the first row would hide.
+    private static let top = "palette.top"
 
     private var matches: [PaletteAction] {
         let actions = allActions()
@@ -265,9 +277,24 @@ struct CommandPaletteView: View {
         alert.runModal()
     }
 
+    private func selection(in rows: [PaletteAction]) -> Int? {
+        ListSelection.resolve(ids: rows.map(\.id), selected: selectedID, last: selectedAt, inert: Self.inertRows)
+    }
+
+    private func move(by step: Int) {
+        let rows = matches
+        guard let from = selection(in: rows) else { return }
+        let to = ListSelection.move(ids: rows.map(\.id), from: from, by: step, inert: Self.inertRows)
+        selectedID = rows[to].id
+        selectedAt = to
+        scrolls += 1
+        AccessibilityNotification.Announcement("\(rows[to].title), \(to + 1) of \(rows.count)").post()
+    }
+
     private func runSelected() {
-        guard matches.indices.contains(selectedIndex) else { return }
-        run(matches[selectedIndex])
+        let rows = matches
+        guard let at = selection(in: rows) else { return }
+        run(rows[at])
     }
 
     private func run(_ action: PaletteAction) {
@@ -702,15 +729,18 @@ private enum PaletteMetrics {
 private struct PaletteRow: View {
     let action: PaletteAction
     let isSelected: Bool
+    var isHovered = false
     let theme: Theme
     let accent: Color
+
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         HStack(spacing: PaletteMetrics.iconGap) {
             Image(systemName: action.systemImage)
                 .font(.system(size: 13))
                 .frame(width: PaletteMetrics.iconColumn)
-                .foregroundStyle(isSelected ? accent : theme.textSecondary)
+                .foregroundStyle(isSelected ? theme.textPrimary : theme.textSecondary)
             VStack(alignment: .leading, spacing: 1) {
                 Text(action.title)
                     .font(.system(size: 13))
@@ -731,12 +761,17 @@ private struct PaletteRow: View {
         .padding(.horizontal, 10)
         .padding(.vertical, 7)
         .background(
-            // The resting fill is the same colour at no opacity rather than
-            // `Color.clear`, so the highlight eases between rows instead of
-            // passing through grey.
+            // Two strengths that cannot be confused: the chosen row is washed
+            // and marked as the sidebar's is; a pointed row is only tinted.
             RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(theme.surfaceHover.opacity(isSelected ? 1 : 0))
+                .fill(isSelected ? accent.opacity(colorScheme == .dark ? 0.24 : 0.16)
+                      : theme.surfaceHover.opacity(isHovered ? 0.6 : 0))
         )
+        .overlay(alignment: .leading) {
+            if isSelected {
+                Capsule().fill(theme.textPrimary).frame(width: 2, height: 16).padding(.leading, 2)
+            }
+        }
         .animation(Motion.hover, value: isSelected)
     }
 }

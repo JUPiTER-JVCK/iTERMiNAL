@@ -694,7 +694,7 @@ struct VarintBytesView: View {
                         .foregroundStyle(tint)
                     HStack(spacing: 3) {
                         Text(group.continues ? "1" : "0")
-                            .foregroundStyle(group.continues ? Color.orange : ui.secondary)
+                            .foregroundStyle(group.continues ? Color.ink(.caution) : ui.secondary)
                         Text(payloadBits(group.payload))
                             .foregroundStyle(ui.primary)
                     }

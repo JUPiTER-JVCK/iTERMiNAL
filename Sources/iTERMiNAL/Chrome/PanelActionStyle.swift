@@ -1,0 +1,139 @@
+import SwiftUI
+
+/// What a control is doing right now, resolved once so every style agrees on
+/// which of hover, press and disabled wins (item 18).
+enum ControlPhase {
+    case idle, hovered, pressed, disabled
+
+    static func resolve(enabled: Bool, pressed: Bool, hovered: Bool) -> ControlPhase {
+        if !enabled { return .disabled }
+        if pressed { return .pressed }
+        return hovered ? .hovered : .idle
+    }
+}
+
+/// The neutral utility button: a face and a rim in the theme's own colours.
+///
+/// Hover animates; press shows at once, from the button's real pressed state,
+/// and dragging out of the button clears it.
+struct PanelActionStyle: ButtonStyle {
+    var height = PanelMetrics.textButtonHeight
+    var horizontalPadding: CGFloat = 10
+    var fontSize: CGFloat = 12
+    var radius: CGFloat = 7
+    /// Working, not unavailable: it takes no presses but keeps its full ink.
+    var busy = false
+    /// The one thing to do next, filled with the accent.
+    var prominent = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        Face(style: self, configuration: configuration)
+    }
+
+    private struct Face: View {
+        let style: PanelActionStyle
+        let configuration: ButtonStyleConfiguration
+
+        @State private var hovering = false
+        @Environment(\.isEnabled) private var isEnabled
+        @Environment(\.colorScheme) private var colorScheme
+        @Environment(\.appThemeID) private var appThemeID
+        @ObservedObject private var settings = AppSettings.shared
+
+        var body: some View {
+            let palette = AppThemes.theme(id: appThemeID).palette(dark: colorScheme == .dark)
+            let ink = PanelInk(palette: palette)
+            let phase = ControlPhase.resolve(enabled: isEnabled, pressed: configuration.isPressed, hovered: hovering)
+            let shape = RoundedRectangle(cornerRadius: style.radius, style: .continuous)
+            let accent = PanelInk.accentFaces(accent: settings.resolvedAccentHex)
+            let fill = style.prominent
+                ? (phase == .pressed ? accent.pressed : phase == .hovered ? accent.hovered : accent.rest)
+                : phase == .pressed ? ink.pressedFace : ink.hoverFace
+            let rim = phase == .hovered || phase == .pressed ? palette.textSecondary : ink.actionStroke
+            configuration.label
+                .font(.system(size: style.fontSize, weight: .medium))
+                .foregroundStyle(style.prominent ? Color(hex: accent.ink) : Color(p3: palette.textPrimary))
+                .lineLimit(1)
+                .padding(.horizontal, style.horizontalPadding)
+                .frame(minHeight: style.height)
+                .background(shape.fill(style.prominent ? Color(hex: fill) : Color(p3: fill)).animation(Motion.hover, value: hovering))
+                .overlay(shape.strokeBorder(Color(p3: rim)).allowsHitTesting(false))
+                .opacity(phase == .disabled && !style.busy ? 0.45 : 1)
+                .contentShape(Rectangle())
+                .onHover { hovering = $0 }
+        }
+    }
+}
+
+/// Press feedback for a control that draws its own face.
+struct PanelPressStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.opacity(configuration.isPressed ? 0.8 : 1)
+    }
+}
+
+/// Whether the person is moving by keyboard. A focus ring is drawn only then, so
+/// the control a window happens to focus as it opens is not ringed (item 18).
+final class KeyboardNavigation: ObservableObject {
+    static let shared = KeyboardNavigation()
+    @Published private(set) var active = false
+
+    private init() {
+        NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .leftMouseDown, .rightMouseDown]) { [weak self] event in
+            guard let self else { return event }
+            // 48 is Tab.
+            let next = event.type == .keyDown ? (self.active || event.keyCode == 48) : false
+            if next != self.active { self.active = next }
+            return event
+        }
+    }
+}
+
+/// A square icon action: nothing at rest, a face under the pointer, a deeper one
+/// while held, and a ring for keyboard focus.
+struct PanelIconStyle: ButtonStyle {
+    var size = PanelMetrics.iconTarget
+    var radius: CGFloat = 6
+    var isActive = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        Face(style: self, configuration: configuration)
+    }
+
+    private struct Face: View {
+        let style: PanelIconStyle
+        let configuration: ButtonStyleConfiguration
+
+        @State private var hovering = false
+        @Environment(\.isEnabled) private var isEnabled
+        @Environment(\.isFocused) private var isFocused
+        @Environment(\.colorScheme) private var colorScheme
+        @Environment(\.appThemeID) private var appThemeID
+        @ObservedObject private var keyboard = KeyboardNavigation.shared
+        @ObservedObject private var settings = AppSettings.shared
+
+        var body: some View {
+            let palette = AppThemes.theme(id: appThemeID).palette(dark: colorScheme == .dark)
+            let ink = PanelInk(palette: palette)
+            let phase = ControlPhase.resolve(enabled: isEnabled, pressed: configuration.isPressed, hovered: hovering)
+            let shape = RoundedRectangle(cornerRadius: style.radius, style: .continuous)
+            let fill = phase == .pressed ? Color(p3: ink.pressedFace)
+                : phase == .hovered ? Color(p3: ink.hoverFace) : Color.clear
+            let primary = style.isActive || phase == .hovered || phase == .pressed
+            configuration.label
+                .foregroundStyle(Color(p3: primary ? palette.textPrimary : palette.textSecondary))
+                .frame(width: style.size, height: style.size)
+                .background(shape.fill(fill).animation(Motion.hover, value: hovering))
+                .overlay {
+                    if isFocused && keyboard.active {
+                        shape.strokeBorder(
+                            Color(p3: PanelInk.focusRing(accent: settings.resolvedAccentHex, palette: palette)),
+                            lineWidth: PanelMetrics.focusWidth)
+                    }
+                }
+                .opacity(phase == .disabled ? 0.45 : 1)
+                .contentShape(Rectangle())
+                .onHover { hovering = $0 }
+        }
+    }
+}

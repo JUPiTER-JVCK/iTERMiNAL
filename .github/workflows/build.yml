@@ -117,6 +117,9 @@ jobs:
             Sources/iTERMiNAL/Input/ShellTokenizer.swift \
             Sources/iTERMiNAL/Input/SyntaxPalette.swift \
             Sources/iTERMiNAL/Chrome/AppThemes.swift \
+            Sources/iTERMiNAL/Input/PanelInk.swift \
+            Sources/iTERMiNAL/Input/PanelFit.swift \
+            Sources/iTERMiNAL/Input/ListSelection.swift \
             Sources/iTERMiNAL/Input/FuzzyMatcher.swift \
             Sources/iTERMiNAL/Input/CommandHistoryIndex.swift \
             Sources/iTERMiNAL/Input/PathCompleter.swift \

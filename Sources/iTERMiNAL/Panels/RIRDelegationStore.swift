@@ -5,7 +5,7 @@ import Foundation
 /// What the files say and how they are searched is `RIRDelegationTable`'s.
 ///
 /// The download asks each registry for its whole published file — nothing
-/// about any address the Lookup tab is used for — and is made only when the
+/// about any address the Endpoint section is used for — and is made only when the
 /// person presses Download in Settings → HTTP Client.
 ///
 /// Not `@MainActor`, like the other models here: the work is done off the main

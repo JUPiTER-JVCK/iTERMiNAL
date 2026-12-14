@@ -173,30 +173,16 @@ struct BarIconButton: View {
     let isActive: Bool
     let action: () -> Void
 
-    @State private var hovering = false
-    @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.appThemeID) private var appThemeID
-
     var body: some View {
-        let theme = Theme.current(for: colorScheme, themeID: appThemeID)
         Button(action: action) {
             Image(systemName: icon)
                 .font(.system(size: 13))
-                .foregroundStyle(isActive ? theme.textPrimary : theme.textSecondary)
-                .frame(width: 28, height: 28)
-                .background(
-                    RoundedRectangle(cornerRadius: 7, style: .continuous)
-                        .fill(theme.surface.opacity(hovering ? 0.6 : 0))
-                )
-                .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        // A window's first button takes keyboard focus as it opens, and the
-        // system draws a blue ring round it. The hover fill is this button's
-        // feedback; the ring on a 28pt icon only looked like a glitch.
+        .buttonStyle(PanelIconStyle(size: PanelMetrics.prominentHeight, radius: 7, isActive: isActive))
         .focusEffectDisabled()
-        .animation(Motion.hover, value: hovering)
-        .onHover { hovering = $0 }
+        // The system's own ring marked a window's first button as it opened;
+        // the style draws one only once the keyboard is in use.
+        .focusEffectDisabled()
         .help(help)
         .accessibilityLabel(help)
         .accessibilityAddTraits(isActive ? .isSelected : [])
@@ -247,6 +233,26 @@ struct SidebarRail: View {
     /// opening the page.
     private var runningTaskCount: Int {
         store.allTasks().filter(\.session.isRunning).count
+    }
+
+    /// The panel in front of the region, while the region is on screen: the
+    /// one filling it, or else the one being worked in.
+    private var frontPanel: SidePanel? {
+        guard store.rightRegionOpen else { return nil }
+        if let fill = store.dockFill, store.openPanels.contains(fill) { return fill }
+        return store.visiblePanel
+    }
+
+    private func mark(for item: RailItem) -> RailMark {
+        guard store.rightRegionOpen, let panel = item.sidePanel, store.openPanels.contains(panel) else { return .none }
+        return panel == frontPanel ? .front : .open
+    }
+
+    /// The same said in words, a hidden region's kept panels included.
+    private func state(of item: RailItem) -> String? {
+        guard let panel = item.sidePanel, store.openPanels.contains(panel) else { return nil }
+        if !store.rightRegionOpen { return "open, panels hidden" }
+        return panel == frontPanel ? "open, front panel" : "open"
     }
 
     var body: some View {
@@ -321,10 +327,14 @@ struct SidebarRail: View {
         RailButton(
             icon: item.icon,
             title: item.title,
-            isActive: isActive(item),
+            // Among open tools only the front one is lit; the mark says the rest are open.
+            isActive: item.sidePanel == nil ? isActive(item) : mark(for: item) == .front,
             // Every button but Home shows and hides a panel — the workspaces
             // panel here, or one on the right; none is somewhere you are.
             isToggle: item != .terminal,
+            mark: mark(for: item),
+            state: [state(of: item), item == .tasks && runningTaskCount > 0 ? "\(runningTaskCount) running" : nil]
+                .compactMap { $0 }.joined(separator: ", "),
             badge: item == .tasks ? runningTaskCount : nil
         ) {
             RailNavigation.open(item, store: store, settings: settings)
@@ -332,15 +342,18 @@ struct SidebarRail: View {
     }
 
     private func isActive(_ item: RailItem) -> Bool {
-        if let panel = item.sidePanel {
-            return store.rightRegionOpen && store.openPanels.contains(panel)
-        }
         switch item {
         case .terminal: return store.isHome
         case .workspaces: return settings.railPanelOpen
         default: return false
         }
     }
+}
+
+/// Whether a rail button's panel is open, and whether it is the one in front.
+/// Shown by the length of a mark at the tile's edge, so it needs no colour.
+enum RailMark: Equatable {
+    case none, open, front
 }
 
 /// The icon itself, without a button around it — a `Menu` supplies its own.
@@ -353,6 +366,7 @@ struct RailIconLabel: View {
     /// one thing: the page you are on.
     var isToggle = false
     var isHovering = false
+    var mark: RailMark = .none
     var badge: Int? = nil
 
     @EnvironmentObject private var settings: AppSettings
@@ -363,18 +377,16 @@ struct RailIconLabel: View {
     var body: some View {
         let theme = Theme.current(for: colorScheme, themeID: appThemeID)
         let raised = isActive && !isToggle
-        // Hovering a button that isn't the current page presses it in: a
-        // darker fill, as on the panel rows' icon buttons, and the icon
-        // brightens. Black at an opacity so it darkens any theme's ground.
+        // Hovering a button that isn't the current page washes its tile in the
+        // theme's hover surface and brightens the icon.
         let pressedIn = isHovering && !raised
-        let dimmed = Color.black.opacity(colorScheme == .dark ? 0.28 : 0.07)
         Image(systemName: icon)
             .font(.system(size: 16))
             .foregroundStyle(isActive || pressedIn ? theme.textPrimary : theme.textSecondary)
             .frame(width: 40, height: 40)
             .background(
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(raised ? theme.surface : pressedIn ? dimmed : Color.clear)
+                    .fill(raised ? theme.surface : pressedIn ? theme.surfaceHover : Color.clear)
             )
             .overlay(
                 // The selected icon is lit like a raised surface — a hairline
@@ -390,12 +402,20 @@ struct RailIconLabel: View {
                     )
                     .opacity(raised ? 1 : 0)
             )
+            .overlay(alignment: .leading) {
+                if mark != .none {
+                    Capsule()
+                        .fill(theme.textPrimary)
+                        .frame(width: 2, height: mark == .front ? 16 : 8)
+                        .padding(.leading, 2)
+                }
+            }
             .overlay(alignment: .topTrailing) {
                 if let badge, badge > 0 {
                     Text(badge > 99 ? "99+" : "\(badge)")
                         .font(.system(size: 9, weight: .semibold))
                         .monospacedDigit()
-                        .foregroundStyle(.white)
+                        .foregroundStyle(Color(hex: PanelInk.ink(on: settings.resolvedAccentHex)))
                         // The count rolls to its new value.
                         .contentTransition(reduceMotion ? .identity : .numericText())
                         .animation(reduceMotion ? nil : Motion.hover, value: badge)
@@ -420,6 +440,8 @@ struct RailButton: View {
     let title: String
     var isActive = false
     var isToggle = false
+    var mark: RailMark = .none
+    var state = ""
     var badge: Int? = nil
     let action: () -> Void
 
@@ -427,12 +449,46 @@ struct RailButton: View {
 
     var body: some View {
         Button(action: action) {
-            RailIconLabel(icon: icon, isActive: isActive, isToggle: isToggle, isHovering: hovering, badge: badge)
+            RailIconLabel(icon: icon, isActive: isActive, isToggle: isToggle, isHovering: hovering,
+                          mark: mark, badge: badge)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(RailPressStyle())
+        .focusEffectDisabled()
         .onHover { hovering = $0 }
-        .help(title)
+        .help(state.isEmpty ? title : "\(title) — \(state)")
         .accessibilityLabel(title)
+        .accessibilityValue(state)
+    }
+}
+
+/// The rail tile's press, and a keyboard focus ring that is its own shape so it
+/// is never taken for the open or front mark.
+private struct RailPressStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Face(configuration: configuration)
+    }
+
+    private struct Face: View {
+        let configuration: ButtonStyleConfiguration
+
+        @Environment(\.isFocused) private var isFocused
+        @Environment(\.colorScheme) private var colorScheme
+        @Environment(\.appThemeID) private var appThemeID
+        @ObservedObject private var keyboard = KeyboardNavigation.shared
+        @ObservedObject private var settings = AppSettings.shared
+
+        var body: some View {
+            let palette = AppThemes.theme(id: appThemeID).palette(dark: colorScheme == .dark)
+            configuration.label
+                .opacity(configuration.isPressed ? 0.7 : 1)
+                .overlay {
+                    if isFocused && keyboard.active {
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .strokeBorder(Color(p3: PanelInk.focusRing(accent: settings.resolvedAccentHex, palette: palette)),
+                                          lineWidth: PanelMetrics.focusWidth)
+                    }
+                }
+        }
     }
 }
 

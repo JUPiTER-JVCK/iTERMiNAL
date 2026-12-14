@@ -10,6 +10,10 @@ struct StudioCommandBar: View {
     /// Too narrow for the word beside the arrow.
     var narrow = false
     var showsLayoutControls = true
+    /// No room for a body under this row: it offers the whole page instead.
+    var folded = false
+    /// Room for the risk and check readings beside the command.
+    var roomy = true
     let onInsert: (String) -> Void
 
     @State private var copied = false
@@ -17,70 +21,106 @@ struct StudioCommandBar: View {
 
     private var isEmpty: Bool { model.text.trimmingCharacters(in: .whitespaces).isEmpty }
 
+    /// Under 720 the readings have no room beside the command without cutting it.
+    private var readingsBelow: Bool { showsLayoutControls && !roomy && (collapsed || folded) && !isEmpty }
+    /// Narrow and open: the command takes a row of its own, under the controls.
+    private var stacked: Bool { showsLayoutControls && narrow && !collapsed && !folded }
+
     var body: some View {
-        HStack(spacing: 10) {
-            if showsLayoutControls { collapseButton }
-            // Between the label and the field, so it clears what is typed. Its room is kept when
-            // there is nothing to clear, so the field does not move as you type.
-            Button {
-                model.text = ""
-            } label: {
-                Image(systemName: "xmark.circle.fill")
-                    .font(.system(size: 13))
-                    .foregroundStyle(theme.textSecondary)
-                    .frame(width: 18, height: 24)
-                    .contentShape(Rectangle())
+        VStack(alignment: .leading, spacing: PanelMetrics.iconGap) {
+            // One field in every arrangement: the caret, the selection and the
+            // keyboard stay where they are when the bar takes a second row.
+            CommandBarLayout(stacked: stacked) {
+                HStack(spacing: 0) { leading }
+                HStack(spacing: 10) { commandParts }
+                HStack(spacing: 0) {
+                    if showsLayoutControls, roomy, collapsed || folded, !isEmpty {
+                        VStack(alignment: .leading, spacing: 2) { readings }
+                            .font(.system(size: 11, weight: .medium))
+                            .fixedSize()
+                    }
+                }
+                actions
             }
-            .buttonStyle(.plain)
-            .opacity(isEmpty ? 0 : 1)
-            .disabled(isEmpty)
-            .help("Clear the command")
-            .accessibilityLabel("Clear command")
-            TextField("Type a command, or press Build on any example", text: $model.text)
-                .textFieldStyle(.plain)
-                .focused($commandFocused)
-                .onAppear { commandFocused = model.editorFocus == .command }
-                .onChange(of: model.editorFocusRequest) { _, _ in
-                    if model.editorFocus == .command { commandFocused = true }
-                }
-                .onChange(of: commandFocused) { _, focused in
-                    if focused { model.editorFocus = .command }
-                }
-                .onKeyPress(characters: CharacterSet(charactersIn: "zZ")) { press in
-                    guard press.modifiers == .command || press.modifiers == [.command, .shift] else { return .ignored }
-                    if press.modifiers.contains(.shift) { model.draftUndo.redo() }
-                    else { model.draftUndo.undo() }
-                    return .handled
-                }
-                .font(.system(size: 13, weight: .medium, design: .monospaced))
-                .autocorrectionDisabled()
-                .onSubmit { onInsert(model.text) }
-                // The field takes Escape for itself, so the dock never hears it from here.
-                .onKeyPress(.escape) {
-                    guard showsLayoutControls, model.expanded else { return .ignored }
-                    model.expanded = false
-                    return .handled
-                }
-                .accessibilityLabel("Command")
-                .padding(.horizontal, 10)
-                .frame(height: 28)
-                .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(theme.background))
-                .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(theme.surfaceBorder))
-            // Closed, the pane headers that carry these are out of sight.
-            if showsLayoutControls, collapsed, !isEmpty {
-                VStack(alignment: .leading, spacing: 2) {
-                    StudioRisk(model: model, theme: theme)
-                    StudioCheck(model: model, theme: theme)
-                }
-                .font(.system(size: 11, weight: .medium))
-                .fixedSize()
+            if readingsBelow {
+                HStack(spacing: 10) { readings }
+                    .font(.system(size: 11, weight: .medium))
+                    .lineLimit(1)
             }
-            actions
         }
         .controlSize(.regular)
         .padding(.horizontal, 16)
         .padding(.top, 2)
         .padding(.bottom, 10)
+    }
+
+    @ViewBuilder
+    private var leading: some View {
+        if showsLayoutControls, folded {
+            Button(narrow ? "Expand" : "Expand draft") { expand() }
+                .buttonStyle(PanelActionStyle(height: PanelMetrics.iconTarget, horizontalPadding: 8))
+                .fixedSize()
+                .accessibilityLabel("Expand draft")
+                .help("Fill the page with the draft")
+        } else if showsLayoutControls {
+            collapseButton
+        }
+    }
+
+    @ViewBuilder
+    private var readings: some View {
+        StudioRisk(model: model, theme: theme)
+        StudioCheck(model: model, theme: theme)
+    }
+
+    @ViewBuilder
+    private var commandParts: some View {
+        // Between the label and the field, so it clears what is typed. Its room is kept when
+        // there is nothing to clear, so the field does not move as you type.
+        Button {
+            model.text = ""
+        } label: {
+            Image(systemName: "xmark.circle.fill")
+                .font(.system(size: 13))
+                .foregroundStyle(theme.textSecondary)
+                .frame(width: PanelMetrics.iconTarget, height: PanelMetrics.iconTarget)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .opacity(isEmpty ? 0 : 1)
+        .disabled(isEmpty)
+        .help("Clear the command")
+        .accessibilityLabel("Clear command")
+        TextField("Type a command, or press Build on any example", text: $model.text)
+            .textFieldStyle(.plain)
+            .focused($commandFocused)
+            .onAppear { commandFocused = model.editorFocus == .command }
+            .onChange(of: model.editorFocusRequest) { _, _ in
+                if model.editorFocus == .command { commandFocused = true }
+            }
+            .onChange(of: commandFocused) { _, focused in
+                if focused { model.editorFocus = .command }
+            }
+            .onKeyPress(characters: CharacterSet(charactersIn: "zZ")) { press in
+                guard press.modifiers == .command || press.modifiers == [.command, .shift] else { return .ignored }
+                if press.modifiers.contains(.shift) { model.draftUndo.redo() }
+                else { model.draftUndo.undo() }
+                return .handled
+            }
+            .font(.system(size: 13, weight: .medium, design: .monospaced))
+            .autocorrectionDisabled()
+            .onSubmit { onInsert(model.text) }
+            // The field takes Escape for itself, so the dock never hears it from here.
+            .onKeyPress(.escape) {
+                guard showsLayoutControls, model.expanded else { return .ignored }
+                model.expanded = false
+                return .handled
+            }
+            .accessibilityLabel("Command")
+            .padding(.horizontal, 10)
+            .frame(height: 28)
+            .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(theme.background))
+            .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(theme.surfaceBorder))
     }
 
     private var collapseButton: some View {
@@ -92,16 +132,22 @@ struct StudioCommandBar: View {
                 Image(systemName: collapsed ? "chevron.right" : "chevron.down")
                     .font(.system(size: 9, weight: .semibold))
                     .frame(width: 10)
-                if !narrow { Text("Workbench").font(.system(size: 12, weight: .semibold)) }
+                if !narrow || stacked { Text("Draft").font(.system(size: 12, weight: .semibold)) }
             }
             .foregroundStyle(theme.textPrimary)
-            .frame(width: narrow ? 18 : 100, height: 24, alignment: .leading)
+            .frame(width: stacked ? 60 : narrow ? PanelMetrics.iconTarget : 100,
+                   height: PanelMetrics.iconTarget, alignment: .leading)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help(collapsed ? "Open the workbench" : "Close the workbench")
-        .accessibilityLabel("Workbench")
+        .help(collapsed ? "Open the draft" : "Close the draft")
+        .accessibilityLabel("Draft")
         .accessibilityValue(collapsed ? "closed" : "open")
+    }
+
+    private func expand() {
+        collapsed = false
+        model.expanded = true
     }
 
     /// Copy, Insert and Expand, drawn as the window bar's buttons are.
@@ -114,9 +160,12 @@ struct StudioCommandBar: View {
                     .disabled(!model.draftUndo.canRedo)
             } label: {
                 Image(systemName: "arrow.uturn.backward")
+                    .frame(width: PanelMetrics.iconTarget, height: PanelMetrics.iconTarget)
+                    .contentShape(Rectangle())
                     .accessibilityLabel("Draft undo and redo")
             }
-            .menuStyle(.borderlessButton)
+            .menuStyle(.button)
+            .buttonStyle(PanelPressStyle())
             .fixedSize()
             BarIconButton(icon: copied ? "checkmark" : "doc.on.doc",
                           help: copied ? "Copied" : "Copy this command",
@@ -130,9 +179,9 @@ struct StudioCommandBar: View {
                           help: "Insert into the composer's input. It is not run.",
                           isActive: false) { onInsert(model.text) }
                 .disabled(isEmpty)
-            if showsLayoutControls {
+            if showsLayoutControls, !folded {
                 BarIconButton(icon: model.expanded ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
-                              help: model.expanded ? "Shrink the workbench back to the bottom of the page" : "Fill the page with the workbench",
+                              help: model.expanded ? "Shrink the draft back to the bottom of the page" : "Fill the page with the draft",
                               isActive: model.expanded) {
                     if !model.expanded { collapsed = false }
                     model.expanded.toggle()
@@ -150,7 +199,7 @@ struct StudioRisk: View {
     var body: some View {
         if let words = model.draft.riskBadge {
             let level = model.draft.risk.level
-            let tint: Color = level == .destructive ? .red : (level == .careful ? .orange : theme.textSecondary)
+            let tint: Color = level == .destructive ? .ink(.danger) : (level == .careful ? .ink(.caution) : theme.textSecondary)
             let reasons = model.draft.risk.reasons.map(\.text)
             let effects = model.draft.effects
             let labels = effects.summary.isEmpty ? words : effects.summary
@@ -172,14 +221,14 @@ struct StudioCheck: View {
         if !model.text.trimmingCharacters(in: .whitespaces).isEmpty {
             let issues = model.issues
             if issues.isEmpty {
-                let read = model.draft.uncheckedParts.isEmpty
+                let read = model.draft.nothingFoundWords == "No issues found"
                 label(model.draft.nothingFoundWords, read ? "checkmark.circle.fill" : "questionmark.circle",
-                      read ? Color(nsColor: .systemGreen) : theme.textSecondary)
+                      read ? .ink(.good) : theme.textSecondary)
             } else {
                 let danger = issues.contains { $0.level == .danger }
                 label(issues.count == 1 ? "1 thing to check" : "\(issues.count) things to check",
                       danger ? "xmark.octagon.fill" : "exclamationmark.triangle.fill",
-                      danger ? .red : (issues.contains { $0.level == .warn } ? .orange : theme.textSecondary))
+                      danger ? .ink(.danger) : (issues.contains { $0.level == .warn } ? .ink(.caution) : theme.textSecondary))
                     .help(issues.map(\.text).joined(separator: "\n"))
             }
         }
@@ -212,6 +261,17 @@ struct StudioButtonStyle: ButtonStyle {
         @State private var hovering = false
         @Environment(\.isEnabled) private var isEnabled
         @Environment(\.controlSize) private var controlSize
+        @Environment(\.colorScheme) private var colorScheme
+        @Environment(\.appThemeID) private var appThemeID
+
+        private var fill: Color {
+            let ink = PanelInk(palette: AppThemes.theme(id: appThemeID).palette(dark: colorScheme == .dark))
+            switch ControlPhase.resolve(enabled: isEnabled, pressed: configuration.isPressed, hovered: hovering) {
+            case .pressed: return Color(p3: ink.pressedFace)
+            case .hovered: return Color(p3: ink.hoverFace)
+            case .idle, .disabled: return theme.surface.opacity(0.6)
+            }
+        }
 
         var body: some View {
             let small = controlSize == .small || controlSize == .mini
@@ -222,7 +282,8 @@ struct StudioButtonStyle: ButtonStyle {
                 .padding(.horizontal, small ? 8 : 10)
                 .frame(minHeight: small ? 22 : 26)
                 .background(RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .fill(theme.surface.opacity(configuration.isPressed || hovering ? 1 : 0.6)))
+                    .fill(fill)
+                    .animation(Motion.hover, value: hovering))
                 .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(theme.surfaceBorder))
                 .opacity(isEnabled ? 1 : 0.45)
                 .contentShape(Rectangle())
@@ -231,39 +292,42 @@ struct StudioButtonStyle: ButtonStyle {
     }
 }
 
-/// A segmented choice in the theme's own colours; the system's fills with the accent colour.
-struct StudioSegments<Value: Hashable>: View {
-    let title: String
-    let options: [(value: Value, label: String)]
-    @Binding var selection: Value
-    let theme: Theme
+/// The command bar's four parts: what leads, the command, the readings and the
+/// actions, in one row, or with the command on a row of its own under the rest.
+private struct CommandBarLayout: Layout {
+    let stacked: Bool
+    private let gap: CGFloat = 10
+    private let rowGap = PanelMetrics.iconGap
 
-    var body: some View {
-        HStack(spacing: 2) {
-            ForEach(options, id: \.value) { option in
-                let on = option.value == selection
-                Button { selection = option.value } label: {
-                    Text(option.label)
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(on ? theme.textPrimary : theme.textSecondary)
-                        .lineLimit(1)
-                        .padding(.horizontal, 9)
-                        .frame(minHeight: 18)
-                        .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(on ? theme.surface : .clear))
-                        .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous)
-                            .strokeBorder(on ? theme.textSecondary.opacity(0.55) : .clear))
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(on ? .isSelected : [])
-            }
+    private func plan(_ width: CGFloat, _ parts: Subviews) -> (sizes: [CGSize], command: CGSize) {
+        let sizes = parts.map { $0.sizeThatFits(.unspecified) }
+        let others = [0, 2, 3].map { sizes[$0].width }.filter { $0 > 0 }
+        let room = stacked ? width : max(0, width - others.reduce(0, +) - gap * CGFloat(others.count))
+        return (sizes, parts[1].sizeThatFits(ProposedViewSize(width: room, height: nil)))
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.replacingUnspecifiedDimensions(by: CGSize(width: 480, height: 0)).width
+        let (sizes, command) = plan(width, subviews)
+        let row = [0, 2, 3].map { sizes[$0].height }.max() ?? 0
+        return CGSize(width: width, height: stacked ? row + rowGap + command.height : max(row, command.height))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let (sizes, command) = plan(bounds.width, subviews)
+        let row = [0, 2, 3].map { sizes[$0].height }.max() ?? 0
+        let middle = bounds.minY + (stacked ? row : max(row, command.height)) / 2
+        func place(_ index: Int, _ x: CGFloat) {
+            subviews[index].place(at: CGPoint(x: x, y: middle), anchor: .leading, proposal: ProposedViewSize(sizes[index]))
         }
-        .padding(2)
-        .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(theme.surface.opacity(0.45)))
-        .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(theme.surfaceBorder))
-        .fixedSize()
-        // The buttons themselves are read, so that each is found where it is drawn.
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(title)
+        place(0, bounds.minX)
+        place(3, bounds.maxX - sizes[3].width)
+        place(2, bounds.maxX - sizes[3].width - gap - sizes[2].width)
+        if stacked {
+            subviews[1].place(at: CGPoint(x: bounds.minX, y: bounds.minY + row + rowGap), proposal: ProposedViewSize(command))
+        } else {
+            subviews[1].place(at: CGPoint(x: bounds.minX + (sizes[0].width > 0 ? sizes[0].width + gap : 0), y: middle),
+                              anchor: .leading, proposal: ProposedViewSize(command))
+        }
     }
 }

@@ -193,13 +193,13 @@ struct CrawlView: View {
                     ProgressView().controlSize(.small)
                     Text("Crawling \(crawler.site): \(crawler.results.fetchedCount) of up to \(crawler.limits.maxPages) pages, \(crawler.waiting) waiting")
                 case .finished(let text):
-                    Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                    Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.ink(.good))
                     Text(text)
                 case .stopped(let text):
                     Image(systemName: "stop.circle").foregroundStyle(theme.textSecondary)
                     Text(text)
                 case .failed(let text):
-                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Color.ink(.caution))
                     Text(text)
                 }
                 Spacer(minLength: 6)

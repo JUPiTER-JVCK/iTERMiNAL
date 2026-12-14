@@ -197,34 +197,23 @@ struct BytesViewerPaneView: View {
     // MARK: Empty
 
     private func emptyState(theme: Theme) -> some View {
-        VStack(spacing: 10) {
-            Image(systemName: "number.square")
-                .font(.system(size: 30, weight: .light))
-                .foregroundStyle(isDropTargeted ? settings.accentColor : theme.textSecondary)
-            Text("Drop a file to see its bytes")
-                .font(.system(size: 14, weight: .medium))
-                .foregroundStyle(theme.textPrimary)
-            Text("Any file: a packet capture, an image, a video, a PDF, a program. Every byte is there, in hex or as bits, however big it is.")
-                .font(.system(size: 12))
-                .foregroundStyle(theme.textSecondary)
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: 300)
-            Button("Open File…", action: chooseFile)
-                .buttonStyle(.bordered)
-            Button("Evidence…") { showsEvidence = true }
-            if let notice = model.notice {
-                Text(notice).font(.callout).foregroundStyle(theme.textSecondary)
-            }
-            if let refusal = model.refusal {
-                Text(refusal.message)
-                    .font(.system(size: 11))
-                    .foregroundStyle(refusal.isProblem ? Color.red : theme.textSecondary)
-                    .multilineTextAlignment(.center)
-                    .frame(maxWidth: 300)
-            }
-        }
-        .padding(20)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        PanelNotice(
+            title: "Drop a file to see its bytes",
+            icon: "number.square",
+            detail: "Any file: a packet capture, an image, a video, a PDF, a program. Every byte is there, in hex or as bits, however big it is.",
+            theme: theme,
+            iconTint: isDropTargeted ? settings.accentColor : nil,
+            actionTitle: "Open File…", action: chooseFile,
+            secondTitle: "Evidence…", second: { showsEvidence = true },
+            status: AnyView(VStack(spacing: PanelMetrics.compact) {
+                if let notice = model.notice {
+                    Text(notice).foregroundStyle(theme.textSecondary)
+                }
+                if let refusal = model.refusal {
+                    Text(refusal.message)
+                        .foregroundStyle(refusal.isProblem ? Color.ink(.danger) : theme.textSecondary)
+                }
+            }.font(.system(size: 12))))
     }
 
     /// A line round the pane while a file is held over it.
@@ -285,13 +274,14 @@ struct BytesViewerPaneView: View {
             .accessibilityLabel("Close this file")
         }
         .foregroundStyle(theme.textSecondary)
-        .padding(.horizontal, 10)
+        .padding(.horizontal, PanelMetrics.inset)
         .padding(.vertical, 7)
     }
 
     private func modeBar(theme: Theme) -> some View {
         HStack(spacing: 10) {
             // Eight outlooks are wider than a narrow panel: they scroll sideways rather than squeeze the go-to field out.
+            ScrollViewReader { reader in
             ScrollView(.horizontal, showsIndicators: false) {
                 UnderlinedTabBar(
                     selection: $model.mode,
@@ -307,6 +297,9 @@ struct BytesViewerPaneView: View {
                     ]
                 )
             }
+            .onAppear { reader.scrollTo(model.mode) }
+            .onChange(of: model.mode) { _, mode in reader.scrollTo(mode) }
+            }
             .help("Hex: every byte as a number, with the text beside it · Bits: every byte as its eight bits · Structure: the fields the file's format says it is made of, beside their bytes · Map: how random each part is, the whole file as a picture, and which bytes follow which · Files: the files found inside this one, to save or open · Strings: every run of text in it · Compare: where it differs from another file · Bookmarks: the runs of bytes you have marked")
             Spacer(minLength: 0)
             TextField("Go to offset", text: $model.goToText)
@@ -320,7 +313,7 @@ struct BytesViewerPaneView: View {
                 .help("A byte to go to: 0x1F40, 8000, +16, end-0x20 or 50%")
             displayMenu
         }
-        .padding(.horizontal, 10)
+        .padding(.horizontal, PanelMetrics.inset)
         .padding(.vertical, 4)
     }
 
@@ -382,7 +375,7 @@ struct BytesViewerPaneView: View {
             .help("Write the changes into the file (⌘S): into a new file that replaces it, so a failure leaves the original as it was")
         }
         .foregroundStyle(theme.textSecondary)
-        .padding(.horizontal, 10)
+        .padding(.horizontal, PanelMetrics.inset)
         .padding(.vertical, 3)
     }
 
@@ -629,7 +622,7 @@ struct BytesViewerPaneView: View {
                 .buttonStyle(.plain)
                 .font(.system(size: 11))
         }
-        .foregroundStyle(isError ? Color.red : theme.textSecondary)
+        .foregroundStyle(isError ? Color.ink(.danger) : theme.textSecondary)
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
         .background(theme.surface)

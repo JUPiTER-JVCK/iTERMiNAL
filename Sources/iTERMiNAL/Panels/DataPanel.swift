@@ -138,27 +138,15 @@ struct DataPanelView: View {
     // MARK: Empty
 
     private func empty(_ theme: Theme) -> some View {
-        VStack(spacing: 10) {
-            Image(systemName: "curlybraces")
-                .font(.system(size: 26, weight: .light))
-                .foregroundStyle(theme.textSecondary)
-            Text("JSON, YAML or TOML")
-                .font(.system(size: 14, weight: .medium))
-                .foregroundStyle(theme.textPrimary)
-            Text("Paste it, drop a file here, or open one. Or choose Open in Data on a response, a terminal selection or a file.")
-                .font(.system(size: 12))
-                .foregroundStyle(theme.textSecondary)
-                .multilineTextAlignment(.center)
-            HStack {
-                Button("Paste") {
-                    if let text = NSPasteboard.general.string(forType: .string) { model.open(text: text, title: "Pasted") }
-                }
-                Button("Open File…", action: chooseFile)
-            }
-            if model.isReading { ProgressView().controlSize(.small) }
-        }
-        .padding(24)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        PanelNotice(
+            title: "JSON, YAML or TOML",
+            icon: "curlybraces",
+            detail: "Paste it, drop a file here, or open one. Or choose Open in Data on a response, a terminal selection or a file.",
+            theme: theme,
+            iconTint: dropTargeted ? AppSettings.shared.accentColor : nil,
+            actionTitle: "Paste", action: paste,
+            secondTitle: "Open File…", second: chooseFile,
+            status: model.isReading ? AnyView(ProgressView().controlSize(.small)) : nil)
     }
 
     private func chooseFile() {
@@ -172,42 +160,33 @@ struct DataPanelView: View {
     // MARK: Tabs
 
     private func tabStrip(_ theme: Theme) -> some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 4) {
-                ForEach(model.tabs) { tab in
-                    HStack(spacing: 4) {
-                        Text(tab.title)
-                            .font(.system(size: 11, weight: tab.id == model.selectedID ? .semibold : .regular))
-                            .lineLimit(1)
-                        Button {
-                            model.close(tab.id)
-                        } label: {
-                            Image(systemName: "xmark").font(.system(size: 8, weight: .semibold))
-                        }
-                        .buttonStyle(.plain)
+        HStack(spacing: PanelMetrics.iconGap) {
+            SelectedTabScroll(selected: model.selectedID) {
+                HStack(spacing: PanelMetrics.iconGap) {
+                    ForEach(model.tabs) { tab in
+                        PanelTab(title: tab.title, isSelected: tab.id == model.selectedID,
+                                 closeSize: PanelMetrics.denseTarget, titleLimit: 140,
+                                 select: { model.selectedID = tab.id }, close: { model.close(tab.id) })
                     }
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(RoundedRectangle(cornerRadius: 5).fill(tab.id == model.selectedID ? theme.surface : Color.clear))
-                    .foregroundStyle(theme.textPrimary)
-                    .onTapGesture { model.selectedID = tab.id }
                 }
-                Button {
-                    if let text = NSPasteboard.general.string(forType: .string) { model.open(text: text, title: "Pasted") }
-                } label: {
-                    Image(systemName: "doc.on.clipboard")
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(theme.textSecondary)
-                .help("Paste as a new document")
-                Button(action: chooseFile) { Image(systemName: "folder") }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(theme.textSecondary)
-                    .help("Open a file")
             }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 6)
+            Button(action: paste) { Image(systemName: "doc.on.clipboard").font(.system(size: 12)) }
+                .buttonStyle(PanelIconStyle())
+                .focusEffectDisabled()
+                .help("Paste as a new document")
+                .accessibilityLabel("Paste as a new document")
+            Button(action: chooseFile) { Image(systemName: "folder").font(.system(size: 12)) }
+                .buttonStyle(PanelIconStyle())
+                .focusEffectDisabled()
+                .help("Open a file")
+                .accessibilityLabel("Open a file")
         }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 5)
+    }
+
+    private func paste() {
+        if let text = NSPasteboard.general.string(forType: .string) { model.open(text: text, title: "Pasted") }
     }
 
     // MARK: A document
@@ -226,7 +205,7 @@ struct DataPanelView: View {
         if let problem = tab.problem {
             Text(problem)
                 .font(.system(size: 12))
-                .foregroundStyle(.red)
+                .foregroundStyle(Color.ink(.danger))
                 .padding(10)
                 .frame(maxWidth: .infinity, alignment: .leading)
             Spacer()
@@ -329,7 +308,7 @@ struct DataPanelView: View {
                 let outcome = Self.run(query, on: root)
                 switch outcome {
                 case .failure(let problem):
-                    Text(problem.message).font(.system(size: 11)).foregroundStyle(.red)
+                    Text(problem.message).font(.system(size: 11)).foregroundStyle(Color.ink(.danger))
                 case .success(let matches):
                     HStack {
                         Text("\(matches.count) match\(matches.count == 1 ? "" : "es")")
@@ -460,11 +439,11 @@ struct DataPanelView: View {
 
     static func color(for node: DataNode) -> Color {
         switch node.value {
-        case .string: return .green
-        case .number: return .blue
-        case .bool: return .orange
+        case .string: return .ink(.good)
+        case .number: return .ink(.redirect)
+        case .bool: return .ink(.caution)
         case .null, .alias: return .secondary
-        case .dateTime: return .teal
+        case .dateTime: return .ink(.flag)
         case .object, .array: return .primary
         }
     }

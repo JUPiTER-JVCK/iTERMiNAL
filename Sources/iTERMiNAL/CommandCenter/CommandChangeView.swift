@@ -75,9 +75,9 @@ struct CommandChangeView: View {
     private func color(_ mark: CommandSimulator.Change.Row.Mark) -> Color {
         switch mark {
         case .same: return theme.textPrimary
-        case .removed: return Color(nsColor: .systemRed)
-        case .added: return Color(nsColor: .systemGreen)
-        case .changed: return Color(nsColor: .systemOrange)
+        case .removed: return .ink(.danger)
+        case .added: return .ink(.good)
+        case .changed: return .ink(.caution)
         }
     }
 

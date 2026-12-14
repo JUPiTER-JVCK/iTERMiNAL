@@ -34,13 +34,13 @@ enum SettingsSection: String, CaseIterable, Identifiable {
     var subtitle: String {
         switch self {
         case .general: return "How iTERMiNAL starts up, which shell it runs, profiles, and your editor."
-        case .appearance: return "Theme, accent, and the chrome around your terminals."
+        case .appearance: return "Theme, accent, Spaces density, and the chrome around your terminals."
         case .composer: return "The floating command box: size, fill, and which shell it runs."
         case .terminal: return "Colors, font, cursor, scrollback, and rendering."
         case .browser: return "The browser panel's homepage."
-        case .commandCenter: return "Search mode, the Workbench, Ask AI, and the rail button for Command Studio."
+        case .commandCenter: return "Search mode, the draft, Ask AI, and the rail button for Command Studio."
         case .files: return "What the file browser shows, and the folder it opens on."
-        case .http: return "Requests, IP lookup, the site explorer, and downloads for the HTTP client panel."
+        case .http: return "Requests, the Network Inspector and its IP lookup, the site explorer, and downloads for the HTTP client panel."
         case .connections: return "Saved SSH hosts, SSH keys, tunnels, and the machines on your network."
         case .security: return "The local scripting API, Secure Keyboard Entry, and what this app does with your data."
         case .ai: return "The OpenAI-compatible assistant behind @ai, Explain / Fix it, and Ask."

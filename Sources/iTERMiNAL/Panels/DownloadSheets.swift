@@ -224,11 +224,11 @@ struct DownloadProgressSheet: View {
         case .saved(_, let bytes):
             Label(ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file), systemImage: "checkmark.circle.fill")
                 .font(.system(size: 11))
-                .foregroundStyle(.green)
+                .foregroundStyle(Color.ink(.good))
         case .failed(let reason):
             Text(reason)
                 .font(.system(size: 11))
-                .foregroundStyle(.red)
+                .foregroundStyle(Color.ink(.danger))
                 .lineLimit(2)
                 .help(reason)
         case .cancelled:

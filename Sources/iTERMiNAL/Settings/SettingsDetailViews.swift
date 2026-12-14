@@ -116,13 +116,13 @@ struct AppearanceSettingsView: View {
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
-            Section("Interface density") {
+            Section("Spaces density") {
                 Picker("Density", selection: $settings.interfaceDensity) {
                     ForEach(InterfaceDensity.allCases, id: \.self) { density in
                         Text(density.title).tag(density)
                     }
                 }
-                Text("Changes spacing in the Spaces sidebar. Terminal padding and workspace frame settings are adjusted separately.")
+                Text("Changes the rows of the Spaces sidebar only. Terminal padding and the workspace frame have settings of their own.")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }

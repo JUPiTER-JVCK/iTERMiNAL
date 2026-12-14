@@ -275,7 +275,7 @@ struct EnvironmentPanelView: View {
                         ForEach(entry.notes, id: \.text) { note in
                             Text(note.text)
                                 .font(.system(size: 11))
-                                .foregroundStyle(note.isWarning ? Color.orange : theme.textSecondary)
+                                .foregroundStyle(note.isWarning ? Color.ink(.caution) : theme.textSecondary)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                     }

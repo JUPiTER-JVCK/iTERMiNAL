@@ -155,7 +155,7 @@ struct LogAnalysisSheet: View {
         case .unreadable(let message):
             Label(message, systemImage: "exclamationmark.triangle.fill")
                 .font(.system(size: 12))
-                .foregroundStyle(.orange)
+                .foregroundStyle(Color.ink(.caution))
             closeRow
 
         case .ready(let log):
@@ -201,7 +201,7 @@ struct LogAnalysisSheet: View {
         case .failed(let message):
             Label(message, systemImage: "exclamationmark.triangle.fill")
                 .font(.system(size: 12))
-                .foregroundStyle(.orange)
+                .foregroundStyle(Color.ink(.caution))
                 .fixedSize(horizontal: false, vertical: true)
             HStack {
                 Spacer()
@@ -242,7 +242,7 @@ struct LogAnalysisSheet: View {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Label("The AI assistant isn't set up yet.", systemImage: "exclamationmark.triangle.fill")
                         .font(.system(size: 12))
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(Color.ink(.caution))
                     Button("Open Settings → AI") {
                         SettingsNavigator.request(.ai)
                         openSettings()

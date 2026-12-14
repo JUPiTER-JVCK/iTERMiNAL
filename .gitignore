@@ -22,3 +22,7 @@ Vendor/
 # Python bytecode
 __pycache__/
 *.pyc
+
+# UI captures, redrawn by ui-qa/capture.sh
+ui-qa/after/
+ui-qa/baseline/

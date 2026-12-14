@@ -43,6 +43,18 @@ struct SiteExplorerView: View {
             }
 
             FadedDivider()
+            // On a line of its own, so the prompt keeps its width while it works.
+            if explorer.isWorking {
+                HStack(spacing: PanelMetrics.compact) {
+                    ProgressView().controlSize(.small)
+                    Text("Working…").font(.system(size: 12)).foregroundStyle(theme.textSecondary)
+                    Spacer(minLength: 0)
+                    Button("Cancel") { explorer.cancel() }
+                        .buttonStyle(PanelActionStyle(height: PanelMetrics.iconTarget, horizontalPadding: 8))
+                }
+                .padding(.horizontal, PanelMetrics.inset)
+                .padding(.top, PanelMetrics.compact)
+            }
             promptRow(theme: theme)
         }
         .background(theme.background)
@@ -93,7 +105,7 @@ struct SiteExplorerView: View {
                 .fixedSize()
 
             // With a placeholder, so there is something to see where to type.
-            TextField("", text: $explorer.input, prompt: Text("type an address (example.com), or help"))
+            TextField("", text: $explorer.input, prompt: Text("Address or help"))
                 .textFieldStyle(.plain)
                 .font(.system(size: 12, design: .monospaced))
                 .foregroundStyle(theme.textPrimary)
@@ -127,25 +139,17 @@ struct SiteExplorerView: View {
                     return .ignored
                 }
 
-            if explorer.isWorking {
-                ProgressView()
-                    .controlSize(.small)
-                Button("Cancel") { explorer.cancel() }
-                    .buttonStyle(.plain)
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(.red)
-            } else {
-                // Return runs the line; this is the same thing for a click.
-                Button { explorer.submit(settings: settings) } label: {
-                    Image(systemName: "return")
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(explorer.input.isEmpty ? theme.textSecondary.opacity(0.5) : theme.textPrimary)
-                }
-                .buttonStyle(.plain)
-                .disabled(explorer.input.isEmpty)
-                .help("Run (Return)")
-                .accessibilityLabel("Run")
+            // Return runs the line; this is the same thing for a click. It stays
+            // put while a line runs, so the field beside it never moves.
+            Button { explorer.submit(settings: settings) } label: {
+                Image(systemName: "return")
+                    .font(.system(size: 11, weight: .medium))
             }
+            .buttonStyle(PanelIconStyle(isActive: !explorer.input.isEmpty))
+            .focusEffectDisabled()
+            .disabled(explorer.input.isEmpty || explorer.isWorking)
+            .help(explorer.isWorking ? "Working…" : "Run (Return)")
+            .accessibilityLabel("Run")
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 7)
@@ -162,10 +166,10 @@ struct SiteExplorerView: View {
 
     private func color(for kind: SiteExplorerModel.LineKind, theme: Theme) -> Color {
         switch kind {
-        case .input: return theme.textPrimary.opacity(0.65)
+        case .input: return theme.textSecondary
         case .output: return theme.textPrimary
         case .note: return theme.textSecondary
-        case .error: return .red
+        case .error: return .ink(.danger)
         }
     }
 }

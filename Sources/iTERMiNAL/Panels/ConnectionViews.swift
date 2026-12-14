@@ -86,7 +86,7 @@ struct ConnectionTabView: View {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Image(systemName: note.level == .warning ? "exclamationmark.triangle" : "info.circle")
                         .font(.system(size: 10))
-                        .foregroundStyle(note.level == .warning ? Color.orange : theme.textSecondary)
+                        .foregroundStyle(note.level == .warning ? Color.ink(.caution) : theme.textSecondary)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(note.header)
                             .font(.system(size: 11, weight: .medium, design: .monospaced))
@@ -168,11 +168,11 @@ struct CertificateChainView: View {
             case .trusted?:
                 Label("This Mac trusts it", systemImage: "checkmark.seal")
                     .font(.system(size: 12))
-                    .foregroundStyle(.green)
+                    .foregroundStyle(Color.ink(.good))
             case .refused(let reason)?:
                 Label(reason, systemImage: "xmark.seal")
                     .font(.system(size: 12))
-                    .foregroundStyle(.red)
+                    .foregroundStyle(Color.ink(.danger))
                     .fixedSize(horizontal: false, vertical: true)
             case nil:
                 EmptyView()
@@ -181,7 +181,7 @@ struct CertificateChainView: View {
                 let covered = leaf.covers(host: host)
                 Label(covered ? "Covers \(host)" : "Does not cover \(host)", systemImage: covered ? "checkmark" : "exclamationmark.triangle")
                     .font(.system(size: 12))
-                    .foregroundStyle(covered ? theme.textSecondary : Color.orange)
+                    .foregroundStyle(covered ? theme.textSecondary : Color.ink(.caution))
             }
             ForEach(Array(certificates.enumerated()), id: \.offset) { index, certificate in
                 certificateRow(certificate, index: index, theme: theme)
@@ -215,7 +215,7 @@ struct CertificateChainView: View {
 
     private func certificateRow(_ certificate: X509Certificate, index: Int, theme: Theme) -> some View {
         let days = certificate.daysRemaining()
-        let dayColor: Color = days < 0 ? .red : (days < 30 ? .orange : theme.textSecondary)
+        let dayColor: Color = days < 0 ? .ink(.danger) : (days < 30 ? .ink(.caution) : theme.textSecondary)
         let isOpen = expanded.contains(index)
         return VStack(alignment: .leading, spacing: 4) {
             Button {

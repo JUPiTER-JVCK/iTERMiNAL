@@ -61,7 +61,7 @@ struct AskAssistantSheet: View {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Label("The AI assistant isn't set up yet.", systemImage: "exclamationmark.triangle.fill")
                         .font(.system(size: 12))
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(Color.ink(.caution))
                     Button("Open Settings → AI") {
                         SettingsNavigator.request(.ai)
                         openSettings()
@@ -141,7 +141,7 @@ struct AskResultView: View {
                     Image(systemName: "sparkles").foregroundStyle(settings.accentColor)
                     Text("\(assistant.destination) answered")
                 case .failed(let message):
-                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Color.ink(.caution))
                     Text(message)
                 }
                 Spacer(minLength: 6)

@@ -203,6 +203,10 @@ private struct DockLeaf: View {
     @ObservedObject private var popped = PoppedPanels.shared
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.appThemeID) private var appThemeID
+    @FocusState private var tabFocus: SidePanel?
+    /// The tab chosen from the keyboard. Each panel has a strip of its own, so
+    /// the strip that comes next has to be told to take the keyboard up.
+    private static var handedTo: SidePanel?
 
     var body: some View {
         let theme = Theme.current(for: colorScheme, themeID: appThemeID)
@@ -217,6 +221,11 @@ private struct DockLeaf: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(theme.background)
+        .onAppear {
+            guard Self.handedTo == panel else { return }
+            Self.handedTo = nil
+            DispatchQueue.main.async { tabFocus = panel }
+        }
         // Fills the panel's rectangle, so a click can be matched to it.
         .background(DockLeafMarker(panel: panel))
         .clipped()
@@ -234,22 +243,16 @@ private struct DockLeaf: View {
         }
     }
 
+    private var isAlone: Bool { store.panelsInReadingOrder.count <= 1 }
+
     /// Every open panel as a tab, this one selected, by name like the panels menu.
     private func stripHeader(theme: Theme) -> some View {
         HStack(spacing: 6) {
-            ForEach(store.openPanelsByTitle) { open in
-                PanelTabChip(
-                    panel: open,
-                    isSelected: open == panel,
-                    onSelect: { store.focusPanel(open) },
-                    onClose: { store.closePanel(open) }
-                )
-            }
-
-            Spacer(minLength: 0)
+            stripTabs
+                .frame(maxWidth: .infinity, alignment: .leading)
 
             // Nothing to arrange with one panel, so nothing to offer.
-            if store.panelsInReadingOrder.count > 1 {
+            if !isAlone {
                 DockArrangeMenuButton(panel: panel)
             }
             popOutButton
@@ -260,18 +263,104 @@ private struct DockLeaf: View {
         .frame(height: 38)
     }
 
-    /// The strip's close button always puts the region away; the `<` / `>` beside
-    /// the panels menu brings it back. A panel that is the only one open is also
-    /// closed, so the region does not come back with it still running behind.
-    /// While other panels are set aside behind a fill, closing the one in front
-    /// would be a surprise, so they are all kept.
-    private var stripCloseButton: some View {
-        let isAlone = store.panelsInReadingOrder.count <= 1
-        return iconButton("xmark", help: isAlone ? "Close \(panel.title)" : "Close panel") {
-            if isAlone {
-                store.closePanel(panel)
+    /// The tabs in full; scrolling beside a menu of them all when they do not
+    /// fit; and under that, the one in front as a menu (item 17). The buttons
+    /// after them are measured first and are never pushed off.
+    private var stripTabs: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 6) {
+                ForEach(store.openPanelsByTitle) { tab(for: $0) }
             }
-            store.closeRightRegion()
+            HStack(spacing: PanelMetrics.iconGap) {
+                ScrollViewReader { reader in
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 6) {
+                            ForEach(store.openPanelsByTitle) { open in
+                                tab(for: open).id(open.id)
+                            }
+                        }
+                    }
+                    .onAppear { reader.scrollTo(panel.id) }
+                    .onChange(of: panel) { _, selected in reader.scrollTo(selected.id) }
+                }
+                .frame(minWidth: 112, idealWidth: 112, maxWidth: .infinity)
+                allPanelsMenu
+            }
+            activeTitleMenu
+        }
+    }
+
+    private func tab(for open: SidePanel) -> some View {
+        PanelTabChip(
+            panel: open,
+            isSelected: open == panel,
+            onSelect: {
+                Self.handedTo = tabFocus == open && open != panel ? open : nil
+                store.focusPanel(open)
+            },
+            // A lone panel has one way to close it: the button at the end.
+            onClose: isAlone ? nil : { store.closePanel(open) }
+        )
+        .focused($tabFocus, equals: open)
+    }
+
+    private var panelChoices: some View {
+        ForEach(store.openPanelsByTitle) { open in
+            Toggle(isOn: Binding(get: { open == panel }, set: { _ in store.focusPanel(open) })) {
+                Label(open.title, systemImage: open.icon)
+            }
+        }
+    }
+
+    private var allPanelsMenu: some View {
+        Menu {
+            panelChoices
+        } label: {
+            Image(systemName: "chevron.down")
+                .font(.system(size: 10, weight: .semibold))
+        }
+        .menuStyle(.button)
+        .buttonStyle(PanelIconStyle())
+        .focusEffectDisabled()
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help("All panels")
+        .accessibilityLabel("All panels")
+    }
+
+    private var activeTitleMenu: some View {
+        Menu {
+            panelChoices
+            if !isAlone {
+                Divider()
+                Button("Close \(panel.title)") { store.closePanel(panel) }
+            }
+        } label: {
+            HStack(spacing: PanelMetrics.iconGap) {
+                Text(panel.title).lineLimit(1)
+                Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold))
+            }
+        }
+        .menuStyle(.button)
+        .buttonStyle(PanelActionStyle(height: PanelMetrics.iconTarget, horizontalPadding: 8))
+        .menuIndicator(.hidden)
+        .help("All panels")
+        .accessibilityLabel("All panels")
+        .accessibilityValue(panel.title)
+    }
+
+    /// With several panels open this puts the region away and keeps them all.
+    /// A lone panel is closed as it goes, so the region does not come back with
+    /// it still running behind.
+    @ViewBuilder
+    private var stripCloseButton: some View {
+        if isAlone {
+            iconButton("xmark", help: "Close \(panel.title)") {
+                store.closePanel(panel)
+                store.closeRightRegion()
+            }
+        } else {
+            iconButton("sidebar.trailing", help: "Hide panels") { store.closeRightRegion() }
         }
     }
 
@@ -331,15 +420,12 @@ private struct DockLeaf: View {
     }
 
     private func iconButton(_ symbol: String, help: String, action: @escaping () -> Void) -> some View {
-        let theme = Theme.current(for: colorScheme, themeID: appThemeID)
-        return Button(action: action) {
+        Button(action: action) {
             Image(systemName: symbol)
                 .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(theme.textSecondary)
-                .frame(width: 22, height: 22)
-                .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PanelIconStyle())
+        .focusEffectDisabled()
         .help(help)
         .accessibilityLabel(help)
     }

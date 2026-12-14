@@ -64,7 +64,7 @@ struct StructureTreeView: View {
                     let more = result.outcome.problems.count - 1
                     Text(more > 0 ? "\(problem) (and \(more) more)" : problem)
                         .font(.system(size: 11))
-                        .foregroundStyle(Color.red)
+                        .foregroundStyle(Color.ink(.danger))
                         .lineLimit(3)
                 }
                 if !result.outcome.findings.isEmpty {
@@ -106,7 +106,7 @@ struct StructureTreeView: View {
                         HStack(spacing: 6) {
                             Image(systemName: finding.level == .caution ? "exclamationmark.triangle.fill" : "info.circle")
                                 .font(.system(size: 10))
-                                .foregroundStyle(finding.level == .caution ? Color.orange : theme.textSecondary)
+                                .foregroundStyle(finding.level == .caution ? Color.ink(.caution) : theme.textSecondary)
                                 .frame(width: 14)
                             Text(finding.title)
                                 .font(.system(size: 11))
@@ -224,7 +224,7 @@ struct StructureTreeView: View {
                     }
                     Text(rangeSummary(node))
                         .font(.system(size: 10, design: .monospaced))
-                        .foregroundStyle(theme.textSecondary.opacity(0.7))
+                        .foregroundStyle(theme.textSecondary)
                         .lineLimit(1)
                         .fixedSize()
                 }

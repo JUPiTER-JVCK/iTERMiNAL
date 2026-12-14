@@ -23,52 +23,41 @@ struct SkillsView: View {
     var body: some View {
         let theme = Theme.current(for: colorScheme, themeID: appThemeID)
         VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(studio == nil ? "Skills" : "Saved skills")
-                        .font(.system(size: 26, weight: .semibold))
-                        .foregroundStyle(theme.textPrimary)
-                    Text("Saved commands and snippets. Choosing one puts it in the composer's input; you press Return to run it.")
-                        .font(.system(size: 13))
-                        .foregroundStyle(theme.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: PanelMetrics.compact) {
+                // The button takes a line of its own before the title is cut.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: PanelMetrics.inset) {
+                        title(theme)
+                        Spacer(minLength: 0)
+                        newSkillButton
+                    }
+                    VStack(alignment: .leading, spacing: PanelMetrics.compact) {
+                        title(theme)
+                        newSkillButton
+                    }
                 }
-                Spacer(minLength: 16)
-                Button {
-                    editingIsNew = true
-                    editing = Skill(name: Skill.newName(avoiding: settings.skills.map(\.name)))
-                } label: {
-                    Label("New Skill", systemImage: "plus")
-                }
+                Text("Saved commands and snippets. Choosing one puts it in the composer's input; you press Return to run it.")
+                    .font(.system(size: 13))
+                    .foregroundStyle(theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            .padding(.horizontal, 28)
-            .padding(.top, 26)
-            .padding(.bottom, 22)
+            .panelEdges()
+            .padding(.vertical, PanelMetrics.section)
 
             if let studio, !studio.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 Button("Save Draft as Skill") {
                     editingIsNew = true
                     editing = Skill(name: Skill.newName(avoiding: settings.skills.map(\.name)), text: studio.draft)
                 }
-                .padding(.horizontal, 28)
-                .padding(.bottom, 12)
+                .buttonStyle(PanelActionStyle())
+                .panelEdges()
+                .padding(.bottom, PanelMetrics.inset)
             }
 
             if settings.skills.isEmpty {
-                VStack(spacing: 8) {
-                    Spacer()
-                    Image(systemName: "book")
-                        .font(.system(size: 26, weight: .light))
-                        .foregroundStyle(theme.textSecondary)
-                    Text("No skills yet")
-                        .font(.system(size: 14, weight: .medium))
-                        .foregroundStyle(theme.textPrimary)
-                    Text("Save a command you type often, then find it here or in the command palette.")
-                        .font(.system(size: 12))
-                        .foregroundStyle(theme.textSecondary)
-                    Spacer()
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                PanelNotice(title: "No skills yet", icon: "book",
+                            detail: "Use New Skill above to save a command you type often, then find it here or in the command palette.",
+                            theme: theme)
             } else {
                 ScrollView {
                     LazyVStack(spacing: 10) {
@@ -76,8 +65,8 @@ struct SkillsView: View {
                             row(skill, theme: theme)
                         }
                     }
-                    .padding(.horizontal, 28)
-                    .padding(.bottom, 28)
+                    .panelEdges()
+                    .padding(.bottom, PanelMetrics.section)
                 }
             }
         }
@@ -91,6 +80,26 @@ struct SkillsView: View {
                 }
             }
         }
+    }
+
+    private func title(_ theme: Theme) -> some View {
+        Text(studio == nil ? "Skills" : "Saved skills")
+            .font(.system(size: 26, weight: .semibold))
+            .foregroundStyle(theme.textPrimary)
+            .lineLimit(1)
+            .fixedSize()
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    private var newSkillButton: some View {
+        Button {
+            editingIsNew = true
+            editing = Skill(name: Skill.newName(avoiding: settings.skills.map(\.name)))
+        } label: {
+            Label("New Skill", systemImage: "plus")
+        }
+        .buttonStyle(PanelActionStyle(height: PanelMetrics.prominentHeight, horizontalPadding: 12, prominent: true))
+        .fixedSize()
     }
 
     private func row(_ skill: Skill, theme: Theme) -> some View {
@@ -131,7 +140,7 @@ struct SkillsView: View {
             if let problem = skill.problem {
                 Text(problem)
                     .font(.caption)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(Color.ink(.danger))
             }
             if let studio, let text = skill.inputText,
                let program = CommandExplainer.explain(text).stages.first?.command,
@@ -177,7 +186,7 @@ private struct SkillEditor: View {
             if let problem = skill.problem, !skill.text.isEmpty {
                 Text(problem)
                     .font(.caption)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(Color.ink(.danger))
             }
             Text("It is put in the input, not run. Several lines are fine; each is sent when you press Return.")
                 .font(.caption)

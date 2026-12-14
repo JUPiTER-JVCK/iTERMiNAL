@@ -30,7 +30,7 @@ struct HTTPResponseComparisonView: View {
                         .foregroundStyle(.secondary)
                     if comparison.left?.headersIncomplete == true || comparison.right?.headersIncomplete == true {
                         Text("Some headers exceed the snapshot limit. Missing values may be outside the preview.")
-                            .font(.caption).foregroundStyle(.orange)
+                            .font(.caption).foregroundStyle(Color.ink(.caution))
                     }
                     ForEach(comparison.headers.filter { !differencesOnly || $0.differs }) { header in
                         VStack(alignment: .leading, spacing: 4) {

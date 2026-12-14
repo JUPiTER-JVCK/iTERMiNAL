@@ -5,6 +5,8 @@ import SwiftUI
 /// one — a body.
 struct HTTPRequestBuilderView: View {
     @ObservedObject var model: HTTPClientModel
+    /// Told what the rows need, so the pane can give the builder just that.
+    var naturalHeight: (CGFloat) -> Void = { _ in }
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.appThemeID) private var appThemeID
     /// What is wrong with a JSON body, once it has been still for a moment.
@@ -22,6 +24,8 @@ struct HTTPRequestBuilderView: View {
                     bodySection(theme: theme)
                 }
             }
+            .padding(.bottom, PanelMetrics.compact)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { naturalHeight($0) }
         }
         .background(theme.background)
     }
@@ -33,7 +37,7 @@ struct HTTPRequestBuilderView: View {
             Text("Headers")
                 .font(.system(size: 11, weight: .medium))
                 .foregroundStyle(theme.textSecondary)
-                .padding(.horizontal, 10)
+                .padding(.horizontal, PanelMetrics.inset)
                 .padding(.top, 8)
 
             // Iterates by value and binds by id on purpose; see
@@ -72,13 +76,13 @@ struct HTTPRequestBuilderView: View {
                     } label: {
                         Image(systemName: "minus.circle")
                     }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(theme.textSecondary)
+                    .buttonStyle(PanelIconStyle())
+                    .focusEffectDisabled()
                     .accessibilityLabel("Remove header")
                 }
                 // A row that is off reads as off.
                 .opacity(field.isEnabled ? 1 : 0.5)
-                .padding(.horizontal, 10)
+                .padding(.horizontal, PanelMetrics.inset)
                 .padding(.vertical, 3)
             }
 
@@ -90,10 +94,12 @@ struct HTTPRequestBuilderView: View {
                     Text("Add Header")
                 }
                 .font(.system(size: 11))
+                .frame(minHeight: PanelMetrics.iconTarget)
+                .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PanelPressStyle())
             .foregroundStyle(theme.textSecondary)
-            .padding(.horizontal, 10)
+            .padding(.horizontal, PanelMetrics.inset)
             .padding(.vertical, 4)
         }
     }
@@ -108,8 +114,11 @@ struct HTTPRequestBuilderView: View {
         } label: {
             Image(systemName: "chevron.down")
                 .font(.system(size: 9, weight: .semibold))
+                .frame(width: PanelMetrics.iconTarget, height: PanelMetrics.iconTarget)
+                .contentShape(Rectangle())
         }
-        .menuStyle(.borderlessButton)
+        .menuStyle(.button)
+        .buttonStyle(PanelPressStyle())
         .menuIndicator(.hidden)
         .fixedSize()
         .help(help)
@@ -147,7 +156,7 @@ struct HTTPRequestBuilderView: View {
                         .help("Indent the body. Keys stay in the order typed.")
                 }
             }
-            .padding(.horizontal, 10)
+            .padding(.horizontal, PanelMetrics.inset)
             .padding(.top, 8)
 
             TextEditor(text: $model.bodyText)
@@ -161,8 +170,8 @@ struct HTTPRequestBuilderView: View {
             if bodyKind == .json, let jsonProblem {
                 Label(jsonProblem.summary, systemImage: "exclamationmark.triangle")
                     .font(.system(size: 11))
-                    .foregroundStyle(.orange)
-                    .padding(.horizontal, 10)
+                    .foregroundStyle(Color.ink(.caution))
+                    .padding(.horizontal, PanelMetrics.inset)
                     .padding(.bottom, 6)
                     .textSelection(.enabled)
             }

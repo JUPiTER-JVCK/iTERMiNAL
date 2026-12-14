@@ -145,7 +145,7 @@ struct HTTPClientSettingsView: View {
                 Text("For RIR files (local): the delegation statistics ARIN, RIPE NCC, APNIC, LACNIC and AFRINIC publish daily — about 45 MB in all — fetched over HTTPS from each registry only when you press \(rirFiles.fileCount == 0 ? "Download" : "Update"), and kept in Application Support. The download sends no address. They give the country each block's holder registered in, which is usually, but not always, where the addresses are used.")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
-                Text("Only a public address is ever looked up; private, local and reserved ones are never sent anywhere. The Lookup tab always shows what this Mac's own resolver says.")
+                Text("Only a public address is ever looked up; private, local and reserved ones are never sent anywhere. HTTP Client → Network Inspector → Endpoint always shows what this Mac's own resolver says.")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }

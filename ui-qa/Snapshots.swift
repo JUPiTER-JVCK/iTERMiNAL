@@ -1,0 +1,781 @@
+import AppKit
+import SwiftUI
+import XCTest
+@testable import iTERMiNAL
+
+/// QA only: hosts the real panes at exact sizes, draws them to PNG and writes
+/// the frames of their accessible elements. `mirror.sh` copies this into a
+/// scratch build; it is never part of the project.
+@MainActor
+final class Snapshots: XCTestCase {
+    private var out: URL!
+    private let store = WorkspaceStore.shared
+    private let settings = AppSettings.shared
+    private let site = "http://127.0.0.1:8799"
+
+    override func setUpWithError() throws {
+        let path = try XCTUnwrap(ProcessInfo.processInfo.environment["UIQA_OUT"], "set TEST_RUNNER_UIQA_OUT")
+        out = URL(fileURLWithPath: path, isDirectory: true)
+        try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
+        // What an assistive app sets: SwiftUI builds its tree only when asked.
+        NSApp.accessibilitySetValue(true, forAttribute: NSAccessibility.Attribute(rawValue: "AXEnhancedUserInterface"))
+        // Disposable profile: this build's preferences are its own.
+        settings.showSystemMetrics = false
+    }
+
+    func testCapture() throws {
+        for dark in [false, true] {
+            http(dark: dark)
+            inspector(dark: dark)
+            studio(dark: dark)
+            panels(dark: dark)
+            store.selectedTab?.customName = "Example shell with a long name"
+            shell(dark: dark)
+            detail(dark: dark)
+        }
+    }
+
+    /// Every theme pair over the surfaces with the most small coloured text.
+    func testThemes() throws {
+        let chosen = settings.appThemeID
+        defer { settings.appThemeID = chosen }
+        for theme in AppThemes.all {
+            settings.appThemeID = theme.id
+            for dark in [false, true] {
+                let draft = WorkbenchModel(text: "rm -rf build | grep -in 'a b' {{file}} > out.txt")
+                draft.section = .validate
+                shoot(CommandCenterView(workbench: draft), "theme-\(theme.id)", 480, 420, dark: dark)
+            }
+        }
+    }
+
+    /// Items 02, 05, 07 and 14: crossing every threshold, both ways, leaves the
+    /// request, the chosen tab and the saved preferences as they were.
+    func testResizeKeepsState() throws {
+        UserDefaults.standard.set("auto", forKey: "httpHistoryPlacement")
+        UserDefaults.standard.set(300.0, forKey: "cheatsheet.workbench.height")
+        defer { UserDefaults.standard.removeObject(forKey: "cheatsheet.workbench.height") }
+        let http = HTTPClientModel(id: UUID())
+        send(http, "/guides")
+        http.responseTab = .extract
+        http.urlText = site + "/unsent-draft"
+        let bench = WorkbenchModel(text: "ls -lth | head -3")
+        let saved = UserDefaults.standard.dictionaryRepresentation().filter {
+            $0.key.hasPrefix("http") || $0.key.hasPrefix("cheatsheet")
+        } as NSDictionary
+        func sweep<V: View>(_ view: V, _ widths: [Int], _ heights: [Int]) {
+            let host = NSHostingView(rootView: view.environmentObject(settings).environmentObject(store)
+                .environment(\.appThemeID, settings.appThemeID).frame(maxWidth: .infinity, maxHeight: .infinity))
+            host.sizingOptions = []
+            let window = NSWindow(contentRect: NSRect(x: -4000, y: -4000, width: widths[0], height: heights[0]),
+                                  styleMask: [.borderless], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.contentView = host
+            window.orderFrontRegardless()
+            settle(0.5)
+            for width in widths + widths.reversed() {
+                for height in heights {
+                    window.setContentSize(NSSize(width: width, height: height))
+                    settle(0.08)
+                    XCTAssertEqual(host.frame.size, NSSize(width: width, height: height), "the pane refused its size")
+                }
+            }
+            window.orderOut(nil)
+            window.contentView = nil
+        }
+        sweep(HTTPClientPaneView(model: http), [900, 720, 640, 601, 600, 560, 559, 520, 420, 360], [680, 301])
+        sweep(CommandCenterView(workbench: bench), [1112, 1111, 880, 879, 720, 719, 560, 531, 530, 360], [650, 328])
+        XCTAssertEqual(http.urlText, site + "/unsent-draft")
+        XCTAssertEqual(http.responseTab, .extract)
+        XCTAssertEqual(bench.draft.text, "ls -lth | head -3")
+        let now = UserDefaults.standard.dictionaryRepresentation().filter {
+            $0.key.hasPrefix("http") || $0.key.hasPrefix("cheatsheet")
+        } as NSDictionary
+        XCTAssertEqual(now, saved, "resizing wrote a preference")
+    }
+
+    /// Item 21 with real keys: Return runs the row the keyboard is on.
+    func testPaletteRunsTheMarkedRow() throws {
+        let window = KeyWindow(contentRect: NSRect(x: 40, y: 40, width: 560, height: 370),
+                               styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let host = NSHostingView(rootView: CommandPaletteView().environmentObject(settings).environmentObject(store))
+        window.contentView = host
+        NSApp.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
+        settle(0.8)
+        func text(_ view: NSView) -> NSTextField? {
+            (view as? NSTextField) ?? view.subviews.lazy.compactMap(text).first
+        }
+        // The window became key after the view asked for focus, which a sheet's does not.
+        window.makeFirstResponder(try XCTUnwrap(text(host), "no search field"))
+        let field = try XCTUnwrap(window.firstResponder as? NSTextView, "the search field has no focus")
+        field.insertText("split", replacementRange: NSRange(location: NSNotFound, length: 0))
+        settle(0.6)
+        let first = selectedRow(in: host)
+        key(125, "\u{F701}", in: window)
+        settle(0.4)
+        let second = selectedRow(in: host)
+        XCTAssertTrue(first?.contains("Split") == true, "first result: \(first ?? "none")")
+        XCTAssertNotNil(second)
+        XCTAssertNotEqual(first, second, "the arrow did not move the selection")
+        // Return runs the marked row. "Larger Text" style rows change a number
+        // and nothing else, so one of those is what is run.
+        field.selectAll(nil)
+        field.insertText("bigger text", replacementRange: NSRange(location: NSNotFound, length: 0))
+        settle(0.6)
+        XCTAssertTrue(selectedRow(in: host)?.contains("Bigger Text") == true, selectedRow(in: host) ?? "none")
+        let size = settings.terminalFontSize
+        key(36, "\r", in: window)
+        settle(0.5)
+        XCTAssertEqual(settings.terminalFontSize, size + 1, "Return did not run the marked row exactly once")
+        settings.terminalFontSize = size
+        window.orderOut(nil)
+        window.contentView = nil
+    }
+
+    private func selectedRow(in host: NSView) -> String? {
+        func find(_ any: Any, depth: Int) -> String? {
+            guard depth < 60, let node = any as? NSObject else { return nil }
+            let selected = (node as? NSAccessibilityElementProtocol & NSAccessibilityProtocol)?.isAccessibilitySelected()
+                ?? (node.responds(to: NSSelectorFromString("isAccessibilitySelected"))
+                    && node.value(forKey: "accessibilitySelected") as? Bool == true)
+            if selected, let label = value(node, "accessibilityLabel") as? String { return label }
+            return (value(node, "accessibilityChildren") as? [Any] ?? []).lazy.compactMap { find($0, depth: depth + 1) }.first
+        }
+        return find(host, depth: 0)
+    }
+
+    #if !UIQA_BASE
+    /// Item 08: Tab reaches the choices, the ring shows there, and the arrows
+    /// move the choice. Item 12: a failure on a short pane is brought forward.
+    func testKeyboardAndShortPane() throws {
+        // This build's own defaults: full keyboard navigation, for this process.
+        UserDefaults.standard.set(2, forKey: "AppleKeyboardUIMode")
+        defer { UserDefaults.standard.removeObject(forKey: "AppleKeyboardUIMode") }
+        let bench = WorkbenchModel(text: "ls -l")
+        bench.section = .explain
+        let window = KeyWindow(contentRect: NSRect(x: 40, y: 40, width: 560, height: 320),
+                               styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let host = NSHostingView(rootView: CommandCenterView(workbench: bench)
+            .environmentObject(settings).environmentObject(store)
+            .background(Theme.current(for: .light, themeID: settings.appThemeID).background))
+        window.contentView = host
+        NSApp.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
+        settle(0.8)
+        var moved = false
+        for _ in 0..<14 where !moved {
+            key(48, "\t", in: window)
+            let before = bench.section
+            key(124, "\u{F703}", in: window)
+            moved = bench.section != before
+        }
+        XCTAssertTrue(moved, "Tab and an arrow never changed the page")
+        capture(host, "focus-studio-560x320-light")
+        window.orderOut(nil)
+        window.contentView = nil
+
+        let http = HTTPClientModel(id: UUID())
+        http.urlText = "http://127.0.0.1:1/nothing"
+        let short = NSWindow(contentRect: NSRect(x: -4000, y: -4000, width: 420, height: 301),
+                             styleMask: [.borderless], backing: .buffered, defer: false)
+        short.isReleasedWhenClosed = false
+        let pane = NSHostingView(rootView: HTTPClientPaneView(model: http)
+            .environmentObject(settings).environmentObject(store)
+            .background(Theme.current(for: .light, themeID: settings.appThemeID).background))
+        pane.sizingOptions = []
+        short.contentView = pane
+        short.orderFrontRegardless()
+        settle(0.5)
+        http.send(settings: settings)
+        let deadline = Date().addingTimeInterval(8)
+        while http.lastError == nil && Date() < deadline { settle(0.1) }
+        XCTAssertNotNil(http.lastError)
+        settle(0.5)
+        capture(pane, "http-failed-420x301-light")
+        short.orderOut(nil)
+        short.contentView = nil
+    }
+
+    /// Item 02: opening a file in a wide pane leaves no drawer waiting. Item
+    /// 06: what a method hides and what is switched off count as unsent work.
+    func testUnsentWork() throws {
+        let http = HTTPClientModel(id: UUID())
+        send(http, "/guides")
+        XCTAssertFalse(http.holdsUnsentWork, "what was sent is not unsent")
+        http.method = .post
+        http.bodyText = "{}"
+        http.method = .get
+        XCTAssertTrue(http.holdsUnsentWork, "a body the method hides is still work")
+        http.bodyText = ""
+        XCTAssertFalse(http.holdsUnsentWork)
+        http.headerFields = [HTTPHeaderField(name: "X-Off", value: "1", isEnabled: false)]
+        XCTAssertTrue(http.holdsUnsentWork, "a row switched off is still work")
+    }
+
+    /// Item 25: choosing a file at the default width never moves the list.
+    func testFilesListHoldsStill() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("uiqa-still")
+        try? FileManager.default.removeItem(at: folder)
+        try FileManager.default.createDirectory(at: folder.appendingPathComponent("Folder"), withIntermediateDirectories: true)
+        try "text".write(to: folder.appendingPathComponent("file.txt"), atomically: true, encoding: .utf8)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let files = FileBrowserModel(path: folder.path)
+        files.showTree = true
+        files.showPreview = true
+        let host = NSHostingView(rootView: FilePaneView(model: files).environmentObject(settings).environmentObject(store))
+        host.sizingOptions = []
+        let window = NSWindow(contentRect: NSRect(x: -4000, y: -4000, width: 420, height: 320),
+                              styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        window.orderFrontRegardless()
+        settle(1)
+        func top() -> CGFloat? {
+            func table(_ view: NSView) -> NSTableView? { (view as? NSTableView) ?? view.subviews.lazy.compactMap(table).first }
+            return table(host).map { $0.convert($0.bounds, to: nil).maxY }
+        }
+        let rest = try XCTUnwrap(top(), "no list")
+        for name in ["file.txt", "Folder", "file.txt"] {
+            files.selection = files.items.first { $0.name == name }?.path
+            settle(0.5)
+            XCTAssertEqual(top(), rest, "choosing \(name) moved the list")
+        }
+        window.orderOut(nil)
+        window.contentView = nil
+    }
+    #endif
+
+    private func key(_ code: UInt16, _ characters: String, in window: NSWindow) {
+        for kind in [NSEvent.EventType.keyDown, .keyUp] {
+            NSApp.postEvent(NSEvent.keyEvent(
+                with: kind, location: .zero, modifierFlags: [124, 125].contains(code) ? [.function, .numericPad] : [],
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
+                characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code)!,
+                atStart: false)
+        }
+        pump(0.25)
+    }
+
+    private func capture(_ host: NSView, _ name: String) {
+        guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(host.bounds.width) * 2,
+                                         pixelsHigh: Int(host.bounds.height) * 2, bitsPerSample: 8, samplesPerPixel: 4,
+                                         hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
+                                         bytesPerRow: 0, bitsPerPixel: 0) else { return }
+        rep.size = host.bounds.size
+        host.cacheDisplay(in: host.bounds, to: rep)
+        try? rep.representation(using: .png, properties: [:])?.write(to: out.appendingPathComponent("\(name).png"))
+    }
+
+    /// Item 06 with real events: clicking, arrowing, Return, double-click and
+    /// filtering send nothing; Fetch again sends one GET.
+    func testRequestIntent() throws {
+        func hits() -> Int {
+            Int((try? String(contentsOf: URL(string: site + "/count")!, encoding: .utf8)) ?? "") ?? -1
+        }
+        UserDefaults.standard.set(false, forKey: "httpCacheSendCookies")
+        BrowserVisitLog.shared.clear()
+        for name in ["beta", "alpha"] {
+            BrowserVisitLog.shared.record(url: URL(string: site + "/intent-\(name)")!, title: "Visit \(name)",
+                                          statusCode: 200, userAgent: nil)
+        }
+        let folder = try XCTUnwrap(HTTPCollections.shared.collections.first).folder
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try "### Saved one\nGET \(site)/intent-saved\n".write(
+            to: folder.appendingPathComponent("intent.http"), atomically: true, encoding: .utf8)
+        HTTPCollections.shared.reload()
+        let id = UUID()
+        HTTPHistoryStore.append(HTTPHistoryEntry(
+            id: UUID(), sentAt: Date(), method: "GET", url: site + "/intent-history", headers: [], body: nil,
+            statusCode: 200, errorDescription: nil, pinned: false), scope: id)
+        defer {
+            BrowserVisitLog.shared.clear()
+            try? FileManager.default.removeItem(at: folder.appendingPathComponent("intent.http"))
+            HTTPHistoryStore.clear(scope: id)
+        }
+
+        for (content, row) in [("cache", "Visit alpha"), ("history", "intent-history"), ("collections", "Saved one")] {
+            UserDefaults.standard.set(content, forKey: "httpSidebarContent")
+            let model = HTTPClientModel(id: id)
+            model.urlText = ""
+            let window = KeyWindow(contentRect: NSRect(x: 40, y: 40, width: 300, height: 420),
+                                   styleMask: [.borderless], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            let host = NSHostingView(rootView: HTTPSidebarView(model: model)
+                .environmentObject(settings).environmentObject(store))
+            window.contentView = host
+            NSApp.setActivationPolicy(.regular)
+            NSApp.activate(ignoringOtherApps: true)
+            window.makeKeyAndOrderFront(nil)
+            settle(0.8)
+            let at = try XCTUnwrap(centre(of: row, in: host, window: window), "\(content): no row \(row)")
+            // The first click on a new window only gives it the keyboard.
+            click(at, in: window, count: 1)
+            click(at, in: window, count: 1)
+            let before = hits()
+            for key in [125, 126, 36] as [UInt16] where content == "cache" { type(key, in: window) }
+            if content != "cache" { XCTAssertEqual(model.urlText, "", "\(content): selecting replaced the draft") }
+            settle(0.5)
+            XCTAssertEqual(hits(), before, "\(content): selecting, arrowing or Return sent a request")
+            if content == "cache" {
+                click(at, in: window, count: 1, then: 0.05)
+                click(at, in: window, count: 2)
+                settle(0.5)
+                XCTAssertEqual(hits(), before, "cache: a double-click sent a request")
+                click(at, in: window, count: 1)
+                press("Fetch again", in: host)
+                let deadline = Date().addingTimeInterval(8)
+                while hits() == before && Date() < deadline { settle(0.2) }
+                XCTAssertEqual(hits(), before + 1, "cache: Fetch again sends exactly one GET")
+                XCTAssertTrue(model.urlText.hasSuffix("/intent-alpha"), "cache: \(model.urlText)")
+            } else {
+                type(36, in: window)
+                XCTAssertTrue(model.urlText.contains("/intent-"), "\(content): Return did not load")
+                model.urlText = ""
+                click(at, in: window, count: 1, then: 0.05)
+                click(at, in: window, count: 2)
+                XCTAssertTrue(model.urlText.contains("/intent-"), "\(content): double-click did not load")
+                XCTAssertEqual(hits(), before, "\(content): loading a draft sent a request")
+            }
+            window.orderOut(nil)
+            window.contentView = nil
+        }
+    }
+
+    private final class KeyWindow: NSWindow {
+        // A test host is not let become the active app, and views ask.
+        override var canBecomeKey: Bool { true }
+        override var isKeyWindow: Bool { true }
+        override var isMainWindow: Bool { true }
+    }
+
+    private func centre(of label: String, in host: NSView, window: NSWindow) -> NSPoint? {
+        func find(_ any: Any, depth: Int) -> NSRect? {
+            guard depth < 60, let node = any as? NSObject else { return nil }
+            let text = [value(node, "accessibilityLabel"), value(node, "accessibilityValue")]
+                .compactMap { $0 as? String }.joined(separator: " ")
+            let frame = screenFrame(node)
+            if text.contains(label), frame.height > 0, frame.height < 80 { return frame }
+            for child in value(node, "accessibilityChildren") as? [Any] ?? [] {
+                if let found = find(child, depth: depth + 1) { return found }
+            }
+            return nil
+        }
+        // A List's rows are a table's, which the walk above does not reach.
+        func table(_ view: NSView) -> NSTableView? {
+            (view as? NSTableView) ?? view.subviews.lazy.compactMap(table).first
+        }
+        if let list = table(host) {
+            guard list.numberOfRows > 0 else { return nil }
+            let row = list.rect(ofRow: 0)
+            return list.convert(NSPoint(x: row.midX, y: row.midY), to: nil)
+        }
+        return find(host, depth: 0).map { window.convertPoint(fromScreen: NSPoint(x: $0.midX, y: $0.midY)) }
+    }
+
+    private func click(_ point: NSPoint, in window: NSWindow, count: Int, then pause: Double = 0.7) {
+        func event(_ type: NSEvent.EventType) -> NSEvent {
+            NSEvent.mouseEvent(with: type, location: point, modifierFlags: [],
+                               timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                               context: nil, eventNumber: 0, clickCount: count, pressure: 1)!
+        }
+        // Through the app's own queue, which is what gesture recognisers watch.
+        NSApp.postEvent(event(.leftMouseDown), atStart: false)
+        NSApp.postEvent(event(.leftMouseUp), atStart: false)
+        pump(pause)
+    }
+
+    private func pump(_ seconds: Double) {
+        let end = Date().addingTimeInterval(seconds)
+        repeat {
+            if let next = NSApp.nextEvent(matching: .any, until: Date().addingTimeInterval(0.02),
+                                          inMode: .default, dequeue: true) {
+                NSApp.sendEvent(next)
+            }
+        } while Date() < end
+    }
+
+    private func type(_ code: UInt16, in window: NSWindow) {
+        let characters = [125: "\u{F701}", 126: "\u{F700}", 36: "\r"][Int(code)] ?? ""
+        for kind in [NSEvent.EventType.keyDown, .keyUp] {
+            window.sendEvent(NSEvent.keyEvent(
+                with: kind, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: window.windowNumber, context: nil, characters: characters,
+                charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code)!)
+        }
+        settle(0.3)
+    }
+
+    // MARK: Scenes
+
+    private func http(dark: Bool) {
+        UserDefaults.standard.set("auto", forKey: "httpHistoryPlacement")
+        UserDefaults.standard.set("history", forKey: "httpSidebarContent")
+        let id = UUID()
+        seedHistory(id)
+        let model = HTTPClientModel(id: id)
+        for path in ["/api", "/files", "/guides"] { send(model, path) }
+        model.responseTab = .extract
+        let view = HTTPClientPaneView(model: model)
+        for width in [360, 420, 480, 520, 559, 560, 600, 601, 640, 720, 900] {
+            shoot(view, "http-extract", width, 680, dark: dark)
+        }
+        for height in [301, 340] {
+            for width in [420, 560] { shoot(view, "http-extract", width, height, dark: dark) }
+        }
+        model.responseTab = .body
+        send(model, "/redirect")
+        for width in [360, 560] { shoot(view, "http-redirect", width, 680, dark: dark) }
+        send(model, "/json")
+        for width in [360, 420, 520] { shoot(view, "http-json", width, 680, dark: dark) }
+    }
+
+    /// Rows that used to read alike: one path on two hosts, a long path, a
+    /// pinned entry and a failure. Invented addresses, never sent.
+    private func seedHistory(_ scope: UUID) {
+        let rows: [(String, String, Int?, Bool)] = [
+            ("GET", "http://docs.example.test/guides", 200, false),
+            ("GET", "http://other.example.test/guides", 404, false),
+            ("DELETE", "http://api.example.test/v2/projects/alpha/members/settings?token=secret-value", 500, true),
+            ("POST", "http://api.example.test:8080/v2/sessions", nil, false),
+        ]
+        for (index, row) in rows.enumerated() {
+            HTTPHistoryStore.append(HTTPHistoryEntry(
+                id: UUID(), sentAt: Date().addingTimeInterval(-Double(3600 * (index + 1))), method: row.0,
+                url: row.1, headers: [], body: nil, statusCode: row.2,
+                errorDescription: row.2 == nil ? "Could not connect to the server." : nil,
+                pinned: row.3), scope: scope)
+        }
+    }
+
+    private func inspector(dark: Bool) {
+        let model = HTTPClientModel(id: UUID())
+        model.mode = .lookup
+        let view = HTTPClientPaneView(model: model)
+        for width in [360, 420, 560] {
+            shoot(view, "inspector-thismac", width, 420, dark: dark, press: "This Mac", pressedAt: 560)
+            shoot(view, "inspector-endpoint", width, 350, dark: dark)
+            shoot(view, "inspector-endpoint", width, 680, dark: dark)
+        }
+        settings.uiFontDesign = .monospaced
+        for width in [360, 420, 560] { shoot(view, "inspector-mono", width, 350, dark: dark) }
+        settings.uiFontDesign = .system
+    }
+
+    private func studio(dark: Bool) {
+        let workbench = WorkbenchModel(text: "ls -lth | head -3")
+        let view = CommandCenterView(workbench: workbench)
+        for (width, height) in [(360, 650), (530, 480), (531, 480), (560, 328), (560, 480), (560, 650), (639, 650), (640, 650), (719, 650), (720, 650), (879, 650), (880, 650), (1111, 650), (1112, 650)] {
+            shoot(view, "studio", width, height, dark: dark)
+        }
+        // One column: the program's page, reached from the list.
+        shoot(view, "studio-reading", 360, 650, dark: dark, press: "afconvert")
+        // A tall saved height must show as what fits and stay saved.
+        UserDefaults.standard.set(620.0, forKey: "cheatsheet.workbench.height")
+        for height in [480, 650] { shoot(view, "studio-saved620", 560, height, dark: dark) }
+        XCTAssertEqual(UserDefaults.standard.double(forKey: "cheatsheet.workbench.height"), 620,
+                       "a short layout wrote over the saved height")
+        UserDefaults.standard.removeObject(forKey: "cheatsheet.workbench.height")
+        for (name, text) in [("two-reads", "ls -lth | head -3"),
+                             ("mixed", "rm -rf build | frobnicate --all"),
+                             ("empty", "")] {
+            let draft = WorkbenchModel(text: text)
+            draft.section = .validate
+            shoot(CommandCenterView(workbench: draft), "validate-\(name)", 560, 650, dark: dark)
+        }
+    }
+
+    private func panels(dark: Bool) {
+        for width in [360, 420] { shoot(ByteToolsPaneView(model: ByteToolsModel()), "bytes", width, 600, dark: dark) }
+        for width in [340, 420, 640] {
+            shoot(SkillsView(), "skills", width, 420, dark: dark)
+            shoot(TaskManagerView(), "tasks", width, 320, dark: dark)
+        }
+        for (width, height) in [(420, 420), (300, 150)] {
+            shoot(DataPanelView(model: DataPanelModel()), "data", width, height, dark: dark)
+            shoot(BytesViewerPaneView(model: BytesViewerModel()), "hex", width, height, dark: dark)
+        }
+        shoot(SiteExplorerView(explorer: SiteExplorerModel()), "explore", 360, 420, dark: dark)
+    }
+
+    private func send(_ model: HTTPClientModel, _ path: String) {
+        model.method = .get
+        model.urlText = site + path
+        model.send(settings: settings)
+        let deadline = Date().addingTimeInterval(15)
+        while model.isSending && Date() < deadline { settle(0.1) }
+        XCTAssertNil(model.lastError, "fixture request failed: is ui-qa/fixture.py running?")
+    }
+
+    // MARK: The shell
+
+    private static let strip: [SidePanel] = [.notes, .commandCenter, .http, .byteTools, .data]
+
+    private func openStrip() {
+        Self.strip.forEach { store.openPanel($0) }
+        store.openPanelExpanded(.notes)
+        store.toggleRightPanelExpanded()
+    }
+
+    private func closeAllPanels() {
+        SidePanel.allCases.filter { store.openPanels.contains($0) }.forEach { store.closePanel($0) }
+        store.closeRightRegion()
+    }
+
+    private func notesModel() -> NotesModel {
+        let model = NotesModel()
+        model.notes.forEach { model.delete($0.id) }
+        for title in ["Release checklist for the narrow panel work",
+                      "A second note with a long title of its own", "Short"] {
+            model.setText(title, for: model.newNote())
+        }
+        return model
+    }
+
+    private func shell(dark: Bool) {
+        openStrip()
+        for width in [300, 420, 640] { shoot(DockRegionView(), "dock-strip", width, 420, dark: dark) }
+        shoot(SidebarRail(), "rail", 56, 620, dark: dark)
+        store.closeRightRegion()
+        shoot(SidebarRail(), "rail-hidden", 56, 620, dark: dark)
+        closeAllPanels()
+        shoot(SidebarView(), "sidebar", 260, 560, dark: dark)
+        shoot(NotesPaneView(model: notesModel()), "notes", 420, 320, dark: dark)
+        shoot(CommandPaletteView(), "palette", 560, 370, dark: dark)
+
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("uiqa-bytes.bin")
+        try? Data((0..<4096).map { UInt8($0 % 251) }).write(to: file)
+        let bytes = BytesViewerModel()
+        bytes.open(url: file)
+        settle(0.5)
+        for width in [420, 640] { shoot(BytesViewerPaneView(model: bytes), "hexfile", width, 360, dark: dark) }
+    }
+
+    /// Files, the status strip and the composer's send button. Values are invented.
+    private func detail(dark: Bool) {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("uiqa-files")
+        try? FileManager.default.removeItem(at: folder)
+        try? FileManager.default.createDirectory(at: folder.appendingPathComponent("Sources"), withIntermediateDirectories: true)
+        for name in ["README.md", "package.json", "quarterly-report-final-v1.txt", "quarterly-report-final-v2.txt",
+                     "プロジェクトの概要と今後の予定について.txt"] {
+            try? Data("# Example\n\nA short file.\n".utf8).write(to: folder.appendingPathComponent(name))
+        }
+        let files = FileBrowserModel(path: folder.path)
+        settle(0.6)
+        for width in [340, 420] { shoot(FilePaneView(model: files), "files-list", width, 320, dark: dark) }
+        files.selection = files.items.first { $0.name == "README.md" }?.path
+        settle(0.6)
+        for width in [360, 420, 421, 640] { shoot(FilePaneView(model: files), "files-selected", width, 320, dark: dark) }
+        #if !UIQA_BASE
+        shoot(FilePaneView(model: files), "files-preview", 360, 320, dark: dark, press: "Show Preview")
+        #endif
+
+        #if !UIQA_BASE
+        let remote = StatusFacts(remote: true, identity: "deploy@build-runner-07.staging.example.internal", uid: nil,
+                                 directory: "/srv/releases/current/application", branch: nil,
+                                 exit: "Exit 127", duration: "1m 12s", failed: true)
+        let root = StatusFacts(remote: false, identity: "someone@Example Mac", uid: 0, directory: "~/Projects/example",
+                               branch: "feature/a-long-branch-name-for-the-narrow-strip", exit: "Exit 0", duration: "0.4s",
+                               failed: false)
+        let figures = AnyView(Text("CPU 12%   RAM 8 GB   NET 1 KB/s").font(.system(size: 11)))
+        for width in [200, 360, 560, 1000] {
+            shoot(StatusStrip(facts: remote, trailing: figures).padding(.horizontal, 14), "status-remote", width, 28, dark: dark)
+            shoot(StatusStrip(facts: root, trailing: figures).padding(.horizontal, 14), "status-root", width, 28, dark: dark)
+        }
+        shoot(SendPress(), "composer-press", 360, 120, dark: dark)
+        #endif
+    }
+
+    #if !UIQA_BASE
+
+    /// Item 30: the send button at rest, then held at the old scale and the new.
+    private struct SendPress: View {
+        var body: some View {
+            let accent = AppSettings.shared.resolvedAccentHex
+            HStack(spacing: 40) {
+                ForEach([(false, 1.0), (true, 0.92), (true, 0.97)], id: \.1) { pressed, scale in
+                    PressScaleButtonStyle.PressedFace(pressed: pressed, scale: scale, accent: accent) {
+                        Image(systemName: "arrow.up").font(.system(size: 12, weight: .bold))
+                            .foregroundStyle(Color(hex: PanelInk.ink(on: accent)))
+                            .frame(width: 26, height: 26)
+                            .background(Circle().fill(AppSettings.shared.accentColor))
+                    }
+                    .border(Color.gray.opacity(0.5), width: 0.5)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    #endif
+
+    #if !UIQA_BASE
+    /// Items 16 and 17: a tab closes without being selected first, hiding the
+    /// region keeps its panels, and closing one removes exactly that one.
+    func testTabsAndPanels() throws {
+        let notes = notesModel()
+        let kept = try XCTUnwrap(notes.openIDs.last)
+        notes.selectedID = kept
+        let background = try XCTUnwrap(notes.openIDs.dropFirst().first)
+        let open = notes.openIDs.count
+        let title = try XCTUnwrap(notes.note(background)).title
+        pressing("Close \(title)", in: NotesPaneView(model: notes), width: 640, height: 320)
+        XCTAssertEqual(notes.openIDs.count, open - 1, "one tab closed")
+        XCTAssertFalse(notes.openIDs.contains(background), "and it was the one asked for")
+        XCTAssertEqual(notes.selectedID, kept, "the current tab stayed current")
+
+        closeAllPanels()
+        openStrip()
+        let set = store.openPanels
+        pressing("Hide panels", in: DockRegionView(), width: 640, height: 420)
+        XCTAssertFalse(store.rightRegionOpen)
+        XCTAssertEqual(store.openPanels, set, "hiding keeps the panels")
+        store.toggleRightRegion()
+        pressing("Close \(SidePanel.data.title)", in: DockRegionView(), width: 640, height: 420)
+        XCTAssertEqual(store.openPanels, set.subtracting([.data]), "closing removes that one only")
+        XCTAssertEqual(store.visiblePanel, .notes, "and leaves the one in front")
+        closeAllPanels()
+    }
+
+    #endif
+
+    private func pressing<V: View>(_ label: String, in view: V, width: Int, height: Int) {
+        let size = NSSize(width: width, height: height)
+        let host = NSHostingView(rootView: AnyView(view
+            .environmentObject(settings)
+            .environmentObject(store)
+            .environment(\.appThemeID, settings.appThemeID)
+            .frame(width: size.width, height: size.height)))
+        let window = NSWindow(contentRect: NSRect(origin: NSPoint(x: -4000, y: -4000), size: size),
+                              styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        window.orderFrontRegardless()
+        settle(0.8)
+        press(label, in: host)
+        settle(0.8)
+        window.orderOut(nil)
+        window.contentView = nil
+    }
+
+    // MARK: Drawing
+
+    private func settle(_ seconds: Double) {
+        RunLoop.main.run(until: Date().addingTimeInterval(seconds))
+    }
+
+    private func shoot<V: View>(_ view: V, _ surface: String, _ width: Int, _ height: Int,
+                                dark: Bool, press: String? = nil, pressedAt: Int? = nil) {
+        let size = NSSize(width: width, height: height)
+        let root = view
+            .environmentObject(settings)
+            .environmentObject(store)
+            .environment(\.appThemeID, settings.appThemeID)
+            .fontDesign(settings.uiFontDesign.design)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Theme.current(for: dark ? .dark : .light, themeID: settings.appThemeID).background)
+        let host = NSHostingView(rootView: AnyView(root))
+        host.sizingOptions = []
+        let window = NSWindow(contentRect: NSRect(origin: NSPoint(x: -4000, y: -4000), size: size),
+                              styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+        window.backgroundColor = dark ? .black : .white
+        window.contentView = host
+        window.orderFrontRegardless()
+        // A choice that is a menu at this width is made while it is still a
+        // strip, then the panel is narrowed, which the selection has to survive.
+        if let pressedAt { window.setContentSize(NSSize(width: pressedAt, height: height)) }
+        settle(0.6)
+        if let press { self.press(press, in: host); settle(0.6) }
+        if pressedAt != nil {
+            window.setContentSize(size)
+            settle(0.6)
+        }
+        let name = "\(surface)-\(width)x\(height)-\(dark ? "dark" : "light")"
+        if let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: width * 2, pixelsHigh: height * 2,
+                                      bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                                      colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) {
+            rep.size = size
+            host.cacheDisplay(in: host.bounds, to: rep)
+            try? rep.representation(using: .png, properties: [:])?
+                .write(to: out.appendingPathComponent("\(name).png"))
+        }
+        var lines: [String] = []
+        walk(host, window: window, size: size, into: &lines, depth: 0)
+        try? lines.joined(separator: "\n").write(to: out.appendingPathComponent("\(name).frames.txt"),
+                                                 atomically: true, encoding: .utf8)
+        window.orderOut(nil)
+        window.contentView = nil
+    }
+
+    /// SwiftUI's accessibility nodes answer these without declaring the
+    /// protocol, so they are asked rather than cast.
+    private func value(_ object: NSObject, _ name: String) -> Any? {
+        let selector = NSSelectorFromString(name)
+        guard object.responds(to: selector) else { return nil }
+        return object.perform(selector)?.takeUnretainedValue()
+    }
+
+    private func screenFrame(_ object: NSObject) -> NSRect {
+        (object as? NSAccessibilityElementProtocol)?.accessibilityFrame()
+            ?? (object.responds(to: NSSelectorFromString("accessibilityFrame"))
+                ? (object.value(forKey: "accessibilityFrame") as? NSValue)?.rectValue : nil) ?? .zero
+    }
+
+    /// Frames in pane points from the top left. OUT marks an element that
+    /// crosses the pane's edge (scroll content does this on purpose).
+    private func walk(_ element: Any, window: NSWindow, size: NSSize, into lines: inout [String], depth: Int,
+                      visible: NSRect? = nil) {
+        guard depth < 60, let node = element as? NSObject else { return }
+        let role = value(node, "accessibilityRole") as? String ?? "?"
+        // The page zones of a native scroll bar are buttons of the system's.
+        if role == NSAccessibility.Role.scrollBar.rawValue { return }
+        var label = [value(node, "accessibilityLabel"), value(node, "accessibilityTitle"), value(node, "accessibilityValue")]
+            .compactMap { $0 as? String }.first { !$0.isEmpty } ?? ""
+        // A button nobody named is a finding of its own.
+        if label.isEmpty, role == NSAccessibility.Role.button.rawValue { label = "(unnamed)" }
+        let screen = screenFrame(node)
+        if !label.isEmpty && screen.width > 0 {
+            let x = screen.minX - window.frame.minX
+            let y = window.frame.maxY - screen.maxY
+            let out = x < -1 || y < -1 || x + screen.width > size.width + 1 || y + screen.height > size.height + 1
+            lines.append(String(format: "%@\t%@\t%.1f,%.1f %.1fx%.1f\t%@", role,
+                                String(label.prefix(60)).replacingOccurrences(of: "\n", with: " "),
+                                x, y, screen.width, screen.height,
+                                [out ? "OUT" : "", visible == nil ? "" : "SCROLL",
+                                 visible.map { $0.insetBy(dx: -1, dy: -1).contains(screen) } ?? true ? "" : "CLIPPED"].filter { !$0.isEmpty }.joined(separator: ",")))
+        }
+        for child in value(node, "accessibilityChildren") as? [Any] ?? [] {
+            walk(child, window: window, size: size, into: &lines, depth: depth + 1,
+                 visible: role == NSAccessibility.Role.scrollArea.rawValue ? visible.map { $0.intersection(screen) } ?? screen : visible)
+        }
+    }
+
+    private func press(_ label: String, in host: NSView) {
+        // The system's segmented control, before the shared choice control.
+        func segmented(_ view: NSView) -> Bool {
+            if let control = view as? NSSegmentedControl {
+                for index in 0..<control.segmentCount where control.label(forSegment: index) == label {
+                    control.selectedSegment = index
+                    control.sendAction(control.action, to: control.target)
+                    return true
+                }
+            }
+            return view.subviews.contains(where: segmented)
+        }
+        if segmented(host) { return }
+        func element(_ any: Any, depth: Int) -> Bool {
+            guard depth < 60, let node = any as? NSObject else { return false }
+            if value(node, "accessibilityRole") as? String == NSAccessibility.Role.button.rawValue,
+               value(node, "accessibilityLabel") as? String == label {
+                let selector = NSSelectorFromString("accessibilityPerformPress")
+                if node.responds(to: selector) { _ = node.perform(selector); return true }
+            }
+            return (value(node, "accessibilityChildren") as? [Any] ?? []).contains { element($0, depth: depth + 1) }
+        }
+        XCTAssertTrue(element(host, depth: 0), "nothing to press called \(label)")
+    }
+}

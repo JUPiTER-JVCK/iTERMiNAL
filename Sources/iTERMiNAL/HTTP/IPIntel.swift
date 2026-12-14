@@ -47,7 +47,7 @@ enum GeoProvider: String, CaseIterable, Identifiable {
         case .teamCymru:
             return "Asks Team Cymru's IP-to-ASN DNS service for the ASN, network, and country code. The address is sent in a DNS query through this Mac's resolver."
         case .disabled:
-            return "No address is sent anywhere. The Lookup tab shows only what this Mac's own resolver says."
+            return "No address is sent anywhere. HTTP Client → Network Inspector → Endpoint shows only what this Mac's own resolver says."
         }
     }
 

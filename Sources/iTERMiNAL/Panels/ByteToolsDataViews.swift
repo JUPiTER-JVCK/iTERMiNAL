@@ -359,7 +359,7 @@ struct HashesToolView: View {
             if let caution = algorithm.caution, algorithm.isCryptographic {
                 Text(caution)
                     .font(.system(size: 10))
-                    .foregroundStyle(Color.orange)
+                    .foregroundStyle(Color.ink(.caution))
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -592,7 +592,7 @@ struct JWTToolView: View {
             if let note = claim.note {
                 Text(note)
                     .font(.system(size: 10))
-                    .foregroundStyle(note.hasPrefix("expired") || note.hasPrefix("not yet") ? Color.orange : ui.secondary)
+                    .foregroundStyle(note.hasPrefix("expired") || note.hasPrefix("not yet") ? Color.ink(.caution) : ui.secondary)
                     .padding(.leading, 64)
             }
         }

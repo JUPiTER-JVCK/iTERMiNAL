@@ -408,7 +408,80 @@ extension CommandDraft {
 
     /// What to say when the check found nothing. With a part left unread it cannot say more.
     var nothingFoundWords: String {
-        uncheckedParts.isEmpty ? "The command checks out" : "Nothing found in what was checked"
+        guard hasCommand else { return "Not checked" }
+        return structureOutcome == .noIssues && compatibilityOutcome == .noIssues ? "No issues found" : "Partially checked"
+    }
+
+    /// A comment or a lone operator is text, but there is no command in it.
+    private var hasCommand: Bool { stages.contains { $0.executable != nil } }
+    private static let noCommand = CheckOutcome.notChecked("There is no command to check yet.")
+
+    /// Whether a step was read in full: its program is known and nothing in it
+    /// runs something else first.
+    func readsWhole(step: Int) -> Bool {
+        stages.indices.contains(step) && stages[step].isKnown && !stages[step].runsInnerCommand
+    }
+
+    /// How far a list of checks got, which is what "found nothing" is worth.
+    enum CheckOutcome: Equatable {
+        case noIssues
+        case partial(String)
+        case notChecked(String)
+    }
+
+    /// Quotes and operators are read for any line; flags and values only for a
+    /// program in the table.
+    var structureOutcome: CheckOutcome {
+        !hasCommand ? Self.noCommand : uncheckedParts.isEmpty ? .noIssues
+            : .partial("Flags and values were not checked for \(uncheckedParts.joined(separator: ", ")).")
+    }
+
+    /// Which flags go together is known only from the table, so with no
+    /// program in it nothing was compared at all.
+    var compatibilityOutcome: CheckOutcome {
+        guard hasCommand else { return Self.noCommand }
+        if uncheckedParts.isEmpty {
+            let strange = stages.flatMap(\.unrecognized)
+            return strange.isEmpty ? .noIssues
+                : .partial("\(strange.joined(separator: ", ")) is not in the table, so it was not compared.")
+        }
+        let parts = uncheckedParts.joined(separator: ", ")
+        return stages.contains(where: \.isKnown) ? .partial("Flags were not compared for \(parts).")
+            : .notChecked("Nothing is known about the flags of \(parts).")
+    }
+
+    /// The effect findings as the risk banner lists them. A harmless finding
+    /// every step shares is said once, when every step was read in full; otherwise each says which step it is.
+    /// Nothing that changes, deletes or reaches the network is ever merged.
+    static func findingLines(_ findings: [CommandExplainer.EffectFinding],
+                             steps: [(range: Range<Int>, name: String, whole: Bool)]) -> [String] {
+        func step(_ finding: CommandExplainer.EffectFinding) -> Int? {
+            steps.firstIndex { $0.range.contains(finding.range.lowerBound) }
+        }
+        var lines: [String] = []
+        func add(_ line: String) { if !lines.contains(line) { lines.append(line) } }
+        for finding in findings {
+            let effect = finding.effect.rawValue
+            if steps.count < 2 {
+                add("\(effect) · \(finding.reason)")
+                continue
+            }
+            if finding.effect == .readOnly || finding.effect == .informational, steps.allSatisfy(\.whole) {
+                let covered = Set(findings.filter { $0.effect == finding.effect && $0.reason == finding.reason }
+                    .compactMap(step))
+                if covered.count == steps.count {
+                    let all = steps.count == 2 ? "Both steps" : "All \(steps.count) steps"
+                    add(finding.effect == .readOnly ? "\(all) only read data" : "\(all) · \(finding.reason)")
+                    continue
+                }
+            }
+            if let at = step(finding) {
+                add("Step \(at + 1) · \(steps[at].name) — \(effect): \(finding.reason)")
+            } else {
+                add("\(effect) · \(finding.reason)")
+            }
+        }
+        return lines
     }
 }
 

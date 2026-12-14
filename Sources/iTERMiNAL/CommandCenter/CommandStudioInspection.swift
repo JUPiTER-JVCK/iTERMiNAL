@@ -155,11 +155,10 @@ struct StudioComparison: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Target comparison").font(.headline).accessibilityAddTraits(.isHeader)
-            Picker("Linux target", selection: $linux) {
-                Text("GNU / Debian").tag(StudioTarget.gnu)
-                Text("BusyBox").tag(StudioTarget.busyBox)
-            }
-            .pickerStyle(.segmented)
+            PanelChoice(title: "Linux target",
+                        options: [PanelChoiceOption(value: StudioTarget.gnu, label: "GNU / Debian"),
+                                  PanelChoiceOption(value: StudioTarget.busyBox, label: "BusyBox")],
+                        selection: $linux)
             ForEach(stages, id: \.index) { stage in
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Step \(stage.index + 1) · \(stage.command ?? "Unresolved command")")

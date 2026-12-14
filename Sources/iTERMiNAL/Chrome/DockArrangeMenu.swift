@@ -14,27 +14,16 @@ struct DockArrangeMenuButton: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.appThemeID) private var appThemeID
     @State private var isOpen = false
-    @State private var hovering = false
 
     var body: some View {
-        let theme = Theme.current(for: colorScheme, themeID: appThemeID)
         Button {
             isOpen.toggle()
         } label: {
             Image(systemName: "ellipsis")
                 .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(theme.textSecondary)
-                .frame(width: 22, height: 22)
-                .background(
-                    RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        .fill(isOpen ? theme.surface : theme.surface.opacity(hovering ? 0.6 : 0))
-                )
-                .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .animation(Motion.hover, value: hovering)
-        .animation(Motion.hover, value: isOpen)
-        .onHover { hovering = $0 }
+        .buttonStyle(PanelIconStyle(isActive: isOpen))
+        .focusEffectDisabled()
         .help("Move and arrange")
         .accessibilityLabel("Move and arrange \(panel.title)")
         .popover(isPresented: $isOpen, arrowEdge: .bottom) {

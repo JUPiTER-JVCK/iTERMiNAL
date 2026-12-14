@@ -121,14 +121,14 @@ struct StudioOptions: View {
                         if field.risk > .normal {
                             Text(field.risk == .destructive ? "Destructive" : "Careful")
                                 .font(.system(size: 10, weight: .semibold))
-                                .foregroundStyle(field.risk == .destructive ? Color.red : Color.orange)
+                                .foregroundStyle(field.risk == .destructive ? Color.ink(.danger) : Color.ink(.caution))
                         }
                     }
                 }
                 .toggleStyle(StudioCheckboxStyle(theme: theme))
                 .disabled(field.disabledReason != nil)
                 if let reason = field.disabledReason {
-                    Text(reason).font(.system(size: 10)).foregroundStyle(Color.orange).padding(.leading, 20)
+                    Text(reason).font(.system(size: 10)).foregroundStyle(Color.ink(.caution)).padding(.leading, 20)
                 }
             }
             if field.isOn, field.kind != nil {
@@ -170,7 +170,7 @@ struct StudioValue: View {
                     : "The program receives this exactly as written.")
             }
             if let problem = field.problem {
-                Text(problem).font(.system(size: 11)).foregroundStyle(Color.red)
+                Text(problem).font(.system(size: 11)).foregroundStyle(Color.ink(.danger))
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -236,10 +236,9 @@ struct StudioValue: View {
     private func choice(_ choices: [ValueKind.Choice]) -> some View {
         let picked = Binding(get: { value }, set: { model.set(field, to: $0, expand: false) })
         if choices.count <= 4 {
-            StudioSegments(title: field.label,
-                           options: choices.map { (value: $0.value, label: $0.label) },
-                           selection: picked,
-                           theme: theme)
+            PanelChoice(title: field.label,
+                        options: choices.map { PanelChoiceOption(value: $0.value, label: $0.label) },
+                        selection: picked)
         } else {
             Menu {
                 ForEach(choices, id: \.value) { c in

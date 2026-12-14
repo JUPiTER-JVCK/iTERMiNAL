@@ -225,10 +225,10 @@ struct BrowserNetworkSheet: View {
     private static func statusColor(_ entry: NetworkEntry) -> Color {
         guard let status = entry.status else { return .secondary }
         switch status {
-        case 200..<300: return .green
-        case 300..<400: return .blue
-        case 400..<500: return .orange
-        default: return .red
+        case 200..<300: return .ink(.good)
+        case 300..<400: return .ink(.redirect)
+        case 400..<500: return .ink(.caution)
+        default: return .ink(.danger)
         }
     }
 }

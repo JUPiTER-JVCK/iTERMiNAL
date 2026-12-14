@@ -80,7 +80,7 @@ struct CommandTokenLine: View {
     }
 
     private func tint(_ token: CommandDraft.Token) -> Color {
-        guard let row = token.row else { return Color(nsColor: .systemBlue) }
+        guard let row = token.row else { return .ink(.redirect) }
         let quoted = row.text.hasPrefix("'") || row.text.hasPrefix("\"")
         return WorkbenchDock.color(row.kind, placeholder: row.placeholder != nil, quoted: quoted)
     }
@@ -140,7 +140,7 @@ private struct TokenInspector: View {
         if let field {
             if field.risk > .normal {
                 say(field.risk == .destructive ? "Using it is destructive." : "Use it with care.",
-                    field.risk == .destructive ? .red : .orange)
+                    field.risk == .destructive ? .ink(.danger) : .ink(.caution))
             }
             if let kind = field.kind {
                 say("Takes \(accepted(kind)).", theme.textSecondary)

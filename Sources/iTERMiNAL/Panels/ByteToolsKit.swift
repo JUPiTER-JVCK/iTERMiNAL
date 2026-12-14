@@ -41,7 +41,7 @@ struct BTNote: View {
     var body: some View {
         Text(text)
             .font(.system(size: 11))
-            .foregroundStyle(isProblem ? Color.red : ui.secondary)
+            .foregroundStyle(isProblem ? Color.ink(.danger) : ui.secondary)
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -133,7 +133,7 @@ struct BTInput: View {
             if text.isEmpty && !placeholder.isEmpty {
                 Text(placeholder)
                     .font(ui.mono)
-                    .foregroundStyle(ui.secondary.opacity(0.6))
+                    .foregroundStyle(ui.secondary)
                     .padding(.horizontal, 11)
                     .padding(.vertical, 12)
                     .allowsHitTesting(false)
@@ -464,6 +464,46 @@ struct BTGlyphTile: View {
                 .font(.system(size: size * 0.42, weight: .semibold))
                 .foregroundStyle(tint)
         }
+    }
+}
+
+/// A tool as a full-width row, for the one that stands above the grid.
+struct BTToolRow: View {
+    let ui: BTStyle
+    let tool: ByteTool
+    let action: () -> Void
+
+    @State private var hovering = false
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+        Button(action: action) {
+            HStack(spacing: PanelMetrics.inset) {
+                BTGlyphTile(tool: tool, size: 32)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(tool.title)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(ui.primary)
+                    Text(tool.subtitle)
+                        .font(.system(size: 11))
+                        .foregroundStyle(ui.secondary)
+                }
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(ui.secondary)
+            }
+            .padding(PanelMetrics.compact)
+            .background(shape.fill(hovering ? ui.theme.surfaceHover : ui.theme.surface))
+            .overlay(shape.strokeBorder(hovering ? Color(hex: tool.tint).opacity(0.55) : ui.theme.surfaceBorder))
+            .contentShape(shape)
+        }
+        .buttonStyle(PanelPressStyle())
+        .onHover { hovering = $0 }
+        .animation(Motion.hover, value: hovering)
+        .accessibilityLabel("\(tool.title). \(tool.subtitle)")
     }
 }
 

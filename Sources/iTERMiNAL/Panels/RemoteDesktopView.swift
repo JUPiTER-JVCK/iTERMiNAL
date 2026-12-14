@@ -46,7 +46,7 @@ private struct RemoteDesktopContent: View {
                 VStack(spacing: 12) {
                     Image(systemName: "exclamationmark.triangle.fill")
                         .font(.system(size: 28))
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(Color.ink(.caution))
                     Text(message)
                         .multilineTextAlignment(.center)
                         .foregroundStyle(.white)

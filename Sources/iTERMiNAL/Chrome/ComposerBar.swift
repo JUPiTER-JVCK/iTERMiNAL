@@ -235,7 +235,7 @@ struct ComposerBar: View {
         .foregroundStyle(theme.textSecondary)
         .padding(.horizontal, 14)
         .frame(height: 32)
-        .elevated(cornerRadius: 16, radius: 14, y: 4, fill: cardFill(theme), outsideOnly: true)
+        .elevated(cornerRadius: 16, radius: Elevation.composer.radius, y: Elevation.composer.y, fill: cardFill(theme), outsideOnly: true)
         .contentShape(Rectangle())
         .onTapGesture {
             // Not just un-collapsing: the point of opening it is to type.
@@ -364,7 +364,7 @@ struct ComposerBar: View {
             // as floating above the terminal rather than painted onto it. The
             // shadow is cast outside the card only: through a translucent fill
             // it showed as a dark smear that swelled over a dark background.
-            .elevated(cornerRadius: 22, radius: 22, y: 8, fill: cardFill(theme), outsideOnly: true)
+            .elevated(cornerRadius: 22, radius: Elevation.composerExpanded.radius, y: Elevation.composerExpanded.y, fill: cardFill(theme), outsideOnly: true)
         }
     }
 
@@ -862,7 +862,8 @@ struct ComposerBar: View {
             Button(action: send) {
                 Image(systemName: "arrow.up")
                     .font(.system(size: 12, weight: .bold))
-                    .foregroundStyle(trimmedText.isEmpty ? theme.textSecondary : Color.white)
+                    .foregroundStyle(trimmedText.isEmpty ? theme.textSecondary
+                                     : Color(hex: PanelInk.ink(on: settings.resolvedAccentHex)))
                     .frame(width: 26, height: 26)
                     .background(
                         // The accent once there is something to send: the one
@@ -992,7 +993,11 @@ private enum ComposerMetrics {
 
 /// Gives a little under the pointer, so a button feels pressed rather than
 /// merely clicked. Reduce Motion drops the movement.
-private struct PressScaleButtonStyle: ButtonStyle {
+struct PressScaleButtonStyle: ButtonStyle {
+    /// How far the label gives. 0.97 rather than the 0.92 it had: beside the
+    /// darkening it is as plain, and the glyph stays sharp at 1x (item 30).
+    static let pressedScale: CGFloat = 0.97
+
     func makeBody(configuration: Configuration) -> some View {
         PressScaleLabel(configuration: configuration)
     }
@@ -1001,11 +1006,31 @@ private struct PressScaleButtonStyle: ButtonStyle {
     private struct PressScaleLabel: View {
         let configuration: ButtonStyleConfiguration
         @Environment(\.accessibilityReduceMotion) private var reduceMotion
+        @ObservedObject private var settings = AppSettings.shared
 
         var body: some View {
-            configuration.label
-                .scaleEffect(configuration.isPressed && !reduceMotion ? 0.92 : 1)
-                .animation(reduceMotion ? nil : Motion.press, value: configuration.isPressed)
+            PressedFace(pressed: configuration.isPressed, scale: reduceMotion ? 1 : PressScaleButtonStyle.pressedScale,
+                        accent: settings.resolvedAccentHex) {
+                configuration.label
+            }
+            .animation(reduceMotion ? nil : Motion.press, value: configuration.isPressed)
+        }
+    }
+
+    /// Only the drawing gives, and its accent shifts away from the arrow's ink,
+    /// so the arrow is never harder to see. The frame and the hit area are the
+    /// ones the button has at rest.
+    struct PressedFace<Label: View>: View {
+        let pressed: Bool
+        let scale: CGFloat
+        let accent: UInt32
+        @ViewBuilder let label: Label
+
+        var body: some View {
+            label
+                .brightness(!pressed ? 0 : PanelInk.ink(on: accent) == 0xFFFFFF ? -0.12 : 0.12)
+                .scaleEffect(pressed ? scale : 1)
+                .contentShape(Rectangle())
         }
     }
 }

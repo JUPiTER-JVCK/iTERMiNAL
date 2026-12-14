@@ -156,7 +156,7 @@ struct ExtractQuery: View {
         if let error = extraction.queryError {
             Label(error, systemImage: "exclamationmark.triangle")
                 .font(.system(size: 12))
-                .foregroundStyle(.orange)
+                .foregroundStyle(Color.ink(.caution))
                 .textSelection(.enabled)
                 .padding(10)
                 .frame(maxWidth: .infinity, alignment: .leading)

@@ -6,6 +6,7 @@ final class HTTPFixture {
     private let queue = DispatchQueue(label: "test.step11.http")
     private let lock = NSLock()
     private var paths: [String] = []
+    private var headerBlocks: [String] = []
     private var readiness: Result<UInt16, Error>?
     private var portWaiter: CheckedContinuation<UInt16, Error>?
 
@@ -36,6 +37,13 @@ final class HTTPFixture {
         return paths
     }
 
+    /// Each request's head, for checking what was sent with it.
+    var heads: [String] {
+        lock.lock()
+        defer { lock.unlock() }
+        return headerBlocks
+    }
+
     func port() async throws -> UInt16 {
         try await withCheckedThrowingContinuation { continuation in
             queue.async {
@@ -60,6 +68,9 @@ final class HTTPFixture {
             let bytes = previous + (data ?? Data())
             let header = String(decoding: bytes, as: UTF8.self)
             if header.contains("\r\n\r\n"), let path = header.split(separator: " ").dropFirst().first {
+                self.lock.lock()
+                self.headerBlocks.append(header)
+                self.lock.unlock()
                 self.respond(connection, path: String(path))
             } else if complete || bytes.count >= 65_536 {
                 connection.cancel()

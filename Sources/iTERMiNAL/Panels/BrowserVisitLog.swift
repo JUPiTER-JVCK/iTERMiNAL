@@ -1,7 +1,7 @@
 import Foundation
 import WebKit
 
-/// One page the built-in Browser finished loading, kept for the HTTP client's Cache list.
+/// One page the built-in Browser finished loading, kept for the HTTP client's Browser visits list.
 ///
 /// It is a record of the visit, not a copy of the page: WebKit does not hand the bytes it
 /// received to the app, so clicking a visit asks the site for the page again, with the

@@ -51,6 +51,10 @@ enum Motion {
         paced(reduceMotion ? shortEase : .spring(response: 0.28, dampingFraction: 0.88))
     }
 
+    /// A line of example output fading as the next step leaves it out. Read
+    /// with Reduce Motion by the view, which then changes it at once.
+    static var dropped: Animation { paced(.easeInOut(duration: 0.25)) }
+
     /// The composer's input field warming on focus.
     static var field: Animation { paced(.easeOut(duration: 0.18)) }
     /// A control giving under the pointer: quick, with a little give.

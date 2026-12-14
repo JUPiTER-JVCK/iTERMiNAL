@@ -7,10 +7,15 @@ import AppKit
 /// app already follows; it never sends anything on its own.
 struct HTTPHistoryListView: View {
     @ObservedObject var model: HTTPClientModel
+    @ObservedObject private var library: HTTPLibraryState
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.appThemeID) private var appThemeID
-    @State private var selection: UUID?
-    @State private var query = ""
+    @FocusState private var listFocused: Bool
+
+    init(model: HTTPClientModel) {
+        self.model = model
+        library = model.library
+    }
 
     var body: some View {
         let theme = Theme.current(for: colorScheme, themeID: appThemeID)
@@ -32,12 +37,15 @@ struct HTTPHistoryListView: View {
                 list(theme: theme)
                 FadedDivider()
                 HStack {
+                    Button("Load") { if let chosen { model.loadFromHistory(chosen) } }
+                        .buttonStyle(PanelActionStyle(height: PanelMetrics.iconTarget, horizontalPadding: 8, fontSize: 11))
+                        .disabled(chosen == nil)
+                        .help("Puts the selected request in the builder. Nothing is sent.")
+                        .padding(.leading, PanelMetrics.compact)
                     Spacer()
                     Button("Clear History", role: .destructive, action: model.clearHistory)
-                        .buttonStyle(.plain)
-                        .font(.system(size: 11))
-                        .foregroundStyle(theme.textSecondary)
-                        .padding(8)
+                        .buttonStyle(PanelActionStyle(height: PanelMetrics.iconTarget, horizontalPadding: 8, fontSize: 11))
+                        .padding(PanelMetrics.compact)
                         .help(model.history.contains(where: \.isPinned)
                               ? "Removes every request that is not pinned"
                               : "Removes every request")
@@ -47,17 +55,22 @@ struct HTTPHistoryListView: View {
         .background(theme.background)
     }
 
+    /// The selected request, only while the filter still shows it.
+    private var chosen: HTTPHistoryEntry? {
+        HTTPHistoryList.visible(model.history, query: library.historyQuery).first { $0.id == library.history }
+    }
+
     private func searchField(theme: Theme) -> some View {
         HStack(spacing: 6) {
             Image(systemName: "magnifyingglass")
                 .font(.system(size: 11))
                 .foregroundStyle(theme.textSecondary)
-            TextField("Filter — try post 404", text: $query)
+            TextField("Filter — try post 404", text: $library.historyQuery)
                 .textFieldStyle(.plain)
                 .font(.system(size: 12))
-            if !query.isEmpty {
+            if !library.historyQuery.isEmpty {
                 Button {
-                    query = ""
+                    library.historyQuery = ""
                 } label: {
                     Image(systemName: "xmark.circle.fill")
                         .font(.system(size: 11))
@@ -67,17 +80,17 @@ struct HTTPHistoryListView: View {
                 .accessibilityLabel("Clear the filter")
             }
         }
-        .padding(.horizontal, 10)
+        .padding(.horizontal, PanelMetrics.inset)
         .padding(.vertical, 6)
     }
 
     @ViewBuilder
     private func list(theme: Theme) -> some View {
-        let shown = HTTPHistoryList.visible(model.history, query: query)
+        let shown = HTTPHistoryList.visible(model.history, query: library.historyQuery)
         if shown.isEmpty {
             VStack {
                 Spacer()
-                Text("Nothing matches “\(query.trimmingCharacters(in: .whitespaces))”")
+                Text("Nothing matches “\(library.historyQuery.trimmingCharacters(in: .whitespaces))”")
                     .font(.system(size: 12))
                     .foregroundStyle(theme.textSecondary)
                     .multilineTextAlignment(.center)
@@ -86,13 +99,18 @@ struct HTTPHistoryListView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
-            List(shown, selection: $selection) { entry in
-                HTTPHistoryRow(entry: entry, theme: theme)
+            let labels = PanelFit.addressLabels(redacted: shown.map { HTTPRedaction.redactedURL($0.url) })
+            List(shown, selection: $library.history) { entry in
+                HTTPHistoryRow(entry: entry, label: labels[HTTPRedaction.redactedURL(entry.url)], theme: theme)
                     .tag(entry.id)
                     .contentShape(Rectangle())
-                    .help("Saved request and status. The response body and headers are unavailable in history.")
                     .gesture(TapGesture(count: 2).onEnded { model.loadFromHistory(entry) })
-                    .simultaneousGesture(TapGesture().onEnded { selection = entry.id })
+                    // The row's own gestures take the click, so the list is
+                    // given the keyboard here or Return and arrows go nowhere.
+                    .simultaneousGesture(TapGesture().onEnded {
+                        library.history = entry.id
+                        listFocused = true
+                    })
                     .contextMenu {
                         Button("Load") { model.loadFromHistory(entry) }
                         Button(entry.isPinned ? "Unpin" : "Pin") { model.togglePin(entry) }
@@ -102,26 +120,27 @@ struct HTTPHistoryListView: View {
                     }
             }
             .listStyle(.inset)
+            .focused($listFocused)
             .scrollContentBackground(.hidden)
             // Arrow keys already move `selection` for free via the List's own
             // selection binding; Return loads the row, as a double-click does,
             // and Delete removes it.
             .onKeyPress(.return) {
-                guard let selection, let entry = model.history.first(where: { $0.id == selection }) else {
+                guard let selection = library.history, let entry = model.history.first(where: { $0.id == selection }) else {
                     return .ignored
                 }
                 model.loadFromHistory(entry)
                 return .handled
             }
             .onDeleteCommand {
-                guard let selection, let entry = model.history.first(where: { $0.id == selection }) else { return }
+                guard let selection = library.history, let entry = model.history.first(where: { $0.id == selection }) else { return }
                 remove(entry)
             }
         }
     }
 
     private func remove(_ entry: HTTPHistoryEntry) {
-        if selection == entry.id { selection = nil }
+        if library.history == entry.id { library.history = nil }
         model.deleteHistory(entry)
     }
 
@@ -131,35 +150,62 @@ struct HTTPHistoryListView: View {
     }
 }
 
+/// Two lines, so the part of an address that tells it from its neighbours is
+/// read whole at the library's width (item 14). Everything shown comes from the
+/// redacted address.
 private struct HTTPHistoryRow: View {
     let entry: HTTPHistoryEntry
+    /// Worked out against the other rows, so no two addresses read alike.
+    let label: PanelFit.AddressLabel?
     let theme: Theme
 
     var body: some View {
-        HStack(spacing: 8) {
-            if entry.isPinned {
-                Image(systemName: "pin.fill")
-                    .font(.system(size: 9))
-                    .foregroundStyle(theme.textSecondary)
-                    .accessibilityLabel("Pinned")
+        let redacted = HTTPRedaction.redactedURL(entry.url)
+        let label = label ?? PanelFit.addressLabel(redacted: redacted)
+        let when = entry.sentAt.formatted(date: .abbreviated, time: .standard)
+        HStack(alignment: .firstTextBaseline, spacing: PanelMetrics.compact) {
+            // A slot whether or not it is pinned, so every path starts level.
+            ZStack {
+                if entry.isPinned {
+                    Image(systemName: "pin.fill")
+                        .font(.system(size: 9))
+                        .foregroundStyle(theme.textSecondary)
+                        .accessibilityLabel("Pinned")
+                }
             }
+            .frame(width: 10)
             Text(entry.method)
                 .font(.system(size: 10, weight: .semibold, design: .monospaced))
                 .foregroundStyle(theme.textSecondary)
-                .frame(width: 44, alignment: .leading)
-            Text(entry.url)
-                .font(.system(size: 12))
                 .lineLimit(1)
-                .truncationMode(.middle)
-                .foregroundStyle(theme.textPrimary)
-            Spacer(minLength: 8)
-            Text(HTTPHistoryList.ageLabel(for: entry.sentAt))
+                .frame(width: 40, alignment: .leading)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(label.path)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(theme.textPrimary)
+                    .lineLimit(1)
+                    .truncationMode(.head)
+                HStack(spacing: PanelMetrics.iconGap) {
+                    Text(label.host)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    Text("· \(HTTPHistoryList.ageLabel(for: entry.sentAt))")
+                        .lineLimit(1)
+                        .fixedSize()
+                }
                 .font(.system(size: 10))
-                .foregroundStyle(theme.textSecondary.opacity(0.8))
-                .help(entry.sentAt.formatted(date: .abbreviated, time: .standard))
+                .foregroundStyle(theme.textSecondary)
+            }
+            Spacer(minLength: 0)
             statusBadge
         }
-        .padding(.vertical, 1)
+        .padding(.vertical, 2)
+        .help("\(entry.method) \(redacted)\n\(when)")
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel([
+            entry.isPinned ? "Pinned" : nil, entry.method, redacted,
+            entry.statusCode.map { "status \($0)" } ?? (entry.errorDescription != nil ? "failed" : nil), when,
+        ].compactMap { $0 }.joined(separator: ", "))
     }
 
     @ViewBuilder
@@ -172,7 +218,7 @@ private struct HTTPHistoryRow: View {
         } else if entry.errorDescription != nil {
             Image(systemName: "exclamationmark.triangle")
                 .font(.system(size: 10))
-                .foregroundStyle(.orange)
+                .foregroundStyle(Color.ink(.caution))
         }
     }
 }

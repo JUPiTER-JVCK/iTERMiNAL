@@ -1,0 +1,40 @@
+#!/usr/bin/env python3
+"""Loopback fixture for the UI captures. Synthetic content only."""
+import sys
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+PAGE = (b"<html><head><title>Developer guides</title></head><body><h1>Documentation</h1>"
+        b"<p>Choose a guide to continue.</p><a href='/api'>API overview</a><a href='/files'>Files</a>"
+        b"<img src='/cover.png' alt='Cover'></body></html>")
+
+
+HITS = []
+
+
+class Handler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        if self.path == "/count":
+            body = str(sum(1 for path in HITS if path.startswith("/intent"))).encode()
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
+        HITS.append(self.path)
+        if self.path == "/redirect":
+            self.send_response(302)
+            self.send_header("Location", "/guides")
+            self.end_headers()
+            return
+        body, kind = (b"[1,2,3]", "application/json") if self.path == "/json" else (PAGE, "text/html")
+        self.send_response(200)
+        self.send_header("Content-Type", kind)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *args):
+        pass
+
+
+ThreadingHTTPServer(("127.0.0.1", int(sys.argv[1])), Handler).serve_forever()

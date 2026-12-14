@@ -39,8 +39,8 @@ struct CommandCenterSettingsView: View {
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
-            Section("Workbench") {
-                Toggle("Show the Workbench", isOn: Binding(
+            Section("Draft") {
+                Toggle("Show the draft", isOn: Binding(
                     get: { !workbenchCollapsed },
                     set: { workbenchCollapsed = !$0 }
                 ))

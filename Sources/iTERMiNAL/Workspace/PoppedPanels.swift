@@ -69,21 +69,16 @@ extension WorkspaceStore {
 /// The button in a panel's header that moves it to a window of its own.
 struct PanelPopOutButton: View {
     let panel: SidePanel
-    @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.appThemeID) private var appThemeID
 
     var body: some View {
-        let theme = Theme.current(for: colorScheme, themeID: appThemeID)
         Button {
             PoppedPanels.shared.popOut(panel)
         } label: {
             Image(systemName: "arrow.up.right.square")
                 .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(theme.textSecondary)
-                .frame(width: 22, height: 22)
-                .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PanelIconStyle())
+        .focusEffectDisabled()
         .help("Open \(panel.title) in its own window")
         .accessibilityLabel("Open \(panel.title) in its own window")
     }

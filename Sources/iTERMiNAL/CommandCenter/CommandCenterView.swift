@@ -33,9 +33,14 @@ struct CommandCenterView: View {
     /// The width the page has: a side panel can be much narrower than a window.
     /// Zero until measured, so the page is not built once for a guess and again for the truth.
     @State private var width: CGFloat = 0
-    /// Whether the panel has finished sliding in. The Workbench and the Blueprint are the
-    /// costliest parts to build, so they wait for that rather than stall the animation.
-    @State private var settled = false
+    @State private var pageHeight: CGFloat = 0
+    /// Measured, to work out what is left for the draft under them.
+    @State private var headerHeight: CGFloat = 0
+    @State private var askHeight: CGFloat = 0
+    @State private var searchHeight: CGFloat = 0
+    @State private var rowHeight: CGFloat = 28
+    /// With room for one column: the program's page rather than the list.
+    @State private var reading = false
 
     /// The flag's own column, and the arrow's: the descriptions and the subcommands line up on them.
     private static let flagColumn: CGFloat = 190
@@ -43,11 +48,21 @@ struct CommandCenterView: View {
     private static let blueprintWidth: CGFloat = 380
     private static let detailTop = "command-center-detail-top"
 
-    /// Wide enough for the Blueprint to have a column. When not, the workbench offers it as a mode.
-    private var showsBlueprint: Bool { width >= 880 }
-    private var programWidth: CGFloat { width >= 640 ? 250 : 210 }
+    private var fit: PanelFit.Studio { PanelFit.studio(width: Double(width)) }
+    /// Wide enough for the Blueprint to have a column. When not, the draft offers it as a mode.
+    private var showsBlueprint: Bool { fit.sideBlueprint }
+    private var programWidth: CGFloat { CGFloat(fit.programs) }
     /// A program's page is too narrow to keep things side by side.
-    private var narrowDetail: Bool { width - programWidth - (showsBlueprint ? Self.blueprintWidth : 0) < 480 }
+    private var narrowDetail: Bool {
+        (fit.oneColumn ? width : width - programWidth - (showsBlueprint ? Self.blueprintWidth : 0)) < 480
+    }
+
+    /// What the draft may take: the page less its controls, the assistant's
+    /// part, and the search with three whole programs under it.
+    private var draftRoom: CGFloat {
+        let list = searchHeight + rowHeight * 3 + 2 * 2 + 16
+        return pageHeight - headerHeight - askHeight - list - 1
+    }
 
     var body: some View {
         GeometryReader { space in
@@ -55,39 +70,36 @@ struct CommandCenterView: View {
                 if width > 0 { page }
             }
                 .frame(width: space.size.width, height: space.size.height, alignment: .topLeading)
-                .onAppear { width = space.size.width }
+                .onAppear { width = space.size.width; pageHeight = space.size.height }
                 .onChange(of: space.size.width) { _, new in width = new }
+                .onChange(of: space.size.height) { _, new in pageHeight = new }
         }
     }
 
     private var page: some View {
         let theme = Theme.current(for: colorScheme, themeID: appThemeID)
         return VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 6) {
-                layoutControls
-                Spacer(minLength: 0)
-                Picker("Explanation depth", selection: $depth) {
-                    ForEach(StudioDepth.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: 6) {
+                    layoutControls
+                    Spacer(minLength: 0)
+                    Picker("Explanation depth", selection: $depth) {
+                        ForEach(StudioDepth.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                    }
+                    .labelsHidden()
+                    .fixedSize()
+                    .help("Choose how much detail explanations show")
                 }
-                .labelsHidden()
-                .fixedSize()
-                .help("Choose how much detail explanations show")
+                .padding(.horizontal, 12)
+                .padding(.top, 6)
+                PanelChoice(title: "Command Studio view",
+                            options: StudioSection.allCases.map { PanelChoiceOption(value: $0, label: $0.rawValue) },
+                            selection: $workbench.section)
+                .padding(.horizontal, PanelMetrics.inset)
+                .padding(.vertical, 8)
+                FadedDivider()
             }
-            .padding(.horizontal, 12)
-            .padding(.top, 6)
-            ViewThatFits(in: .horizontal) {
-                StudioSegments(title: "Command Studio view",
-                               options: StudioSection.allCases.map { (value: $0, label: $0.rawValue) },
-                               selection: $workbench.section, theme: theme)
-                Picker("Command Studio view", selection: $workbench.section) {
-                    ForEach(StudioSection.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                }
-                .pickerStyle(.menu)
-                .labelsHidden()
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-            FadedDivider()
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headerHeight = $0 }
             sectionContent(theme: theme)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -95,6 +107,11 @@ struct CommandCenterView: View {
         .buttonStyle(StudioButtonStyle(theme: theme))
         .environment(\.studioDepth, depth)
         .onAppear {
+            // Asked for before the Studio was open, when nothing heard it.
+            if commandCenter.pageAsked {
+                commandCenter.pageAsked = false
+                reading = true
+            }
             searchFocused = section == .reference && !workbench.expanded
                 && (workbench.editorFocus == nil || workbench.editorFocus == .search)
         }
@@ -112,12 +129,9 @@ struct CommandCenterView: View {
         .onChange(of: commandCenter.referenceRequest) { _, _ in
             workbench.expanded = false
             section = .reference
-            searchFocused = true
-        }
-        .task {
-            // A little longer than `Motion.panel`'s spring.
-            try? await Task.sleep(for: .milliseconds(350))
-            settled = true
+            reading = true
+            commandCenter.pageAsked = false
+            searchFocused = !fit.oneColumn
         }
         .onChange(of: commandCenter.selectedProgram) { _, _ in
             showAllExamples = false
@@ -157,15 +171,10 @@ struct CommandCenterView: View {
             let fillsPage = standaloneBuild || workbench.expanded
             let showsSideBlueprint = !standaloneBuild && showsBlueprint
             if !fillsPage {
-                askPanel(theme: theme)
+                VStack(spacing: 0) { askPanel(theme: theme) }
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { askHeight = $0 }
                 HStack(spacing: 0) {
-                    programColumn(theme: theme)
-                        .frame(width: programWidth)
-                        .focusSection()
-                    FadedDivider(axis: .vertical)
-                    detail(theme: theme)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                        .focusSection()
+                    programsAndPage(theme: theme)
                     if showsSideBlueprint {
                         FadedDivider(axis: .vertical)
                         blueprintColumn(theme: theme)
@@ -176,7 +185,7 @@ struct CommandCenterView: View {
             HStack(alignment: .top, spacing: 0) {
                 WorkbenchDock(model: workbench, theme: theme, accent: settings.accentColor,
                               width: width - (fillsPage && showsSideBlueprint ? Self.blueprintWidth + 1 : 0),
-                              showsBlueprint: showsSideBlueprint, settled: settled,
+                              showsBlueprint: showsSideBlueprint, room: fillsPage ? nil : draftRoom,
                               standaloneBuild: standaloneBuild, onInsert: workspace.insertIntoComposer)
                 if fillsPage, showsSideBlueprint {
                     FadedDivider(axis: .vertical)
@@ -211,15 +220,11 @@ struct CommandCenterView: View {
                     .padding(16)
             }
         case .saved:
-            HStack {
-                Picker("Saved view", selection: $savedTab) {
-                    Text("Skills").tag(false)
-                    Text("Favorites").tag(true)
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-            }
-            .padding(12)
+            PanelChoice(title: "Saved view",
+                        options: [PanelChoiceOption(value: false, label: "Skills"),
+                                  PanelChoiceOption(value: true, label: "Favorites")],
+                        selection: $savedTab)
+            .padding(PanelMetrics.inset)
             if savedTab {
                 StudioFavorites(data: $savedExampleData, theme: theme) { item in
                     workbench.set(item.command)
@@ -233,14 +238,46 @@ struct CommandCenterView: View {
 
     private func blueprintColumn(theme: Theme) -> some View {
         ScrollView {
-            if settled {
-                BlueprintPanel(model: workbench, theme: theme, accent: settings.accentColor)
-                    .padding(16)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
+            BlueprintPanel(model: workbench, theme: theme, accent: settings.accentColor)
+                .padding(16)
+                .frame(maxWidth: .infinity, alignment: .leading)
         }
         .frame(width: Self.blueprintWidth)
         .focusSection()
+    }
+
+    /// The same list and the same page whether they share the width or take
+    /// turns, so both scroll positions and the search keep through a resize.
+    /// With room for one, the other takes no clicks or keys.
+    private func programsAndPage(theme: Theme) -> some View {
+        let hidesList = fit.oneColumn && reading
+        let hidesPage = fit.oneColumn && !reading
+        return ProgramsAndPage(programs: fit.oneColumn ? nil : programWidth) {
+            programColumn(theme: theme)
+                .opacity(hidesList ? 0 : 1)
+                .disabled(hidesList)
+                .accessibilityHidden(hidesList)
+                .focusSection()
+            FadedDivider(axis: .vertical)
+                .opacity(fit.oneColumn ? 0 : 1)
+            VStack(alignment: .leading, spacing: 0) {
+                if fit.oneColumn {
+                    Button("Programs", systemImage: "chevron.left") {
+                        reading = false
+                        searchFocused = true
+                    }
+                    .buttonStyle(PanelActionStyle(height: PanelMetrics.iconTarget))
+                    .padding(.horizontal, PanelMetrics.inset)
+                    .padding(.top, PanelMetrics.compact)
+                }
+                detail(theme: theme)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            }
+            .opacity(hidesPage ? 0 : 1)
+            .disabled(hidesPage)
+            .accessibilityHidden(hidesPage)
+            .focusSection()
+        }
     }
 
     private var isConfirming: Bool {
@@ -254,10 +291,9 @@ struct CommandCenterView: View {
     private func modeRow(theme: Theme) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 6) {
-                StudioSegments(title: "Search by",
-                               options: CommandCenterSearchMode.allCases.map { (value: $0, label: $0.title) },
-                               selection: $commandCenter.mode,
-                               theme: theme)
+                PanelChoice(title: "Search by",
+                            options: CommandCenterSearchMode.allCases.map { PanelChoiceOption(value: $0, label: $0.title) },
+                            selection: $commandCenter.mode)
                 .help("Letters finds what contains them in order, as fzf does: gitcm finds git commit -m. Words finds what a sentence means: undo my last commit. Auto decides from what you typed.")
                 Button {
                     commandCenter.beginAsk(workspaceID: workspace.currentWorkspace?.id)
@@ -302,8 +338,15 @@ struct CommandCenterView: View {
                     commandCenter.moveSelection(by: -1)
                     return .handled
                 }
-                .onKeyPress(.downArrow) {
+                .onKeyPress(.downArrow, phases: [.down, .repeat]) { press in
+                    guard !press.modifiers.contains(.command) || !fit.oneColumn else { return .ignored }
                     commandCenter.moveSelection(by: 1)
+                    return .handled
+                }
+                // One column at a time: the key, beside the button, that turns to the page.
+                .onKeyPress(keys: [.downArrow]) { press in
+                    guard press.modifiers.contains(.command), fit.oneColumn, commandCenter.selectedProgram != nil else { return .ignored }
+                    openPage()
                     return .handled
                 }
                 .onKeyPress(.escape) {
@@ -322,6 +365,13 @@ struct CommandCenterView: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel("Clear search")
             }
+            if fit.oneColumn, let program = commandCenter.selectedProgram {
+                Button(action: openPage) { Image(systemName: "chevron.right") }
+                    .buttonStyle(PanelIconStyle(size: PanelMetrics.denseTarget))
+                    .focusEffectDisabled()
+                    .help("Open \(program) (⌘↓)")
+                    .accessibilityLabel("Open \(program)")
+            }
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 7)
@@ -329,6 +379,11 @@ struct CommandCenterView: View {
             RoundedRectangle(cornerRadius: 8, style: .continuous)
                 .fill(theme.surface)
         )
+    }
+
+    private func openPage() {
+        reading = true
+        searchFocused = false
     }
 
     // MARK: The assistant
@@ -396,7 +451,10 @@ struct CommandCenterView: View {
                         VStack(alignment: .leading, spacing: 10) {
                             ForEach(picks, id: \.number) { pick in
                                 VStack(alignment: .leading, spacing: 4) {
-                                    Button(pick.program) { commandCenter.selectedProgram = pick.program }
+                                    Button(pick.program) {
+                                        commandCenter.selectedProgram = pick.program
+                                        reading = true
+                                    }
                                         .buttonStyle(.link)
                                         .font(.system(size: 11, design: .monospaced))
                                         .help("Open this program")
@@ -458,6 +516,11 @@ struct CommandCenterView: View {
             .padding(.horizontal, 10)
             .padding(.top, 10)
             .padding(.bottom, 2)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { measured in
+                // Without the line that says how an Auto search went, or the
+                // first letter typed would fold the draft away.
+                if searchHeight == 0 || !commandCenter.isSearching { searchHeight = measured }
+            }
             programList(theme: theme)
         }
     }
@@ -497,6 +560,7 @@ struct CommandCenterView: View {
         let selected = commandCenter.selectedProgram == row.name
         return Button {
             commandCenter.selectedProgram = row.name
+            if fit.oneColumn { openPage() }
         } label: {
             HStack(spacing: 8) {
                 styled(row.name, matched: row.nameIndices, placeholders: false, base: theme.textPrimary)
@@ -519,6 +583,7 @@ struct CommandCenterView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { rowHeight = $0 }
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
@@ -658,7 +723,7 @@ struct CommandCenterView: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .help(active ? "Take this out of the Workbench command" : "Add this to the Workbench command")
+            .help(active ? "Take this out of the draft" : "Add this to the draft")
         } else {
             flagRowBody(entry, theme: theme)
         }
@@ -735,8 +800,8 @@ struct CommandCenterView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .help(options.isEmpty ? "Put this subcommand in the Workbench command"
-                                  : (open ? "Hide this subcommand's flags" : "Show this subcommand's flags, and put it in the Workbench command"))
+            .help(options.isEmpty ? "Put this subcommand in the draft"
+                                  : (open ? "Hide this subcommand's flags" : "Show this subcommand's flags, and put it in the draft"))
             .accessibilityAddTraits(options.isEmpty ? [] : .isButton)
             .accessibilityValue(options.isEmpty ? "" : (open ? "expanded" : "collapsed"))
             if open, !options.isEmpty {
@@ -940,7 +1005,7 @@ struct CommandCenterView: View {
                     StudioFavoriteButton(data: $savedExampleData, example: example, theme: theme)
                     Button("Build") { workbench.set(example.command) }
                         .controlSize(.small)
-                        .help("Open this in the Workbench to see it explained")
+                        .help("Open this as the draft to see it explained")
                     Button("Insert") { insert(example) }
                         .controlSize(.small)
                         .help("Go back to the terminal with this in the composer's input. It is not run.")
@@ -1001,7 +1066,7 @@ struct CommandCenterView: View {
         CommandCenterCommand.runs(text, matched: matched).reduce(Text("")) { partial, run in
             var piece = Text(run.text)
             if placeholders && run.isPlaceholder {
-                piece = piece.italic().foregroundStyle(Color.orange)
+                piece = piece.italic().foregroundStyle(Color.ink(.caution))
             } else {
                 piece = piece.foregroundStyle(run.isMatch ? settings.accentColor : base)
             }
@@ -1064,5 +1129,24 @@ private struct CommandCenterAskSheet: View {
         .padding(16)
         .frame(width: 520)
         .tint(settings.accentColor)
+    }
+}
+
+/// The program list, a divider and the program's page: side by side, or both
+/// filling the space when there is room for one (`programs` is nil).
+private struct ProgramsAndPage: Layout {
+    let programs: CGFloat?
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        proposal.replacingUnspecifiedDimensions(by: CGSize(width: 640, height: 400))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let divider = programs == nil ? 0 : subviews[1].sizeThatFits(ProposedViewSize(width: nil, height: bounds.height)).width
+        let list = programs ?? bounds.width
+        let page = programs == nil ? bounds.width : max(0, bounds.width - list - divider)
+        subviews[0].place(at: bounds.origin, proposal: ProposedViewSize(width: list, height: bounds.height))
+        subviews[1].place(at: CGPoint(x: bounds.minX + list, y: bounds.minY), proposal: ProposedViewSize(width: divider, height: bounds.height))
+        subviews[2].place(at: CGPoint(x: bounds.maxX - page, y: bounds.minY), proposal: ProposedViewSize(width: page, height: bounds.height))
     }
 }
