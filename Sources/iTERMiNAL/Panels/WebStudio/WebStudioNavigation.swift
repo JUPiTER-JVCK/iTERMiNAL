@@ -21,8 +21,74 @@ enum HTTPResponseTab: String, CaseIterable {
     case connection
 }
 
-/// Where in a Web Studio pane something can be sent. Only places that exist today:
-/// Network and Site Explorer gain their own sections in Phases 3 and 7.
+/// One page of the Network section. Every tool is its own destination in one
+/// grouped list (spec §2.1): there is no second picker inside any of them.
+///
+/// Held by the pane while it is open and never saved, so nothing depends on these
+/// cases' order or names; what is shown comes from `title`.
+enum NetworkDestination: CaseIterable, Hashable {
+    case hostLookup, ipCalculator, portReference
+    case interfaces, routingTable, neighbors, sockets, activityLog
+    case assets, ssh, tunnels, proxmox
+
+    enum Group: CaseIterable, Hashable {
+        case diagnostics, localNetwork, infrastructure
+
+        var title: String {
+            switch self {
+            case .diagnostics: return "Diagnostics"
+            case .localNetwork: return "Local Network"
+            case .infrastructure: return "Infrastructure"
+            }
+        }
+    }
+
+    var group: Group {
+        switch self {
+        case .hostLookup, .ipCalculator, .portReference: return .diagnostics
+        case .interfaces, .routingTable, .neighbors, .sockets, .activityLog: return .localNetwork
+        case .assets, .ssh, .tunnels, .proxmox: return .infrastructure
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .hostLookup: return "Host Lookup"
+        case .ipCalculator: return "IP Calculator"
+        case .portReference: return "Port Reference"
+        case .interfaces: return "Interfaces"
+        case .routingTable: return "Routing Table"
+        case .neighbors: return "Neighbors"
+        case .sockets: return "Sockets"
+        case .activityLog: return "Activity Log"
+        case .assets: return "Assets"
+        case .ssh: return "SSH"
+        case .tunnels: return "Tunnels"
+        case .proxmox: return "Proxmox"
+        }
+    }
+
+    /// The destinations of one group, in the order they are listed.
+    static func destinations(in group: Group) -> [NetworkDestination] {
+        allCases.filter { $0.group == group }
+    }
+}
+
+/// Neighbors shows one of two tables of the same thing: they are representations,
+/// so they are a choice inside the page, not two pages.
+enum NeighborTable: CaseIterable, Hashable {
+    case arp, ndp
+
+    var title: String {
+        switch self {
+        case .arp: return "ARP (IPv4)"
+        case .ndp: return "NDP (IPv6)"
+        }
+    }
+}
+
+/// Where in a Web Studio pane something can be sent. Site Explorer gains its own
+/// sections in Phase 7.
 ///
 /// `HTTPPaneMode` and `HTTPResponseTab` stay the stored truth; this reads and
 /// writes them, so there is never a second selection to fall out of step.
@@ -30,7 +96,8 @@ enum WebStudioDestination: Equatable {
     case requests
     case response(HTTPResponseTab)
     case siteExplorer
-    case network
+    /// A Network page; nil keeps the one the pane last showed.
+    case network(NetworkDestination? = nil)
 
     /// Where a pane is, from what it stores. The response is part of Requests:
     /// it is shown as `.requests` unless a tab was asked for.
@@ -38,7 +105,7 @@ enum WebStudioDestination: Equatable {
         switch mode {
         case .request: self = .requests
         case .explore: self = .siteExplorer
-        case .lookup: self = .network
+        case .lookup: self = .network()
         }
     }
 
@@ -54,6 +121,12 @@ enum WebStudioDestination: Equatable {
     /// The response tab to store, when this destination names one.
     var responseTab: HTTPResponseTab? {
         if case .response(let tab) = self { return tab }
+        return nil
+    }
+
+    /// The Network page to show, when this destination names one.
+    var networkDestination: NetworkDestination? {
+        if case .network(let page) = self { return page }
         return nil
     }
 }

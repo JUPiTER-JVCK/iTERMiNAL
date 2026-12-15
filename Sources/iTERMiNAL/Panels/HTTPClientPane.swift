@@ -40,6 +40,10 @@ final class HTTPClientModel: ObservableObject, Identifiable {
     @Published var bodyText: String = ""
     @Published var mode: HTTPPaneMode = .request
     @Published var responseTab: HTTPResponseTab = .body
+    /// The Network page and Neighbors table on show. Kept while the pane is open,
+    /// so coming back to Network finds them; never saved.
+    @Published var networkDestination: NetworkDestination = .hostLookup
+    @Published var neighborTable: NeighborTable = .arp
 
     /// The command-line site explorer. Not part of what is saved with a
     /// layout: a map is rebuilt by asking, never by reopening the app.
@@ -575,6 +579,22 @@ final class HTTPClientModel: ObservableObject, Identifiable {
     func show(_ destination: WebStudioDestination) {
         mode = destination.mode
         if let tab = destination.responseTab { responseTab = tab }
+        if let page = destination.networkDestination { networkDestination = page }
+    }
+
+    /// Network → Host Lookup's way to the last response's connection, which is shown
+    /// in one place only: Requests → Response → Connection. Without a response
+    /// there is nothing to show, and it stays where it is.
+    func showLastConnection() {
+        guard lastResponse != nil else { return }
+        show(.response(.connection))
+    }
+
+    /// Puts an address in the IP Calculator and shows it. The calculator works
+    /// on what it is given: nothing is looked up.
+    func openInIPCalculator(_ address: String) {
+        networkInspector.address.set(.ipAddress, "input", to: address)
+        show(.network(.ipCalculator))
     }
 
     /// Requests, with the library brought into view once — by the pane when it is
@@ -926,7 +946,7 @@ struct HTTPClientPaneView: View {
             case .explore:
                 SiteExplorerView(explorer: model.explorer)
             case .lookup:
-                NetworkInspectorView(model: model.networkInspector, lookup: model.lookup, response: model.lastResponse)
+                NetworkShellView(pane: model)
             }
         }
         .background(theme.background)

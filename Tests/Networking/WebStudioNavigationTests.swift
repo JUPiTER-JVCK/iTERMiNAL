@@ -271,7 +271,7 @@ final class WebStudioNavigationTests: XCTestCase {
         XCTAssertEqual(a.responseTab, .connection)
         a.show(.requests)
         XCTAssertEqual(a.responseTab, .connection, "Requests leaves the response tab as it is")
-        a.show(.network)
+        a.show(.network())
         XCTAssertEqual(a.mode, .lookup)
         a.show(.siteExplorer)
         XCTAssertEqual(a.mode, .explore)

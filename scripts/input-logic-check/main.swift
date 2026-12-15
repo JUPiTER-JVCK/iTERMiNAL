@@ -24384,6 +24384,22 @@ func checkWebStudioNavigation() {
               && WebStudioDestination.response(.connection).responseTab == .connection,
           "the response is shown inside Requests, on the tab asked for")
     check(WebStudioDestination.requests.responseTab == nil, "Requests leaves the response tab as it is")
+
+    // Phase 3: Network is one grouped list of twelve pages, with no picker inside a page.
+    let pages = NetworkDestination.allCases
+    check(pages.count == 12 && Set(pages.map(\.title)).count == 12, "twelve Network pages, each named once")
+    check(NetworkDestination.Group.allCases.flatMap(NetworkDestination.destinations(in:)) == pages,
+          "the groups list every page once, in order")
+    check(NetworkDestination.destinations(in: .diagnostics).map(\.title) == ["Host Lookup", "IP Calculator", "Port Reference"]
+              && NetworkDestination.destinations(in: .localNetwork).map(\.title)
+                == ["Interfaces", "Routing Table", "Neighbors", "Sockets", "Activity Log"]
+              && NetworkDestination.destinations(in: .infrastructure).map(\.title) == ["Assets", "SSH", "Tunnels", "Proxmox"],
+          "the Network groups and names are the spec's")
+    check(WebStudioDestination.network(.ipCalculator).mode == .lookup
+              && WebStudioDestination.network(.ipCalculator).networkDestination == .ipCalculator
+              && WebStudioDestination(mode: .lookup).networkDestination == nil,
+          "a Network page is shown in Network; the mode alone keeps the last page")
+    check(NeighborTable.allCases.map(\.title) == ["ARP (IPv4)", "NDP (IPv6)"], "Neighbors has its two tables")
     check(HTTPPaneMode.allCases.map(\.rawValue) == ["request", "explore", "lookup"]
               && HTTPResponseTab.allCases.map(\.rawValue) == ["body", "extract", "connection"],
           "stored mode and tab values are unchanged")
