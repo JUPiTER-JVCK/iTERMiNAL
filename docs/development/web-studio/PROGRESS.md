@@ -1,6 +1,6 @@
 # Web Studio — progress tracker
 
-**Status (2026-12-14):** Phase P approved 2026-12-14. Phase 0 APPROVED by the owner 2026-12-14 (CI green on draft PR #222). D55 fixed on `main` by #223 (`d858656`); `refactor/web-studio` rebased onto it. Phase 1 (display naming) complete and IN REVIEW: awaiting owner approval before Phase 2. The Step 1 baseline (build, unit tests, logic check) passed on `a796d60`; see the Phase P report below.
+**Status (2026-12-14):** Phase P approved 2026-12-14. Phase 0 APPROVED by the owner 2026-12-14 (CI green on draft PR #222). D55 fixed on `main` by #223 (`d858656`); `refactor/web-studio` rebased onto it. Phase 1 (display naming) APPROVED by the owner 2026-12-14 (CI green on `4fabae7`). Phase 2 (pane-scoped routing) is next. The Step 1 baseline (build, unit tests, logic check) passed on `a796d60`; see the Phase P report below.
 
 **Initial status:** planning complete and reviewed (rev 2); implementation NOT STARTED. Neither the original audit nor the rev 2 review modified repository source, executed a macOS build, or ran tests. Update this file only with actual evidence. See [CLAUDE_CODE_PLAN.md](CLAUDE_CODE_PLAN.md) (runbook), [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) (design spec), [DEPENDENCIES.md](DEPENDENCIES.md), [DECISIONS.md](DECISIONS.md) and [VALIDATION.md](VALIDATION.md).
 
@@ -10,7 +10,7 @@
 |---|---|---|---|---|---|
 | P | Pre-flight: resolve `fix/http-unsent-work`, branch, docs, CLAUDE.md, reviewer agent, owner answers Q1–Q6 | None | APPROVED 2026-12-14 | P1: #221 (`a796d60`); P2–P3: the commit that adds this file, on the `refactor/web-studio` draft PR | Phase P report below; Q1–Q6 answered 2026-12-14 |
 | 0 | Baseline and dependency mapping | P | APPROVED 2026-12-14 | Phase 0 commits on `refactor/web-studio` after `7a99cb5` (rebased onto `d858656`: `094c3e2..1c2feaa`); draft PR #222 | Phase 0 report below; owner approved 2026-12-14, CI green on #222 ([run 49432927601](https://github.com/JUPiTER-JVCK/iTERMiNAL/actions/runs/49432927601), `614c52c`) |
-| 1 | Display naming / compatibility | 0 | IN REVIEW 2026-12-14 | Phase 1 commit on `refactor/web-studio` after `b508b0e`; draft PR #222 | Phase 1 report below; awaiting owner approval |
+| 1 | Display naming / compatibility | 0 | APPROVED 2026-12-14 | `4fabae7` on `refactor/web-studio` (after `b508b0e`); draft PR #222 | Phase 1 report below; owner approved 2026-12-14, CI green on `4fabae7` ([run 49455838014](https://github.com/JUPiTER-JVCK/iTERMiNAL/actions/runs/49455838014)) |
 | 2 | Pane-scoped routing (+ replace-confirmation, A19) | 1 | NOT STARTED | — | — |
 | 3 | Network navigation and alerts | 2 | NOT STARTED | — | — |
 | 4 | Requests and Library | 3 | NOT STARTED | — | — |
@@ -27,8 +27,8 @@ A phase is complete only when its acceptance criteria (CLAUDE_CODE_PLAN.md §5.3
 
 ## Current work cursor
 
-- Current phase: **Phase 1 — Display naming IN REVIEW** (report below). Phase 0 approved by the owner 2026-12-14. Next: Phase 2, after owner approval.
-- Rebase (2026-12-14): `refactor/web-studio` rebased onto `main@d858656` (#223, D55). `git range-diff` shows the four Phase P/0 commits unchanged (`7a99cb5→094c3e2`, `860738a→d64cbcb`, `3f88206→3379816`, `614c52c→1c2feaa`); no conflicts; `git diff origin/main...refactor/web-studio -- Sources` empty. Verified after the rebase: real-tree Debug build BUILD SUCCEEDED (`lipo -archs` → `x86_64 arm64`); mirror `/tmp/ws-rebase` unit tests `-skip-testing:UIQATests` → `** TEST SUCCEEDED **`, 50 run / 50 passed / 0 failed (EvidenceTests 22, NetworkingTests 28). Pushed with `--force-with-lease` (`614c52c...1c2feaa`); CI on `1c2feaa`: [run 49446138940](https://github.com/JUPiTER-JVCK/iTERMiNAL/actions/runs/49446138940), queued at push — record its result.
+- Current phase: **Phase 2 — Pane-scoped routing** (not started). Phases 0 and 1 approved by the owner 2026-12-14.
+- Rebase (2026-12-14): `refactor/web-studio` rebased onto `main@d858656` (#223, D55). `git range-diff` shows the four Phase P/0 commits unchanged (`7a99cb5→094c3e2`, `860738a→d64cbcb`, `3f88206→3379816`, `614c52c→1c2feaa`); no conflicts; `git diff origin/main...refactor/web-studio -- Sources` empty. Verified after the rebase: real-tree Debug build BUILD SUCCEEDED (`lipo -archs` → `x86_64 arm64`); mirror `/tmp/ws-rebase` unit tests `-skip-testing:UIQATests` → `** TEST SUCCEEDED **`, 50 run / 50 passed / 0 failed (EvidenceTests 22, NetworkingTests 28). Pushed with `--force-with-lease` (`614c52c...1c2feaa`); CI on `1c2feaa`: [run 49446138940](https://github.com/JUPiTER-JVCK/iTERMiNAL/actions/runs/49446138940) — success.
 - Baseline: `refactor/web-studio` was created from `main` at `a796d604b68e9f358322f583abf0161100032518` (#221).
 - Audited revision: `4c5d3930f6f967fd8e60820105deab0145f4c12c`.
 - Rev 2 source check (14 Dec 2026, read-only clone, no build): `main` = `087e0377baad7fe404dd4c3aa59eb1782cf63e46`; diff vs audit touches only `ui-qa/REPORT.md`, `ui-qa/Snapshots.swift`. Unmerged `origin/fix/http-unsent-work` = `29ce68d05d798c179a7f5359326d8a00d1f2a125` (affects HTTP load routes). No `refactor/web-studio` branch and no `docs/development/` folder existed at that check. Since then `29ce68d` was merged as #221, and both now exist.
@@ -160,7 +160,7 @@ Generated, not committed: `Resources/Info.plist` (xcodegen), `iTERMiNAL.xcodepro
 
 ## Phase 1 report — Display naming (2026-12-14)
 
-- Status: IN REVIEW (all §5.3 row 1 criteria met or recorded as partial below; awaiting owner approval)
+- Status: APPROVED by the owner 2026-12-14 (§5.3 row 1 criteria met or recorded as partial below; CI green on `4fabae7`)
 - Branch `refactor/web-studio`; start SHA `b508b0e` (docs: Phase 0 approval); end SHA: the Phase 1 commit after it (`git log b508b0e..HEAD`). Draft PR #222.
 - Environment: macOS 26.7.3 (25G342), Xcode 26.5 (17F42), XcodeGen 2.49.0, Intel `x86_64`.
 - Prerequisites: Phase 0 approved by the owner 2026-12-14 (CI green on #222). Plan shown in plan mode and approved by the owner before code changed. Alias scope set by the owner in this session ("Use the spec's three … Don't add Endpoint, IP / CIDR, Explore or Cache yet"). UI capture: owner warned and answered "Run captures now" before `capture.sh` ran.
@@ -205,7 +205,7 @@ Generated, not committed: `Resources/Info.plist`, `iTERMiNAL.xcodeproj`.
 | UIQATests via `ui-qa/capture.sh` | Mirror `/tmp/ws-p1n-ui` | 9/9 passed, 211.5 s; 204 PNGs |
 | `check_frames.py` | Capture folder | 202 captures, 3616 controls, **0 problems** |
 | New labels in captures | Accessibility dumps | "Web Studio" 30, "Site Explorer" 64, "Requests" 64, "Request History" 8, "Browser Visits" 8; "HTTP Client" / "Network Inspector" 0 |
-| CI arm64 | Draft PR #222 | Pending push of this commit (record run) |
+| CI arm64 | Draft PR #222 | Success on `4fabae7`: [run 49455838014](https://github.com/JUPiTER-JVCK/iTERMiNAL/actions/runs/49455838014) |
 
 Capture ran before the reviewer fixes; those fixes changed hidden search words, check code, README and one Settings sentence (shorter), not any captured layout. Re-verified after them: build, logic check, unit tests above.
 
@@ -230,7 +230,9 @@ Capture ran before the reviewer fixes; those fixes changed hidden search words, 
 
 **Known issues / rollback.** Rollback = revert the Phase 1 commit; no persisted state changes. Open: README lowercase prose and screenshot alt text (Phase 11); pop-out capture (Phase 8); V01/V05 partial as above.
 
-**Next phase.** Phase 2 — Pane-scoped routing, on owner approval of Phase 1.
+**Next phase.** Phase 2 — Pane-scoped routing.
+
+**Owner approval.** Phase 1 approved by the owner 2026-12-14 ("Approve Phase 1"), with CI green on draft PR #222 at `4fabae7`.
 
 ## Phase completion report template (copy per phase)
 
@@ -273,7 +275,7 @@ Capture ran before the reviewer fixes; those fixes changed hidden search words, 
 
 - [x] Phase P complete (2026-12-14).
 - [x] Phase 0 inventory and baseline reviewed (owner approved 2026-12-14).
-- [ ] Phases 1–8 individually verified and approved.
+- [ ] Phases 1–8 individually verified and approved. (Phase 1 approved 2026-12-14.)
 - [ ] Phase 9 integration/security gate passed.
 - [ ] Phase 11 required tests, macOS verification (Intel local, arm64 CI), docs and screenshots complete.
 - [ ] Owner approved core release; optional scope (O1–O4) separated.
