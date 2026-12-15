@@ -1,6 +1,6 @@
 # Web Studio — progress tracker
 
-**Status (2026-12-15):** Phase P approved 2026-12-14. Phase 0 APPROVED by the owner 2026-12-14 (CI green on draft PR #222). D55 fixed on `main` by #223 (`d858656`); `refactor/web-studio` rebased onto it. Phase 1 (display naming) APPROVED by the owner 2026-12-14 (CI green on `4fabae7`). Phase 2 (pane-scoped routing) APPROVED by the owner 2026-12-15. Phase 3 (network flattening) APPROVED by the owner 2026-12-15. Phase 4 (Requests and Library) APPROVED by the owner 2026-12-15. Phase 5 (Response and Headers) APPROVED by the owner 2026-12-15. Next: Phase 6 (Extraction navigation), in a new session. The Step 1 baseline (build, unit tests, logic check) passed on `a796d60`; see the Phase P report below.
+**Status (2026-12-15):** Phase P approved 2026-12-14. Phase 0 APPROVED by the owner 2026-12-14 (CI green on draft PR #222). D55 fixed on `main` by #223 (`d858656`); `refactor/web-studio` rebased onto it. Phase 1 (display naming) APPROVED by the owner 2026-12-14 (CI green on `4fabae7`). Phase 2 (pane-scoped routing) APPROVED by the owner 2026-12-15. Phase 3 (network flattening) APPROVED by the owner 2026-12-15. Phase 4 (Requests and Library) APPROVED by the owner 2026-12-15. Phase 5 (Response and Headers) APPROVED by the owner 2026-12-15. Phase 6 (Extraction navigation) is IN REVIEW: implemented and gated locally 2026-12-15, awaiting owner approval; 4 short-pane frame problems open (see its report). The Step 1 baseline (build, unit tests, logic check) passed on `a796d60`; see the Phase P report below.
 
 **Initial status:** planning complete and reviewed (rev 2); implementation NOT STARTED. Neither the original audit nor the rev 2 review modified repository source, executed a macOS build, or ran tests. Update this file only with actual evidence. See [CLAUDE_CODE_PLAN.md](CLAUDE_CODE_PLAN.md) (runbook), [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) (design spec), [DEPENDENCIES.md](DEPENDENCIES.md), [DECISIONS.md](DECISIONS.md) and [VALIDATION.md](VALIDATION.md).
 
@@ -15,7 +15,7 @@
 | 3 | Network navigation and alerts | 2 | APPROVED 2026-12-15 | Phase 3 commits on `refactor/web-studio` after `683e733` (`76f1d9c`..`7308160`); draft PR #222 | Phase 3 report below; owner approved 2026-12-15 ("Phase 3 is approved … start Phase 4") |
 | 4 | Requests and Library | 3 | APPROVED 2026-12-15 | Phase 4 commits on `refactor/web-studio` after `7308160` (`c9364c6`..`2425b29`); draft PR #222 | Phase 4 report below; owner approved 2026-12-15 ("Approve Phase 4"); CI on `2425b29` ([run 49485577578](https://github.com/JUPiTER-JVCK/iTERMiNAL/actions/runs/49485577578)) success |
 | 5 | Response and Headers | 4 | APPROVED 2026-12-15 | Phase 5 commits on `refactor/web-studio` after `ed24456` (`a1e7718`..`b6b64c5`); draft PR #222 | Phase 5 report below; owner approved 2026-12-15 ("Approve Phase 5"); CI on `b6b64c5` ([run 49595013399](https://github.com/JUPiTER-JVCK/iTERMiNAL/actions/runs/49595013399)) still running at approval |
-| 6 | Extraction navigation | 5 | NOT STARTED | — | — |
+| 6 | Extraction navigation | 5 | IN REVIEW 2026-12-15 | Phase 6 commits on `refactor/web-studio` after `ef0bec3` (`60af849`..`5d80bd8`, then the docs commit); draft PR #222 | Phase 6 report below; owner approval pending; check_frames 4 problems (short-pane Export, see report) |
 | 7 | Site Explorer and crawl lifecycle | 6 | NOT STARTED | — | — |
 | 8 | Adaptive layout | 7 | NOT STARTED | — | — |
 | 9 | Integration/security gate | 8 | NOT STARTED | — | — |
@@ -26,6 +26,8 @@
 A phase is complete only when its acceptance criteria (CLAUDE_CODE_PLAN.md §5.3) pass; otherwise mark BLOCKED or IN REVIEW with exact missing evidence. Stop for owner approval between phases. Do not mistake commit creation for approval or merge. Intermediate review does not authorize public release.
 
 ## Current work cursor
+
+- Current phase: **Phase 6 — Extraction navigation IN REVIEW** (start SHA `ef0bec3`, the Phase 5 approval commit). Opened with "Phase 5 is approved. Record it in PROGRESS.md, then start Phase 6"; the approval was already recorded in `ef0bec3`. One worktree implementer built `ExtractionNavigator.swift` (runbook §4); the driver did the model edits. Stop here for owner approval; then Phase 7 (Site Explorer and crawl lifecycle) in a new session.
 
 - Current phase: **Phase 5 — Response and Headers APPROVED** 2026-12-15 ("Approve Phase 5"; report below). Next: Phase 6 — Extraction navigation, in a new session (start SHA = this approval commit). (start SHA `ed24456`, the Phase 4 approval commit). Owner opened it with "Phase 4 is approved. Record it in PROGRESS.md, then start Phase 5"; the approval was already recorded in `ed24456`. Single worker (runbook §4). Owner decisions in plan mode: rename the response actions to "Inspect Data" / "Save Response…" with README updated, and remove the Body tab's Headers disclosure (A38).
 - Phase 4: **APPROVED** 2026-12-15 (start SHA `7308160`; report below). Phase 3 approved by the owner 2026-12-15 (start SHA `683e733`; report below). Phase 2 approved 2026-12-15; Phases 0 and 1 approved 2026-12-14.
@@ -500,6 +502,68 @@ Capture ran before the reviewer fixes; those changed dialog dismissal timing, th
 **Known issues / rollback.** Rollback = revert `a638a8d..d85c79e`; no persisted format changed. Open: A39 (wire repeats), R2–R6, V18–V21 legs listed in VALIDATION.
 
 **Next phase.** Phase 6 — Extraction navigation (approved to start; one phase per session).
+
+## Phase 6 report — Extraction navigation (2026-12-15)
+
+- Status: IN REVIEW. Implemented, reviewed and gated locally; **not approved**. Open: check_frames reports 4 problems (below), M2 partial, CI not yet run on the final commit.
+- Branch `refactor/web-studio`; start SHA `ef0bec3`; commits `60af849` (model), `1472274` (navigator, from worktree branch `worktree-agent-abcf3f12784ee533a` as `ee12cec`), `e9ec6d8` (wiring, labels), `81ccc92` (tests), `ffca531` (captures), `5d80bd8` (reviewer fixes), then this docs commit. Draft PR #222.
+- Environment: macOS 26.7.3, Xcode 26.5, XcodeGen 2.49.0, Intel `x86_64`.
+- Prerequisites: Phase 5 approved. Plan shown in plan mode and approved before code changed. UI captures: owner warned each time, answered "Run captures now" and "Run captures again".
+- Parallel workers: one worktree implementer (Sonnet) for `ExtractionNavigator.swift` only, against a frozen interface; its commit was cherry-picked and built by the driver.
+
+**Implementation summary.** The Extract tab's horizontal chip strip is replaced by a grouped navigator: Overview, then Content (Readable Text, Headings, Tables, Metadata, Structured Data, Forms, Records), Resources (Links, Images, Media, Files, Scripts & Styles, Addresses) and Analysis (Query, Crawl, AI Results). Beside the section when `PanelFit.extractionSidebar(width:height:)` (width ≥ 520 and height ≥ 340), one menu above it otherwise; one view tree for both so resizing re-creates nothing. `navGroups(for:)` regroups `chips(for:)`, so availability and counts have one source. `ensureValidSelection()` falls back to Overview (or the first offered section) when the selection is no longer offered. Display titles change only in `navigationTitle(for:fallback:)`; `ExtractSection.title`, ids and `.records(Int)` are unchanged. Labels: "Ask…" → "AI Extraction…", "Take" → "Output", "Previews" → "Image Previews" (README and settings text updated). `attach` now cancels a waiting AI Extraction request and a waiting download confirmation, says so in a notice (also announced to VoiceOver), so a yes can never send or fetch for a page that is not the one shown (D54, Ask and Download parts).
+
+**Files changed**
+
+| Path | Change | Purpose |
+|---|---|---|
+| `Panels/WebStudio/Response/ExtractionNavigator.swift` | A | Sidebar and menu |
+| `Panels/PageExtractionModel.swift` | M | Groups, titles, fallback, stale-confirmation cancel, folder-panel guard |
+| `Panels/PageExtractView.swift` | M | Wiring, breakpoint, notice row; chip row removed |
+| `Input/PanelFit.swift` | M | `extractionSidebar` rule (Foundation only) |
+| `Panels/ExtractQuery.swift`, `ExtractResults.swift`, `AskViews.swift`, `Settings/AISettingsView.swift`, `Settings/HTTPClientSettingsView.swift`, `/README.md` | M | Labels and text |
+| `/scripts/input-logic-check/main.swift` | M | +2 checks |
+| `/Tests/Networking/WebStudioExtractionTests.swift` | A | 10 tests |
+| `/ui-qa/Snapshots.swift` | M | `http-extract-nav-*` captures |
+| tracking docs (4) | M | Evidence; A40–A42 |
+
+**Backward compatibility.** No key, default, rawValue, file format or archive change. Published screenshot filenames unchanged (the images themselves will show the new navigator when regenerated).
+
+**Security/privacy.** Navigation, resize and `ensureValidSelection` start no request, AI call or crawl. No new transmission path; consent text unchanged apart from the sheet title. A pending Ask or download is dropped on a new response instead of surviving it.
+
+**Verification** (commands in VALIDATION §4)
+
+| Check | Where | Result |
+|---|---|---|
+| Debug build, `ONLY_ACTIVE_ARCH=NO` | Real tree | BUILD SUCCEEDED at `60af849`, `1472274`+wiring, `5d80bd8` |
+| `input-logic-check` (CI list) | Real tree | **41844/41844** (+2) |
+| Unit tests, `-skip-testing:UIQATests` | Mirror `/tmp/ws-phase6b` | **71/71** NetworkingTests bundle at `5d80bd8` (first run of the review fixes had 1 failing assertion, a lowercase message in my test; fixed). Earlier `/tmp/ws-phase6` at `81ccc92`: 69/69 |
+| UIQATests via `ui-qa/capture.sh` | Mirrors `/tmp/ws-p6-ui` (`ffca531`), `/tmp/ws-p6-ui2` (`5d80bd8`) | 9/9 both times |
+| `check_frames.py` | `/tmp/ws-p6-out2/shots` | 254 captures, 4750 controls, **4 problems**: `Export` menu outside the pane in `http-extract-nav-page` 420×301 and 560×301, light and dark |
+| CI arm64 | Draft PR #222 | Not yet run on these commits |
+
+**Open frame problems.** The Export button of a list's footer is 9.5 pt below a 301 pt pane. The reviewer's reading, from the frames files and row arithmetic and **not confirmed by a baseline capture**: it is a pre-existing short-pane overflow of the `ExtractResults` footer; the old chip row cost 36 pt and the menu costs about 32 pt, so the old layout would overflow by about 13 pt. Phase 0 has no list capture at 301 to compare. Choices for the owner: fix in Phase 8 (short panes), fix now, or capture `ef0bec3` at 420×301 to confirm.
+
+**Reviewer.** `web-studio-reviewer` on `ef0bec3..ffca531`: 0 critical, 0 high, 3 medium, 7 low. Fixed in `5d80bd8`: M1 (one view tree; focus no longer re-taken on resize), M3 (`PanelFit` rule + 2 checks, adds the short-pane menu, L6), L2 (folder panel cannot resurrect a cancelled proposal), L3 (both cancellations named, announced), L7 (Overview text, README and settings "Previews"). M2 partly: added download cancel, in-flight download (D65) and fallback tests, removed a vacuous assertion. Not done: a counting fake provider and two-workspace/split-pane routing tests; navigation away/back. Recorded, not fixed: L1 (crawl sheet still stale across `attach`, Phase 7), L4 (long record caption widens the menu), L5 (empty group list; 6.1 "zero matches vs unsupported" only partly: zero-count lists are hidden), L7 remainder (duplicate `Sections` menu element, `arrived` marker lost on breakpoint flip). Risk: Images footer with the longer "Image Previews" label may clip at 360–560 pt; captures cover Links only.
+
+**Acceptance criteria (§5.3 row 6)**
+
+| Criterion | Result |
+|---|---|
+| Only applicable groups shown | PASS (`testHTMLGroupsOnlyApplicableCategories`; HTML, JSON captured) |
+| `records(Int)` identity stable | PASS (`testRecordsKeepTheirIdentityAndLiveInContent`) |
+| Queries and exports work | PARTIAL: code untouched except the "Output" label; no UI exercise |
+| AI Extraction never transmits without consent, same model instance | PARTIAL: consent flow untouched; stale-yes cancel tested; no counting-provider test (M2) |
+| V16 | NOT RUN (routing untouched) |
+| V29 | PARTIAL (HTML, JSON; CSV/binary/text, zero results, row export/download not exercised) |
+| V31 | PARTIAL (see M2) |
+| Global: build, logic check, mirror XCTest | PASS |
+| Global: 0 frame defects | **FAIL: 4 (short-pane Export), see above** |
+| Global: reviewer no unresolved high | PASS |
+
+**Known issues / rollback.** Rollback = revert `60af849..5d80bd8`; no persisted format changed. Open: the 4 frame problems, M2 remainder, L1, L4, L5, V16, V29/V31 legs.
+
+**Next phase.** Phase 7 — Site Explorer and crawl lifecycle, after owner approval (one phase per session).
 
 ## Phase completion report template (copy per phase)
 
