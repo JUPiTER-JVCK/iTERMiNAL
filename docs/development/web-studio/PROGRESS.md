@@ -1,6 +1,6 @@
 # Web Studio — progress tracker
 
-**Status (2026-12-15):** Phase P approved 2026-12-14. Phase 0 APPROVED by the owner 2026-12-14 (CI green on draft PR #222). D55 fixed on `main` by #223 (`d858656`); `refactor/web-studio` rebased onto it. Phase 1 (display naming) APPROVED by the owner 2026-12-14 (CI green on `4fabae7`). Phase 2 (pane-scoped routing) APPROVED by the owner 2026-12-15. Phase 3 (network flattening) APPROVED by the owner 2026-12-15. Phase 4 (Requests and Library) APPROVED by the owner 2026-12-15. Phase 5 (Response and Headers) APPROVED by the owner 2026-12-15. Phase 6 (Extraction navigation) is IN REVIEW: implemented and gated locally 2026-12-15, awaiting owner approval; 4 short-pane frame problems open (see its report). The Step 1 baseline (build, unit tests, logic check) passed on `a796d60`; see the Phase P report below.
+**Status (2026-12-15):** Phase P approved 2026-12-14. Phase 0 APPROVED by the owner 2026-12-14 (CI green on draft PR #222). D55 fixed on `main` by #223 (`d858656`); `refactor/web-studio` rebased onto it. Phase 1 (display naming) APPROVED by the owner 2026-12-14 (CI green on `4fabae7`). Phase 2 (pane-scoped routing) APPROVED by the owner 2026-12-15. Phase 3 (network flattening) APPROVED by the owner 2026-12-15. Phase 4 (Requests and Library) APPROVED by the owner 2026-12-15. Phase 5 (Response and Headers) APPROVED by the owner 2026-12-15. Phase 6 (Extraction navigation) is IN REVIEW: implemented and gated locally 2026-12-15, awaiting owner approval; the 4 short-pane frame problems are pre-existing (baseline `ef0bec3` shows the same 4) and deferred to Phase 8. The Step 1 baseline (build, unit tests, logic check) passed on `a796d60`; see the Phase P report below.
 
 **Initial status:** planning complete and reviewed (rev 2); implementation NOT STARTED. Neither the original audit nor the rev 2 review modified repository source, executed a macOS build, or ran tests. Update this file only with actual evidence. See [CLAUDE_CODE_PLAN.md](CLAUDE_CODE_PLAN.md) (runbook), [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) (design spec), [DEPENDENCIES.md](DEPENDENCIES.md), [DECISIONS.md](DECISIONS.md) and [VALIDATION.md](VALIDATION.md).
 
@@ -14,8 +14,8 @@
 | 2 | Pane-scoped routing (+ replace-confirmation, A19) | 1 | APPROVED 2026-12-15 | Phase 2 commits on `refactor/web-studio` after `af8d31c` (`7800692`, `5b2c769`, `683e733`); draft PR #222 | Phase 2 report below; owner approved 2026-12-15 ("Phase 2 is approved … start Phase 3") |
 | 3 | Network navigation and alerts | 2 | APPROVED 2026-12-15 | Phase 3 commits on `refactor/web-studio` after `683e733` (`76f1d9c`..`7308160`); draft PR #222 | Phase 3 report below; owner approved 2026-12-15 ("Phase 3 is approved … start Phase 4") |
 | 4 | Requests and Library | 3 | APPROVED 2026-12-15 | Phase 4 commits on `refactor/web-studio` after `7308160` (`c9364c6`..`2425b29`); draft PR #222 | Phase 4 report below; owner approved 2026-12-15 ("Approve Phase 4"); CI on `2425b29` ([run 49485577578](https://github.com/JUPiTER-JVCK/iTERMiNAL/actions/runs/49485577578)) success |
-| 5 | Response and Headers | 4 | APPROVED 2026-12-15 | Phase 5 commits on `refactor/web-studio` after `ed24456` (`a1e7718`..`b6b64c5`); draft PR #222 | Phase 5 report below; owner approved 2026-12-15 ("Approve Phase 5"); CI on `b6b64c5` ([run 49595013399](https://github.com/JUPiTER-JVCK/iTERMiNAL/actions/runs/49595013399)) still running at approval |
-| 6 | Extraction navigation | 5 | IN REVIEW 2026-12-15 | Phase 6 commits on `refactor/web-studio` after `ef0bec3` (`60af849`..`5d80bd8`, then the docs commit); draft PR #222 | Phase 6 report below; owner approval pending; check_frames 4 problems (short-pane Export, see report) |
+| 5 | Response and Headers | 4 | APPROVED 2026-12-15 | Phase 5 commits on `refactor/web-studio` after `ed24456` (`a1e7718`..`b6b64c5`); draft PR #222 | Phase 5 report below; owner approved 2026-12-15 ("Approve Phase 5"); CI on `b6b64c5` ([run 49595013399](https://github.com/JUPiTER-JVCK/iTERMiNAL/actions/runs/49595013399)) success (read 2026-12-15 in the Phase 6 session: status completed, conclusion success, head `b6b64c5e6a7c`; it was still running at approval) |
+| 6 | Extraction navigation | 5 | IN REVIEW 2026-12-15 | Phase 6 commits on `refactor/web-studio` after `ef0bec3` (`60af849`..`3c46e9b`, then the docs commit); draft PR #222 | Phase 6 report below; owner approval pending; check_frames 4 problems, identical at `ef0bec3` (pre-existing, deferred to Phase 8) |
 | 7 | Site Explorer and crawl lifecycle | 6 | NOT STARTED | — | — |
 | 8 | Adaptive layout | 7 | NOT STARTED | — | — |
 | 9 | Integration/security gate | 8 | NOT STARTED | — | — |
@@ -442,7 +442,7 @@ Capture ran before the reviewer fixes; those changed dialog dismissal timing, th
 
 ## Phase 5 report — Response and Headers (2026-12-15)
 
-- Status: APPROVED by the owner 2026-12-15 ("Approve Phase 5"). Global gate passed locally (below); CI on `b6b64c5` ([run 49595013399](https://github.com/JUPiTER-JVCK/iTERMiNAL/actions/runs/49595013399)) was still running at approval — record its result here when it completes. A38 and A39 approved during the phase.
+- Status: APPROVED by the owner 2026-12-15 ("Approve Phase 5"). Global gate passed locally (below); CI on `b6b64c5` ([run 49595013399](https://github.com/JUPiTER-JVCK/iTERMiNAL/actions/runs/49595013399)) was still running at approval. **Result: success** (read 2026-12-15, `gh run view 49595013399`: completed, success). A38 and A39 approved during the phase.
 - Branch `refactor/web-studio`; start SHA `ed24456`; commits `a1e7718` (start, A38), `a638a8d` (Headers tab), `56971d8` (actions, Body), `64affd8` (tests), `7373c72` (A39 note), `d85c79e` (reviewer fixes), then this docs commit. `ffa8107` (Phase 4 CI result, docs only) was committed from another session mid-phase. Draft PR #222.
 - Environment: macOS 26.7.3, Xcode 26.5, XcodeGen 2.49.0, Intel `x86_64`.
 - Prerequisites: Phase 4 approved ("Phase 4 is approved. Record it in PROGRESS.md, then start Phase 5"; already recorded in `ed24456`). Plan shown in plan mode and approved before code changed. Owner choices: "Rename, fix README", "Remove it" (A38); "Document and say so" (A39). Header matching: owner answered "You write it". UI captures: owner warned each time, answered "Run captures now", "Run captures again".
@@ -481,7 +481,7 @@ Capture ran before the reviewer fixes; those changed dialog dismissal timing, th
 | Unit tests, `-skip-testing:UIQATests` | Mirror `/tmp/ws-phase5` | First run found A39 (1 test failed); then **83/83** at `7373c72` and at `d85c79e` (EvidenceTests 22, NetworkingTests bundle 61 incl. WebStudioResponseTests 5) |
 | UIQATests via `ui-qa/capture.sh` | Mirrors `/tmp/ws-p5-ui` (`7373c72`), `/tmp/ws-p5-ui2` (`d85c79e`) | 9/9 both times |
 | `check_frames.py` | `/tmp/ws-p5-png2` | 230 captures, 4194 controls, **0 problems** |
-| CI arm64 | Draft PR #222 | Running at approval on `b6b64c5` ([run 49595013399](https://github.com/JUPiTER-JVCK/iTERMiNAL/actions/runs/49595013399)) |
+| CI arm64 | Draft PR #222 | **success** on `b6b64c5` ([run 49595013399](https://github.com/JUPiTER-JVCK/iTERMiNAL/actions/runs/49595013399)); it was running at approval |
 
 **Reviewer.** `web-studio-reviewer` on `ed24456..7373c72`: 0 critical, 0 high, 2 medium, 3 low, 6 risks. Fixed in `d85c79e`: M1 (stale "Open in Data"/two-tab text in DataPanel, README, data-explorer.md), M2 (`responseNeeds` 200 → 270), L1 (header count back on Body as a link), L2 (row Copy hit area; captures confirm), R1 (Connection cookie note scoped). L3 (evidence) done in this commit. Recorded, not fixed: R2 (one-row status line now needs more width; falls back to the menu row; 0 frame problems), R3 (new Compare… not pressed in a test), R4 (search resets when leaving the tab — no persistence by design), R5 (⌘F does not focus header search; spec asks ⌘F for Body only), R6 (README screenshots show old labels — Phase 11 re-shoot).
 
@@ -505,8 +505,8 @@ Capture ran before the reviewer fixes; those changed dialog dismissal timing, th
 
 ## Phase 6 report — Extraction navigation (2026-12-15)
 
-- Status: IN REVIEW. Implemented, reviewed and gated locally; **not approved**. Open: check_frames reports 4 problems (below), M2 partial, CI not yet run on the final commit.
-- Branch `refactor/web-studio`; start SHA `ef0bec3`; commits `60af849` (model), `1472274` (navigator, from worktree branch `worktree-agent-abcf3f12784ee533a` as `ee12cec`), `e9ec6d8` (wiring, labels), `81ccc92` (tests), `ffca531` (captures), `5d80bd8` (reviewer fixes), then this docs commit. Draft PR #222.
+- Status: IN REVIEW. Implemented, reviewed and gated locally; **not approved**. check_frames reports 4 problems, all of them pre-existing (baseline below) and deferred to Phase 8. CI not yet run on the Phase 6 commits.
+- Branch `refactor/web-studio`; start SHA `ef0bec3`; commits `60af849` (model), `1472274` (navigator, from worktree branch `worktree-agent-abcf3f12784ee533a` as `ee12cec`), `e9ec6d8` (wiring, labels), `81ccc92` (tests), `ffca531` (captures), `5d80bd8` (reviewer fixes), `3c46e9b` (counting-provider test; adds the `assistantService` seam on `PageExtractionModel` and a `service:` parameter on `PageAssistant.ask`, default unchanged), then this docs commit. Draft PR #222.
 - Environment: macOS 26.7.3, Xcode 26.5, XcodeGen 2.49.0, Intel `x86_64`.
 - Prerequisites: Phase 5 approved. Plan shown in plan mode and approved before code changed. UI captures: owner warned each time, answered "Run captures now" and "Run captures again".
 - Parallel workers: one worktree implementer (Sonnet) for `ExtractionNavigator.swift` only, against a frozen interface; its commit was cherry-picked and built by the driver.
@@ -518,12 +518,12 @@ Capture ran before the reviewer fixes; those changed dialog dismissal timing, th
 | Path | Change | Purpose |
 |---|---|---|
 | `Panels/WebStudio/Response/ExtractionNavigator.swift` | A | Sidebar and menu |
-| `Panels/PageExtractionModel.swift` | M | Groups, titles, fallback, stale-confirmation cancel, folder-panel guard |
+| `Panels/PageExtractionModel.swift`, `Panels/PageAssistant.swift` | M | Groups, titles, fallback, stale-confirmation cancel, folder-panel guard; `assistantService` seam (tests only) |
 | `Panels/PageExtractView.swift` | M | Wiring, breakpoint, notice row; chip row removed |
 | `Input/PanelFit.swift` | M | `extractionSidebar` rule (Foundation only) |
 | `Panels/ExtractQuery.swift`, `ExtractResults.swift`, `AskViews.swift`, `Settings/AISettingsView.swift`, `Settings/HTTPClientSettingsView.swift`, `/README.md` | M | Labels and text |
 | `/scripts/input-logic-check/main.swift` | M | +2 checks |
-| `/Tests/Networking/WebStudioExtractionTests.swift` | A | 10 tests |
+| `/Tests/Networking/WebStudioExtractionTests.swift` | A | 11 tests |
 | `/ui-qa/Snapshots.swift` | M | `http-extract-nav-*` captures |
 | tracking docs (4) | M | Evidence; A40–A42 |
 
@@ -537,14 +537,14 @@ Capture ran before the reviewer fixes; those changed dialog dismissal timing, th
 |---|---|---|
 | Debug build, `ONLY_ACTIVE_ARCH=NO` | Real tree | BUILD SUCCEEDED at `60af849`, `1472274`+wiring, `5d80bd8` |
 | `input-logic-check` (CI list) | Real tree | **41844/41844** (+2) |
-| Unit tests, `-skip-testing:UIQATests` | Mirror `/tmp/ws-phase6b` | **71/71** NetworkingTests bundle at `5d80bd8` (first run of the review fixes had 1 failing assertion, a lowercase message in my test; fixed). Earlier `/tmp/ws-phase6` at `81ccc92`: 69/69 |
+| Unit tests, `-skip-testing:UIQATests` | Mirror `/tmp/ws-phase6c` | **72/72** NetworkingTests bundle at `3c46e9b`. Earlier: `/tmp/ws-phase6b` 71/71 at `5d80bd8` (first run had 1 failing assertion, a lowercase message in my test; fixed), `/tmp/ws-phase6` 69/69 at `81ccc92` |
 | UIQATests via `ui-qa/capture.sh` | Mirrors `/tmp/ws-p6-ui` (`ffca531`), `/tmp/ws-p6-ui2` (`5d80bd8`) | 9/9 both times |
-| `check_frames.py` | `/tmp/ws-p6-out2/shots` | 254 captures, 4750 controls, **4 problems**: `Export` menu outside the pane in `http-extract-nav-page` 420×301 and 560×301, light and dark |
-| CI arm64 | Draft PR #222 | Not yet run on these commits |
+| `check_frames.py` | `/tmp/ws-p6-out2/shots` (Phase 6, `5d80bd8`); `/tmp/ws-p6-base/shots` (baseline `ef0bec3`) | Both 254 captures, **4 problems, the same 4**: `Export` menu outside the pane in `http-extract-nav-page` 420×301 and 560×301, light and dark (y 292.5 in Phase 6, 293.5 at baseline) |
+| CI arm64 | Draft PR #222 | Not yet run on these commits (Phase 5 run: success) |
 
-**Open frame problems.** The Export button of a list's footer is 9.5 pt below a 301 pt pane. The reviewer's reading, from the frames files and row arithmetic and **not confirmed by a baseline capture**: it is a pre-existing short-pane overflow of the `ExtractResults` footer; the old chip row cost 36 pt and the menu costs about 32 pt, so the old layout would overflow by about 13 pt. Phase 0 has no list capture at 301 to compare. Choices for the owner: fix in Phase 8 (short panes), fix now, or capture `ef0bec3` at 420×301 to confirm.
+**Frame problems: pre-existing.** The Export button of a list's footer is below a 301 pt pane. The owner asked for a baseline: `ui-qa/capture.sh /tmp/ws-base6-src /tmp/ws-p6-base-ui /tmp/ws-p6-base/ui-build /tmp/ws-p6-base/shots /tmp/ws-p6-base/capture.log` (owner warned, answered "Run baseline capture now"), where `/tmp/ws-base6-src` is `git archive ef0bec3` captured with this phase's `Snapshots.swift` (UIQATests 9/9). `check_frames.py` there reports the same four problems, 1 pt lower (293.5 vs 292.5), so Phase 6 did not cause them and made them marginally better. Recorded as pre-existing and deferred to Phase 8 (short-pane work), DECISIONS A43.
 
-**Reviewer.** `web-studio-reviewer` on `ef0bec3..ffca531`: 0 critical, 0 high, 3 medium, 7 low. Fixed in `5d80bd8`: M1 (one view tree; focus no longer re-taken on resize), M3 (`PanelFit` rule + 2 checks, adds the short-pane menu, L6), L2 (folder panel cannot resurrect a cancelled proposal), L3 (both cancellations named, announced), L7 (Overview text, README and settings "Previews"). M2 partly: added download cancel, in-flight download (D65) and fallback tests, removed a vacuous assertion. Not done: a counting fake provider and two-workspace/split-pane routing tests; navigation away/back. Recorded, not fixed: L1 (crawl sheet still stale across `attach`, Phase 7), L4 (long record caption widens the menu), L5 (empty group list; 6.1 "zero matches vs unsupported" only partly: zero-count lists are hidden), L7 remainder (duplicate `Sections` menu element, `arrived` marker lost on breakpoint flip). Risk: Images footer with the longer "Image Previews" label may clip at 360–560 pt; captures cover Links only.
+**Reviewer.** `web-studio-reviewer` on `ef0bec3..ffca531`: 0 critical, 0 high, 3 medium, 7 low. Fixed in `5d80bd8`: M1 (one view tree; focus no longer re-taken on resize), M3 (`PanelFit` rule + 2 checks, adds the short-pane menu, L6), L2 (folder panel cannot resurrect a cancelled proposal), L3 (both cancellations named, announced), L7 (Overview text, README and settings "Previews"). M2: added download cancel, in-flight download (D65), fallback tests and the counting-provider test (`3c46e9b`), removed a vacuous assertion. Not done: two-workspace and split-pane routing tests, navigation away/back (Phase 9 items). Recorded, not fixed: L1 (crawl sheet still stale across `attach`, Phase 7), L4 (long record caption widens the menu), L5 (empty group list; 6.1 "zero matches vs unsupported" only partly: zero-count lists are hidden), L7 remainder (duplicate `Sections` menu element, `arrived` marker lost on breakpoint flip). Risk: Images footer with the longer "Image Previews" label may clip at 360–560 pt; captures cover Links only.
 
 **Acceptance criteria (§5.3 row 6)**
 
@@ -553,15 +553,22 @@ Capture ran before the reviewer fixes; those changed dialog dismissal timing, th
 | Only applicable groups shown | PASS (`testHTMLGroupsOnlyApplicableCategories`; HTML, JSON captured) |
 | `records(Int)` identity stable | PASS (`testRecordsKeepTheirIdentityAndLiveInContent`) |
 | Queries and exports work | PARTIAL: code untouched except the "Output" label; no UI exercise |
-| AI Extraction never transmits without consent, same model instance | PARTIAL: consent flow untouched; stale-yes cancel tested; no counting-provider test (M2) |
+| AI Extraction never transmits without consent, same model instance | PASS for the request count: `testAIExtractionSendsNothingUntilConfirmedAndExactlyOnceAfter` (0 on open, 0 on cancel, 0 after a new response and a late yes, 1 after confirm, still 1 after a double confirm); two-workspace routing not tested (Phase 9 item) |
 | V16 | NOT RUN (routing untouched) |
 | V29 | PARTIAL (HTML, JSON; CSV/binary/text, zero results, row export/download not exercised) |
-| V31 | PARTIAL (see M2) |
+| V31 | PARTIAL (request counting done; two workspaces, split pane, navigation away/back left to Phase 9) |
 | Global: build, logic check, mirror XCTest | PASS |
-| Global: 0 frame defects | **FAIL: 4 (short-pane Export), see above** |
+| Global: 0 frame defects | 4 problems, identical at baseline `ef0bec3`: pre-existing, deferred to Phase 8 (A43); no new defect |
 | Global: reviewer no unresolved high | PASS |
 
-**Known issues / rollback.** Rollback = revert `60af849..5d80bd8`; no persisted format changed. Open: the 4 frame problems, M2 remainder, L1, L4, L5, V16, V29/V31 legs.
+**Known issues / rollback.** Rollback = revert `60af849..5d80bd8`; no persisted format changed. Open: L1, L4, L5, and the Phase 9 items below. The 4 frame problems are pre-existing (Phase 8).
+
+**Open items handed to Phase 9** (owner decision 2026-12-15; none blocks Phase 7):
+1. V29 formats not exercised: CSV, text, binary, zero results, row export and downloads from the new navigator.
+2. V31: two workspaces with different fake providers, shared panel vs split pane, navigation away and back.
+3. The Images list footer (Filter, count, "Image Previews", All, Download, Export) at 360–560 pt with the longer label.
+4. V16 Open in Browser / Load as Request / Fetch from each result (routing untouched in Phase 6).
+5. Short-pane Export overflow in list footers at 301 pt (pre-existing; Phase 8 fixes, Phase 9 re-checks).
 
 **Next phase.** Phase 7 — Site Explorer and crawl lifecycle, after owner approval (one phase per session).
 
