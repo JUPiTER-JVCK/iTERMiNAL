@@ -1,0 +1,36 @@
+{
+  "workspaces": [
+    {
+      "id": "0B5E0000-0000-4000-8000-000000000001",
+      "name": "Web Studio fixture",
+      "tabs": [
+        {
+          "id": "0B5E0000-0000-4000-8000-000000000010",
+          "customName": "Two HTTP panes",
+          "isPinned": true,
+          "root": {
+            "split": {
+              "direction": "horizontal",
+              "children": [
+                { "http": { "url": "http://127.0.0.1:8799/a", "historyID": "0B5E0000-0000-4000-8000-0000000000A1" } },
+                { "http": { "url": "http://127.0.0.1:8799/b", "historyID": "0B5E0000-0000-4000-8000-0000000000B2" } }
+              ]
+            }
+          }
+        },
+        {
+          "id": "0B5E0000-0000-4000-8000-000000000020",
+          "root": { "http": { "url": "http://127.0.0.1:8799/legacy" } }
+        }
+      ]
+    }
+  ],
+  "selectedTabID": "0B5E0000-0000-4000-8000-000000000010",
+  "panels": {
+    "openPanels": ["http", "browser"],
+    "frontPanel": "http",
+    "rightRegionOpen": true,
+    "bottomDockOpen": false,
+    "dockDirectories": []
+  }
+}

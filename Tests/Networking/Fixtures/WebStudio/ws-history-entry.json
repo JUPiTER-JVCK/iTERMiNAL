@@ -1,0 +1,22 @@
+{
+  "id": "0B5E0000-0000-4000-8000-0000000000E1",
+  "sentAt": "2026-01-02T03:04:05Z",
+  "method": "POST",
+  "url": "http://127.0.0.1:8799/echo?token=[redacted]",
+  "headers": [
+    {
+      "id": "0B5E0000-0000-4000-8000-0000000000F1",
+      "name": "Authorization",
+      "value": "[redacted]",
+      "isEnabled": false
+    },
+    {
+      "id": "0B5E0000-0000-4000-8000-0000000000F2",
+      "name": "Accept",
+      "value": "application/json",
+      "isEnabled": true
+    }
+  ],
+  "body": "{\"fixture\":true}",
+  "statusCode": 200
+}

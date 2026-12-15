@@ -1,0 +1,24 @@
+{
+  "_comment": "Legacy Web Studio preference values (DEPENDENCIES \u00a72). Synthetic. Not written to any real defaults domain.",
+  "httpSidebarContent": [
+    "history",
+    "collections",
+    "cache",
+    "unknown-future-value"
+  ],
+  "httpHistoryPlacement": [
+    "auto",
+    "shown",
+    "hidden",
+    "unknown-future-value"
+  ],
+  "httpLibraryWidth": 260.0,
+  "httpCacheSendCookies": false,
+  "appShortcutOverrides": {
+    "panel.http": "14:j"
+  },
+  "panelIDs": [
+    "http"
+  ],
+  "sidePanelHistoryID": "6F0C5A0E-8B1D-4E55-9C47-3D2A1B7E9F10"
+}

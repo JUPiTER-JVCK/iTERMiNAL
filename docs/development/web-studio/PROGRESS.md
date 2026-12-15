@@ -1,6 +1,6 @@
 # Web Studio — progress tracker
 
-**Status (2026-12-14):** Phase P complete; Phase 0 not started, and no Swift source has been changed for Web Studio. The Step 1 baseline (build, unit tests, logic check) passed on `a796d60`; see the Phase P report below.
+**Status (2026-12-14):** Phase P approved 2026-12-14. Phase 0 complete and IN REVIEW: baseline recorded, D01–D40 verified, D41–D65 added, fixtures added. No app source changed (tests and fixtures only). Waiting for owner approval before Phase 1. The Step 1 baseline (build, unit tests, logic check) passed on `a796d60`; see the Phase P report below.
 
 **Initial status:** planning complete and reviewed (rev 2); implementation NOT STARTED. Neither the original audit nor the rev 2 review modified repository source, executed a macOS build, or ran tests. Update this file only with actual evidence. See [CLAUDE_CODE_PLAN.md](CLAUDE_CODE_PLAN.md) (runbook), [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) (design spec), [DEPENDENCIES.md](DEPENDENCIES.md), [DECISIONS.md](DECISIONS.md) and [VALIDATION.md](VALIDATION.md).
 
@@ -8,8 +8,8 @@
 
 | Phase | Scope | Prerequisite | Status | Commit/PR | Gate evidence / approval |
 |---|---|---|---|---|---|
-| P | Pre-flight: resolve `fix/http-unsent-work`, branch, docs, CLAUDE.md, reviewer agent, owner answers Q1–Q6 | None | DONE 2026-12-14; awaiting owner go-ahead for Phase 0 | P1: #221 (`a796d60`); P2–P3: the commit that adds this file, on the `refactor/web-studio` draft PR | Phase P report below; Q1–Q6 answered 2026-12-14 |
-| 0 | Baseline and dependency mapping | P | NOT STARTED | — | — |
+| P | Pre-flight: resolve `fix/http-unsent-work`, branch, docs, CLAUDE.md, reviewer agent, owner answers Q1–Q6 | None | APPROVED 2026-12-14 | P1: #221 (`a796d60`); P2–P3: the commit that adds this file, on the `refactor/web-studio` draft PR | Phase P report below; Q1–Q6 answered 2026-12-14 |
+| 0 | Baseline and dependency mapping | P | IN REVIEW 2026-12-14 | Phase 0 commits on `refactor/web-studio` after `7a99cb5` | Phase 0 report below; awaiting owner approval |
 | 1 | Display naming / compatibility | 0 | NOT STARTED | — | — |
 | 2 | Pane-scoped routing (+ replace-confirmation, A19) | 1 | NOT STARTED | — | — |
 | 3 | Network navigation and alerts | 2 | NOT STARTED | — | — |
@@ -27,12 +27,12 @@ A phase is complete only when its acceptance criteria (CLAUDE_CODE_PLAN.md §5.3
 
 ## Current work cursor
 
-- Next phase: **Phase 0**, after the owner's go-ahead. Phase P is done.
+- Current phase: **Phase 0 IN REVIEW** (report below). Next: Phase 1, after owner approval.
 - Baseline: `refactor/web-studio` was created from `main` at `a796d604b68e9f358322f583abf0161100032518` (#221).
 - Audited revision: `4c5d3930f6f967fd8e60820105deab0145f4c12c`.
 - Rev 2 source check (14 Dec 2026, read-only clone, no build): `main` = `087e0377baad7fe404dd4c3aa59eb1782cf63e46`; diff vs audit touches only `ui-qa/REPORT.md`, `ui-qa/Snapshots.swift`. Unmerged `origin/fix/http-unsent-work` = `29ce68d05d798c179a7f5359326d8a00d1f2a125` (affects HTTP load routes). No `refactor/web-studio` branch and no `docs/development/` folder existed at that check. Since then `29ce68d` was merged as #221, and both now exist.
-- Actual HEAD / branch for implementation: agent to record in Phase 0.
-- Current blockers: none. Not yet run: `UIQATests` and the `ui-qa` captures, deferred to Phase 0 (warn the owner first: they take over the mouse and keyboard).
+- Actual HEAD / branch for implementation: `refactor/web-studio`, Phase 0 start `7a99cb5083bf5951cc6df477a3eb7aa6c40d5e44` (docs-only on top of `main@a796d604`).
+- Current blockers: none. `UIQATests` and captures ran in Phase 0 with owner approval. Owner decisions requested: A26 (where D54/D55 consent defects get fixed).
 - Owner answers (2026-12-14): Q1 merge `fix/http-unsent-work` to main first as its own PR; Q2 Network Alerts → Settings › Connections; Q3 every builder-replacing route asks first; Q4 push `refactor/web-studio` + draft PR for CI is AUTHORIZED (never merge, never push main); Q5 keep published screenshot filenames; Q6 crawl lifecycle direction approved, final sign-off at Phase 7 gate. Recorded in DECISIONS A06, A10, A18, A19, A21, A24, A25.
 - Pending owner decisions: remaining Proposed rows in DECISIONS.md (A01–A05, A07–A09, A11–A17, A20, A22, A23) are reviewed at the phase that uses them.
 
@@ -81,7 +81,77 @@ cd /tmp/ws-p1 && xcodebuild -project iTERMiNAL.xcodeproj -scheme iTERMiNAL -conf
 
 `input-logic-check`: the "Check input logic" step of `.github/workflows/build.yml` (`swiftc -o "$RUNNER_TEMP/input-logic-check" …`, then the binary), extracted and run unchanged with `RUNNER_TEMP=$OUT`.
 
-Next: Phase 0, on the owner's go-ahead.
+Phase P approved by the owner on 2026-12-14.
+
+## Phase 0 report — Baseline and dependency mapping (2026-12-14)
+
+- Status: IN REVIEW (all §5.3 row 0 criteria met; awaiting owner approval)
+- Branch `refactor/web-studio`; start SHA `7a99cb5083bf5951cc6df477a3eb7aa6c40d5e44`; end SHA: the Phase 0 commit(s) after it (`git log 7a99cb5..HEAD`). Draft PR per A24.
+- Environment: macOS 26.7.3 (25G342), Xcode 26.5 (17F42), XcodeGen 2.49.0, Swift 6.3.2, Intel `x86_64` (`uname -m`).
+- Prerequisites: Phase P approved by the owner 2026-12-14; UI capture run approved by the owner in this session after a warning.
+
+**Implementation summary.** No app source changed. Added synthetic compatibility fixtures and one test file. Verified the dependency register at HEAD with four read-only Explore scouts (S1–S4) plus driver spot checks, and recorded the baseline.
+
+**Files changed**
+
+| Path | Change | Purpose |
+|---|---|---|
+| `Tests/Networking/Fixtures/WebStudio/ws-legacy-state-v1.json` | added | Pre-`schemaVersion` state: two split HTTP panes (distinct `historyID`s), one pre-`historyID` pane, panels `http` |
+| `…/ws-archive-v2.json` | added | Version-2 archive with the nine exported `http*` keys and a `panel.http` override |
+| `…/ws-history-entry.json`, `…/ws-draft.json` | added | Redacted history entry; draft with a disabled credential header |
+| `…/ws-legacy-preferences.json` | added | Library pref values incl. unknown values, width 260, side-panel UUID |
+| `…/ws-sample.http`, `…/ws-http-client.env.json` | added | Harmless collection (127.0.0.1:8799) and environment |
+| `…/ws-api-contract.json` | added | `describePanes` http shape, `pane.split` kind, `http.sent` payload |
+| `Tests/Networking/WebStudioFixtureTests.swift` | added | 6 tests; history/draft roots redirected to a temp folder |
+| `docs/development/web-studio/{PROGRESS,DEPENDENCIES,VALIDATION,DECISIONS}.md` | modified | Evidence |
+| `docs/development/web-studio/evidence/phase0-ui-qa-shots.sha256` | added | SHA-256 of the 204 baseline PNGs |
+
+Generated, not committed: `Resources/Info.plist` (xcodegen), `iTERMiNAL.xcodeproj`.
+
+**Architecture and ownership.** Preserved; nothing changed. Confirmed at HEAD: pane `id` = history/draft scope; side panel fixed `6F0C5A0E-…`; cross-panel routes always target `panelHTTPClient` (D43); exactly one `SiteCrawler`/`PageAssistant`/`AssetDownloader` per `PageExtractionModel`; one `NetworkInspectorModel` per HTTP pane, each subscribing to the `NetworkWatch` singleton (D52).
+
+**Dependency impact.** D01–D40: 26 verified (2 with added anchors or hosts), 14 corrected (see DEPENDENCIES §1a). D41–D65 added. Material corrections: D09 (`openHTTPFile` has one entry point, Files' "Open in HTTP Client"); D24 (Network Alerts toggle lives only in Infrastructure ▸ Health, no Settings UI); D33 (on `main`; 7 builder-replacing routes bypass it → D41); D27 (confirm reads the current page, not the proposed one).
+
+**Pre-existing defects found (recorded, not fixed; A26):**
+- D55 — Ask sheet: "Review Request" sends to the AI provider immediately, while the sheet says "Nothing is sent until you press Ask" (AskViews.swift:40/:102; driver-verified).
+- D54 — a new response while Crawl/Ask/Download sheets are open leaves stale consent; `confirmCrawl` seeds from the current page with the old proposal's directory (PageExtractionModel.swift:165-179/:462-474; driver-verified).
+- D41/D42/D45 — 7 builder-replacing routes skip the replace-confirmation; explorer/extraction Load keep old headers/body; `openHTTPFile` writes prefs before confirmation (Phase 2 scope, A19).
+- D44 — side-panel `http.sent` never reaches Space-scoped API subscribers. D59 — certificate temp `.der` files never removed; export errors swallowed. D64 — history reload keeps masked credential headers enabled.
+
+**E08 (rawValue consumers):** resolved, recorded in DECISIONS A23. Label enums are safe to rename via `title`; `SidePanel`, `RailItem`, `GeoProvider`, `AssetNaming.Kind` raw values are persisted/exported and must not change; `ExtractSection.title` feeds export filenames.
+
+**Backward compatibility.** No raw ID/key changed (no `Sources/` diff). Fixtures prove the legacy state and v2 archive decode, restore the same pane IDs, and that pruning keeps live scopes plus the side-panel scope.
+
+**Security/privacy.** All fixture data synthetic; loopback URLs only; pruning tested only in a temp folder; all tests ran in the `/tmp` mirror identity.
+
+**Verification** (exact commands in VALIDATION §4):
+
+| Check | Where | Result |
+|---|---|---|
+| Debug build, `ONLY_ACTIVE_ARCH=NO` | Real tree | BUILD SUCCEEDED; `lipo -archs` → `x86_64 arm64`; 18 pre-existing warnings |
+| `input-logic-check` (CI run block, unchanged) | Real tree | 41746/41746 passed |
+| Unit tests, `-skip-testing:UIQATests` | Mirror `/tmp/ws-base` | 50 run / 50 passed / 0 failed (baseline 44 + 6 new) |
+| UIQATests via `ui-qa/capture.sh` | Mirror `/tmp/ws-base-ui` | 9/9 passed; 204 PNGs |
+| `check_frames.py` | Capture folder | 202 captures, 3616 controls, 0 problems |
+| CI arm64 | Draft PR | NOT RUN until push (record link) |
+
+**Reviewer.** See "Reviewer findings" below.
+
+**Acceptance criteria (§5.3 row 0)**
+
+| Criterion | Result |
+|---|---|
+| SHA, env and tool versions recorded | PASS |
+| Baseline build, logic check, mirror tests and captures recorded with counts | PASS |
+| D01–D40 verified or corrected with file:line | PASS (DEPENDENCIES §1a) |
+| E08 resolved | PASS (A23) |
+| Fixtures load under the mirror identity | PASS (`WebStudioFixtureTests` 6/6 in `/tmp/ws-base`) |
+| No source changes outside fixtures/tests | PASS (`git diff --stat 7a99cb5 -- Sources` empty) |
+| Global: no raw ID/key diff; 0 frame defects; reviewer no unresolved high | PASS / PASS / see reviewer |
+
+**Known issues / rollback.** Rollback = revert the Phase 0 commit (tests, fixtures, docs only). Baseline PNGs live in the session scratch folder and are not durable; the manifest records their hashes.
+
+**Next phase.** Phase 1 — Display naming, on owner approval. Owner question: place the D54/D55 consent fixes in Phase 6/7, or fix D55 first as its own PR to `main` (A26)?
 
 ## Phase completion report template (copy per phase)
 
@@ -123,7 +193,7 @@ Next: Phase 0, on the owner's go-ahead.
 ## Core release checklist
 
 - [x] Phase P complete (2026-12-14).
-- [ ] Phase 0 inventory and baseline reviewed.
+- [ ] Phase 0 inventory and baseline reviewed. (Recorded 2026-12-14; awaiting owner approval.)
 - [ ] Phases 1–8 individually verified and approved.
 - [ ] Phase 9 integration/security gate passed.
 - [ ] Phase 11 required tests, macOS verification (Intel local, arm64 CI), docs and screenshots complete.

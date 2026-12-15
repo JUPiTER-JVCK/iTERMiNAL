@@ -1,6 +1,6 @@
 # Web Studio — dependency and compatibility register
 
-**Status:** initial static audit; rev 2 source check on 14 Dec 2026 found no app-source drift between `4c5d393` and `main@087e037` (only `ui-qa/` changed), so D01–D32 links remain valid; D33–D40 added. Agent to verify at HEAD during Phase 0.  
+**Status:** Phase 0 verified at HEAD on 2026-12-14 (branch `refactor/web-studio`, `7a99cb5`; app code identical to `main@a796d60`, `git diff a796d60 HEAD -- Sources Tests` empty before Phase 0). D01–D40 verified or corrected in §1a with current file:line; D41–D65 added. Original audit text below is kept for history; where it disagrees with §1a, §1a wins.  
 **Baseline:** [`4c5d393`](https://github.com/JUPiTER-JVCK/iTERMiNAL/commit/4c5d3930f6f967fd8e60820105deab0145f4c12c). Paths relative to `Sources/iTERMiNAL/` unless stated otherwise. A risk is not a confirmed defect. The line/symbol references below are starting points, not a complete call graph. See [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) and [VALIDATION.md](VALIDATION.md).
 
 ## 1. Confirmed relationships and required checks
@@ -55,12 +55,93 @@
 
 Negative findings (searched at `087e037`): no HTTP kinds/events consumed in `App/AppIntents.swift` or `Automations/`; `WorkspaceArchive` exports exactly the nine `http*` request/crawl/download settings listed in §2 and no library, UI-state, cookie-opt-in or collection keys.
 
+## 1a. Phase 0 verification at HEAD (2026-12-14)
+
+Source: four read-only `Explore` scouts (S1 workspace/API, S2 request/library, S3 response/extraction/crawl, S4 network/settings/tests) plus driver spot checks (AskViews.swift:40/:102 and PageExtractionModel.swift:165-179/:462-474 read directly). Paths are relative to `Sources/iTERMiNAL/`. Line numbers are at `a796d60`.
+
+### Verification of D01–D40
+
+| ID | Status | Current anchor and correction |
+|---|---|---|
+| D01 | Verified | Workspace/WorkspaceModels.swift:250-268 (`PaneSnapshot`, `.http` :266), `snapshot()` :282-283, `restore` :310-313. Snapshot URL is applied after `init(id:)`, so it wins over the draft URL (`restoreDraft` fills only an empty URL, HTTPClientPane.swift:211-218) |
+| D02 | Verified | WorkspaceStore.swift:1114-1120; guard `canPruneSavedData` :1103-1106; only caller `init` :563. Prune runs at launch only — not after `applySnapshot`, not on pane close |
+| D03 | Corrected | `panelHTTPClient` :358. Store-level `allHTTPClients()` :702-704 and `httpClient(withIdentifier:)` :706-708 have **no callers**. API addressing uses tree-level `PaneNode.allHTTPClients()` (WorkspaceModels.swift:111-120) in `APIRouter.permits` :132-150, which excludes the side panel (see D44) |
+| D04 | Verified + host added | PaneTreeView.swift:53-55; DockRegionView.swift:435-452; PoppedPanels.swift:155 (popped side panel); PoppedPanes.swift:258-261 with hardcoded `PopOutFrame(title: "HTTP Client", …)` :259 |
+| D05 | Verified | RailModel.swift:12, `.http` title :31, `pinnableByTitle` :93, `RailPins` :115/:120; SidePanel WorkspaceStore.swift:5, title :38, hint :80, `DockSize(360,340)` :118. Rail pins persisted as `railPinnedItems` (AppSettings.swift:367, :679-689) |
+| D06 | Corrected | Palette `split.http` CommandPalette.swift:409 (no ShortcutCatalog entry, no menu chord), `panel.http` :424; menu iTERMiNALApp.swift:342, :395-399; ShortcutCatalog.swift:264, :486 (⌥⌘R), :534-545. There is **no console shortcut ID**; send/save/history IDs exist only in the catalog's view-scoped http section |
+| D07 | Verified, anchors added | HTTPClientLayout.swift:8-185 (`HTTPRequestStack`; `responseNeeds` switch :31-39), :189-234 drawer, :238-254 `HTTPLibraryState`; PanelFit.swift:10-65; HTTPClientPane.swift:864-899 |
+| D08 | Corrected | Plain strings, not enums. `httpSidebarContent` HTTPCollectionsViews.swift:9 (default `"history"`, unknown → History :20-26); `httpHistoryPlacement` HTTPClientPane.swift:794 (default `"auto"`; every value but `"hidden"` counts as beside, PanelFit:30); `httpLibraryWidth` :806 (260, clamped :912-913); `httpCacheSendCookies` HTTPCacheListView.swift:18 (false) |
+| D09 | Corrected | WorkspaceStore.swift:1487-1505. **Only entry point:** FilePane.swift:777-779 "Open in HTTP Client" for `http`/`rest` files. No menu, Finder/open-URL, App Intent or document type (`application(_:open:)` iTERMiNALApp.swift:159 opens folders only) |
+| D10 | Verified | HTTPCollections.swift:47 default collection ID, :57-58 limits/extensions, :60-80 pref JSON keys; HTTPEnvironmentFile.swift:26-27; Keychain account `http.env.<collectionUUID>.<env>.<name>` :119-121 |
+| D11 | Corrected | HTTPHistoryStore.swift:42-160; HTTPDraft.swift:58-89. History redaction masks values but **keeps `isEnabled`**; only drafts disable credential headers (D64) |
+| D12 | Verified | HTTPClientPane.swift:246-307, :314-352, :380-402, :577-582, :1290-1294; HTTPRequestExecutor.swift:75, :200-207 |
+| D13 | Verified | BrowserNetworkLog.swift:73-77 → `panelHTTPClient.loadNetworkEntry` (HTTPClientPane.swift:685-699). Bypasses replace-confirmation (D41) |
+| D14 | Verified | HTTPClientPane.swift:652-682 `loadBrowserVisit`, :452-457 `askToFetch`; BrowserVisitLog.swift:27-143; HTTPCacheListView.swift:58-60, :80 |
+| D15 | Corrected | HTTPClientPane.swift:177-205 (not 175-205). `loadIntoBuilder`/`loadRequest` keep old header/body rows (D42) |
+| D16 | Verified | HTTPClientPane.swift:566-569; SiteExplorerModel.swift:114-125; SiteExplorerView.swift:61-89; QuickReferenceStrip.swift:269-279. Network only on explicit Map/Return |
+| D17 | Verified | HTTPResponseView.swift:392-476 (headers `DisclosureGroup` :411-433), :489-590 binary; switch on `responseTab` :136-155; `maxRenderedCharacters` HTTPClientPane.swift:134 |
+| D18 | Corrected | HTTPResponseView.swift:312-336, :559; HTTPClientPane.swift:727-740; ConnectionViews.swift:279, :342-349. Certificate temp files are never removed (D59) |
+| D19 | Corrected | HTTPResponseComparison.swift:5-85; HTTPClientPane.swift:77-86. Snapshot stores status, `at`, size, preview, headers — no phase timing; "timing alignment" is `startedAt` only |
+| D20 | Verified | NetworkInspectorView.swift:147 toggle, :155, :160 `ConnectionTabView` (also HTTPResponseView.swift:152), :174-175; IPLookupView.swift:470 |
+| D21 | Verified | IPLookupView.swift:142, :191/:240/:266 ("Settings → HTTP Client" text); IPIntel.swift:10; keys `ipLookupProviderTag`, `ipLookupMMDBPath`, `ipLookupASNMMDBPath`, `ipinfoToken` |
+| D22 | Verified | NetworkInspectorView.swift:4-82 (cap 100 :82, recording off by default :13); NetworkWatch.swift:12-44 (singleton, `started` guard). One `NetworkInspectorModel` per HTTP pane (D52) |
+| D23 | Verified | NetworkInfrastructureView.swift:15-19, :61 |
+| D24 | Corrected | `networkHealthNotifications` NetworkHealth.swift:83/:105/:150-156; toggle only at NetworkInfrastructureView.swift:270-273 (Infrastructure ▸ Health). `SettingsNavigator` plays no part; no Settings page has the toggle (D51) |
+| D25 | Verified | PageExtractionModel.swift:7-60, :220-245, :301-436; PageExtractView.swift:45-56. `ExtractSection.title` feeds export filenames (D60) |
+| D26 | Verified | WorkspaceStore.swift:618-625 (identity `===`); PageExtractionModel.swift:480-506 |
+| D27 | Corrected | `attach` PageExtractionModel.swift:165-179; propose/confirm :442-474. `confirmCrawl` reads the current page/response and ignores `proposal.startURL`, but applies `proposal.directory`; `attach` leaves `crawlProposal` set; a same-host `attach` keeps an active crawl (D54) |
+| D28 | Verified | SettingsSection.swift:5/:21/:43; HTTPClientSettingsView.swift:93/:148; SettingsNavigator.swift:14; HTTPResponseView.swift:109/:114; keys AppSettings.swift:474-502 |
+| D29 | Verified | WorkspaceArchive.swift:69-81, :133-141, :230-238 (import allow-lists for download MB and crawl choices). Layout `historyID` and panel raw `"http"` are exported via `state` |
+| D30 | Verified | APIRouter.swift:120-125, :132-150, :347-371, :664-669; EventBus.swift:30-42; `recordHistory` HTTPClientPane.swift:768-776. Payload `pane`, `method`, `url` (redacted), optional `status`/`error`. No `http.*` commands. See D44 |
+| D31 | Verified | ScreenshotScenes.swift:116-117, :141-144, mode/tab sets :334-686, :2025, :2041-2045; screenshots.yml:115 |
+| D32 | Verified | project.yml:205-216; build.yml harness list (245 sources at this SHA) and `xcodebuild test` step |
+| D33 | Corrected | Merged on `main` as #221 (`a796d60`). HTTPClientPane.swift:419-458; dialog :850-858. Callers: `askToLoad` HTTPHistoryListView.swift:40/:107/:115/:132; `askToOpen` HTTPCollectionsViews.swift:161/:293/:300/:302, WorkspaceStore.swift:1502; `askToFetch` HTTPCacheListView.swift:59. Routes that bypass it: D41 |
+| D34 | Verified | ui-qa/Snapshots.swift:28-29, :55-92, :466-478; mirror.sh:38 |
+| D35 | Verified | ui-qa/mirror.sh header (bundle, Keychain service and data folder renamed; fails loudly otherwise) |
+| D36 | Verified | input-logic-check main.swift:9130-9133 asserts via `RailItem.pinnableByTitle`; :9112/:9114 are literal test data |
+| D37 | Corrected | CommandPalette.swift:14 decl, :184 match (not 183), existing use :518 |
+| D38 | Corrected | Enums are `LocalNetworkSnapshot` (:5), `Reading.Status` (:39), `NetworkInspectorView.Section` (:87), `NetworkInfrastructureView.Section` (:4), `CrawlList` (SiteCrawler.swift:5). None persisted; see E08 in DECISIONS A23 |
+| D39 | Verified | NetworkInspectorView.swift:134 |
+| D40 | Corrected | publish.py:49-58 (includes `http-client` :49 and `site-explorer` :50); README.md:108-162 |
+
+### New edges D41–D65
+
+| ID | file:line (symbol) | caller → callee | side effect | contract | phase | V-ID |
+|---|---|---|---|---|---|---|
+| D41 | HTTPClientPane.swift `loadNetworkEntry` :685, `loadCurl` :632 (paste :625/:1130-1132, "Paste cURL" :714/:1222), `explorer.loadIntoBuilder` :182, `extraction.loadRequest` :194, `loadURL` :702 (ContainersPanel.swift:398-402), "Use https://" HTTPResponseView.swift:102 | Browser network, cURL paste, console `req`, extraction Load/Fetch, Containers "Open in HTTP Client", response URL fix → builder | Replace builder **without** `replaceBuilder`; only `loadURL` resets `kept`, so after the others the builder reads as unsent work | A19 scope: all must route through the Phase 2 pending action | 2 | V47 |
+| D42 | HTTPClientPane.swift:182-188, :194-201 | Explorer `req`, extraction Load/Fetch | Sets method GET, URL and mode only; previous header and body rows stay (partial replacement). `send: true` sends | Load = no send; Fetch = one send | 2,6 | V16, V47 |
+| D43 | WorkspaceStore.swift:358 `panelHTTPClient` | `sendToHTTPClient`, `openHTTPFile`, Containers `loadURL`, ScreenshotScenes (6) | Cross-panel routes always target the side panel, never a split pane | Phase 2 must keep this explicit (shared panel vs initiating pane) | 2 | V09, V13 |
+| D44 | APIRouter.swift:132-150 `permits` | `http.sent` from the side panel (pane = `sidePanelHistoryID`) | Never delivered to Space-scoped subscribers: `permits` searches tab trees only and no `workspaceID` is attached | Pre-existing API behavior; preserve unless the owner decides otherwise | 9 | V30 |
+| D45 | WorkspaceStore.swift:1494-1498 | `openHTTPFile` | Writes `httpSidebarContent="collections"`, `httpHistoryPlacement="shown"` and `libraryRevealPending` **before** the replace confirmation; only `collectionID` waits (:1504) | Pref writes on Cancel | 2,4 | V09, V47 |
+| D46 | WorkspaceStore.swift:1221-1270 `splitFocusedPane` | Menu iTERMiNALApp.swift:343, palette `split.http`, API `pane.split` | New `HTTPClientModel()` with a fresh UUID = new history/draft scope; `scheduleSave`; publishes `pane.split` | Split identity | 1,2,8 | V02, V05, V30 |
+| D47 | `SidePanel.http` / `RailItem.http` raw `"http"` | Panel snapshot `openPanels`/`frontPanel` (WorkspaceStore.swift:2212-2230), `railPinnedItems`, dock layout, `PoppedPanelID`, WindowFrame.swift:198 | Persisted in state file and archive | Renaming the raw value drops saved panels/pins | 1,9 | V01, V05, V38 |
+| D48 | README.md:1566 event table; scripts/api-lists-check.py:14-15, :385 | CI lint vs `EventBus.allEvents` | — | `http.sent` must stay in README table | 9 | V30 |
+| D49 | input-logic-check main.swift:5377-5437 (menu `Button` titles must equal palette titles); :5357-5370 vs README.md:2178 (chords) | Harness | — | "Split with HTTP Client" (App:342 ↔ Palette:409) and "Toggle HTTP Client Panel" (App:395 ↔ Palette:424) rename together | 1 | V06, V49 |
+| D50 | ui-qa/Snapshots.swift:471 `press: "This Mac"` | UIQATests → NetworkInspectorView section label | — | Label rename breaks the click target | 3 | V48 |
+| D51 | NetworkHealth.swift:83; NetworkInfrastructureView.swift:270-273; iTERMiNALApp.swift:145 | Health toggle → `setEnabled` | Not cleared by Reset Preferences (AppSettings.swift:984-1043); not in archive | Single key, no Settings UI today | 3,9 | V28 |
+| D52 | HTTPClientPane.swift:62 `let networkInspector = NetworkInspectorModel()` | Each HTTP pane → `NetworkWatch.shared` | One NotificationCenter subscription and one observation history per opened pane | "One subscription" (Phase 3 gate) is per pane today | 3 | V24, V25 |
+| D53 | PoppedPanes.swift:259; ShortcutCatalog.swift:168 `ShortcutSection.http` "HTTP client and site explorer"; display-string sites (S4 list: Sources 20+, README 8 + 2, docs/design 2) | — | — | Hardcoded labels that will not follow `RailItem.title` | 1 | V05, V34 |
+| D54 | PageExtractionModel.swift:165-179 (`attach`), :442-506 | New response while Crawl/Ask/Download sheet is open → confirm | **Stale consent (pre-existing):** crawl seeds from the new page with the old directory; idle extraction leaves the crawl sheet up; Ask sends the old page text; download uses the old plan with the new referer/folder | Consent must bind to source response generation | 6,7 | V31, V32, V29 |
+| D55 | AskViews.swift:40 vs :102 | "Review Request" → `confirmAsk` → `PageAssistant.ask` | **Sends to the AI provider immediately** although the sheet says "Nothing is sent until you press Ask" (pre-existing, driver-verified) | AI consent wording | 6,9 | V31 |
+| D56 | ExtractResults.swift:149-150 → ImagePreviews.swift:37-52, :87-94 | Image row appears | Network fetch on appear, opt-in (`httpImagePreviews`), capped, reset on new response | Only sanctioned on-appear network path | 6 | V29 |
+| D57 | SiteExplorerModel.swift:581-590 ← HTTPClientPane.swift:277 | Send completion | Explorer map grows (local link scan, `httpRecordDiscoveredLinks`) | — | 7 | V15 |
+| D58 | QuickReferenceStrip.swift:264, :269-279 ← SiteExplorerView.swift:89 | onDisappear | Clears prompt, keeps weak `explorer` reference | Console context not fully released | 2 | V15 |
+| D59 | ConnectionViews.swift:308-349 | Certificate #HEX / export | `iTERMiNAL-certificate-<UUID>.der` temp files never removed; export write errors swallowed (`try?`) | Pre-existing | 5,9 | V19, V20 |
+| D60 | PageExtractionModel.swift:301-305 `exportName`; HTTP/AssetNaming.swift:134 `Kind` (PageExtractor.swift:214, ResponseExtractor.swift:168; input-logic-check :4385) | Export | `ExtractSection.title` is part of the suggested filename; `AssetNaming.Kind` rawValue is written into exported cells | Filename/data contracts | 6 | V29 |
+| D61 | HTTPCollections.swift:60-80 | `HTTPCollections.shared` | JSON in UserDefaults: `httpCollectionFolders`, `httpCollectionEnvironment`, `httpSecretVariables` | Shapes must stay | 4,9 | V04, V10 |
+| D62 | HTTPClientLayout.swift:34-38; HTTPResponseView.swift:144-153, :238-240 | `HTTPResponseTab` exhaustive sites | — | Adding `.headers` touches exactly these (no rawValue consumers) | 5 | V17, V35 |
+| D63 | WorkspaceStore.swift:2336-2360; WorkspaceArchive.swift:341-343 | Archive import → `applySnapshot` | No prune on import; replaced scopes are pruned at the next launch | — | 9 | V03, V38 |
+| D64 | HTTPHistoryStore.swift:89-101 vs HTTPDraft.swift:71-89 | Reload from history | Masked credential header stays enabled (draft disables it) | Pre-existing redaction asymmetry | 4,9 | V11 |
+| D65 | PageExtractionModel.swift:119, :165-179 | `attach` | Downloads in flight continue across responses | — | 6 | V29 |
+
+Negative findings (searched at `a796d60`): no `HTTPPaneMode`/`HTTPResponseTab` `rawValue`, `init(rawValue:)` or `allCases` use; no HTTP kind/event consumer in `App/AppIntents.swift`, `Automations/` or `scripts/local-api-check` (which has no HTTP checks); no `onAppear`/`.task`/`onChange` starts a crawl, explorer fetch or AI call (only D56 image previews, opt-in); exactly one `SiteCrawler`, `PageAssistant`, `AssetDownloader`, `ImagePreviewLoader` (all owned by `PageExtractionModel`); no "Network Alerts" string exists; no extraction/crawl/explorer state is persisted; no test references Extraction, SiteExplorer, Crawl, IPLookup or NetworkInspectorView.
+
 ## 2. Stable storage, contracts and keys
 
 | Category | Preserve |
 |---|---|
 | Pane identities | `PaneKind.http`, `PaneContent.http`, `SidePanel.http`, `RailItem.http`, `SettingsSection.http`, snapshot `.http(url:historyID:)`, fixed `sidePanelHistoryID`, live UUIDs |
-| Action IDs | `panel.http`, `split.http`, `http.send`, `http.sendField`, `http.save`, `http.history`, `explorer.run`, `explorer.complete`, `explorer.cancel`, `explorer.recall`; inventory all other existing IDs |
+| Action IDs | `panel.http`, `split.http`, `http.send`, `http.sendField`, `http.save`, `http.history`, `explorer.run`, `explorer.complete`, `explorer.cancel`, `explorer.recall` (complete list at HEAD; no network/inspector/lookup/extract/crawl IDs exist). Overrides stored under `appShortcutOverrides` |
 | Local API | `kind: "http"`, `http.sent`, current payload/schema, event scope/redaction, pane enumeration/split/lookup, API access policy |
 | Modes | `.request`, `.explore`, `.lookup`; response `.body`, `.extract`, `.connection` (add `.headers` only) |
 | Library | `httpSidebarContent`: history/collections/cache; `httpHistoryPlacement`: auto/shown/hidden; `httpLibraryWidth` (default 260); `httpCacheSendCookies` (Browser Visits cookie opt-in, default false) |
@@ -68,20 +149,22 @@ Negative findings (searched at `087e037`): no HTTP kinds/events consumed in `App
 | HTTP settings | `httpRequestTimeout`, `httpFollowRedirects`, `httpMaxResponseBytes`, `httpRecordDiscoveredLinks`, `httpDownloadFolder`, `httpMaxDownloadMB`, `httpImagePreviews`, `httpCrawlPages`, `httpCrawlDepth`, `httpCrawlDelay` |
 | IP / alerts | `ipLookupProviderTag`, `ipLookupMMDBPath`, `ipLookupASNMMDBPath`, `networkHealthNotifications`, existing Keychain account IDs and provider configuration |
 | Files | Existing `.http` syntax, collection and environment JSON files including `http-client.env.json`, private env behavior, history/draft stores and archive schema |
+| Persisted raw values (Phase 0) | `SidePanel`/`RailItem` `"http"` (state, `railPinnedItems`, dock layout, pop-outs); `GeoProvider` (`ipLookupProviderTag`); `AssetNaming.Kind` (exported cells); `ExtractSection.title` (suggested export filename) |
+| Other keys (Phase 0) | `showQuickReference`, `ipinfoToken`, Keychain account `http.env.<collectionUUID>.<env>.<name>`; temp files `iTERMiNAL-response-*.bin`, `iTERMiNAL-certificate-*.der` |
 | Screenshot IDs | `http-client`, `site-explorer`, `settings-http`, `settings-http-downloads`, plus all other referenced IDs identified at HEAD |
 
 Check raw values and all persistence consumers before changing any enum. Archive coverage is a subset of settings; do not infer full coverage from this list. Avoid schema changes; if unavoidable, propose migration and rollback tests before implementation.
 
-## 3. Phase 0 discovery queue (not yet verified)
+## 3. Phase 0 discovery queue (worked in Phase 0; results in §1a)
 
-- [ ] Current HEAD diff vs audit; new HTTP-related changes and branch conflicts.
-- [ ] Full `rg` search including indirect references, title-based search, string-based selectors and any hardcoded routes in tests.
-- [ ] Actual Files entry points for `openHTTPFile` (file browser, menu, Finder integration, app intents if present).
-- [ ] Any automation, sync, scripting or other local API clients that consume HTTP events/kinds/preferences.
-- [ ] Actual build/test commands and supported runtime dimensions/architectures at HEAD.
-- [ ] Existing snapshot encoding, archive inclusion/exclusion and orphan cleanup behavior with synthetic data.
-- [ ] Existing palette alias mechanism, shortcut dispatch and focus ownership for each host.
-- [ ] Crawl/AI sheet lifetime, cancellation and model observation semantics across reparenting.
-- [ ] All existing downloadable/exportable result actions after relocation.
+- [x] Current HEAD diff vs audit; new HTTP-related changes and branch conflicts.
+- [x] Full `rg` search including indirect references, title-based search, string-based selectors and any hardcoded routes in tests.
+- [x] Actual Files entry points for `openHTTPFile` (file browser, menu, Finder integration, app intents if present).
+- [x] Any automation, sync, scripting or other local API clients that consume HTTP events/kinds/preferences.
+- [x] Actual build/test commands and supported runtime dimensions/architectures at HEAD.
+- [x] Existing snapshot encoding, archive inclusion/exclusion and orphan cleanup behavior with synthetic data.
+- [x] Existing palette alias mechanism, shortcut dispatch and focus ownership for each host.
+- [x] Crawl/AI sheet lifetime, cancellation and model observation semantics across reparenting.
+- [x] All existing downloadable/exportable result actions after relocation.
 
 Add discovered edges rather than treating this as exhaustive. For each: ID, exact source path/symbol/line, caller and callee, ownership/scope, side effect, serialized/security contract, impacted phase, test ID and verification status. Record negative findings only after searching. Update the register after every phase.
