@@ -1,6 +1,6 @@
 # Web Studio — progress tracker
 
-**Status (2026-12-15):** Phase P approved 2026-12-14. Phase 0 APPROVED by the owner 2026-12-14 (CI green on draft PR #222). D55 fixed on `main` by #223 (`d858656`); `refactor/web-studio` rebased onto it. Phase 1 (display naming) APPROVED by the owner 2026-12-14 (CI green on `4fabae7`). Phase 2 (pane-scoped routing) APPROVED by the owner 2026-12-15. Phase 3 (network flattening) APPROVED by the owner 2026-12-15. Phase 4 (Requests and Library) APPROVED by the owner 2026-12-15. Phase 5 (Response and Headers) APPROVED by the owner 2026-12-15. Phase 6 (Extraction navigation) is IN REVIEW: implemented and gated locally 2026-12-15, awaiting owner approval; the 4 short-pane frame problems are pre-existing (baseline `ef0bec3` shows the same 4) and deferred to Phase 8. The Step 1 baseline (build, unit tests, logic check) passed on `a796d60`; see the Phase P report below.
+**Status (2026-12-15):** Phase P approved 2026-12-14. Phase 0 APPROVED by the owner 2026-12-14 (CI green on draft PR #222). D55 fixed on `main` by #223 (`d858656`); `refactor/web-studio` rebased onto it. Phase 1 (display naming) APPROVED by the owner 2026-12-14 (CI green on `4fabae7`). Phase 2 (pane-scoped routing) APPROVED by the owner 2026-12-15. Phase 3 (network flattening) APPROVED by the owner 2026-12-15. Phase 4 (Requests and Library) APPROVED by the owner 2026-12-15. Phase 5 (Response and Headers) APPROVED by the owner 2026-12-15. Phase 6 (Extraction navigation) APPROVED by the owner 2026-12-15 (CI green on `34d9d0c`); its 4 short-pane frame problems are pre-existing (baseline `ef0bec3` shows the same 4) and deferred to Phase 8. Next: Phase 7 (Site Explorer and crawl lifecycle), in a new session. The Step 1 baseline (build, unit tests, logic check) passed on `a796d60`; see the Phase P report below.
 
 **Initial status:** planning complete and reviewed (rev 2); implementation NOT STARTED. Neither the original audit nor the rev 2 review modified repository source, executed a macOS build, or ran tests. Update this file only with actual evidence. See [CLAUDE_CODE_PLAN.md](CLAUDE_CODE_PLAN.md) (runbook), [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) (design spec), [DEPENDENCIES.md](DEPENDENCIES.md), [DECISIONS.md](DECISIONS.md) and [VALIDATION.md](VALIDATION.md).
 
@@ -15,7 +15,7 @@
 | 3 | Network navigation and alerts | 2 | APPROVED 2026-12-15 | Phase 3 commits on `refactor/web-studio` after `683e733` (`76f1d9c`..`7308160`); draft PR #222 | Phase 3 report below; owner approved 2026-12-15 ("Phase 3 is approved … start Phase 4") |
 | 4 | Requests and Library | 3 | APPROVED 2026-12-15 | Phase 4 commits on `refactor/web-studio` after `7308160` (`c9364c6`..`2425b29`); draft PR #222 | Phase 4 report below; owner approved 2026-12-15 ("Approve Phase 4"); CI on `2425b29` ([run 49485577578](https://github.com/JUPiTER-JVCK/iTERMiNAL/actions/runs/49485577578)) success |
 | 5 | Response and Headers | 4 | APPROVED 2026-12-15 | Phase 5 commits on `refactor/web-studio` after `ed24456` (`a1e7718`..`b6b64c5`); draft PR #222 | Phase 5 report below; owner approved 2026-12-15 ("Approve Phase 5"); CI on `b6b64c5` ([run 49595013399](https://github.com/JUPiTER-JVCK/iTERMiNAL/actions/runs/49595013399)) success (read 2026-12-15 in the Phase 6 session: status completed, conclusion success, head `b6b64c5e6a7c`; it was still running at approval) |
-| 6 | Extraction navigation | 5 | IN REVIEW 2026-12-15 | Phase 6 commits on `refactor/web-studio` after `ef0bec3` (`60af849`..`3c46e9b`, then the docs commit); draft PR #222 | Phase 6 report below; owner approval pending; check_frames 4 problems, identical at `ef0bec3` (pre-existing, deferred to Phase 8) |
+| 6 | Extraction navigation | 5 | APPROVED 2026-12-15 | Phase 6 commits on `refactor/web-studio` after `ef0bec3` (`60af849`..`3c46e9b`, then the docs commit); draft PR #222 | Phase 6 report below; owner approved 2026-12-15 ("Phase 6 is approved"); CI on `34d9d0c` ([run 49610960547](https://github.com/JUPiTER-JVCK/iTERMiNAL/actions/runs/49610960547)) success; check_frames 4 problems, identical at `ef0bec3` (pre-existing, deferred to Phase 8) |
 | 7 | Site Explorer and crawl lifecycle | 6 | NOT STARTED | — | — |
 | 8 | Adaptive layout | 7 | NOT STARTED | — | — |
 | 9 | Integration/security gate | 8 | NOT STARTED | — | — |
@@ -27,7 +27,7 @@ A phase is complete only when its acceptance criteria (CLAUDE_CODE_PLAN.md §5.3
 
 ## Current work cursor
 
-- Current phase: **Phase 6 — Extraction navigation IN REVIEW** (start SHA `ef0bec3`, the Phase 5 approval commit). Opened with "Phase 5 is approved. Record it in PROGRESS.md, then start Phase 6"; the approval was already recorded in `ef0bec3`. One worktree implementer built `ExtractionNavigator.swift` (runbook §4); the driver did the model edits. Stop here for owner approval; then Phase 7 (Site Explorer and crawl lifecycle) in a new session.
+- Current phase: **Phase 6 — Extraction navigation APPROVED** 2026-12-15 (start SHA `ef0bec3`, the Phase 5 approval commit; approval commit = the one that adds this line). Next: Phase 7 in a new session. Opened with "Phase 5 is approved. Record it in PROGRESS.md, then start Phase 6"; the approval was already recorded in `ef0bec3`. One worktree implementer built `ExtractionNavigator.swift` (runbook §4); the driver did the model edits. Phase 7 (Site Explorer and crawl lifecycle) is next, in a new session. The three older agent worktrees from earlier phases were removed 2026-12-15 (each: no tracked changes, no commits outside this branch; only derived data and the generated `Info.plist` untracked).
 
 - Current phase: **Phase 5 — Response and Headers APPROVED** 2026-12-15 ("Approve Phase 5"; report below). Next: Phase 6 — Extraction navigation, in a new session (start SHA = this approval commit). (start SHA `ed24456`, the Phase 4 approval commit). Owner opened it with "Phase 4 is approved. Record it in PROGRESS.md, then start Phase 5"; the approval was already recorded in `ed24456`. Single worker (runbook §4). Owner decisions in plan mode: rename the response actions to "Inspect Data" / "Save Response…" with README updated, and remove the Body tab's Headers disclosure (A38).
 - Phase 4: **APPROVED** 2026-12-15 (start SHA `7308160`; report below). Phase 3 approved by the owner 2026-12-15 (start SHA `683e733`; report below). Phase 2 approved 2026-12-15; Phases 0 and 1 approved 2026-12-14.
@@ -505,7 +505,7 @@ Capture ran before the reviewer fixes; those changed dialog dismissal timing, th
 
 ## Phase 6 report — Extraction navigation (2026-12-15)
 
-- Status: IN REVIEW. Implemented, reviewed and gated locally; **not approved**. check_frames reports 4 problems, all of them pre-existing (baseline below) and deferred to Phase 8. CI not yet run on the Phase 6 commits.
+- Status: APPROVED by the owner 2026-12-15 ("Phase 6 is approved"). Implemented, reviewed and gated locally; CI on `34d9d0c` ([run 49610960547](https://github.com/JUPiTER-JVCK/iTERMiNAL/actions/runs/49610960547)) success. check_frames reports 4 problems, all pre-existing (baseline below) and deferred to Phase 8.
 - Branch `refactor/web-studio`; start SHA `ef0bec3`; commits `60af849` (model), `1472274` (navigator, from worktree branch `worktree-agent-abcf3f12784ee533a` as `ee12cec`), `e9ec6d8` (wiring, labels), `81ccc92` (tests), `ffca531` (captures), `5d80bd8` (reviewer fixes), `3c46e9b` (counting-provider test; adds the `assistantService` seam on `PageExtractionModel` and a `service:` parameter on `PageAssistant.ask`, default unchanged), then this docs commit. Draft PR #222.
 - Environment: macOS 26.7.3, Xcode 26.5, XcodeGen 2.49.0, Intel `x86_64`.
 - Prerequisites: Phase 5 approved. Plan shown in plan mode and approved before code changed. UI captures: owner warned each time, answered "Run captures now" and "Run captures again".
@@ -540,7 +540,7 @@ Capture ran before the reviewer fixes; those changed dialog dismissal timing, th
 | Unit tests, `-skip-testing:UIQATests` | Mirror `/tmp/ws-phase6c` | **72/72** NetworkingTests bundle at `3c46e9b`. Earlier: `/tmp/ws-phase6b` 71/71 at `5d80bd8` (first run had 1 failing assertion, a lowercase message in my test; fixed), `/tmp/ws-phase6` 69/69 at `81ccc92` |
 | UIQATests via `ui-qa/capture.sh` | Mirrors `/tmp/ws-p6-ui` (`ffca531`), `/tmp/ws-p6-ui2` (`5d80bd8`) | 9/9 both times |
 | `check_frames.py` | `/tmp/ws-p6-out2/shots` (Phase 6, `5d80bd8`); `/tmp/ws-p6-base/shots` (baseline `ef0bec3`) | Both 254 captures, **4 problems, the same 4**: `Export` menu outside the pane in `http-extract-nav-page` 420×301 and 560×301, light and dark (y 292.5 in Phase 6, 293.5 at baseline) |
-| CI arm64 | Draft PR #222 | Not yet run on these commits (Phase 5 run: success) |
+| CI arm64 | Draft PR #222 | **success** on `34d9d0c` ([run 49610960547](https://github.com/JUPiTER-JVCK/iTERMiNAL/actions/runs/49610960547)); the run on `10c52fb` was cancelled by the newer push |
 
 **Frame problems: pre-existing.** The Export button of a list's footer is below a 301 pt pane. The owner asked for a baseline: `ui-qa/capture.sh /tmp/ws-base6-src /tmp/ws-p6-base-ui /tmp/ws-p6-base/ui-build /tmp/ws-p6-base/shots /tmp/ws-p6-base/capture.log` (owner warned, answered "Run baseline capture now"), where `/tmp/ws-base6-src` is `git archive ef0bec3` captured with this phase's `Snapshots.swift` (UIQATests 9/9). `check_frames.py` there reports the same four problems, 1 pt lower (293.5 vs 292.5), so Phase 6 did not cause them and made them marginally better. Recorded as pre-existing and deferred to Phase 8 (short-pane work), DECISIONS A43.
 
@@ -570,7 +570,7 @@ Capture ran before the reviewer fixes; those changed dialog dismissal timing, th
 4. V16 Open in Browser / Load as Request / Fetch from each result (routing untouched in Phase 6).
 5. Short-pane Export overflow in list footers at 301 pt (pre-existing; Phase 8 fixes, Phase 9 re-checks).
 
-**Next phase.** Phase 7 — Site Explorer and crawl lifecycle, after owner approval (one phase per session).
+**Next phase.** Phase 7 — Site Explorer and crawl lifecycle (approved to start; one phase per session).
 
 ## Phase completion report template (copy per phase)
 
