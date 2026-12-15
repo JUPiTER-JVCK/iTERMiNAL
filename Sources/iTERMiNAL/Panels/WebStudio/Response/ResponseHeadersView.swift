@@ -85,11 +85,14 @@ struct ResponseHeadersView: View {
                 .textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            Button(copiedID == header.id ? "Copied" : "Copy") { copy(header) }
+            Button { copy(header) } label: {
+                Text(copiedID == header.id ? "Copied" : "Copy")
+                    .font(.system(size: 10, weight: .medium))
+                    .frame(minWidth: PanelMetrics.iconTarget, minHeight: PanelMetrics.iconTarget)
+                    .contentShape(Rectangle())
+            }
                 .buttonStyle(.plain)
-                .font(.system(size: 10, weight: .medium))
                 .foregroundStyle(theme.textSecondary)
-                .frame(minHeight: PanelMetrics.iconTarget)
                 .fixedSize()
                 .help("Copy this header line")
                 .accessibilityLabel("Copy \(header.name)")

@@ -141,7 +141,7 @@ struct DataPanelView: View {
         PanelNotice(
             title: "JSON, YAML or TOML",
             icon: "curlybraces",
-            detail: "Paste it, drop a file here, or open one. Or choose Open in Data on a response, a terminal selection or a file.",
+            detail: "Paste it, drop a file here, or open one. Or choose Inspect Data on a web response, or Open in Data on a terminal selection or a file.",
             theme: theme,
             iconTint: dropTargeted ? AppSettings.shared.accentColor : nil,
             actionTitle: "Paste", action: paste,

@@ -353,13 +353,15 @@ struct HTTPResponseView: View {
         .fixedSize()
     }
 
-    /// Under the status: what kind of thing came back, where it really came from
-    /// after a redirect, and the connection when the row above has no room for it.
+    /// Under the status: what kind of thing came back, how many headers (a way
+    /// to the Headers tab, where Body used to show them), where it really came
+    /// from after a redirect, and the connection when the row above has no room.
     @ViewBuilder
     private func detailLine(_ response: HTTPResponseSummary, theme: Theme, connection: Bool) -> some View {
         let mediaType = HTTPAddress.mediaType(fromContentType: contentType(of: response))
         let redirect = HTTPAddress.redirectTarget(requested: model.lastRequestedURL ?? "", final: response.finalURL)
-        if mediaType != nil || redirect != nil || (connection && response.connection?.summary() != nil) {
+        if mediaType != nil || redirect != nil || !response.headers.isEmpty
+            || (connection && response.connection?.summary() != nil) {
             HStack(spacing: PanelMetrics.compact) {
                 if let mediaType {
                     Text(mediaType)
@@ -370,6 +372,17 @@ struct HTTPResponseView: View {
                         .background(Capsule().fill(theme.surface))
                         .lineLimit(1)
                         .help("The Content-Type the server sent")
+                }
+                if !response.headers.isEmpty && model.responseTab != .headers {
+                    Button(ResponseHeaderFilter.countLabel(shown: response.headers.count, total: response.headers.count)) {
+                        model.responseTab = .headers
+                    }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 10, design: .monospaced))
+                    .foregroundStyle(theme.textSecondary)
+                    .lineLimit(1)
+                    .fixedSize()
+                    .help("Show the response headers")
                 }
                 if connection, let summary = response.connection?.summary() {
                     Button(summary) { model.responseTab = .connection }

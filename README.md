@@ -712,7 +712,7 @@ A tour of the app in thirty-four pictures, in five groups.
   credentials, not a guarantee) before it touches disk, and stays out of
   exported snapshots.
 
-  *Connection.* Beside Body and Extract, the **Connection** tab says how the
+  *Connection.* Beside Body, Headers and Extract, the **Connection** tab says how the
   response came: each hop's protocol (HTTP/1.1, h2, h3), TLS version and cipher,
   the address reached and what kind it is, and a bar of where the time went —
   DNS, connect, TLS, request, waiting, download, a part that did not happen
@@ -822,7 +822,7 @@ A tour of the app in thirty-four pictures, in five groups.
   address and walk what the site publishes like a directory, with `ls`, `cd`,
   `tree`, `find`, `get` and Tab completion. See
   [Site explorer](#site-explorer) for what it reads and what it won't.
-- **Extract** — the response area's second tab reads the response in hand into
+- **Extract** — the response area's third tab reads the response in hand into
   lists you can filter, copy, save and open: a page's links, images, video and
   audio, files, headings, tables, metadata, structured data and readable text
   (plain or Markdown), and the rows of JSON, CSV and feeds — with a query box
@@ -2482,8 +2482,13 @@ in the transcript instead.
 
 ## Extract
 
-The HTTP pane's response area has two tabs: **Body**, the response as it came,
-and **Extract**, which reads that one response into lists and tables. It works
+The HTTP pane's response area has four tabs: **Body**, the response as it came;
+**Headers**, every response header with a search, **Copy** per line and
+**Copy All** (sorted by name; a header sent more than once arrives as one line,
+its values joined by commas, as macOS hands it over); **Extract**; and
+**Connection**. **Inspect Data**, **Save Response…** and **Compare…** sit
+beside the tabs whichever one is showing, and none of them sends anything.
+**Extract** reads that one response into lists and tables. It works
 on what is already in hand: opening the tab requests nothing, and nothing in it
 follows a link by itself. What does reach out is something you ask for by name —
 **Fetch** on a row, **Download**, **Previews**, **Crawl…**, **Ask…** — and each of

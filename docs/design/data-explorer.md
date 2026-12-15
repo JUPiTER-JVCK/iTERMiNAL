@@ -149,7 +149,7 @@ exact) for running it in a terminal instead.
 | From | How |
 | --- | --- |
 | Paste, or drop a file | The panel's own empty state |
-| HTTP response | **Open in Data** in the Body tab, for any JSON / YAML / TOML response |
+| HTTP response | **Inspect Data** beside the response tabs (or in its Actions menu), for any JSON / YAML / TOML response |
 | Terminal selection | **Open in Data** in the right-click menu, when the selection parses as one of the formats |
 | File browser | **Open in Data** for `.json`, `.jsonl`, `.ndjson`, `.yaml`, `.yml`, `.toml` (local files) |
 | Containers panel | **Inspect** (see `containers-panel.md`) |
@@ -200,7 +200,7 @@ and this panel has no reason to keep it even locally.
   out and read back to the same value in the logic check. YAML is written in
   block style with a literal block for multi-line strings; TOML puts plain keys
   first, then `[tables]`, then `[[arrays of tables]]`.
-- **"Open in Data" on an HTTP response** goes by its `Content-Type` (JSON, JSON
+- **"Inspect Data" on an HTTP response** goes by its `Content-Type` (JSON, JSON
   Lines, YAML, TOML); on a terminal selection, by whether it parses as an object
   or a list in some format (`DataParsing.structuredFormat`), at most a megabyte.
 - **The source view shows at most 5 MB of text**; the tree has all of a document

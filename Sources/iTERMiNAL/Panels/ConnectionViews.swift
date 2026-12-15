@@ -105,7 +105,7 @@ struct ConnectionTabView: View {
                     }
                 }
             }
-            Text("Notes on what the headers say, not a grade: no note does not mean safe. Cookies are named, never shown.")
+            Text("Notes on what the headers say, not a grade: no note does not mean safe. In these notes cookies are named, never shown.")
                 .font(.system(size: 10))
                 .foregroundStyle(theme.textSecondary)
         }
