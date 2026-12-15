@@ -137,6 +137,19 @@ Source: four read-only `Explore` scouts (S1 workspace/API, S2 request/library, S
 
 Negative findings (searched at `a796d60`): no `HTTPPaneMode`/`HTTPResponseTab` `rawValue`, `init(rawValue:)` or `allCases` use; no HTTP kind/event consumer in `App/AppIntents.swift`, `Automations/` or `scripts/local-api-check` (which has no HTTP checks); no `onAppear`/`.task`/`onChange` starts a crawl, explorer fetch or AI call (only D56 image previews, opt-in); exactly one `SiteCrawler`, `PageAssistant`, `AssetDownloader`, `ImagePreviewLoader` (all owned by `PageExtractionModel`); no "Network Alerts" string exists; no extraction/crawl/explorer state is persisted; no test references Extraction, SiteExplorer, Crawl, IPLookup or NetworkInspectorView.
 
+### Phase 2 updates (2026-12-14, from `af8d31c`)
+
+| ID | Status after Phase 2 | Where now |
+|---|---|---|
+| D33 | Replaced by one gate. `pendingReplacement` is a computed view of `HTTPClientModel.replacementGate` (`BuilderReplacementGate<BuilderLoad>`, Panels/WebStudio/WebStudioNavigation.swift); a yes is taken once by id. Dialog still on the pane root view; its dismissal cancels only its own question, a main-queue turn later (A33(5)). `askToLoad/askToOpen/askToFetch` keep their names and callers | HTTPClientPane.swift `replaceBuilder` → `apply(_:from:)` |
+| D41 | Resolved. All six entry points go through the gate: `askToLoadNetworkEntry` (BrowserNetworkLog.swift `sendToHTTPClient`), `noteAddressEdit` (address restored first) and `loadCurl`/`pasteCurl`, console `req` (`loadIntoBuilder` now returns whether it loaded), extraction `loadRequest` (Load / Fetch), Containers `askToLoadURL`. Every load records its clean baseline (`kept`) | `BuilderReplacementSource` (11 cases) |
+| D42 | Resolved (A29). Every replacement writes method, URL, all header rows and body from the route's own request | `apply(_:from:)` |
+| D43 | Preserved. Network entry, `.http` open and Containers still target `WorkspaceStore.panelHTTPClient` | `testBrowserNetworkEntryGoesToTheSharedPanel` |
+| D45 | Resolved. `openHTTPFile` → `panelHTTPClient.askToOpenFile`; the collection add, `httpSidebarContent`/`httpHistoryPlacement` writes, `collectionID` and the library reveal happen only on a yes, or at once when the file has no request (nothing replaced). Request read by `HTTPCollections.firstRequest(in:)` | HTTPClientPane.swift `openFile` |
+| D13 | Anchor moved: BrowserNetworkLog.swift `sendToHTTPClient` → `panelHTTPClient.askToLoadNetworkEntry` | — |
+
+New edges: `SiteExplorerModel.loadIntoBuilder` is now `((String) -> Bool)?`; `WorkspaceStore.openHTTPFile` → `HTTPCollections.firstRequest(in:)`; `HTTPPaneMode`/`HTTPResponseTab` declared in WebStudioNavigation.swift (raw values unchanged, asserted by the logic check).
+
 ## 2. Stable storage, contracts and keys
 
 | Category | Preserve |

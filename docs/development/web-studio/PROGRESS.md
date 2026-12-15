@@ -1,6 +1,6 @@
 # Web Studio — progress tracker
 
-**Status (2026-12-14):** Phase P approved 2026-12-14. Phase 0 APPROVED by the owner 2026-12-14 (CI green on draft PR #222). D55 fixed on `main` by #223 (`d858656`); `refactor/web-studio` rebased onto it. Phase 1 (display naming) APPROVED by the owner 2026-12-14 (CI green on `4fabae7`). Phase 2 (pane-scoped routing) is next. The Step 1 baseline (build, unit tests, logic check) passed on `a796d60`; see the Phase P report below.
+**Status (2026-12-14):** Phase P approved 2026-12-14. Phase 0 APPROVED by the owner 2026-12-14 (CI green on draft PR #222). D55 fixed on `main` by #223 (`d858656`); `refactor/web-studio` rebased onto it. Phase 1 (display naming) APPROVED by the owner 2026-12-14 (CI green on `4fabae7`). Phase 2 (pane-scoped routing) complete and IN REVIEW: awaiting owner approval before Phase 3. The Step 1 baseline (build, unit tests, logic check) passed on `a796d60`; see the Phase P report below.
 
 **Initial status:** planning complete and reviewed (rev 2); implementation NOT STARTED. Neither the original audit nor the rev 2 review modified repository source, executed a macOS build, or ran tests. Update this file only with actual evidence. See [CLAUDE_CODE_PLAN.md](CLAUDE_CODE_PLAN.md) (runbook), [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) (design spec), [DEPENDENCIES.md](DEPENDENCIES.md), [DECISIONS.md](DECISIONS.md) and [VALIDATION.md](VALIDATION.md).
 
@@ -11,7 +11,7 @@
 | P | Pre-flight: resolve `fix/http-unsent-work`, branch, docs, CLAUDE.md, reviewer agent, owner answers Q1–Q6 | None | APPROVED 2026-12-14 | P1: #221 (`a796d60`); P2–P3: the commit that adds this file, on the `refactor/web-studio` draft PR | Phase P report below; Q1–Q6 answered 2026-12-14 |
 | 0 | Baseline and dependency mapping | P | APPROVED 2026-12-14 | Phase 0 commits on `refactor/web-studio` after `7a99cb5` (rebased onto `d858656`: `094c3e2..1c2feaa`); draft PR #222 | Phase 0 report below; owner approved 2026-12-14, CI green on #222 ([run 49432927601](https://github.com/JUPiTER-JVCK/iTERMiNAL/actions/runs/49432927601), `614c52c`) |
 | 1 | Display naming / compatibility | 0 | APPROVED 2026-12-14 | `4fabae7` on `refactor/web-studio` (after `b508b0e`); draft PR #222 | Phase 1 report below; owner approved 2026-12-14, CI green on `4fabae7` ([run 49455838014](https://github.com/JUPiTER-JVCK/iTERMiNAL/actions/runs/49455838014)) |
-| 2 | Pane-scoped routing (+ replace-confirmation, A19) | 1 | NOT STARTED | — | — |
+| 2 | Pane-scoped routing (+ replace-confirmation, A19) | 1 | IN REVIEW 2026-12-14 | Phase 2 commits on `refactor/web-studio` after `af8d31c`; draft PR #222 | Phase 2 report below; awaiting owner approval |
 | 3 | Network navigation and alerts | 2 | NOT STARTED | — | — |
 | 4 | Requests and Library | 3 | NOT STARTED | — | — |
 | 5 | Response and Headers | 4 | NOT STARTED | — | — |
@@ -27,7 +27,7 @@ A phase is complete only when its acceptance criteria (CLAUDE_CODE_PLAN.md §5.3
 
 ## Current work cursor
 
-- Current phase: **Phase 2 — Pane-scoped routing** (not started). Phases 0 and 1 approved by the owner 2026-12-14.
+- Current phase: **Phase 2 — Pane-scoped routing IN REVIEW** (report below). Phases 0 and 1 approved by the owner 2026-12-14. Next: Phase 3, after owner approval.
 - Rebase (2026-12-14): `refactor/web-studio` rebased onto `main@d858656` (#223, D55). `git range-diff` shows the four Phase P/0 commits unchanged (`7a99cb5→094c3e2`, `860738a→d64cbcb`, `3f88206→3379816`, `614c52c→1c2feaa`); no conflicts; `git diff origin/main...refactor/web-studio -- Sources` empty. Verified after the rebase: real-tree Debug build BUILD SUCCEEDED (`lipo -archs` → `x86_64 arm64`); mirror `/tmp/ws-rebase` unit tests `-skip-testing:UIQATests` → `** TEST SUCCEEDED **`, 50 run / 50 passed / 0 failed (EvidenceTests 22, NetworkingTests 28). Pushed with `--force-with-lease` (`614c52c...1c2feaa`); CI on `1c2feaa`: [run 49446138940](https://github.com/JUPiTER-JVCK/iTERMiNAL/actions/runs/49446138940) — success.
 - Baseline: `refactor/web-studio` was created from `main` at `a796d604b68e9f358322f583abf0161100032518` (#221).
 - Audited revision: `4c5d3930f6f967fd8e60820105deab0145f4c12c`.
@@ -233,6 +233,76 @@ Capture ran before the reviewer fixes; those fixes changed hidden search words, 
 **Next phase.** Phase 2 — Pane-scoped routing.
 
 **Owner approval.** Phase 1 approved by the owner 2026-12-14 ("Approve Phase 1"), with CI green on draft PR #222 at `4fabae7`.
+
+## Phase 2 report — Pane-scoped routing and replace-confirmation (2026-12-14)
+
+- Status: IN REVIEW (§5.3 row 2 criteria met or recorded as partial below; awaiting owner approval)
+- Branch `refactor/web-studio`; start SHA `af8d31c` (Phase 1 approval record); end SHA: the Phase 2 commits after it (`git log af8d31c..HEAD`). Draft PR #222.
+- Environment: macOS 26.7.3 (25G342), Xcode 26.5 (17F42), XcodeGen 2.49.0, Intel `x86_64`.
+- Prerequisites: Phase 1 approved by the owner ("Phase 1 is approved, go"); CI green on `4fabae7`. Plan shown in plan mode; owner decisions recorded as A29–A32 before code changed. UI capture: owner warned and answered "Run captures now" before `capture.sh` ran.
+
+**Implementation summary.** One pane-owned gate decides every replacement of the request builder. `BuilderReplacementGate` (Foundation-only, `Panels/WebStudio/WebStudioNavigation.swift`) holds at most one pending replacement with an id; `HTTPClientModel` keeps it as `replacementGate`, and all 11 routes (`BuilderReplacementSource`) go through `replaceBuilder` → `apply(_:from:)`. The six D41 entry points now ask first; every load starts from a cleared builder (D42); `.http` open writes nothing until a yes (D45). Navigation helpers `show(_:)` / `revealLibrary()` change selection only. Intentionally not changed: `HTTPPaneMode`/`HTTPResponseTab` stay the stored truth (moved, raw values identical); no Network or Site Explorer sub-destinations (A31); "Use https://" still edits in place (not a replacement).
+
+**The rule (A19/A30, owner decision 2).** `request(source, payload, holdsUnsentWork:)` applies at once when the builder holds nothing unsent — an empty builder, or one still saying exactly what was last sent, loaded or saved — and otherwise stores the replacement and asks. Why it holds: (1) one gate per pane, so there is one pending replacement and one dialog; (2) a yes is taken by id and cleared (`confirm(id)`), so a second yes, a yes to a question a newer route replaced, or a yes after No does nothing — a confirmed Fetch therefore sends at most once; (3) every apply records the loaded request as the clean baseline (`kept`), so "unsent work" means work the person did, on every route; (4) the URL-field cURL paste puts the old address back before asking, so the question is about the builder as it was; (5) the dialog's dismissal cancels only its own question one main-queue turn later, so the answer does not depend on SwiftUI's order of button action vs. binding reset.
+
+**Files changed**
+
+| Path | Change | Purpose |
+|---|---|---|
+| `Panels/WebStudio/WebStudioNavigation.swift` | A | `HTTPPaneMode`, `HTTPResponseTab` (moved), `WebStudioDestination`, `BuilderReplacementSource`, `BuilderReplacementGate` |
+| `Panels/HTTPClientPane.swift` | M | Gate, `BuilderLoad`, `apply`, `askTo…` routes, `show`/`revealLibrary`, `openFile`, cURL routes, dialog dismissal; old direct `loadNetworkEntry`/`loadURL` removed |
+| `Panels/SiteExplorerModel.swift` | M | `loadIntoBuilder` returns whether it loaded; honest console note |
+| `Panels/BrowserNetworkLog.swift`, `Panels/ContainersPanel.swift` | M | Call the gated routes on the shared panel |
+| `Workspace/WorkspaceStore.swift` | M | `openHTTPFile` → `askToOpenFile`; no writes before a yes |
+| `Panels/HTTPCollections.swift` | M | `firstRequest(in:)` (same size/UTF-8 limits as the library) |
+| `/.github/workflows/build.yml` | M | Pure route file added to the "Check input logic" swiftc list |
+| `/scripts/input-logic-check/main.swift` | M | `checkWebStudioNavigation` (+59 checks) |
+| `/Tests/Networking/WebStudioNavigationTests.swift` | A | 10 tests: every route asks/replaces clean, request counts, No, newer question, pane identity, D43, D45, empty file, dialog order, console |
+| `docs/development/web-studio/{PROGRESS,VALIDATION,DEPENDENCIES,DECISIONS}.md` | M | Evidence; A29–A33 |
+
+Generated, not committed: `Resources/Info.plist`, `iTERMiNAL.xcodeproj`.
+
+**Architecture and ownership.** Pending replacement now lives in one place per pane (`replacementGate`); `pendingReplacement` is a computed view of it. Dialog stays on the pane root view, so it survives mode switches and reparenting. No model is created or recreated by routing (test: `ObjectIdentifier` of explorer, extraction, network inspector, lookup and library unchanged across modes). Cross-panel routes still target `panelHTTPClient` (D43). No `onAppear` side effect added.
+
+**Dependency impact.** D33, D41, D42, D45 resolved; D43 preserved; D13 anchor moved (DEPENDENCIES "Phase 2 updates"). New edges: `loadIntoBuilder` returns `Bool`; `openHTTPFile` → `HTTPCollections.firstRequest(in:)`.
+
+**Backward compatibility.** No raw ID, key, rawValue or file format changed (guard in VALIDATION). `httpSidebarContent`/`httpHistoryPlacement` keep their keys and values; they are now written only after a yes. `askToLoad/askToOpen/askToFetch` and `pendingReplacement` keep their names for existing callers and tests.
+
+**Security/privacy.** Owner decision 1: no header (incl. `Authorization`) or body of a previous request is carried into a replacement — tested on all 11 routes. Loads send nothing; each confirmed Fetch sends exactly once; a No sends nothing (loopback fixture counts). All test data synthetic, 127.0.0.1 only, history/draft roots redirected; tests ran in the `/tmp` mirror identity.
+
+**Verification** (exact commands in VALIDATION §4):
+
+| Check | Where | Result |
+|---|---|---|
+| Debug build, `ONLY_ACTIVE_ARCH=NO` | Real tree | BUILD SUCCEEDED; `lipo -archs` → `x86_64 arm64` (before and after reviewer fixes) |
+| `input-logic-check` (CI run block, unchanged) | Real tree | 41811/41811; after fixes **41814/41814** |
+| Unit tests, `-skip-testing:UIQATests` | Mirror `/tmp/ws-p2` | 65/65; after fixes **67 run / 67 passed / 0 failed** (EvidenceTests 22, NetworkingTests 45 incl. WebStudioNavigationTests 10) |
+| UIQATests via `ui-qa/capture.sh` | Mirror `/tmp/ws-p2-ui` | 9/9 passed, 218.5 s; 204 PNGs |
+| `check_frames.py` | Capture folder | 202 captures, 3616 controls, **0 problems** |
+| CI arm64 | Draft PR #222 | Not run yet (push pending owner go-ahead) |
+
+Capture ran before the reviewer fixes; those changed dialog dismissal timing, the opened file's URL, notes and console text — no layout.
+
+**Reviewer.** `web-studio-reviewer` on `af8d31c` + working tree: 0 critical, 0 high, 2 medium, 6 low. Fixed: M1 (yes depended on SwiftUI ordering → `dismissReplacement(id)`, test both orders), M2 (file opened under a different URL than the library's → library URL used when listed, test), L1 (console claimed a load while asking), L2 (a Browser-visit yes while busy vanished → note), L3 (stale visit task overwrote the next note → cancelled on apply), L4 (tracking docs, this report), test leak (shared-panel test now restores and lets its draft land in scratch). Recorded, not fixed: L5 (a pending question outlives an unmounted pane and can reappear later; still needs an explicit yes), L6 (reentrancy in `noteAddressEdit` — checked, no loop); M2 residual: a file deeper than the library's two levels opens without file-level variables (A33).
+
+**Acceptance criteria (§5.3 row 2)**
+
+| Criterion | Result |
+|---|---|
+| One pending-action source of truth | PASS (`replacementGate`; `pendingReplacement` computed) |
+| Every §3.3 builder-replacing route unit-tested for destination, pane identity, request count | PASS for the 11 replacing routes (incl. Browser visit and extraction Fetch: 1; loads and No: 0). §3.3 rows that do not replace the builder (Explorer commands, Explore/Crawl Site, connection summary, Inspect Data, #HEX, settings links, toggle/split/pop-out) are unchanged and belong to Phases 3–8 |
+| Replace-confirmation per A19 | PASS (ask only with unsent work; tests both ways) |
+| V02 | PARTIAL — distinct pane models stay isolated; split/pop-out/restart in the UI not run |
+| V07 | PARTIAL — zero sends for every load and No; resize/restore during editing not run |
+| V09 | PASS (valid, empty file; writes only after yes; library revealed once) — from a hidden/narrow panel not run |
+| V13 | PARTIAL — entry lands in the shared panel with zero replays; from each primary mode only at model level |
+| V47 | PASS (all routes, all starting modes at model level; dialog in a popped-out pane not run) |
+| No `onAppear` side effects added | PASS |
+| Global: build, logic check, mirror XCTest, 0 frame defects, no raw-ID diff, reviewer no unresolved high | PASS |
+
+**Known issues / rollback.** Rollback = revert the Phase 2 commits; no persisted format changed. Open: L5 (stale pending question after the pane is hidden), deep `.http` file without its variables, V02/V07/V13 UI legs (Phase 8 extends UIQATests).
+
+**Next phase.** Phase 3 — Network navigation and alerts, on owner approval of Phase 2. Owner decision needed: approve A33 (Proposed).
 
 ## Phase completion report template (copy per phase)
 
