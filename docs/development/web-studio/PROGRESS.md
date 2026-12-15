@@ -1,6 +1,6 @@
 # Web Studio — progress tracker
 
-**Status (2026-12-15):** Phase P approved 2026-12-14. Phase 0 APPROVED by the owner 2026-12-14 (CI green on draft PR #222). D55 fixed on `main` by #223 (`d858656`); `refactor/web-studio` rebased onto it. Phase 1 (display naming) APPROVED by the owner 2026-12-14 (CI green on `4fabae7`). Phase 2 (pane-scoped routing) APPROVED by the owner 2026-12-15. Phase 3 (network flattening) APPROVED by the owner 2026-12-15. Phase 4 (Requests and Library) APPROVED by the owner 2026-12-15. Phase 5 (Response and Headers) APPROVED by the owner 2026-12-15. Phase 6 (Extraction navigation) APPROVED by the owner 2026-12-15 (CI green on `34d9d0c`); its 4 short-pane frame problems are pre-existing (baseline `ef0bec3` shows the same 4) and deferred to Phase 8. Next: Phase 7 (Site Explorer and crawl lifecycle), in a new session. The Step 1 baseline (build, unit tests, logic check) passed on `a796d60`; see the Phase P report below.
+**Status (2026-12-15):** Phase P approved 2026-12-14. Phase 0 APPROVED by the owner 2026-12-14 (CI green on draft PR #222). D55 fixed on `main` by #223 (`d858656`); `refactor/web-studio` rebased onto it. Phase 1 (display naming) APPROVED by the owner 2026-12-14 (CI green on `4fabae7`). Phase 2 (pane-scoped routing) APPROVED by the owner 2026-12-15. Phase 3 (network flattening) APPROVED by the owner 2026-12-15. Phase 4 (Requests and Library) APPROVED by the owner 2026-12-15. Phase 5 (Response and Headers) APPROVED by the owner 2026-12-15. Phase 6 (Extraction navigation) APPROVED by the owner 2026-12-15 (CI green on `34d9d0c`); its 4 short-pane frame problems are pre-existing (baseline `ef0bec3` shows the same 4) and deferred to Phase 8. Phase 7 (Site Explorer and crawl lifecycle) IN REVIEW 2026-12-15 (code `4116d5c`; report below); awaiting owner approval and the A10 sign-off. The Step 1 baseline (build, unit tests, logic check) passed on `a796d60`; see the Phase P report below.
 
 **Initial status:** planning complete and reviewed (rev 2); implementation NOT STARTED. Neither the original audit nor the rev 2 review modified repository source, executed a macOS build, or ran tests. Update this file only with actual evidence. See [CLAUDE_CODE_PLAN.md](CLAUDE_CODE_PLAN.md) (runbook), [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) (design spec), [DEPENDENCIES.md](DEPENDENCIES.md), [DECISIONS.md](DECISIONS.md) and [VALIDATION.md](VALIDATION.md).
 
@@ -16,7 +16,7 @@
 | 4 | Requests and Library | 3 | APPROVED 2026-12-15 | Phase 4 commits on `refactor/web-studio` after `7308160` (`c9364c6`..`2425b29`); draft PR #222 | Phase 4 report below; owner approved 2026-12-15 ("Approve Phase 4"); CI on `2425b29` ([run 49485577578](https://github.com/JUPiTER-JVCK/iTERMiNAL/actions/runs/49485577578)) success |
 | 5 | Response and Headers | 4 | APPROVED 2026-12-15 | Phase 5 commits on `refactor/web-studio` after `ed24456` (`a1e7718`..`b6b64c5`); draft PR #222 | Phase 5 report below; owner approved 2026-12-15 ("Approve Phase 5"); CI on `b6b64c5` ([run 49595013399](https://github.com/JUPiTER-JVCK/iTERMiNAL/actions/runs/49595013399)) success (read 2026-12-15 in the Phase 6 session: status completed, conclusion success, head `b6b64c5e6a7c`; it was still running at approval) |
 | 6 | Extraction navigation | 5 | APPROVED 2026-12-15 | Phase 6 commits on `refactor/web-studio` after `ef0bec3` (`60af849`..`3c46e9b`, then the docs commit); draft PR #222 | Phase 6 report below; owner approved 2026-12-15 ("Phase 6 is approved"); CI on `34d9d0c` ([run 49610960547](https://github.com/JUPiTER-JVCK/iTERMiNAL/actions/runs/49610960547)) success; check_frames 4 problems, identical at `ef0bec3` (pre-existing, deferred to Phase 8) |
-| 7 | Site Explorer and crawl lifecycle | 6 | NOT STARTED | — | — |
+| 7 | Site Explorer and crawl lifecycle | 6 | IN REVIEW 2026-12-15 | Phase 7 commits on `refactor/web-studio` after `5a20204` (`4116d5c`, then the docs commit); draft PR #222 after push | Phase 7 report below; local gate passed; A10 final sign-off and A45–A48 pending owner |
 | 8 | Adaptive layout | 7 | NOT STARTED | — | — |
 | 9 | Integration/security gate | 8 | NOT STARTED | — | — |
 | 11 | Core release validation | 9 | NOT STARTED | — | — |
@@ -27,6 +27,7 @@ A phase is complete only when its acceptance criteria (CLAUDE_CODE_PLAN.md §5.3
 
 ## Current work cursor
 
+- Current phase: **Phase 7 — Site Explorer and crawl lifecycle IN REVIEW** 2026-12-15 (start SHA `5a20204`, the Phase 6 approval commit). Opened with "Phase 6 is approved. Start Phase 7"; plan shown in plan mode and approved before code changed. Single worker (runbook §4); one Explore scout on every crawler reference first. Waiting for: owner approval, A10 final sign-off, A45–A48, and the go-ahead to push (A24) for arm64 CI.
 - Current phase: **Phase 6 — Extraction navigation APPROVED** 2026-12-15 (start SHA `ef0bec3`, the Phase 5 approval commit; approval commit = the one that adds this line). Next: Phase 7 in a new session. Opened with "Phase 5 is approved. Record it in PROGRESS.md, then start Phase 6"; the approval was already recorded in `ef0bec3`. One worktree implementer built `ExtractionNavigator.swift` (runbook §4); the driver did the model edits. Phase 7 (Site Explorer and crawl lifecycle) is next, in a new session. The three older agent worktrees from earlier phases were removed 2026-12-15 (each: no tracked changes, no commits outside this branch; only derived data and the generated `Info.plist` untracked).
 
 - Current phase: **Phase 5 — Response and Headers APPROVED** 2026-12-15 ("Approve Phase 5"; report below). Next: Phase 6 — Extraction navigation, in a new session (start SHA = this approval commit). (start SHA `ed24456`, the Phase 4 approval commit). Owner opened it with "Phase 4 is approved. Record it in PROGRESS.md, then start Phase 5"; the approval was already recorded in `ed24456`. Single worker (runbook §4). Owner decisions in plan mode: rename the response actions to "Inspect Data" / "Save Response…" with README updated, and remove the Body tab's Headers disclosure (A38).
@@ -572,6 +573,97 @@ Capture ran before the reviewer fixes; those changed dialog dismissal timing, th
 
 **Next phase.** Phase 7 — Site Explorer and crawl lifecycle (approved to start; one phase per session).
 
+## Phase 7 report — Site Explorer and crawl lifecycle (2026-12-15)
+
+- Status: IN REVIEW (local gate passed; awaiting owner approval, A10 final sign-off and A45–A48)
+- Branch `refactor/web-studio`; start SHA `5a20204`; code commit `4116d5c` (the two working commits `87d983e` code and `760b7a2` tests, plus the reviewer fixes, squashed before any push so every commit builds its tests — reviewer L4), then this docs commit. Draft PR #222 after push.
+- Environment: macOS 26.7.3, Xcode 26.5, XcodeGen 2.49.0, Intel `x86_64`.
+- Prerequisites: Phase 6 approved ("Phase 6 is approved. Start Phase 7"). Plan shown in plan mode and approved before code changed. One read-only Explore scout inventoried every crawler reference first. UI capture: owner warned, answered "Run captures now".
+- Parallel workers: none (runbook: single worker).
+
+**Implementation summary.** The pane's one crawl moves out of Extract. `CrawlCoordinator` (`HTTPClientModel.crawl`) owns the only `SiteCrawler` and the one crawl question (`CrawlConfirmationGate`, same pattern as `BuilderReplacementGate`). Opening the sheet captures an immutable `CrawlSeed` (response serial, pane id, final URL, extracted page, status, bytes, duration); a yes starts only from it, once. A new response (`receiveForAnalysis`, the pane's one response path) drops an open question with the same notice and VoiceOver announcement as A42, and no longer resets a crawl (A10): a running crawl continues under its seed; finished results stay until **New Crawl…** (asks, says what it replaces) or **Clear** (only when not running). Site Explorer has two pages, **Console** (`SiteExplorerView`, unchanged) and **Crawl** (what the crawl is of, state, Stop/New Crawl…/Clear, the lists); Start shows Site Explorer › Crawl. Crawl and download sheets moved to the pane root. Crawl rows download, preview, export, filter and select on their own and by the crawl's start page (A46, review M1). Releasing a pane stops its crawl (A47). Extract keeps **Crawl…** in its header; Analysis › Crawl is removed (A48). Console's delayed focus task no longer takes focus after it is cancelled (7.1). Intentionally not changed: `SiteCrawler`'s crawl rules, `HTTP/` policy files, settings keys, archive, the Ask sheet, published screenshot IDs.
+
+**Files changed**
+
+| Path | Change | Purpose |
+|---|---|---|
+| `Panels/WebStudio/Explorer/CrawlSeed.swift` | A | Seed, proposal (`make`), confirmation gate — Foundation only, in the logic check |
+| `Panels/WebStudio/Explorer/CrawlCoordinator.swift` | A | One crawler and question per pane; drop on new response; stop on release (main thread) |
+| `Panels/WebStudio/Explorer/SiteExplorerShell.swift` | A | Console/Crawl picker, Crawl page, `webStudioPaneSheets` |
+| `Panels/WebStudio/WebStudioNavigation.swift` | M | `ExplorerDestination`, `.siteExplorer(_:)`, `explorerDestination` |
+| `Panels/HTTPClientPane.swift` | M | `crawl`, `explorerDestination`, `responseSerial`, `receiveForAnalysis`, `proposeCrawl`, `confirmCrawl`, `crawlSeedAddress`; shell in explore mode; sheets at root; Map → Console |
+| `Panels/PageExtractionModel.swift` | M | Crawler removed; `attach` no longer resets; `alsoCancelled`; explicit page for download/export; `attachedResponse` |
+| `Panels/CrawlViews.swift`, `ExtractResults.swift`, `PageExtractView.swift`, `HTTPResponseView.swift`, `WebStudio/Response/ExtractionNavigator.swift`, `SiteExplorerView.swift`, `SiteCrawler.swift` (struct moved out only) | M | Rewired views; own list state; focus guard |
+| `App/ScreenshotScenes.swift` | M | Same IDs (A21), driven through the pane |
+| `/README.md` | M | Crawl captions, alt text, crawl section, Site Explorer pages |
+| `/.github/workflows/build.yml`, `/scripts/input-logic-check/main.swift` | M | `CrawlSeed.swift` in the list; `checkWebStudioCrawlSeed` (+15) |
+| `/Tests/Networking/WebStudioLifecycleTests.swift` | A | 11 tests |
+| `/Tests/Networking/HTTPFixture.swift` | M | `/crawl/*` site, `/robots.txt`, `/crawl/hop` redirect |
+| `/Tests/Networking/WebStudioExtractionTests.swift`, `WebStudioNavigationTests.swift` | M | `.crawl` gone; `.siteExplorer()`; crawl identities in the pane-identity test |
+| `/ui-qa/Snapshots.swift` | M | `explorer-crawl-empty`, `explorer-crawl-results` |
+| tracking docs (4) | M | Evidence; A10 status, A45–A48 |
+
+Generated, not committed: `Resources/Info.plist`, `iTERMiNAL.xcodeproj`.
+
+**Architecture and ownership.** One crawler per pane: `SiteCrawler()` is created only as `CrawlCoordinator`'s default argument, and the coordinator is a `let` on `HTTPClientModel` (popped-out and split panes hold the same model). The only `crawler.start` is in `CrawlCoordinator.confirm`, after `gate.confirm`. Row actions still go through the pane's extraction closures (Fetch/Load ask through the pane's replacement gate). Sheets live on `HTTPClientPaneView`, one per model. Explorer page selection is pane-owned and never saved. Nothing about a crawl is persisted beyond the three existing limit keys.
+
+**Lifecycle table (spec 7.5)**
+
+| Event | Outcome | Test |
+|---|---|---|
+| Switch destination / collapse | Same crawler, no requests, no cancel | `testMovingAroundThePaneKeepsTheCrawl` |
+| New response while proposal open | Question dropped, notice; late yes starts nothing | `testNoCrawlRequestBeforeConfirmAndExactlyOneRunAfter` |
+| New response during a crawl | Continues under its seed | `testResponsesNeitherRetargetNorResetACrawl` |
+| Same/different host after a crawl | Results kept | same |
+| Change Console site | Crawl untouched; Crawl page says the Console is elsewhere | `testTheConsoleOnAnotherSiteLeavesTheCrawl` |
+| Confirm | One start, seed, clamped limits | `testConfirmStartsOnceWithClampedLimits`, counting test |
+| Stop | Prompt; nothing more; new run clean | `testStopThenNewCrawlStartsCleanly` |
+| Clear | Refused while running; no orphan task | `testClearIsExplicitAndLeavesNoTask` |
+| Close owning pane | Model release stops the crawl; hide/dock/pop-out do not | `testReleasingThePaneStopsItsCrawl` |
+| Quit/relaunch | Fresh pane idle; nothing saved but the 3 limit keys | `testAFreshPaneHasNoCrawlAndNothingIsSaved` |
+
+**Dependency impact.** D54 resolved (A45); D27 resolved; D40 preserved (A21); new edges listed in DEPENDENCIES "Phase 7 updates".
+
+**Backward compatibility.** No key, raw value, file format or archive change (raw-ID guard, VALIDATION). `httpCrawlPages/Depth/Delay` read and written exactly as before (clamped on Start). `HTTPPaneMode` raw values unchanged; `ExtractSection` is not persisted (`.crawl` removed, `.crawledPages` and its title kept for export names, D60).
+
+**Security/privacy.** Nothing is requested before a yes (counting test: 0 after open, 1 s wait, cancel, and a stale yes after a new response; exactly one robots.txt after the yes; a second yes nothing). Crawl policy unchanged (guard diff). A46 narrows, never widens, what a crawl row may download: the local-network rule goes by the crawled site, not by a later loopback response. No `onAppear` request: the Crawl page only reads the response already in hand into a page (local parsing, as Extract does) so it can offer **Crawl from This Page…** (review M2). All test data synthetic, 127.0.0.1 and `example.invalid` only; tests ran in the `/tmp` mirror identity.
+
+**Verification** (commands in VALIDATION §4)
+
+| Check | Where | Result |
+|---|---|---|
+| Debug build, `ONLY_ACTIVE_ARCH=NO` | Real tree | BUILD SUCCEEDED before and after reviewer fixes; `lipo -archs` → `x86_64 arm64`; 18 warnings = baseline |
+| `input-logic-check` (CI list + `CrawlSeed.swift`) | Real tree | **41859/41859** (+15) |
+| Unit tests, `-skip-testing:UIQATests` | Mirror `/tmp/ws-phase7`, `/tmp/ws-phase7b` | 82/82, then **83/83** NetworkingTests bundle incl. WebStudioLifecycleTests 11/11; EvidenceTests 22/22 |
+| UIQATests via `ui-qa/capture.sh` | Mirror `/tmp/ws-p7-ui` (before reviewer fixes) | 9/9 passed, 270.9 s |
+| `check_frames.py` | `/tmp/ws-p7-out/shots` | 272 captures, 4934 controls, 4 problems — the pre-existing A43 Export overflow at 301 pt (same as Phase 6 and baseline `ef0bec3`); **0 in the 18 new crawl captures** |
+| Crawl policy guard, raw-ID guard | Real tree | PASS |
+| CI arm64 | Draft PR #222 | Not run yet — push waits for the owner's go-ahead |
+
+**Reviewer.** `web-studio-reviewer` on `5a20204..760b7a2`: 0 critical, 0 high, 3 medium, 9 low. Fixed in `4116d5c`: M1 (Extract and crawl lists shared one filter and selection → the crawl's own, test added), M2 (Crawl page could not offer a crawl until Extract had read the page → it reads the response locally), M3 (`deinit` could stop the crawler off the main thread → stop on main), L1 (decision numbers in comments), L2 (crawl notice can be dismissed), L3 (README: the side panel keeps its crawl while hidden), L4 (commits squashed), L5 (Snapshots asserts a crawl started). Recorded, not fixed: L6 (Extract and the shell re-render on every crawled page — they observe the coordinator for `isActive`), L7 (an open crawl question is dropped if the pane's view itself goes away — safe direction; mode changes keep it), L8 (published `extract-crawl*` PNGs still show Extract until the Phase 11 re-shoot), L9 (no "Crawl is available" announcement; Start moves to the Crawl page instead). Risks: `crawl.crawler` is readable (only `confirm` starts it today); `previews.reset()` on a new response re-fetches opted-in crawl thumbnails; the release test uses a bare model, not a real tab close.
+
+**Decisions.** A10 implemented — **final sign-off requested**. New, Proposed: A45 (seed + drop on response), A46 (crawl rows by the seed page), A47 (release stops the crawl), A48 (Extract crawl entry removed; sheets at pane root). The plan's A44–A47 became A45–A48 because A44 was taken in Phase 6.
+
+**Acceptance criteria (§5.3 row 7)**
+
+| Criterion | Result |
+|---|---|
+| One crawler per pane | PASS (source; identity tests) |
+| Seed immutable; confirmed or invalidated | PASS (both; counting test, logic check) |
+| Every lifecycle-table row has a passing test | PASS (table above) |
+| Policy unchanged (robots, scope, limits) | PASS (guard diff; robots first and obeyed, redirect into the ruled-out folder not followed, in the counting test) |
+| Screenshot IDs kept | PASS (A21; scene compiled, not run) |
+| V15 | PARTIAL — Console unchanged; focus guard by source; keyboard not exercised in a UI run |
+| V32 | PASS |
+| V33 | PASS except a real tab/split close in the UI (model release tested) |
+| A10 signed off | PENDING owner |
+| Global: build, logic check, mirror XCTest, reviewer no unresolved high | PASS |
+| Global: 0 frame defects | 4 pre-existing (A43, Phase 8); 0 new |
+
+**Known issues / rollback.** Rollback = revert `4116d5c`; no persisted format changed, and nothing of a crawl was ever saved. Open: L6, L7, L8, L9 and the not-run items in VALIDATION.
+
+**Next phase.** Phase 8 — Adaptive layout, after owner approval of Phase 7 and the A10 sign-off. Push to draft PR #222 for arm64 CI on the owner's go-ahead.
+
 ## Phase completion report template (copy per phase)
 
 ### Phase [number] — [name]
@@ -613,7 +705,7 @@ Capture ran before the reviewer fixes; those changed dialog dismissal timing, th
 
 - [x] Phase P complete (2026-12-14).
 - [x] Phase 0 inventory and baseline reviewed (owner approved 2026-12-14).
-- [ ] Phases 1–8 individually verified and approved. (Phase 1 approved 2026-12-14; Phases 2–5 approved 2026-12-15.)
+- [ ] Phases 1–8 individually verified and approved. (Phase 1 approved 2026-12-14; Phases 2–6 approved 2026-12-15; Phase 7 in review.)
 - [ ] Phase 9 integration/security gate passed.
 - [ ] Phase 11 required tests, macOS verification (Intel local, arm64 CI), docs and screenshots complete.
 - [ ] Owner approved core release; optional scope (O1–O4) separated.

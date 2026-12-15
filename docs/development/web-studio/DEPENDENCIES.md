@@ -174,13 +174,27 @@ Library keys unchanged (§2): `httpSidebarContent`, `httpHistoryPlacement`, `htt
 | D62 | Applied. `HTTPResponseTab` is `body, headers, extract, connection`; the only exhaustive sites were `responseNeeds` (HTTPClientLayout.swift, `.headers` → 270) and `HTTPResponseView` (switch, picker). `ScreenshotDriving.swift` has no switch on it (runbook expected one). Old raw values asserted by the logic check | WebStudioNavigation.swift |
 | D25 | Preserved (Phase 6). Dynamic sections, rows, filtering, queries, downloads, export and sheets unchanged; only the navigation around them was replaced. `ExtractSection` ids/titles/`.records(Int)` untouched | `testRecordsKeepTheirIdentityAndLiveInContent`, `testDisplayTitlesDoNotChangeExportNames` |
 | D27 | Partly resolved (Phase 6). `attach` now drops a waiting Ask request and a waiting download confirmation; `crawlProposal` still stays set and `confirmCrawl` still seeds from the new page (Phase 7) | PageExtractionModel.swift `attach`, `chooseDownloadFolder`; `testANewResponseCancels…` |
-| D54 | Partly resolved (A42): Ask and Download. Crawl sheet open | as above |
+| D54 | Partly resolved (A42): Ask and Download. Crawl part resolved in Phase 7 (A45) | as above |
 | D56 | Unchanged: image previews still fetch only after the opt-in toggle; the toggle is now labelled "Image Previews" | ExtractResults.swift |
 | D60 | Preserved: `ExtractSection.title` unchanged; navigator names are separate | `testDisplayTitlesDoNotChangeExportNames` |
 | D65 | Preserved: `attach` leaves the downloader and progress sheet alone | `testANewResponseCancelsAWaitingDownloadAndKeepsOneNotice` |
 | (new) | Found in Phase 5 (A39). Response headers come from `HTTPURLResponse.allHeaderFields` (HTTPRequestExecutor.swift:124; also BrowserNetworkLog.swift:52): a repeated header is already one comma-joined value, and the executor sorts by name. Shown as-is with a note; pinned by `testHeadersArriveAsSentAndTabsNeverResend` | — |
 
 New edges: `HTTPResponseView.compareResponses` and `HTTPRequestStack.compareResponses` closures (pane → stack → response view); `ResponseHeadersView(headers:theme:)`; `ResponseHeaderFilter` (Foundation-only, in the "Check input logic" list) used by the view and the count link. No new key, persistence, logging or network path.
+
+### Phase 7 updates (2026-12-15, from `5a20204`)
+
+| D-ID | Status after Phase 7 | Evidence |
+|---|---|---|
+| D54 | **Resolved** (A45). Crawl part: the seed is captured when the sheet opens (`HTTPClientModel.proposeCrawl` → `CrawlSeed`), a yes starts only from it, and `receiveForAnalysis` drops an open crawl question with one notice and announcement shared with A42's | `testNoCrawlRequestBeforeConfirmAndExactlyOneRunAfter`; logic check `checkWebStudioCrawlSeed` |
+| D27 | **Resolved**: `crawlProposal` and `confirmCrawl` are gone from `PageExtractionModel`; `attach` no longer resets the crawler (A10) | PageExtractionModel.swift `attach` |
+| (crawler ownership) | Changed: the pane's only `SiteCrawler` is created by `CrawlCoordinator` (`HTTPClientModel.crawl`), not by `PageExtractionModel`. Row actions still go through the pane's extraction model closures (`openInBrowser`, `loadRequest` → `askToLoadAddress`), so Fetch/Load/Open reach the owning pane | `testRoutesStayInTheirPaneAndKeepItsModels` (crawl + crawler identities added), `testMovingAroundThePaneKeepsTheCrawl` |
+| (new edge) | `ExtractResults.pageURLOverride`/`listFilter`/`listSelection`; `PendingDownload.pageURL`; `prepareDownload`/`saveRows`/`exportName(pageURL:)` (A46, review M1) | `testCrawlRowsGoByTheCrawlsPage`, `testCrawlListsKeepTheirOwnFilterAndSelection` |
+| (new edge) | `WebStudioDestination.siteExplorer(ExplorerDestination?)`, `HTTPClientModel.explorerDestination` (never saved); "Map This Site" → `.siteExplorer(.console)` | logic check; `testMovingAroundThePaneKeepsTheCrawl` |
+| (sheets) | Crawl confirm, download confirm and download progress sheets moved from `PageExtractView` to the pane root (`webStudioPaneSheets`, A48); Ask stays in `PageExtractView` | SiteExplorerShell.swift |
+| (lifetime) | `CrawlCoordinator.deinit` stops the crawl (A47), on the main thread | `testReleasingThePaneStopsItsCrawl` |
+| D40 | Preserved (A21): scene `extract-crawl` captures `extract-crawl-confirm`, `extract-crawl`, `extract-crawl-links` with the same IDs; it now drives `model.proposeCrawl`/`confirmCrawl` and captures Site Explorer › Crawl. `scripts/screenshots/publish.py` unchanged | ScreenshotScenes.swift `siteCrawl()` |
+| Policy | Unchanged: no diff under `Sources/iTERMiNAL/HTTP/`; `SiteCrawler.swift` diff is only `CrawlProposal` moving to `CrawlSeed.swift` (`CrawlProposal.make` repeats the old checks); `HTTPRequestExecutor`, `AssetDownloader`, `AppSettings` crawl keys and `WorkspaceArchive` untouched | `git diff 5a20204 -- Sources/iTERMiNAL/HTTP Sources/iTERMiNAL/Panels/SiteCrawler.swift` |
 
 ## 2. Stable storage, contracts and keys
 
