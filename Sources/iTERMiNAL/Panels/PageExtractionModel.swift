@@ -129,6 +129,8 @@ final class PageExtractionModel: ObservableObject {
     // Asking the assistant about the page.
     let assistant = PageAssistant()
     @Published var askProposal: AskProposal?
+    /// Why a confirmation sheet went away on its own; cleared by the next section pick or proposal.
+    @Published private(set) var cancelledNotice: String?
     private var assistantWatch: AnyCancellable?
 
     init() {
@@ -171,6 +173,18 @@ final class PageExtractionModel: ObservableObject {
         crawler.reset(keepingSite: URL(string: response.finalURL)?.host)
         // An answer is about the page it was asked of.
         assistant.reset()
+        // A request or download waiting for a yes was about the previous
+        // response: a yes must never send or fetch for a page that is not the one
+        // that was shown (D54, Ask and Download parts; the crawl sheet is Phase 7).
+        if askProposal != nil {
+            askProposal = nil
+            cancelledNotice = "The response changed, so the AI Extraction request was cancelled. Nothing was sent."
+        } else if pendingDownload != nil {
+            cancelledNotice = "The response changed, so the download was cancelled. Nothing was fetched."
+        } else {
+            cancelledNotice = nil
+        }
+        pendingDownload = nil
         selection = []
         filter = ""
         tableIndex = 0
@@ -196,6 +210,7 @@ final class PageExtractionModel: ObservableObject {
                 model.document = document
                 model.phase = .ready(result)
                 model.section = Self.firstSection(for: result)
+                model.ensureValidSelection()
                 if let language = result.languages.first { model.queryLanguage = language }
             }
         }
@@ -244,6 +259,58 @@ final class PageExtractionModel: ObservableObject {
         return chips
     }
 
+    /// The three groups of the navigator (spec §2.1). Overview is a shortcut above them.
+    enum ExtractGroup: String, CaseIterable, Identifiable {
+        case content = "Content"
+        case resources = "Resources"
+        case analysis = "Analysis"
+        var id: String { rawValue }
+    }
+
+    static func group(of section: ExtractSection) -> ExtractGroup? {
+        switch section {
+        case .overview: return nil
+        case .text, .headings, .tables, .meta, .structured, .forms, .records: return .content
+        case .links, .images, .media, .files, .resources, .addresses: return .resources
+        case .query, .crawl, .crawledPages, .ask, .askAnswer: return .analysis
+        }
+    }
+
+    /// Names for the navigator only. `ExtractSection.title` is unchanged: it is
+    /// part of suggested export filenames (D60).
+    static func navigationTitle(for section: ExtractSection, fallback: String) -> String {
+        switch section {
+        case .text: return "Readable Text"
+        case .meta: return "Metadata"
+        case .structured: return "Structured Data"
+        case .resources: return "Scripts & Styles"
+        case .media: return "Media"
+        case .ask, .askAnswer: return "AI Results"
+        default: return fallback
+        }
+    }
+
+    /// The applicable entries of `chips(for:)`, grouped. Same availability and
+    /// counts, no second source of truth; empty groups are left out.
+    func navGroups(for result: ResponseExtraction) -> [(group: ExtractGroup, entries: [Chip])] {
+        let all = chips(for: result).map {
+            Chip(section: $0.section, title: Self.navigationTitle(for: $0.section, fallback: $0.title), count: $0.count)
+        }
+        return ExtractGroup.allCases.compactMap { group in
+            let entries = all.filter { Self.group(of: $0.section) == group }
+            return entries.isEmpty ? nil : (group, entries)
+        }
+    }
+
+    /// If the selected section is not one this response offers (a new response, a
+    /// cleared answer), go to the first valid one. Reads state only: no work starts.
+    func ensureValidSelection() {
+        guard let result = extraction else { return }
+        let offered = chips(for: result).map(\.section)
+        guard !offered.contains(section) else { return }
+        select(offered.contains(.overview) ? .overview : (offered.first ?? Self.firstSection(for: result)))
+    }
+
     /// The table behind a list section, if it has one.
     func table(for section: ExtractSection, in result: ResponseExtraction) -> ResultTable? {
         if let page = result.page {
@@ -271,6 +338,7 @@ final class PageExtractionModel: ObservableObject {
     }
 
     func select(_ section: ExtractSection) {
+        cancelledNotice = nil
         guard self.section != section else { return }
         self.section = section
         selection = []
