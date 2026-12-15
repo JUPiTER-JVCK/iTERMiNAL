@@ -24443,6 +24443,30 @@ func checkWebStudioNavigation() {
 }
 checkWebStudioNavigation()
 
+// Web Studio's library (Phase 4): the stored values it has always used, read back
+// safely, and shown in the spec's order.
+func checkWebStudioLibrary() {
+    check(HTTPLibrarySection.allCases.map(\.title) == ["Collections", "Request History", "Browser Visits"],
+          "the library lists Collections, Request History, Browser Visits")
+    check(HTTPLibrarySection.allCases.map(\.rawValue) == ["collections", "history", "cache"]
+              && HTTPLibraryPlacement.allCases.map(\.rawValue) == ["auto", "shown", "hidden"],
+          "stored library values are unchanged")
+    for section in HTTPLibrarySection.allCases {
+        check(HTTPLibrarySection(stored: section.rawValue) == section, "\(section) reads back as itself")
+    }
+    for placement in HTTPLibraryPlacement.allCases {
+        check(HTTPLibraryPlacement(stored: placement.rawValue) == placement, "\(placement) reads back as itself")
+    }
+    for odd in [nil, "", "History", "sidebar", "collections "] as [String?] {
+        check(HTTPLibrarySection(stored: odd) == .history, "\(odd ?? "nil") falls back to Request History")
+        check(HTTPLibraryPlacement(stored: odd) == .auto, "\(odd ?? "nil") falls back to Automatic")
+    }
+    check(PanelFit.library(width: 900, placement: "bogus", drawerOpen: false, preferred: 260)
+              == PanelFit.library(width: 900, placement: "auto", drawerOpen: false, preferred: 260),
+          "an unknown placement lays out as Automatic")
+}
+checkWebStudioLibrary()
+
 // The palette's keyboard row is held by identity while the list changes under it.
 do {
     let ids = ["a", "b", "c", "files.truncated"]
