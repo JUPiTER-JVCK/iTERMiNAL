@@ -1,6 +1,6 @@
 # Web Studio — progress tracker
 
-**Status (2026-12-15):** Phase P approved 2026-12-14. Phase 0 APPROVED by the owner 2026-12-14 (CI green on draft PR #222). D55 fixed on `main` by #223 (`d858656`); `refactor/web-studio` rebased onto it. Phase 1 (display naming) APPROVED by the owner 2026-12-14 (CI green on `4fabae7`). Phase 2 (pane-scoped routing) APPROVED by the owner 2026-12-15. Phase 3 (network flattening) APPROVED by the owner 2026-12-15. Phase 4 (Requests and Library) APPROVED by the owner 2026-12-15. Phase 5 (Response and Headers) APPROVED by the owner 2026-12-15. Phase 6 (Extraction navigation) APPROVED by the owner 2026-12-15 (CI green on `34d9d0c`); its 4 short-pane frame problems are pre-existing (baseline `ef0bec3` shows the same 4) and deferred to Phase 8. Phase 7 (Site Explorer and crawl lifecycle) IN REVIEW 2026-12-15 (code `4116d5c`; report below); awaiting owner approval and the A10 sign-off. The Step 1 baseline (build, unit tests, logic check) passed on `a796d60`; see the Phase P report below.
+**Status (2026-12-15):** Phase P approved 2026-12-14. Phase 0 APPROVED by the owner 2026-12-14 (CI green on draft PR #222). D55 fixed on `main` by #223 (`d858656`); `refactor/web-studio` rebased onto it. Phase 1 (display naming) APPROVED by the owner 2026-12-14 (CI green on `4fabae7`). Phase 2 (pane-scoped routing) APPROVED by the owner 2026-12-15. Phase 3 (network flattening) APPROVED by the owner 2026-12-15. Phase 4 (Requests and Library) APPROVED by the owner 2026-12-15. Phase 5 (Response and Headers) APPROVED by the owner 2026-12-15. Phase 6 (Extraction navigation) APPROVED by the owner 2026-12-15 (CI green on `34d9d0c`); its 4 short-pane frame problems are pre-existing (baseline `ef0bec3` shows the same 4) and deferred to Phase 8. Phase 7 (Site Explorer and crawl lifecycle) APPROVED by the owner 2026-12-15 (CI green on `fb87af4`); A10 final sign-off and A45–A48 approved. Next: Phase 8 (Adaptive layout), in a new session. The Step 1 baseline (build, unit tests, logic check) passed on `a796d60`; see the Phase P report below.
 
 **Initial status:** planning complete and reviewed (rev 2); implementation NOT STARTED. Neither the original audit nor the rev 2 review modified repository source, executed a macOS build, or ran tests. Update this file only with actual evidence. See [CLAUDE_CODE_PLAN.md](CLAUDE_CODE_PLAN.md) (runbook), [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) (design spec), [DEPENDENCIES.md](DEPENDENCIES.md), [DECISIONS.md](DECISIONS.md) and [VALIDATION.md](VALIDATION.md).
 
@@ -16,7 +16,7 @@
 | 4 | Requests and Library | 3 | APPROVED 2026-12-15 | Phase 4 commits on `refactor/web-studio` after `7308160` (`c9364c6`..`2425b29`); draft PR #222 | Phase 4 report below; owner approved 2026-12-15 ("Approve Phase 4"); CI on `2425b29` ([run 49485577578](https://github.com/JUPiTER-JVCK/iTERMiNAL/actions/runs/49485577578)) success |
 | 5 | Response and Headers | 4 | APPROVED 2026-12-15 | Phase 5 commits on `refactor/web-studio` after `ed24456` (`a1e7718`..`b6b64c5`); draft PR #222 | Phase 5 report below; owner approved 2026-12-15 ("Approve Phase 5"); CI on `b6b64c5` ([run 49595013399](https://github.com/JUPiTER-JVCK/iTERMiNAL/actions/runs/49595013399)) success (read 2026-12-15 in the Phase 6 session: status completed, conclusion success, head `b6b64c5e6a7c`; it was still running at approval) |
 | 6 | Extraction navigation | 5 | APPROVED 2026-12-15 | Phase 6 commits on `refactor/web-studio` after `ef0bec3` (`60af849`..`3c46e9b`, then the docs commit); draft PR #222 | Phase 6 report below; owner approved 2026-12-15 ("Phase 6 is approved"); CI on `34d9d0c` ([run 49610960547](https://github.com/JUPiTER-JVCK/iTERMiNAL/actions/runs/49610960547)) success; check_frames 4 problems, identical at `ef0bec3` (pre-existing, deferred to Phase 8) |
-| 7 | Site Explorer and crawl lifecycle | 6 | IN REVIEW 2026-12-15 | Phase 7 commits on `refactor/web-studio` after `5a20204` (`4116d5c`, then the docs commit); draft PR #222 after push | Phase 7 report below; local gate passed; A10 final sign-off and A45–A48 pending owner |
+| 7 | Site Explorer and crawl lifecycle | 6 | APPROVED 2026-12-15 | Phase 7 commits on `refactor/web-studio` after `5a20204` (`4116d5c` code, `fb87af4` docs); draft PR #222 | Phase 7 report below; owner approved 2026-12-15 ("Phase 7 is approved"); CI on `fb87af4` ([run 49630895301](https://github.com/JUPiTER-JVCK/iTERMiNAL/actions/runs/49630895301)) success; A10 final sign-off and A45–A48 approved |
 | 8 | Adaptive layout | 7 | NOT STARTED | — | — |
 | 9 | Integration/security gate | 8 | NOT STARTED | — | — |
 | 11 | Core release validation | 9 | NOT STARTED | — | — |
@@ -27,7 +27,7 @@ A phase is complete only when its acceptance criteria (CLAUDE_CODE_PLAN.md §5.3
 
 ## Current work cursor
 
-- Current phase: **Phase 7 — Site Explorer and crawl lifecycle IN REVIEW** 2026-12-15 (start SHA `5a20204`, the Phase 6 approval commit). Opened with "Phase 6 is approved. Start Phase 7"; plan shown in plan mode and approved before code changed. Single worker (runbook §4); one Explore scout on every crawler reference first. Waiting for: owner approval, A10 final sign-off, A45–A48, and the go-ahead to push (A24) for arm64 CI.
+- Current phase: **Phase 7 — Site Explorer and crawl lifecycle APPROVED** 2026-12-15 (start SHA `5a20204`, the Phase 6 approval commit; approval commit = the one that adds this line). Next: Phase 8 — Adaptive layout, in a new session. Opened with "Phase 6 is approved. Start Phase 7"; plan shown in plan mode and approved before code changed. Single worker (runbook §4); one Explore scout on every crawler reference first. Owner tested the crawl in the mirror app before approving.
 - Current phase: **Phase 6 — Extraction navigation APPROVED** 2026-12-15 (start SHA `ef0bec3`, the Phase 5 approval commit; approval commit = the one that adds this line). Next: Phase 7 in a new session. Opened with "Phase 5 is approved. Record it in PROGRESS.md, then start Phase 6"; the approval was already recorded in `ef0bec3`. One worktree implementer built `ExtractionNavigator.swift` (runbook §4); the driver did the model edits. Phase 7 (Site Explorer and crawl lifecycle) is next, in a new session. The three older agent worktrees from earlier phases were removed 2026-12-15 (each: no tracked changes, no commits outside this branch; only derived data and the generated `Info.plist` untracked).
 
 - Current phase: **Phase 5 — Response and Headers APPROVED** 2026-12-15 ("Approve Phase 5"; report below). Next: Phase 6 — Extraction navigation, in a new session (start SHA = this approval commit). (start SHA `ed24456`, the Phase 4 approval commit). Owner opened it with "Phase 4 is approved. Record it in PROGRESS.md, then start Phase 5"; the approval was already recorded in `ed24456`. Single worker (runbook §4). Owner decisions in plan mode: rename the response actions to "Inspect Data" / "Save Response…" with README updated, and remove the Body tab's Headers disclosure (A38).
@@ -575,7 +575,7 @@ Capture ran before the reviewer fixes; those changed dialog dismissal timing, th
 
 ## Phase 7 report — Site Explorer and crawl lifecycle (2026-12-15)
 
-- Status: IN REVIEW (local gate passed; awaiting owner approval, A10 final sign-off and A45–A48)
+- Status: APPROVED by the owner 2026-12-15 ("Phase 7 is approved"), after testing the crawl in the mirror app. A10 final sign-off approved ("crawl results stay bound to their start page until New Crawl… or Clear"); closing a pane stopping its crawl approved as an intentional behavior change (A47); A45–A48 approved. CI on `fb87af4` ([run 49630895301](https://github.com/JUPiTER-JVCK/iTERMiNAL/actions/runs/49630895301)): **success** — Checks (macOS), Build (macOS), Command variants (Linux), btop x86_64/arm64; Publish release skipped
 - Branch `refactor/web-studio`; start SHA `5a20204`; code commit `4116d5c` (the two working commits `87d983e` code and `760b7a2` tests, plus the reviewer fixes, squashed before any push so every commit builds its tests — reviewer L4), then this docs commit. Draft PR #222 after push.
 - Environment: macOS 26.7.3, Xcode 26.5, XcodeGen 2.49.0, Intel `x86_64`.
 - Prerequisites: Phase 6 approved ("Phase 6 is approved. Start Phase 7"). Plan shown in plan mode and approved before code changed. One read-only Explore scout inventoried every crawler reference first. UI capture: owner warned, answered "Run captures now".
@@ -638,11 +638,13 @@ Generated, not committed: `Resources/Info.plist`, `iTERMiNAL.xcodeproj`.
 | UIQATests via `ui-qa/capture.sh` | Mirror `/tmp/ws-p7-ui` (before reviewer fixes) | 9/9 passed, 270.9 s |
 | `check_frames.py` | `/tmp/ws-p7-out/shots` | 272 captures, 4934 controls, 4 problems — the pre-existing A43 Export overflow at 301 pt (same as Phase 6 and baseline `ef0bec3`); **0 in the 18 new crawl captures** |
 | Crawl policy guard, raw-ID guard | Real tree | PASS |
-| CI arm64 | Draft PR #222 | Not run yet — push waits for the owner's go-ahead |
+| CI arm64 | Draft PR #222 | **success** on `fb87af4` ([run 49630895301](https://github.com/JUPiTER-JVCK/iTERMiNAL/actions/runs/49630895301)) |
+| UIQATests + `check_frames.py` on the final code (owner warned, answered "Run captures now") | Mirror `/tmp/ws-p7-ui2`, `/tmp/ws-p7-out2/shots` (`fb87af4`) | 9/9 passed, 270.6 s; 272 captures, 4934 controls, 4 problems = the known A43 Export items only; 0 in the 18 crawl captures |
+| Owner hands-on test | Mirror build `/tmp/ws-p7-try` (`com.jupiterjvck.iterminal.uiqa`) against `scripts/screenshots/fixture_server.py` on localhost:8765 | Site log: no request while the sheet was open (33 s); then `/robots.txt` first and once, one page at a time, no `/admin/` or `/internal/`, no address twice; the Console's `open` read robots.txt and the sitemap separately. Owner: "I tested the crawl in the app" |
 
 **Reviewer.** `web-studio-reviewer` on `5a20204..760b7a2`: 0 critical, 0 high, 3 medium, 9 low. Fixed in `4116d5c`: M1 (Extract and crawl lists shared one filter and selection → the crawl's own, test added), M2 (Crawl page could not offer a crawl until Extract had read the page → it reads the response locally), M3 (`deinit` could stop the crawler off the main thread → stop on main), L1 (decision numbers in comments), L2 (crawl notice can be dismissed), L3 (README: the side panel keeps its crawl while hidden), L4 (commits squashed), L5 (Snapshots asserts a crawl started). Recorded, not fixed: L6 (Extract and the shell re-render on every crawled page — they observe the coordinator for `isActive`), L7 (an open crawl question is dropped if the pane's view itself goes away — safe direction; mode changes keep it), L8 (published `extract-crawl*` PNGs still show Extract until the Phase 11 re-shoot), L9 (no "Crawl is available" announcement; Start moves to the Crawl page instead). Risks: `crawl.crawler` is readable (only `confirm` starts it today); `previews.reset()` on a new response re-fetches opted-in crawl thumbnails; the release test uses a bare model, not a real tab close.
 
-**Decisions.** A10 implemented — **final sign-off requested**. New, Proposed: A45 (seed + drop on response), A46 (crawl rows by the seed page), A47 (release stops the crawl), A48 (Extract crawl entry removed; sheets at pane root). The plan's A44–A47 became A45–A48 because A44 was taken in Phase 6.
+**Decisions.** A10 implemented and **signed off by the owner 2026-12-15**. Approved 2026-12-15: A45 (seed + drop on response), A46 (crawl rows by the seed page), A47 (release stops the crawl — an intentional behavior change), A48 (Extract crawl entry removed; sheets at pane root). The plan's A44–A47 became A45–A48 because A44 was taken in Phase 6.
 
 **Acceptance criteria (§5.3 row 7)**
 
@@ -656,13 +658,15 @@ Generated, not committed: `Resources/Info.plist`, `iTERMiNAL.xcodeproj`.
 | V15 | PARTIAL — Console unchanged; focus guard by source; keyboard not exercised in a UI run |
 | V32 | PASS |
 | V33 | PASS except a real tab/split close in the UI (model release tested) |
-| A10 signed off | PENDING owner |
+| A10 signed off | PASS (owner, 2026-12-15) |
 | Global: build, logic check, mirror XCTest, reviewer no unresolved high | PASS |
 | Global: 0 frame defects | 4 pre-existing (A43, Phase 8); 0 new |
 
 **Known issues / rollback.** Rollback = revert `4116d5c`; no persisted format changed, and nothing of a crawl was ever saved. Open: L6, L7, L8, L9 and the not-run items in VALIDATION.
 
-**Next phase.** Phase 8 — Adaptive layout, after owner approval of Phase 7 and the A10 sign-off. Push to draft PR #222 for arm64 CI on the owner's go-ahead.
+**Next phase.** Phase 8 — Adaptive layout (approved to start; one phase per session). Its first item stays the A43 short-pane Export overflow.
+
+**Owner approval.** Phase 7 approved by the owner 2026-12-15 ("Phase 7 is approved"), with CI green on `fb87af4`.
 
 ## Phase completion report template (copy per phase)
 
@@ -705,7 +709,7 @@ Generated, not committed: `Resources/Info.plist`, `iTERMiNAL.xcodeproj`.
 
 - [x] Phase P complete (2026-12-14).
 - [x] Phase 0 inventory and baseline reviewed (owner approved 2026-12-14).
-- [ ] Phases 1–8 individually verified and approved. (Phase 1 approved 2026-12-14; Phases 2–6 approved 2026-12-15; Phase 7 in review.)
+- [ ] Phases 1–8 individually verified and approved. (Phase 1 approved 2026-12-14; Phases 2–7 approved 2026-12-15.)
 - [ ] Phase 9 integration/security gate passed.
 - [ ] Phase 11 required tests, macOS verification (Intel local, arm64 CI), docs and screenshots complete.
 - [ ] Owner approved core release; optional scope (O1–O4) separated.
