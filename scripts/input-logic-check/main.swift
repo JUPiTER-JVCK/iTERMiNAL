@@ -5260,6 +5260,16 @@ func checkKeyboardShortcuts() {
     check(found("⌘d") == ["split.right", "split.down"] && found("⇧⌘d") == ["split.down"], "printed keys find the chords they are in")
     check(found("zzz").isEmpty, "nothing matches nonsense")
     check(found("term").contains("tab.new") && found("term").contains("font.bigger"), "a word finds the section it is in")
+    // Web Studio was the HTTP client: the old names still find its shortcuts, and its new one does.
+    for query in ["http", "http client", "network inspector", "web studio"] {
+        check(["http.send", "http.history", "explorer.run"].allSatisfy(found(query).contains),
+              "\"\(query)\" finds Web Studio's shortcuts: \(found(query))")
+    }
+    check(["web studio", "http", "http client", "network inspector"].allSatisfy { found($0).contains("panel.http") },
+          "the panel's own shortcut is found by the new name and the old ones")
+    let overridden = ShortcutCatalog.groups(matching: "http client", overrides: ["panel.http": Chord("r", [.option, .command, .shift]).overrideValue!])
+    check(overridden.flatMap(\.entries).first { $0.id == "panel.http" }?.chords == [Chord("r", [.option, .command, .shift])],
+          "a customized panel.http shortcut is still found by an old name, with its custom keys")
     check(found("enter").contains("composer.run") && found("enter").contains("http.send"), "enter finds Return")
     check(found("alt") == all.filter { $0.chords.contains { $0.modifiers.contains(.option) } }.map(\.id), "alt finds exactly the ⌥ shortcuts")
     check(found("ctrl") == all.filter { $0.chords.contains { $0.modifiers.contains(.control) } }.map(\.id), "ctrl finds exactly the ⌃ shortcuts")
@@ -5375,8 +5385,30 @@ func checkKeyboardShortcuts() {
         // The command palette is said to find every action, so every command in the menus has a
         // row in it, and the keys a row prints are the ones the shortcut list has for it.
         let paletteFile = root.appendingPathComponent("Sources/iTERMiNAL/Chrome/CommandPalette.swift")
-        if let paletteSource = try? String(contentsOf: paletteFile, encoding: .utf8),
-           let menuSource = try? String(contentsOf: root.appendingPathComponent(marker), encoding: .utf8) {
+        if let paletteRaw = try? String(contentsOf: paletteFile, encoding: .utf8),
+           let menuRaw = try? String(contentsOf: root.appendingPathComponent(marker), encoding: .utf8) {
+            // A title built from a rail item's name (`"Toggle \(RailItem.http.title) Panel"`) is
+            // read as the words it prints, so those rows and buttons are compared like the rest
+            // instead of dropping out of both lists unseen. Matched by case name: a raw value
+            // can differ (`commandCenter` is stored as "cheatsheet").
+            func expandingRailTitles(_ text: String) -> String {
+                let pattern = try! NSRegularExpression(pattern: #"\\\(RailItem\.([A-Za-z]+)\.title\)"#)
+                var result = text
+                for match in pattern.matches(in: text, range: NSRange(location: 0, length: (text as NSString).length)).reversed() {
+                    let name = (text as NSString).substring(with: match.range(at: 1))
+                    guard let item = RailItem.allCases.first(where: { String(describing: $0) == name }),
+                          let range = Range(match.range, in: result) else { continue }
+                    result.replaceSubrange(range, with: item.title)
+                }
+                return result
+            }
+            let paletteSource = expandingRailTitles(paletteRaw)
+            let menuSource = expandingRailTitles(menuRaw)
+            check(!paletteSource.contains("\\(RailItem.") && !menuSource.contains("\\(RailItem."),
+                  "every rail-item title in the menus and the palette is read as the words it prints")
+            check(paletteSource.contains("\"Toggle \(RailItem.http.title) Panel\"")
+                  && menuSource.contains("\"Toggle \(RailItem.http.title) Panel\""),
+                  "the Web Studio toggle reads the same in the menu and the palette")
             func literals(in text: String) -> [String] {
                 let quoted = try! NSRegularExpression(pattern: #""([^"\\]*)""#)
                 let ns = text as NSString
@@ -5435,6 +5467,9 @@ func checkKeyboardShortcuts() {
             let missing = menuTitles.subtracting(spelledElsewhere).subtracting(rowTitles)
             check(missing.isEmpty, "in a menu but not in the command palette: \(missing.sorted())")
             check(rowTitles.contains("Toggle Sidebar"), "the palette has the row the sidebar's two menu titles stand for")
+            let webStudio: Set<String> = ["Split with \(RailItem.http.title)", "Toggle \(RailItem.http.title) Panel"]
+            check(webStudio.isSubset(of: menuTitles) && webStudio.isSubset(of: rowTitles),
+                  "Web Studio's split and toggle are compared, in the menus and in the palette: \(webStudio.subtracting(menuTitles.intersection(rowTitles)).sorted())")
         } else {
             check(false, "the palette's source can be read to check it against the menus")
         }
@@ -9129,7 +9164,7 @@ func checkPanelOrder() {
     let menu = RailItem.pinnableByTitle
     check(menu.count == RailItem.pinnable.count && Set(menu) == Set(RailItem.pinnable),
           "the menu lists every item that can be pinned, once each")
-    check(menu.map(\.title) == ["#HEX", "Automations", "Browser", "btop", "Bytes", "Command Studio", "Containers", "Data", "Environment", "Files", "HTTP Client", "Notes", "Skills", "superfile", "Tasks"],
+    check(menu.map(\.title) == ["#HEX", "Automations", "Browser", "btop", "Bytes", "Command Studio", "Containers", "Data", "Environment", "Files", "Notes", "Skills", "superfile", "Tasks", "Web Studio"],
           "the \"···\" menu lists the panels by name")
     check(RailPins.decode(["tasks", "browser", "automations"]) == [.tasks, .browser, .automations],
           "pinned buttons keep the order they were pinned in, not the menu's")

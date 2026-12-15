@@ -188,7 +188,7 @@ final class IPLookupModel: ObservableObject {
 
     private static func fetchIPinfo(_ address: HostLookup.Address) -> Result<IPIntel, Failure> {
         guard let token = KeychainStore.get(ipinfoTokenAccount), !token.isEmpty else {
-            return .failure(Failure(message: "IPinfo Lite needs a token. Add one in Settings → HTTP Client."))
+            return .failure(Failure(message: "IPinfo Lite needs a token. Add one in Settings → Web Studio."))
         }
         guard let path = IPIntelParse.pathSafe(address.text),
               let url = URL(string: "https://api.ipinfo.io/lite/\(path)") else {
@@ -237,7 +237,7 @@ final class IPLookupModel: ObservableObject {
     private static func fetchMMDB(_ address: HostLookup.Address, paths: [String]) -> Result<IPIntel, Failure> {
         let chosen = paths.filter { !$0.isEmpty }
         guard !chosen.isEmpty else {
-            return .failure(Failure(message: "Choose an MMDB file in Settings → HTTP Client."))
+            return .failure(Failure(message: "Choose an MMDB file in Settings → Web Studio."))
         }
         var found = IPIntel()
         var unreadable: [String] = []
@@ -263,7 +263,7 @@ final class IPLookupModel: ObservableObject {
         let store = RIRDelegationStore.shared
         let table = store.table()
         guard !table.isEmpty else {
-            return .failure(Failure(message: "Download the registries' files in Settings → HTTP Client."))
+            return .failure(Failure(message: "Download the registries' files in Settings → Web Studio."))
         }
         guard let delegation = table.lookup(address.text) else {
             return .failure(Failure(message: "No registry file on this Mac has a delegated block holding that address."))

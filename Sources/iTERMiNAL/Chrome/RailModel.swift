@@ -28,7 +28,7 @@ enum RailItem: String, CaseIterable, Identifiable {
         case .browser: return "Browser"
         case .files: return "Files"
         case .notes: return "Notes"
-        case .http: return "HTTP Client"
+        case .http: return "Web Studio"
         case .bytes: return "#HEX"
         case .tasks: return "Tasks"
         case .automations: return "Automations"

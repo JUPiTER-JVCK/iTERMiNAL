@@ -339,7 +339,7 @@ struct AppCommands: Commands {
                 WorkspaceStore.shared.splitFocusedPane(.horizontal, kind: .files)
             }
 
-            Button("Split with HTTP Client") {
+            Button("Split with \(RailItem.http.title)") {
                 WorkspaceStore.shared.splitFocusedPane(.horizontal, kind: .http)
             }
 
@@ -392,7 +392,7 @@ struct AppCommands: Commands {
             .keyboardShortcut(settings.menuShortcut("panel.notes"))
             .id(shortcutOverrides["panel.notes"])
 
-            Button("Toggle HTTP Client Panel") {
+            Button("Toggle \(RailItem.http.title) Panel") {
                 WorkspaceStore.shared.togglePanel(.http)
             }
             .keyboardShortcut(settings.menuShortcut("panel.http"))

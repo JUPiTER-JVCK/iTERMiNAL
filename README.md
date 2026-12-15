@@ -734,10 +734,10 @@ A tour of the app in thirty-four pictures, in five groups.
   beside the status (`TLS 1.3 · 61 days`) opens the tab. All of it is held in
   memory with the response and never written down.
 
-  *Collections.* The column beside the builder switches between **History**
+  *Collections.* The column beside the builder switches between **Request History**
   and **Collections**: folders of `.http` files — the format JetBrains' HTTP
   Client and VS Code's REST Client share — chosen with **Add Folder…**, or
-  **Open in HTTP Client** on a `.http` file in the file browser, plus *Saved
+  **Open in Web Studio** on a `.http` file in the file browser, plus *Saved
   Requests*, the app's own. A click loads a request into the builder and sends
   nothing. **Save** — or **⌘S** while the HTTP client has focus — writes it back into its file, changing only that request's
   lines: comments, spacing and anything not understood — a JetBrains response
@@ -1092,7 +1092,7 @@ A tour of the app in thirty-four pictures, in five groups.
 - **Settings for everything** — grouped as Workspace (General, Appearance,
   Terminal — theme, font, cursor, scrollback, GPU — and Composer), Panels (a
   page for each panel with settings of its own: Browser, Command Studio,
-  Files, and HTTP Client), and System (Connections, Security, AI, Backup, Shortcuts, and
+  Files, and Web Studio), and System (Connections, Security, AI, Backup, Shortcuts, and
   Advanced), all applying live.
 - **AI assistant** — type `@ai …` in the composer to ask an OpenAI-compatible
   endpoint (OpenAI, Claude, Ollama, or any `/v1` proxy). Keys stay in the keychain;
@@ -1847,14 +1847,14 @@ It listens on this Mac's loopback only, fails rather than reusing a port that
 is already in use, and ends when you stop it or quit the app; it is not
 restarted if the connection drops, and the list says so.
 
-### Network Inspector (in the HTTP client)
+### Network (in Web Studio)
 
-In **Network Inspector → Endpoint**, look up what this Mac's resolver says about
+In **Network → Endpoint**, look up what this Mac's resolver says about
 a name or an address: the addresses behind a name, the name behind an address,
 and what kind each is (public, private, loopback, link-local, shared
 address space). For a *public* address it can also say where it is — but that
 sends the address to a third-party service, so it is off until you turn on
-**Settings → HTTP Client → IP lookup**, and then happens only when you press
+**Settings → Web Studio → IP lookup**, and then happens only when you press
 the button, which names the service (default `ipwho.is`; any https service
 that takes the address in its URL can be put in its place). Only the address
 is sent — never the name you typed — and a private, loopback or reserved
@@ -2175,7 +2175,7 @@ their defaults. The table shows the default menu bindings.
 | Terminal dock | ⌘J |
 | Show / hide sidebar | ⌃⌘S |
 | Browser / Files / Notes panel | ⌥⌘B / ⌥⌘F / ⌥⌘N |
-| HTTP Client panel | ⌥⌘R |
+| Web Studio panel | ⌥⌘R |
 | #HEX panel | ⌥⌘Y |
 | Bytes panel | ⌥⌘K |
 | superfile / btop | ⌥⌘S / ⌥⌘P |
@@ -2198,7 +2198,7 @@ the versions the app bundles, with superfile's own descriptions. They work while
 that tool's panel is in front; the app's ⌘ shortcuts still work there too.
 btop's keys are built in. superfile's can be changed in a `hotkeys.toml` of your
 own, which the list does not read. Some actions (Split with Files, Split
-with HTTP Client) have no shortcut; the command palette finds every action.
+with Web Studio) have no shortcut; the command palette finds every action.
 
 After the app's own keys come those of programs you run in a terminal — Vim,
 Helix, nano, Emacs, micro, less, man, tmux, screen, top, htop, the Python, Node
@@ -2403,7 +2403,7 @@ on this Mac.
 
 ## Site explorer
 
-Switch an HTTP pane from **Request** to **Explore** and it becomes a command
+Switch an HTTP pane from **Requests** to **Site Explorer** and it becomes a command
 line over one website's published paths. Type an address (`example.com`, or
 `http://localhost:3000` for a local server) and press Return — or, from
 Request, press the list icon beside Send to map the address in the URL field.
@@ -2471,7 +2471,7 @@ followed a few levels, a few at a time), and the page you entered. `ls`,
   stylesheet ([Extract](#extract) says how) — read, never run — and `<base>` is
   ignored. A
   server with directory listings on shows up as ordinary links. Settings →
-  HTTP Client can switch link-reading off, leaving only what is declared.
+  Web Studio can switch link-reading off, leaving only what is declared.
 - **robots.txt rules are prefixes**, shown as the site wrote them;
   patterns containing `*` or `$` name nothing and are left out.
 
@@ -2548,7 +2548,7 @@ limit, each file's name and address, and — under *will not be fetched* — eve
 address the rules below left out and why. Nothing is requested until you press
 Download.
 
-- Files go in `~/Downloads/iTERMiNAL/<site>/` unless Settings → HTTP Client
+- Files go in `~/Downloads/iTERMiNAL/<site>/` unless Settings → Web Studio
   names another folder, each under the name its address gives it (a name with
   no ending gets one from the type the server declared), numbered if that name
   is taken — **nothing is ever overwritten** — and marked as downloaded from
@@ -2577,7 +2577,7 @@ Download.
   same rules as the first address.
 
 **Previews.** The Images list can show a small picture beside each address —
-the **Previews** button beside the filter, or Settings → HTTP Client. They start
+the **Previews** button beside the filter, or Settings → Web Studio. They start
 off: a picture is a request to the site that hosts it, which you didn't type,
 and it is decoded by the system's image code, as Quick Look would. Turned on, a
 picture is fetched as you scroll to its row, three at a time, for at most 60

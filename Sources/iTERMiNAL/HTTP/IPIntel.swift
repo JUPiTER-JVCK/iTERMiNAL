@@ -39,15 +39,15 @@ enum GeoProvider: String, CaseIterable, Identifiable {
     var explanation: String {
         switch self {
         case .ipinfoLite:
-            return "Uses the IPinfo Lite API to look up ASN, organization name, country, and continent for IP addresses. IP addresses are sent to ipinfo.io over HTTPS. Needs a free IPinfo token, set in Settings → HTTP Client."
+            return "Uses the IPinfo Lite API to look up ASN, organization name, country, and continent for IP addresses. IP addresses are sent to ipinfo.io over HTTPS. Needs a free IPinfo token, set in Settings → Web Studio."
         case .localMMDB:
-            return "Reads MMDB database files on this Mac (IPinfo Lite, MaxMind GeoLite2, DB-IP). A City database adds city, region and an approximate location; an ASN database, chosen as the second file, adds the network's owner. Nothing is sent anywhere. Choose the files in Settings → HTTP Client."
+            return "Reads MMDB database files on this Mac (IPinfo Lite, MaxMind GeoLite2, DB-IP). A City database adds city, region and an approximate location; an ASN database, chosen as the second file, adds the network's owner. Nothing is sent anywhere. Choose the files in Settings → Web Studio."
         case .rirDelegations:
-            return "Searches the five Regional Internet Registries' delegation files (ARIN, RIPE NCC, APNIC, LACNIC, AFRINIC), downloaded to this Mac in Settings → HTTP Client, for the block an address belongs to: the country its holder registered in, and which registry delegated it when. Nothing about an address is sent anywhere — the download asks the registries for their whole file, not about an address."
+            return "Searches the five Regional Internet Registries' delegation files (ARIN, RIPE NCC, APNIC, LACNIC, AFRINIC), downloaded to this Mac in Settings → Web Studio, for the block an address belongs to: the country its holder registered in, and which registry delegated it when. Nothing about an address is sent anywhere — the download asks the registries for their whole file, not about an address."
         case .teamCymru:
             return "Asks Team Cymru's IP-to-ASN DNS service for the ASN, network, and country code. The address is sent in a DNS query through this Mac's resolver."
         case .disabled:
-            return "No address is sent anywhere. HTTP Client → Network Inspector → Endpoint shows only what this Mac's own resolver says."
+            return "No address is sent anywhere. Web Studio → Network → Endpoint shows only what this Mac's own resolver says."
         }
     }
 

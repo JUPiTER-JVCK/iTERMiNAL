@@ -1,6 +1,7 @@
 # Web Studio — dependency and compatibility register
 
 **Status:** Phase 0 verified at HEAD on 2026-12-14 (branch `refactor/web-studio`, `7a99cb5`; app code identical to `main@a796d60`, `git diff a796d60 HEAD -- Sources Tests` empty before Phase 0). D01–D40 verified or corrected in §1a with current file:line; D41–D65 added. Original audit text below is kept for history; where it disagrees with §1a, §1a wins.  
+**Phase 1 (2026-12-14):** D05, D06, D36, D37 applied — display via `RailItem.http.title` ("Web Studio"); IDs, raw keys, pins and dock order unchanged; rail-order assertion updated; legacy names via existing `searchAliases` plus hidden Settings/Shortcuts search words (DECISIONS A28). D50 (`press: "This Mac"`) untouched until Phase 3.  
 **Baseline:** [`4c5d393`](https://github.com/JUPiTER-JVCK/iTERMiNAL/commit/4c5d3930f6f967fd8e60820105deab0145f4c12c). Paths relative to `Sources/iTERMiNAL/` unless stated otherwise. A risk is not a confirmed defect. The line/symbol references below are starting points, not a complete call graph. See [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) and [VALIDATION.md](VALIDATION.md).
 
 ## 1. Confirmed relationships and required checks

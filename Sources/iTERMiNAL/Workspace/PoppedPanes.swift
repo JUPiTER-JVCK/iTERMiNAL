@@ -256,7 +256,7 @@ private struct PoppedPaneContent: View {
                     FilePaneView(model: model)
                 }
             case .http(let model):
-                PopOutFrame(title: "HTTP Client", icon: SidePanel.http.icon, bringBack: bringBack) {
+                PopOutFrame(title: SidePanel.http.title, icon: SidePanel.http.icon, bringBack: bringBack) {
                     HTTPClientPaneView(model: model)
                 }
             case .split:

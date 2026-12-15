@@ -1,7 +1,7 @@
 import SwiftUI
 import AppKit
 
-/// Settings → HTTP Client: timeout, redirects, the response-size cap the
+/// Settings → Web Studio: timeout, redirects, the response-size cap the
 /// request executor actually enforces, and what the site explorer may read.
 /// Saved collections are a later milestone and have no settings here yet.
 struct HTTPClientSettingsView: View {
@@ -145,14 +145,14 @@ struct HTTPClientSettingsView: View {
                 Text("For RIR files (local): the delegation statistics ARIN, RIPE NCC, APNIC, LACNIC and AFRINIC publish daily — about 45 MB in all — fetched over HTTPS from each registry only when you press \(rirFiles.fileCount == 0 ? "Download" : "Update"), and kept in Application Support. The download sends no address. They give the country each block's holder registered in, which is usually, but not always, where the addresses are used.")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
-                Text("Only a public address is ever looked up; private, local and reserved ones are never sent anywhere. HTTP Client → Network Inspector → Endpoint always shows what this Mac's own resolver says.")
+                Text("Only a public address is ever looked up; private, local and reserved ones are never sent anywhere. Web Studio → Network → Endpoint always shows what this Mac's own resolver says.")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
 
             Section("Site explorer") {
                 Toggle("Add links from pages I fetch to the map", isOn: $settings.httpRecordDiscoveredLinks)
-                Text("The explorer (Explore, next to Request) maps a site from what the site itself publishes: its robots.txt, the sitemaps that file names, and the page you enter. With this on, links in any page you fetch are added too — read from the response already in hand, never fetched on their own. It does not guess at paths, probe for common directories, or follow anything off the site being mapped.")
+                Text("Site Explorer (next to Requests) maps a site from what the site itself publishes: its robots.txt, the sitemaps that file names, and the page you enter. With this on, links in any page you fetch are added too — read from the response already in hand, never fetched on their own. It does not guess at paths, probe for common directories, or follow anything off the site being mapped.")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }

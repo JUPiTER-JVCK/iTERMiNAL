@@ -642,7 +642,7 @@ final class SiteExplorerModel: ObservableObject {
         if let origin, let requested, let location,
            let base = URL(string: requested), let url = URL(string: location, relativeTo: base)?.absoluteURL,
            origin.contains(url) {
-            note("\(what)  \(response.statusCode)  redirects\(target) — not followed (Settings → HTTP Client → Follow redirects is off)")
+            note("\(what)  \(response.statusCode)  redirects\(target) — not followed (Settings → Web Studio → Follow redirects is off)")
             return
         }
         note("\(what)  \(response.statusCode)  redirects\(target) — not followed off this site. `open` that address to map it instead.")

@@ -40,7 +40,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         case .browser: return "The browser panel's homepage."
         case .commandCenter: return "Search mode, the draft, Ask AI, and the rail button for Command Studio."
         case .files: return "What the file browser shows, and the folder it opens on."
-        case .http: return "Requests, the Network Inspector and its IP lookup, the site explorer, and downloads for the HTTP client panel."
+        case .http: return "Requests, Site Explorer, Network and its IP lookup, and downloads for Web Studio."
         case .connections: return "Saved SSH hosts, SSH keys, tunnels, and the machines on your network."
         case .security: return "The local scripting API, Secure Keyboard Entry, and what this app does with your data."
         case .ai: return "The OpenAI-compatible assistant behind @ai, Explain / Fix it, and Ask."
@@ -48,6 +48,22 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         case .shortcuts: return "Every keyboard shortcut in the app."
         case .advanced: return "Resetting preferences, version info, and the tools bundled with the app."
         }
+    }
+
+    /// Names the rail's search also answers to without showing them: what a
+    /// section used to be called, so an old habit still finds the page.
+    var searchKeywords: [String] {
+        switch self {
+        case .http: return CommandPaletteView.webStudioAliases
+        default: return []
+        }
+    }
+
+    /// Whether the rail's search finds this section for what was typed.
+    func matches(_ query: String) -> Bool {
+        title.localizedCaseInsensitiveContains(query)
+            || subtitle.localizedCaseInsensitiveContains(query)
+            || searchKeywords.contains { $0.localizedCaseInsensitiveContains(query) }
     }
 
     var icon: String {

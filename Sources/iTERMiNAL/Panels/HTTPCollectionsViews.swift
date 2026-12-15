@@ -11,9 +11,9 @@ struct HTTPSidebarView: View {
     var body: some View {
         VStack(spacing: 0) {
             PanelChoice(title: "Library section", options: [
-                PanelChoiceOption(value: "history", label: "History"),
+                PanelChoiceOption(value: "history", label: "Request History", short: "History"),
                 PanelChoiceOption(value: "collections", label: "Collections"),
-                PanelChoiceOption(value: "cache", label: "Browser visits", short: "Visits"),
+                PanelChoiceOption(value: "cache", label: "Browser Visits", short: "Visits"),
             ], selection: $content)
             .padding(PanelMetrics.compact)
             FadedDivider()

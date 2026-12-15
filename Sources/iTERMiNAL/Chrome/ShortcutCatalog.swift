@@ -165,9 +165,18 @@ enum ShortcutSection: CaseIterable, Hashable {
         case .panels: return "Panels"
         case .terminal: return "Terminal"
         case .composer: return "Composer"
-        case .http: return "HTTP client and site explorer"
+        case .http: return "Web Studio"
         case .palette: return "Command palette"
         case .macOS: return "macOS"
+        }
+    }
+
+    /// Words a search also finds a section's entries by without showing them:
+    /// what the section was called before, so an old habit still works.
+    var aliases: String {
+        switch self {
+        case .http: return "HTTP client and site explorer, REST client, Network Inspector"
+        default: return ""
         }
     }
 }
@@ -198,6 +207,9 @@ struct ShortcutEntry: Identifiable, Hashable {
     let chords: [ShortcutChord]
     let section: ShortcutSection
     let source: Source
+    /// Words a search also finds this entry by without showing them: what it
+    /// was called before a rename.
+    let also: String
 
     /// The words a search looks through, lower-cased: the title, the detail,
     /// the section, and the keys in words and by their other names.
@@ -209,7 +221,8 @@ struct ShortcutEntry: Identifiable, Hashable {
         _ chords: [ShortcutChord],
         in section: ShortcutSection,
         _ source: Source = .bound,
-        detail: String? = nil
+        detail: String? = nil,
+        also: String = ""
     ) {
         self.id = id
         self.title = title
@@ -217,7 +230,8 @@ struct ShortcutEntry: Identifiable, Hashable {
         self.chords = chords
         self.section = section
         self.source = source
-        var parts = [title, detail ?? "", section.title]
+        self.also = also
+        var parts = [title, detail ?? "", section.title, section.aliases, also]
         for chord in chords {
             parts.append(chord.words.joined(separator: " "))
             parts.append(chord.aliases.joined(separator: " "))
@@ -483,7 +497,8 @@ enum ShortcutCatalog {
         ShortcutEntry("panel.browser", "Browser panel", [ShortcutChord("b", [option, cmd])], in: .panels),
         ShortcutEntry("panel.files", "Files panel", [ShortcutChord("f", [option, cmd])], in: .panels),
         ShortcutEntry("panel.notes", "Notes panel", [ShortcutChord("n", [option, cmd])], in: .panels),
-        ShortcutEntry("panel.http", "HTTP client panel", [ShortcutChord("r", [option, cmd])], in: .panels),
+        ShortcutEntry("panel.http", "Web Studio panel", [ShortcutChord("r", [option, cmd])], in: .panels,
+                      also: "HTTP client, REST client, Network Inspector"),
         ShortcutEntry("panel.bytes", "#HEX panel", [ShortcutChord("y", [option, cmd])], in: .panels),
         ShortcutEntry("panel.byteTools", "Bytes panel", [ShortcutChord("k", [option, cmd])], in: .panels,
                       detail: "Converters for bases, encodings, floats, URLs, hashes and more"),
@@ -531,12 +546,12 @@ enum ShortcutCatalog {
                       in: .composer, .view, detail: "It is not run"),
         ShortcutEntry("suggestions.close", "Close a suggestion list", [ShortcutChord(.escape)], in: .composer, .view),
 
-        // MARK: HTTP client and site explorer
+        // MARK: Web Studio
         ShortcutEntry("http.send", "Send the request", [ShortcutChord(.return, cmd)], in: .http,
-                      detail: "From anywhere in the HTTP client"),
+                      detail: "From anywhere in Web Studio"),
         ShortcutEntry("http.sendField", "Send from the address field", [ShortcutChord(.return)], in: .http, .view),
         ShortcutEntry("http.save", "Save the request to its collection", [ShortcutChord("s", cmd)], in: .http, .view,
-                      detail: "While the HTTP client has focus. A request opened from a collection is saved to its .http file; any other asks where to save it"),
+                      detail: "While Web Studio has focus. A request opened from a collection is saved to its .http file; any other asks where to save it"),
         ShortcutEntry("http.history", "Load the selected request from history", [ShortcutChord(.return)], in: .http, .view),
         ShortcutEntry("explorer.run", "Run a command at the explorer's prompt", [ShortcutChord(.return)], in: .http, .view),
         ShortcutEntry("explorer.recall", "Earlier or later line at the prompt", [ShortcutChord(.up), ShortcutChord(.down)],
@@ -565,7 +580,7 @@ enum ShortcutCatalog {
         let resolved = all.map { entry in
             guard editableMenuIDs.contains(entry.id), overrides[entry.id] != nil,
                   let chord = resolvedChord(for: entry.id, overrides: overrides) else { return entry }
-            return ShortcutEntry(entry.id, entry.title, [chord], in: entry.section, entry.source, detail: entry.detail)
+            return ShortcutEntry(entry.id, entry.title, [chord], in: entry.section, entry.source, detail: entry.detail, also: entry.also)
         }
         return ShortcutSection.allCases.compactMap { section in
             let entries = resolved.filter { entry in

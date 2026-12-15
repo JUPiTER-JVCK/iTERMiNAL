@@ -952,11 +952,11 @@ struct HTTPClientPaneView: View {
         }
     }
 
-    /// Request or Explore. A segmented control rather than a menu item: the
+    /// Requests, Site Explorer or Network. A segmented control rather than a menu item: the
     /// explorer is half of what this pane is for, and should be visible.
     private func modeBar(theme: Theme) -> some View {
         let modes: [(value: HTTPPaneMode, title: String)] = [
-            (.request, "Request"), (.explore, "Explore"), (.lookup, "Network Inspector")
+            (.request, "Requests"), (.explore, "Site Explorer"), (.lookup, "Network")
         ]
         return HStack {
             // At large text sizes the three no longer fit: a named menu then.
@@ -967,7 +967,7 @@ struct HTTPClientPaneView: View {
                 }
                 .fixedSize()
             }
-            .help("Request: build and send one request · Explore: walk the paths a site publishes, like a directory · Network Inspector: endpoint and local network details")
+            .help("Requests: build and send one request · Site Explorer: walk the paths a site publishes, like a directory · Network: endpoint and local network details")
             Spacer(minLength: 0)
             PopOutButton()
                 .foregroundStyle(.secondary)

@@ -170,6 +170,34 @@ struct CommandPaletteView: View {
     /// Above the first heading, which a scroll to the first row would hide.
     private static let top = "palette.top"
 
+    /// Names Web Studio's actions were found by before the rename, so that
+    /// typing an old name still finds them. Shared by `panel.http` and
+    /// `split.http`; matching is `matches(query:in:)`, a fuzzy subsequence.
+    /// Only names of what is already here. "Endpoint", "IP / CIDR", "Explore"
+    /// and "Cache" join when their pages move (Phases 3, 4 and 7).
+    nonisolated static let webStudioAliases: [String] = ["HTTP Client", "REST Client", "Network Inspector"]
+
+    /// Web Studio's two actions, built here rather than inline so a test can
+    /// search them exactly as the palette does. Building one runs nothing.
+    static func splitWebStudio(_ store: WorkspaceStore) -> PaletteAction {
+        PaletteAction(id: "split.http", title: "Split with \(RailItem.http.title)", subtitle: "Send requests alongside", systemImage: "arrow.up.arrow.down", searchAliases: webStudioAliases) {
+            store.splitFocusedPane(.horizontal, kind: .http)
+        }
+    }
+
+    static func toggleWebStudio(_ store: WorkspaceStore) -> PaletteAction {
+        PaletteAction(id: "panel.http", title: "Toggle \(RailItem.http.title) Panel", systemImage: "sidebar.right", shortcut: "⌥⌘R", searchAliases: webStudioAliases) {
+            store.togglePanel(.http)
+        }
+    }
+
+    /// Whether what is typed finds an action: by its title and subtitle, or by
+    /// one of the names it used to go by.
+    static func finds(_ action: PaletteAction, query: String) -> Bool {
+        matches(query: query, in: action.title + " " + action.subtitle)
+            || action.searchAliases.contains { matches(query: query, in: $0) }
+    }
+
     private var matches: [PaletteAction] {
         let actions = allActions()
         let trimmed = query.trimmingCharacters(in: .whitespaces)
@@ -179,10 +207,7 @@ struct CommandPaletteView: View {
         // actions, which have the first say.
         let found = FileSearch.parse(trimmed).filesOnly
             ? []
-            : actions.filter { action in
-                Self.matches(query: trimmed, in: action.title + " " + action.subtitle)
-                    || action.searchAliases.contains { Self.matches(query: trimmed, in: $0) }
-            }
+            : actions.filter { Self.finds($0, query: trimmed) }
         return found + fileActions()
     }
 
@@ -406,9 +431,7 @@ struct CommandPaletteView: View {
             PaletteAction(id: "split.files", title: "Split with Files", subtitle: "Browse alongside", systemImage: "folder") {
                 store.splitFocusedPane(.horizontal, kind: .files)
             },
-            PaletteAction(id: "split.http", title: "Split with HTTP Client", subtitle: "Send requests alongside", systemImage: "arrow.up.arrow.down") {
-                store.splitFocusedPane(.horizontal, kind: .http)
-            },
+            Self.splitWebStudio(store),
             PaletteAction(id: "pane.popout", title: "Open Pane in New Window", subtitle: "Move it out of the tab; closing the window puts it back", systemImage: "arrow.up.right.square") {
                 store.popOutFocusedPane()
             },
@@ -421,9 +444,7 @@ struct CommandPaletteView: View {
             PaletteAction(id: "panel.files", title: "Toggle Files Panel", systemImage: "sidebar.right", shortcut: "⌥⌘F") {
                 store.togglePanel(.files)
             },
-            PaletteAction(id: "panel.http", title: "Toggle HTTP Client Panel", systemImage: "sidebar.right", shortcut: "⌥⌘R") {
-                store.togglePanel(.http)
-            },
+            Self.toggleWebStudio(store),
             PaletteAction(id: "panel.bytes", title: "Toggle #HEX Panel", subtitle: "Every byte of any file, in hex or bits", systemImage: "sidebar.right", shortcut: "⌥⌘Y") {
                 store.togglePanel(.bytes)
             },

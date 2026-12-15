@@ -1,6 +1,6 @@
 # Web Studio — progress tracker
 
-**Status (2026-12-14):** Phase P approved 2026-12-14. Phase 0 APPROVED by the owner 2026-12-14 (CI green on draft PR #222). D55 fixed on `main` by #223 (`d858656`); `refactor/web-studio` rebased onto it. Phase 1 (display naming) is next. The Step 1 baseline (build, unit tests, logic check) passed on `a796d60`; see the Phase P report below.
+**Status (2026-12-14):** Phase P approved 2026-12-14. Phase 0 APPROVED by the owner 2026-12-14 (CI green on draft PR #222). D55 fixed on `main` by #223 (`d858656`); `refactor/web-studio` rebased onto it. Phase 1 (display naming) complete and IN REVIEW: awaiting owner approval before Phase 2. The Step 1 baseline (build, unit tests, logic check) passed on `a796d60`; see the Phase P report below.
 
 **Initial status:** planning complete and reviewed (rev 2); implementation NOT STARTED. Neither the original audit nor the rev 2 review modified repository source, executed a macOS build, or ran tests. Update this file only with actual evidence. See [CLAUDE_CODE_PLAN.md](CLAUDE_CODE_PLAN.md) (runbook), [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) (design spec), [DEPENDENCIES.md](DEPENDENCIES.md), [DECISIONS.md](DECISIONS.md) and [VALIDATION.md](VALIDATION.md).
 
@@ -10,7 +10,7 @@
 |---|---|---|---|---|---|
 | P | Pre-flight: resolve `fix/http-unsent-work`, branch, docs, CLAUDE.md, reviewer agent, owner answers Q1–Q6 | None | APPROVED 2026-12-14 | P1: #221 (`a796d60`); P2–P3: the commit that adds this file, on the `refactor/web-studio` draft PR | Phase P report below; Q1–Q6 answered 2026-12-14 |
 | 0 | Baseline and dependency mapping | P | APPROVED 2026-12-14 | Phase 0 commits on `refactor/web-studio` after `7a99cb5` (rebased onto `d858656`: `094c3e2..1c2feaa`); draft PR #222 | Phase 0 report below; owner approved 2026-12-14, CI green on #222 ([run 49432927601](https://github.com/JUPiTER-JVCK/iTERMiNAL/actions/runs/49432927601), `614c52c`) |
-| 1 | Display naming / compatibility | 0 | NOT STARTED | — | — |
+| 1 | Display naming / compatibility | 0 | IN REVIEW 2026-12-14 | Phase 1 commit on `refactor/web-studio` after `b508b0e`; draft PR #222 | Phase 1 report below; awaiting owner approval |
 | 2 | Pane-scoped routing (+ replace-confirmation, A19) | 1 | NOT STARTED | — | — |
 | 3 | Network navigation and alerts | 2 | NOT STARTED | — | — |
 | 4 | Requests and Library | 3 | NOT STARTED | — | — |
@@ -27,7 +27,7 @@ A phase is complete only when its acceptance criteria (CLAUDE_CODE_PLAN.md §5.3
 
 ## Current work cursor
 
-- Current phase: **Phase 1 — Display naming** (planning). Phase 0 approved by the owner 2026-12-14.
+- Current phase: **Phase 1 — Display naming IN REVIEW** (report below). Phase 0 approved by the owner 2026-12-14. Next: Phase 2, after owner approval.
 - Rebase (2026-12-14): `refactor/web-studio` rebased onto `main@d858656` (#223, D55). `git range-diff` shows the four Phase P/0 commits unchanged (`7a99cb5→094c3e2`, `860738a→d64cbcb`, `3f88206→3379816`, `614c52c→1c2feaa`); no conflicts; `git diff origin/main...refactor/web-studio -- Sources` empty. Verified after the rebase: real-tree Debug build BUILD SUCCEEDED (`lipo -archs` → `x86_64 arm64`); mirror `/tmp/ws-rebase` unit tests `-skip-testing:UIQATests` → `** TEST SUCCEEDED **`, 50 run / 50 passed / 0 failed (EvidenceTests 22, NetworkingTests 28). Pushed with `--force-with-lease` (`614c52c...1c2feaa`); CI on `1c2feaa`: [run 49446138940](https://github.com/JUPiTER-JVCK/iTERMiNAL/actions/runs/49446138940), queued at push — record its result.
 - Baseline: `refactor/web-studio` was created from `main` at `a796d604b68e9f358322f583abf0161100032518` (#221).
 - Audited revision: `4c5d3930f6f967fd8e60820105deab0145f4c12c`.
@@ -157,6 +157,80 @@ Generated, not committed: `Resources/Info.plist` (xcodegen), `iTERMiNAL.xcodepro
 **Next phase.** Phase 1 — Display naming. The D55 wording PR to `main` (A26) landed as #223 (`d858656`); this branch is rebased onto it.
 
 **Owner approval.** Phase 0 approved by the owner 2026-12-14, with CI green on draft PR #222.
+
+## Phase 1 report — Display naming (2026-12-14)
+
+- Status: IN REVIEW (all §5.3 row 1 criteria met or recorded as partial below; awaiting owner approval)
+- Branch `refactor/web-studio`; start SHA `b508b0e` (docs: Phase 0 approval); end SHA: the Phase 1 commit after it (`git log b508b0e..HEAD`). Draft PR #222.
+- Environment: macOS 26.7.3 (25G342), Xcode 26.5 (17F42), XcodeGen 2.49.0, Intel `x86_64`.
+- Prerequisites: Phase 0 approved by the owner 2026-12-14 (CI green on #222). Plan shown in plan mode and approved by the owner before code changed. Alias scope set by the owner in this session ("Use the spec's three … Don't add Endpoint, IP / CIDR, Explore or Cache yet"). UI capture: owner warned and answered "Run captures now" before `capture.sh` ran.
+
+**Implementation summary.** The workspace is shown as **Web Studio** everywhere it names the workspace, from one provider, `RailItem.http.title` (DECISIONS A28). Modes read **Requests / Site Explorer / Network**; the library reads **Request History** (short "History") / Collections / **Browser Visits**. Old names stay findable as hidden search words in the palette, the Settings rail search and the Shortcuts list. No raw ID, key, rawValue, stored value, API kind or file format changed. Intentionally not changed: Endpoint, This Mac, Extract, Ask…, Crawl (Phases 3/6/7); "JetBrains' HTTP Client"; the generic "HTTP client" error in HTTPRequestExecutor.swift:27.
+
+**Files changed**
+
+| Path | Change | Purpose |
+|---|---|---|
+| `Chrome/RailModel.swift` | M | `.http` title → "Web Studio" (SidePanel and SettingsSection titles derive from it) |
+| `Workspace/PoppedPanes.swift` | M | Pop-out title from `SidePanel.http.title` instead of a literal |
+| `App/iTERMiNALApp.swift` | M | "Split with …" / "Toggle … Panel" from `RailItem.http.title` |
+| `Chrome/CommandPalette.swift` | M | Derived titles; `webStudioAliases` (3); `splitWebStudio`/`toggleWebStudio` factories and `finds(_:query:)` extracted so tests search the shipped rows (same list positions) |
+| `Chrome/ShortcutCatalog.swift` | M | Section "Web Studio", "Web Studio panel", detail copy; hidden `ShortcutSection.aliases` and `ShortcutEntry.also` (kept through override rebuilds). IDs and chords unchanged |
+| `Settings/SettingsSection.swift`, `Settings/SettingsViews.swift` | M | Subtitle; hidden `searchKeywords` and `matches(_:)` used by the rail search |
+| `Panels/HTTPClientPane.swift`, `Panels/HTTPCollectionsViews.swift` | M | Mode labels and help; library labels (stored values unchanged) |
+| `Settings/HTTPClientSettingsView.swift`, `Settings/AISettingsView.swift`, `HTTP/IPIntel.swift`, `Panels/IPLookupView.swift`, `Panels/SiteExplorerModel.swift`, `Panels/RIRDelegationStore.swift` | M | Copy that points at the workspace or its Settings page |
+| `Panels/FilePane.swift`, `Panels/ContainersPanel.swift`, `Panels/BrowserNetworkView.swift` | M | "Open in / Send to Web Studio" and its note |
+| `/scripts/input-logic-check/main.swift` | M | Rail "···" order (V49); rail-title expansion so menu↔palette parity covers interpolated titles; Web Studio parity and Shortcuts-search assertions (+9 checks) |
+| `/Tests/Networking/WebStudioNamingTests.swift` | A | 7 tests (titles/raw identity, legacy layout, shortcut IDs/chords, saved override, palette search by old and new names, Settings search, alias list) |
+| `/README.md` | M | Capitalized UI names and four bold control names; lowercase prose and alt text deferred to Phase 11 |
+| `docs/development/web-studio/{PROGRESS,VALIDATION,DECISIONS,DEPENDENCIES}.md` | M | Evidence; A28 |
+
+Generated, not committed: `Resources/Info.plist`, `iTERMiNAL.xcodeproj`.
+
+**Architecture and ownership.** Preserved. Display only; no model, store, subscription or routing change. Palette rows are built by static factories but still created inside `allActions()` at the same positions; `PaletteGroup` groups by ID prefix, so grouping and order are unchanged.
+
+**Dependency impact.** D05 (title via RailItem; raw keys and pin/dock order preserved), D06 (IDs and overrides preserved; labels and aliases updated), D36 (rail-order assertion updated), D37 (existing `searchAliases` used; no new palette search code). New edge: `SettingsSection.searchKeywords` reads `CommandPaletteView.webStudioAliases` (`nonisolated static let`).
+
+**Backward compatibility.** Raw-ID guard over `git diff b508b0e` (see VALIDATION): no changed literal for any DEPENDENCIES §2 ID, key, mode or library value; no `rawValue` or `case … =` line touched. Legacy layout fixture restores `.http` under the new title (test). Saved `panel.http` override still resolves (test, logic check). `split.http` has no editable shortcut → override criterion N/A for it. Visible change (E04): the rail "···" menu lists Web Studio last; pinned rail order and dock order are untouched.
+
+**Security/privacy.** No request, lookup, crawl, AI or tunnel path changed; no `onAppear` side effect added. All tests ran in the `/tmp` mirror identity.
+
+**Verification** (exact commands in VALIDATION §4):
+
+| Check | Where | Result |
+|---|---|---|
+| Debug build, `ONLY_ACTIVE_ARCH=NO` | Real tree | BUILD SUCCEEDED; `lipo -archs` → `x86_64 arm64` (before and after reviewer fixes) |
+| `input-logic-check` (CI run block, unchanged) | Real tree | 41746/41746 before fixes; **41755/41755** after (+9 new) |
+| Unit tests, `-skip-testing:UIQATests` | Mirror `/tmp/ws-p1n` | 55/55 before fixes; **57 run / 57 passed / 0 failed** after (EvidenceTests 22, NetworkingTests 35 incl. WebStudioNamingTests 7) |
+| UIQATests via `ui-qa/capture.sh` | Mirror `/tmp/ws-p1n-ui` | 9/9 passed, 211.5 s; 204 PNGs |
+| `check_frames.py` | Capture folder | 202 captures, 3616 controls, **0 problems** |
+| New labels in captures | Accessibility dumps | "Web Studio" 30, "Site Explorer" 64, "Requests" 64, "Request History" 8, "Browser Visits" 8; "HTTP Client" / "Network Inspector" 0 |
+| CI arm64 | Draft PR #222 | Pending push of this commit (record run) |
+
+Capture ran before the reviewer fixes; those fixes changed hidden search words, check code, README and one Settings sentence (shorter), not any captured layout. Re-verified after them: build, logic check, unit tests above.
+
+**Visual/a11y.** 202 captures, light and dark, 0 clipped/overlapping/unnamed. PNGs not committed (local scratch only). No pop-out capture exists yet (Phase 0 known gap) — the pop-out title change is covered by source and the derived title test, not a capture.
+
+**Reviewer.** `web-studio-reviewer` on `b508b0e` + working tree: 0 critical, 0 high, 2 medium, 4 low. Fixed: M1 (logic check skipped interpolated titles → expansion + explicit parity check), M2 (old names lost in Settings and Shortcuts search → hidden keywords + tests/checks), L1 (Settings copy named old tabs), L2 (README bold control names), L4 (saved-override test; `split.http` N/A recorded). L3 (tracking docs) addressed by this report. Risks recorded: R1 compact library labels fall back to short names (0 frame defects), R2 mode bar width (0 frame defects), R3 aliases widen palette matches by design.
+
+**Acceptance criteria (§5.3 row 1)**
+
+| Criterion | Result |
+|---|---|
+| Web Studio in rail, menu, palette, pop-out, settings, shortcuts | PASS (tests + captures; pop-out by source/test, no capture) |
+| Old names found via `searchAliases` | PASS (palette test; also Settings and Shortcuts search) |
+| Rail menu assertion updated | PASS (V49) |
+| V01 | PARTIAL — legacy layout decodes to `.http` under the new title; full `WorkspaceStore` restore with pins/dock not exercised beyond Phase 0 fixtures |
+| V05 | PARTIAL — UIQATests `testTabsAndPanels`, `testResizeKeepsState` pass; no dedicated split/dock/pop-out-while-editing run (Phase 8 extends) |
+| V06 | PASS |
+| V49 | PASS |
+| `panel.http`/`split.http` overrides still work | PASS / N/A (no editable shortcut) |
+| Global: build, logic check, mirror XCTest, 0 frame defects, no raw-ID diff, reviewer no unresolved high | PASS |
+| Zero unexpected fixture requests | PASS for unit tests (no request path); UIQATests use `fixture.py` as designed |
+
+**Known issues / rollback.** Rollback = revert the Phase 1 commit; no persisted state changes. Open: README lowercase prose and screenshot alt text (Phase 11); pop-out capture (Phase 8); V01/V05 partial as above.
+
+**Next phase.** Phase 2 — Pane-scoped routing, on owner approval of Phase 1.
 
 ## Phase completion report template (copy per phase)
 
