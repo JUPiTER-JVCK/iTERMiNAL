@@ -11,9 +11,8 @@ enum ExtractSection: Hashable, Identifiable {
     /// The addresses found in a response that is not a page.
     case addresses
     case query
-    /// What a crawl of the site found, with its own lists inside.
-    case crawl
-    /// The pages a crawl came to, listed as the grid they are.
+    /// The pages a crawl came to, listed as the grid they are. Shown in Site
+    /// Explorer › Crawl (Phase 7); its title names exported crawl lists.
     case crawledPages
     /// The assistant's answer about the page, with the table inside.
     case ask
@@ -44,7 +43,6 @@ enum ExtractSection: Hashable, Identifiable {
         case .records: return "Records"
         case .addresses: return "Addresses"
         case .query: return "Query"
-        case .crawl: return "Crawl"
         case .crawledPages: return "Crawled pages"
         case .ask, .askAnswer: return "Answer"
         }
@@ -67,6 +65,10 @@ struct PendingDownload: Identifiable {
     var title: String
     /// The folder the files will actually go in.
     var destination: URL
+    /// The page that named the files: the response for Extract's lists, the
+    /// crawl's start page for a crawl's (A46). Referer, folder and the rule for
+    /// what may be fetched all go by it.
+    var pageURL: String
 }
 
 /// What the Extract tab knows: the response read into lists, which list is
@@ -121,11 +123,6 @@ final class PageExtractionModel: ObservableObject {
     /// Small pictures for the Images list, when the person has turned them on.
     let previews = ImagePreviewLoader()
 
-    // Crawling.
-    let crawler = SiteCrawler()
-    @Published var crawlProposal: CrawlProposal?
-    private var crawlWatch: AnyCancellable?
-
     // Asking the assistant about the page.
     let assistant = PageAssistant()
     @Published var askProposal: AskProposal?
@@ -137,9 +134,7 @@ final class PageExtractionModel: ObservableObject {
     private var assistantWatch: AnyCancellable?
 
     init() {
-        // The crawl changes as it goes — a page at a time — and the chips and
-        // lists that show it are drawn from this model.
-        crawlWatch = crawler.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }
+        // The crawl is not here: it is the pane's (`CrawlCoordinator`, Phase 7).
         assistantWatch = assistant.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }
     }
 
@@ -164,22 +159,29 @@ final class PageExtractionModel: ObservableObject {
 
     var pageURL: String { response?.finalURL ?? "" }
 
+    /// The response these lists are of, for a crawl's seed: the page read here
+    /// and the response it came from always go together.
+    var attachedResponse: HTTPResponseSummary? { response }
+
     // MARK: Reading a response
 
     /// A new response is in hand. The reading is done when someone looks.
-    func attach(_ response: HTTPResponseSummary) {
+    /// `alsoCancelled` names questions the pane dropped for the same reason (the
+    /// crawl's), so one notice and one announcement say everything that went.
+    func attach(_ response: HTTPResponseSummary, alsoCancelled: [String] = []) {
         self.response = response
         document = nil
         generation += 1
         phase = .idle
         previews.reset()
-        crawler.reset(keepingSite: URL(string: response.finalURL)?.host)
+        // A crawl is not reset here: it is of its own seed, not of whatever
+        // response came last (A10). Its open question is dropped by the pane.
         // An answer is about the page it was asked of.
         assistant.reset()
         // A request or download waiting for a yes was about the previous
         // response: a yes must never send or fetch for a page that is not the one
-        // that was shown (D54, Ask and Download parts; the crawl sheet is Phase 7).
-        var cancelled: [String] = []
+        // that was shown (D54; the crawl's part is `CrawlCoordinator.responseArrived`).
+        var cancelled: [String] = alsoCancelled
         if askProposal != nil { cancelled.append("the AI Extraction request was cancelled and nothing was sent") }
         if pendingDownload != nil { cancelled.append("the download was cancelled and nothing was fetched") }
         askProposal = nil
@@ -260,7 +262,6 @@ final class PageExtractionModel: ObservableObject {
             if !result.links.isEmpty { chips.append(Chip(section: .addresses, title: "Addresses", count: result.links.rows.count)) }
         }
         if !result.languages.isEmpty { chips.append(Chip(section: .query, title: "Query", count: nil)) }
-        if !crawler.isIdle { chips.append(Chip(section: .crawl, title: "Crawl", count: crawler.results.pages.count)) }
         if !assistant.isIdle { chips.append(Chip(section: .ask, title: "Answer", count: assistant.table?.rows.count)) }
         return chips
     }
@@ -278,7 +279,7 @@ final class PageExtractionModel: ObservableObject {
         case .overview: return nil
         case .text, .headings, .tables, .meta, .structured, .forms, .records: return .content
         case .links, .images, .media, .files, .resources, .addresses: return .resources
-        case .query, .crawl, .crawledPages, .ask, .askAnswer: return .analysis
+        case .query, .crawledPages, .ask, .askAnswer: return .analysis
         }
     }
 
@@ -371,9 +372,10 @@ final class PageExtractionModel: ObservableObject {
 
     // MARK: Taking lists out
 
-    /// A suggested name for a file made from this list: `host-links.csv`.
-    func exportName(section: ExtractSection, ext: String) -> String {
-        let host = URL(string: pageURL)?.host ?? "response"
+    /// A suggested name for a file made from this list: `host-links.csv`. A
+    /// crawl's list passes its start page, so it is named after the crawled site.
+    func exportName(section: ExtractSection, ext: String, pageURL page: String? = nil) -> String {
+        let host = URL(string: page ?? pageURL)?.host ?? "response"
         let stem = AssetNaming.sanitize("\(host)-\(section.title.lowercased().replacingOccurrences(of: " ", with: "-"))")
         return stem.isEmpty ? "export.\(ext)" : "\(stem).\(ext)"
     }
@@ -382,8 +384,12 @@ final class PageExtractionModel: ObservableObject {
         copy(ResultExport.render(rows, columns: columns, as: format))
     }
 
-    func saveRows(_ rows: [ResultTable.Row], columns: [String], as format: ResultExport.Format, section: ExtractSection) {
-        saveText(ResultExport.render(rows, columns: columns, as: format), suggestedName: exportName(section: section, ext: format.fileExtension))
+    func saveRows(_ rows: [ResultTable.Row], columns: [String], as format: ResultExport.Format, section: ExtractSection,
+                  pageURL page: String? = nil) {
+        saveText(
+            ResultExport.render(rows, columns: columns, as: format),
+            suggestedName: exportName(section: section, ext: format.fileExtension, pageURL: page)
+        )
     }
 
     /// Asks where, and writes `text` there.
@@ -473,13 +479,15 @@ final class PageExtractionModel: ObservableObject {
 
     /// Plans a batch from addresses and asks first. Nothing is fetched until
     /// the person agrees to what the sheet shows: the files, the sites, the
-    /// folder.
-    func prepareDownload(urls: [String], title: String, settings: AppSettings) {
+    /// folder. `page` is the page that named them when it is not the response
+    /// shown here: a crawl's start page (A46).
+    func prepareDownload(urls: [String], title: String, settings: AppSettings, pageURL page: String? = nil) {
+        let source = page ?? pageURL
         let base = Self.defaultDownloadFolder(preferred: settings.httpDownloadFolder)
-        let destination = Self.destination(base: base, pageURL: pageURL)
+        let destination = Self.destination(base: base, pageURL: source)
         let taken = Set((try? FileManager.default.contentsOfDirectory(atPath: destination.path)) ?? [])
-        let plan = DownloadPlan.make(urls: urls, pageURL: pageURL, taken: taken)
-        pendingDownload = PendingDownload(plan: plan, baseFolder: base, title: title, destination: destination)
+        let plan = DownloadPlan.make(urls: urls, pageURL: source, taken: taken)
+        pendingDownload = PendingDownload(plan: plan, baseFolder: base, title: title, destination: destination, pageURL: source)
     }
 
     func chooseDownloadFolder(settings: AppSettings) {
@@ -497,9 +505,9 @@ final class PageExtractionModel: ObservableObject {
         guard pendingDownload?.id == before else { return }
         settings.httpDownloadFolder = url.path
         pending.baseFolder = url
-        pending.destination = Self.destination(base: url, pageURL: pageURL)
+        pending.destination = Self.destination(base: url, pageURL: pending.pageURL)
         let taken = Set((try? FileManager.default.contentsOfDirectory(atPath: pending.destination.path)) ?? [])
-        pending.plan = DownloadPlan.make(urls: pending.plan.items.map(\.url), pageURL: pageURL, taken: taken)
+        pending.plan = DownloadPlan.make(urls: pending.plan.items.map(\.url), pageURL: pending.pageURL, taken: taken)
         pendingDownload = pending
     }
 
@@ -507,48 +515,10 @@ final class PageExtractionModel: ObservableObject {
         guard let pending = pendingDownload else { return }
         pendingDownload = nil
         downloader.start(
-            items: pending.plan.items, pageURL: pageURL, folder: pending.destination,
+            items: pending.plan.items, pageURL: pending.pageURL, folder: pending.destination,
             maxBytes: Int64(settings.httpMaxDownloadMB) * 1_000_000, timeout: settings.httpRequestTimeout
         )
         showingDownloadProgress = true
-    }
-
-    // MARK: Crawling
-
-    /// Asks what a crawl from this page would do. Nothing is requested until the
-    /// person has seen it and said yes.
-    func proposeCrawl(settings: AppSettings) {
-        guard let page = extraction?.page, !crawler.isActive else { return }
-        let limits = CrawlLimits(
-            maxPages: settings.httpCrawlPages, maxDepth: settings.httpCrawlDepth, delay: settings.httpCrawlDelay
-        ).clamped()
-        guard var frontier = CrawlFrontier(start: pageURL, limits: limits) else {
-            crawlProposal = CrawlProposal(
-                startURL: pageURL, host: URL(string: pageURL)?.host ?? "", limits: limits, directory: "/", candidates: 0,
-                refusal: "This page's address can't be crawled from."
-            )
-            return
-        }
-        frontier.offer(page.links.rows.compactMap(\.url), foundOn: frontier.start, depth: 0)
-        crawlProposal = CrawlProposal(
-            startURL: frontier.start, host: URL(string: frontier.start)?.host ?? "", limits: limits,
-            directory: CrawlFrontier.directory(of: frontier.start), candidates: frontier.pendingCount,
-            refusal: DownloadPolicy.refusal(for: frontier.start, from: frontier.start)
-        )
-    }
-
-    func confirmCrawl(limits: CrawlLimits, settings: AppSettings) {
-        guard let page = extraction?.page, let response else { return }
-        crawlProposal = nil
-        let chosen = limits.clamped()
-        settings.httpCrawlPages = chosen.maxPages
-        settings.httpCrawlDepth = chosen.maxDepth
-        settings.httpCrawlDelay = chosen.delay
-        crawler.start(
-            page: page, pageURL: pageURL, status: response.statusCode, bytes: response.body.count,
-            milliseconds: Int(response.duration * 1_000), limits: chosen, settings: settings
-        )
-        select(.crawl)
     }
 
     // MARK: Asking the assistant

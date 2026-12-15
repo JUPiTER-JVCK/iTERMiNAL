@@ -10,7 +10,12 @@ import AppKit
 /// — Fetch on a row, or Download after seeing what and from where.
 struct PageExtractView: View {
     @ObservedObject var extraction: PageExtractionModel
+    /// The pane's crawl: Crawl… here opens its sheet, and the crawl is shown in
+    /// Site Explorer › Crawl (Phase 7).
+    @ObservedObject var crawl: CrawlCoordinator
     let response: HTTPResponseSummary
+    /// Opens the crawl sheet for the page on show, captured as its seed.
+    let proposeCrawl: () -> Void
 
     @EnvironmentObject private var settings: AppSettings
     @Environment(\.colorScheme) private var colorScheme
@@ -45,15 +50,8 @@ struct PageExtractView: View {
         .onChange(of: extraction.isIdle) { _, idle in
             if idle { extraction.ensureExtracted() }
         }
-        .sheet(item: $extraction.pendingDownload) { pending in
-            DownloadConfirmSheet(extraction: extraction, pending: pending)
-        }
-        .sheet(isPresented: $extraction.showingDownloadProgress) {
-            DownloadProgressSheet(downloader: extraction.downloader, extraction: extraction)
-        }
-        .sheet(item: $extraction.crawlProposal) { proposal in
-            CrawlConfirmSheet(extraction: extraction, proposal: proposal)
-        }
+        // Download and crawl questions are on the pane (`webStudioPaneSheets`),
+        // so they survive leaving this tab.
         .sheet(item: $extraction.askProposal) { proposal in
             AskAssistantSheet(extraction: extraction, proposal: proposal)
         }
@@ -128,12 +126,14 @@ struct PageExtractView: View {
                 .disabled(extraction.assistant.phase == .asking)
                 .help("AI Extraction: ask the AI assistant to pull something out of this page's text, after showing you what would be sent and where")
                 Button {
-                    extraction.proposeCrawl(settings: settings)
+                    proposeCrawl()
                 } label: {
                     Label("Crawl…", systemImage: "arrow.triangle.branch")
                 }
-                .disabled(extraction.crawler.isActive)
-                .help("Follow this page's links to the other pages of the site, a few at a time, after showing you what it will do")
+                .disabled(crawl.isActive)
+                .help(crawl.isActive
+                      ? "A crawl is running: see Site Explorer › Crawl. Stop it there to start another."
+                      : "Follow this page's links to the other pages of the site, a few at a time, after showing you what it will do. The crawl is shown in Site Explorer › Crawl.")
             }
             .buttonStyle(PanelActionStyle(height: PanelMetrics.iconTarget, horizontalPadding: 8, fontSize: 11))
             .fixedSize()
@@ -194,8 +194,6 @@ struct PageExtractView: View {
             ExtractText(extraction: extraction, result: result, theme: theme)
         case .query:
             ExtractQuery(extraction: extraction, theme: theme)
-        case .crawl:
-            CrawlView(extraction: extraction, crawler: extraction.crawler, theme: theme)
         case .ask:
             AskResultView(extraction: extraction, assistant: extraction.assistant, theme: theme)
         case .tables:

@@ -73,10 +73,10 @@ final class WebStudioExtractionTests: XCTestCase {
 
     func testAnUnavailableSelectionFallsBack() async throws {
         let model = try await ready(response("text/html", Self.page))
-        model.select(.crawl)
-        XCTAssertEqual(model.section, .crawl)
+        model.select(.crawledPages)
+        XCTAssertEqual(model.section, .crawledPages)
         model.ensureValidSelection()
-        XCTAssertEqual(model.section, .overview, "no crawl exists, so Overview")
+        XCTAssertEqual(model.section, .overview, "a crawl is never an Extract section (Phase 7), so Overview")
         model.select(.links)
         model.ensureValidSelection()
         XCTAssertEqual(model.section, .links, "a valid selection is left alone")
@@ -111,7 +111,8 @@ final class WebStudioExtractionTests: XCTestCase {
         let page = try XCTUnwrap(model.extraction?.page)
         let folder = URL(fileURLWithPath: "/tmp/ws-never-written")
         let plan = DownloadPlan.make(urls: ["http://127.0.0.1/i.png"], pageURL: "http://127.0.0.1/x", taken: [])
-        model.pendingDownload = PendingDownload(plan: plan, baseFolder: folder, title: "Images", destination: folder)
+        model.pendingDownload = PendingDownload(plan: plan, baseFolder: folder, title: "Images", destination: folder,
+                                                pageURL: "http://127.0.0.1/x")
         model.askProposal = AskProposal(page: page, known: [], question: "q", workspaceID: nil)
         model.showingDownloadProgress = true   // a batch already running is not a proposal (D65)
         model.attach(response("text/html", Self.page, url: "http://127.0.0.1/y"))
@@ -124,7 +125,7 @@ final class WebStudioExtractionTests: XCTestCase {
 
     func testAnAnswerOrCrawlThatGoesAwayLeavesAValidSelection() async throws {
         let model = try await ready(response("text/html", Self.page))
-        for gone in [ExtractSection.ask, .crawl, .askAnswer, .crawledPages] {
+        for gone in [ExtractSection.ask, .askAnswer, .crawledPages] {
             model.select(gone)
             model.ensureValidSelection()
             XCTAssertEqual(model.section, .overview, "\(gone) is not offered, so Overview")

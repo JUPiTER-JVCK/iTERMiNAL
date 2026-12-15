@@ -11,11 +11,25 @@ struct ExtractResults: View {
     /// What to say above the list in place of what the section would say: a
     /// crawl's lists are of many pages, not of the one in hand.
     var noteOverride: String?
+    /// The page these rows were found from, when it is not the response the
+    /// extraction holds: a crawl's start page (A46). Downloads, previews and
+    /// export names go by it, so a later response never changes what they may
+    /// fetch or where they land.
+    var pageURLOverride: String?
+    /// The list's own filter and selection, when it is not one of Extract's: a
+    /// crawl's lists keep theirs on the crawl, so picking rows in one never
+    /// picks rows in the other, and a new response does not clear them.
+    var listFilter: Binding<String>?
+    var listSelection: Binding<Set<Int>>?
+
+    private var sourcePage: String { pageURLOverride ?? extraction.pageURL }
+    private var filter: Binding<String> { listFilter ?? $extraction.filter }
+    private var selection: Binding<Set<Int>> { listSelection ?? $extraction.selection }
 
     @EnvironmentObject private var settings: AppSettings
 
     var body: some View {
-        let rows = table.filtered(by: extraction.filter)
+        let rows = table.filtered(by: filter.wrappedValue)
         VStack(spacing: 0) {
             if let note = noteLine {
                 Text(note)
@@ -133,7 +147,7 @@ struct ExtractResults: View {
     private func addressRow(_ row: ResultTable.Row) -> some View {
         let text = summary(for: row)
         let selectable = row.canDownload && row.url != nil
-        let isSelected = extraction.selection.contains(row.id)
+        let isSelected = selection.wrappedValue.contains(row.id)
         return HStack(alignment: .top, spacing: 8) {
             if selectable {
                 Button {
@@ -147,7 +161,7 @@ struct ExtractResults: View {
             }
             if section == .images, settings.httpImagePreviews, row.canDownload, let address = row.url {
                 ImagePreviewThumb(loader: extraction.previews, address: address, theme: theme)
-                    .onAppear { extraction.previews.request(address, pageURL: extraction.pageURL) }
+                    .onAppear { extraction.previews.request(address, pageURL: sourcePage) }
             }
             VStack(alignment: .leading, spacing: 1) {
                 Text(text.title)
@@ -187,7 +201,7 @@ struct ExtractResults: View {
     }
 
     private func toggle(_ id: Int) {
-        if extraction.selection.contains(id) { extraction.selection.remove(id) } else { extraction.selection.insert(id) }
+        if selection.wrappedValue.contains(id) { selection.wrappedValue.remove(id) } else { selection.wrappedValue.insert(id) }
     }
 
     // MARK: Grid
@@ -266,7 +280,7 @@ struct ExtractResults: View {
             }
             if row.canDownload {
                 Button("Download…") {
-                    extraction.prepareDownload(urls: [url], title: section.title, settings: settings)
+                    extraction.prepareDownload(urls: [url], title: section.title, settings: settings, pageURL: sourcePage)
                 }
             }
             Divider()
@@ -277,7 +291,7 @@ struct ExtractResults: View {
     // MARK: Footer
 
     private func footer(_ rows: [ResultTable.Row]) -> some View {
-        let selected = rows.filter { extraction.selection.contains($0.id) }
+        let selected = rows.filter { selection.wrappedValue.contains($0.id) }
         let downloadable = rows.filter { $0.canDownload && $0.url != nil }
         let chosen = selected.isEmpty ? rows : selected
         return HStack(spacing: 8) {
@@ -285,11 +299,11 @@ struct ExtractResults: View {
                 Image(systemName: "magnifyingglass")
                     .font(.system(size: 10))
                     .foregroundStyle(theme.textSecondary)
-                TextField("Filter", text: $extraction.filter)
+                TextField("Filter", text: filter)
                     .textFieldStyle(.plain)
                     .font(.system(size: 11))
-                if !extraction.filter.isEmpty {
-                    Button { extraction.filter = "" } label: { Image(systemName: "xmark.circle.fill") }
+                if !filter.wrappedValue.isEmpty {
+                    Button { filter.wrappedValue = "" } label: { Image(systemName: "xmark.circle.fill") }
                         .buttonStyle(.plain)
                         .foregroundStyle(theme.textSecondary)
                 }
@@ -319,9 +333,9 @@ struct ExtractResults: View {
             if !downloadable.isEmpty {
                 Button(selected.count == downloadable.count ? "None" : "All") {
                     if selected.count == downloadable.count {
-                        extraction.selection = []
+                        selection.wrappedValue = []
                     } else {
-                        extraction.selection = Set(downloadable.map(\.id))
+                        selection.wrappedValue = Set(downloadable.map(\.id))
                     }
                 }
                 .buttonStyle(.plain)
@@ -332,13 +346,15 @@ struct ExtractResults: View {
                 Menu {
                     Button("Selected (\(selected.filter { $0.canDownload && $0.url != nil }.count))…") {
                         extraction.prepareDownload(
-                            urls: ResultTable.downloadURLs(in: selected), title: section.title, settings: settings
+                            urls: ResultTable.downloadURLs(in: selected), title: section.title, settings: settings,
+                            pageURL: sourcePage
                         )
                     }
                     .disabled(selected.filter { $0.canDownload && $0.url != nil }.isEmpty)
                     Button("All shown (\(downloadable.count))…") {
                         extraction.prepareDownload(
-                            urls: ResultTable.downloadURLs(in: downloadable), title: section.title, settings: settings
+                            urls: ResultTable.downloadURLs(in: downloadable), title: section.title, settings: settings,
+                            pageURL: sourcePage
                         )
                     }
                 } label: {
@@ -360,7 +376,7 @@ struct ExtractResults: View {
                 Section("Save as…") {
                     ForEach(ResultExport.Format.allCases) { format in
                         Button(format.label) {
-                            extraction.saveRows(chosen, columns: table.columns, as: format, section: section)
+                            extraction.saveRows(chosen, columns: table.columns, as: format, section: section, pageURL: sourcePage)
                         }
                     }
                 }

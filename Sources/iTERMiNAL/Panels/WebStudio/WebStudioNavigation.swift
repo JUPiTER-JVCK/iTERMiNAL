@@ -94,15 +94,28 @@ enum NeighborTable: CaseIterable, Hashable {
     }
 }
 
-/// Where in a Web Studio pane something can be sent. Site Explorer gains its own
-/// sections in Phase 7.
+/// The two pages of Site Explorer (Phase 7): the command line, and the one crawl
+/// of the pane. Kept by the pane while it is open; never saved.
+enum ExplorerDestination: CaseIterable, Hashable {
+    case console, crawl
+
+    var title: String {
+        switch self {
+        case .console: return "Console"
+        case .crawl: return "Crawl"
+        }
+    }
+}
+
+/// Where in a Web Studio pane something can be sent.
 ///
 /// `HTTPPaneMode` and `HTTPResponseTab` stay the stored truth; this reads and
 /// writes them, so there is never a second selection to fall out of step.
 enum WebStudioDestination: Equatable {
     case requests
     case response(HTTPResponseTab)
-    case siteExplorer
+    /// A Site Explorer page; nil keeps the one the pane last showed.
+    case siteExplorer(ExplorerDestination? = nil)
     /// A Network page; nil keeps the one the pane last showed.
     case network(NetworkDestination? = nil)
 
@@ -111,7 +124,7 @@ enum WebStudioDestination: Equatable {
     init(mode: HTTPPaneMode) {
         switch mode {
         case .request: self = .requests
-        case .explore: self = .siteExplorer
+        case .explore: self = .siteExplorer()
         case .lookup: self = .network()
         }
     }
@@ -134,6 +147,12 @@ enum WebStudioDestination: Equatable {
     /// The Network page to show, when this destination names one.
     var networkDestination: NetworkDestination? {
         if case .network(let page) = self { return page }
+        return nil
+    }
+
+    /// The Site Explorer page to show, when this destination names one.
+    var explorerDestination: ExplorerDestination? {
+        if case .siteExplorer(let page) = self { return page }
         return nil
     }
 }

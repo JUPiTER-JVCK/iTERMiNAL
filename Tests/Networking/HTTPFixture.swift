@@ -54,6 +54,23 @@ final class HTTPFixture {
     }
 
     func stop() { listener.cancel() }
+
+    /// The pages of the crawl site: the start page links to eight pages, a
+    /// redirect, a page robots.txt rules out and another site; `/crawl/p1` links
+    /// one level deeper. Every other page links nowhere.
+    static func crawlPage(_ path: String) -> String {
+        var links: [String] = []
+        switch path {
+        case "/crawl/start":
+            links = (1...8).map { "/crawl/p\($0)" } + ["/crawl/hop", "/crawl/private/x", "https://other.example/elsewhere"]
+        case "/crawl/p1":
+            links = ["/crawl/deep"]
+        default:
+            break
+        }
+        let anchors = links.map { "<a href=\"\($0)\">\($0)</a>" }.joined(separator: " ")
+        return "<html><head><title>\(path)</title></head><body><h1>\(path)</h1>\(anchors)</body></html>"
+    }
     deinit { listener.cancel() }
 
     private func setReady(_ result: Result<UInt16, Error>) {
@@ -98,6 +115,17 @@ final class HTTPFixture {
         case "/binary":
             headers += "Content-Type: application/octet-stream\r\n"
             body = Data(repeating: 0xff, count: 65_537)
+        // Phase 7: a small site for the crawler. robots.txt rules out /crawl/private,
+        // which the start page links to and /crawl/hop redirects to.
+        case "/robots.txt":
+            headers += "Content-Type: text/plain\r\n"
+            body = Data("User-agent: *\nDisallow: /crawl/private\n".utf8)
+        case "/crawl/hop":
+            headers = "HTTP/1.1 302 Found\r\nLocation: /crawl/private/y\r\n"
+            body = Data()
+        case let page where page.hasPrefix("/crawl/"):
+            headers += "Content-Type: text/html; charset=utf-8\r\n"
+            body = Data(Self.crawlPage(page).utf8)
         default:
             headers += "Content-Type: text/plain\r\nX-Repeat: one\r\nX-Repeat: two\r\n"
             body = Data("hello".utf8)

@@ -67,6 +67,9 @@ struct SiteExplorerView: View {
         // focus before (the terminal beside this panel), not to the prompt.
         .task {
             try? await Task.sleep(nanoseconds: 200_000_000)
+            // Cancelled when the Console is left (another Site Explorer page, another
+            // mode, the pane closing): then it must not take focus from where it went.
+            guard !Task.isCancelled else { return }
             promptFocused = true
         }
         // A finished command, or a click on Cancel, leaves focus elsewhere.

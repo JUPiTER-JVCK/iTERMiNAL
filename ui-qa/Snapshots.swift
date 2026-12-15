@@ -464,6 +464,27 @@ final class Snapshots: XCTestCase {
         for width in [420, 560] { shoot(view, "http-extract-nav-page", width, 301, dark: dark) }
         send(model, "/json")
         for width in [360, 560, 900] { shoot(view, "http-extract-nav-data", width, 680, dark: dark) }
+        // Site Explorer › Crawl (Phase 7): with no crawl, then a finished crawl of the
+        // fixture started by the pane's own question and yes. fixture.py serves the
+        // same page at every path, so the crawl is robots.txt and two pages.
+        model.show(.siteExplorer(.crawl))
+        for width in [360, 560, 900] { shoot(view, "explorer-crawl-empty", width, 680, dark: dark) }
+        send(model, "/guides")
+        model.extraction.ensureExtracted()
+        let read = Date().addingTimeInterval(10)
+        while model.extraction.extraction?.page == nil && Date() < read { settle(0.1) }
+        XCTAssertTrue(model.proposeCrawl(settings: settings), "the crawl sheet could be opened")
+        if let proposal = model.crawl.proposal {
+            XCTAssertTrue(model.confirmCrawl(proposal.id, limits: CrawlLimits(maxPages: 10, maxDepth: 1, delay: 0.5), settings: settings))
+        }
+        let crawled = Date().addingTimeInterval(20)
+        while (model.crawl.isActive || model.crawl.crawler.isIdle) && Date() < crawled { settle(0.2) }
+        XCTAssertFalse(model.crawl.isActive, "the fixture crawl finished")
+        XCTAssertFalse(model.crawl.crawler.isIdle, "a crawl was started and is shown")
+        for width in [360, 420, 560, 900] { shoot(view, "explorer-crawl-results", width, 680, dark: dark) }
+        for width in [420, 560] { shoot(view, "explorer-crawl-results", width, 301, dark: dark) }
+        model.crawl.clear()
+        model.show(.requests)
         model.responseTab = .body
     }
 

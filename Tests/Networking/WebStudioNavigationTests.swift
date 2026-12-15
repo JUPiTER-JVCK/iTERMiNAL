@@ -250,7 +250,8 @@ final class WebStudioNavigationTests: XCTestCase {
         defer { a.clearHistory(); b.clearHistory() }
         XCTAssertNotEqual(a.id, b.id)
         let models = [ObjectIdentifier(a.explorer), ObjectIdentifier(a.extraction),
-                      ObjectIdentifier(a.networkInspector), ObjectIdentifier(a.lookup), ObjectIdentifier(a.library)]
+                      ObjectIdentifier(a.networkInspector), ObjectIdentifier(a.lookup), ObjectIdentifier(a.library),
+                      ObjectIdentifier(a.crawl), ObjectIdentifier(a.crawl.crawler)]
 
         for start in HTTPPaneMode.allCases {
             a.show(WebStudioDestination(mode: start))
@@ -265,7 +266,8 @@ final class WebStudioNavigationTests: XCTestCase {
         XCTAssertEqual(b.urlText, "", "the other pane is untouched")
         XCTAssertNil(b.pendingReplacement)
         XCTAssertEqual([ObjectIdentifier(a.explorer), ObjectIdentifier(a.extraction),
-                        ObjectIdentifier(a.networkInspector), ObjectIdentifier(a.lookup), ObjectIdentifier(a.library)],
+                        ObjectIdentifier(a.networkInspector), ObjectIdentifier(a.lookup), ObjectIdentifier(a.library),
+                        ObjectIdentifier(a.crawl), ObjectIdentifier(a.crawl.crawler)],
                        models, "switching never rebuilds the pane's models")
 
         a.show(.response(.connection))
@@ -275,7 +277,7 @@ final class WebStudioNavigationTests: XCTestCase {
         XCTAssertEqual(a.responseTab, .connection, "Requests leaves the response tab as it is")
         a.show(.network())
         XCTAssertEqual(a.mode, .lookup)
-        a.show(.siteExplorer)
+        a.show(.siteExplorer())
         XCTAssertEqual(a.mode, .explore)
         XCTAssertNil(a.lastResponse, "showing a place sends nothing")
     }
@@ -414,7 +416,7 @@ final class WebStudioNavigationTests: XCTestCase {
         let model = HTTPClientModel(id: UUID())
         defer { model.clearHistory() }
         makeDirty(model, port: 9)
-        model.show(.siteExplorer)
+        model.show(.siteExplorer())
 
         XCTAssertNil(HTTPCollections.firstRequest(in: file))
         model.askToOpenFile(file, first: nil)

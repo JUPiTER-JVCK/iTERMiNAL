@@ -24464,7 +24464,57 @@ func checkWebStudioNavigation() {
     gate.cancel(newer)
     check(gate.pending == nil && gate.confirm(newer) == nil, "a no after the yes changes nothing")
 }
+// Phase 7 (D54, A10): a crawl is of the page its sheet was opened on, built from a
+// captured seed only, and a yes is taken once. A dropped question starts nothing.
+func checkWebStudioCrawlSeed() {
+    check(ExplorerDestination.allCases.map(\.title) == ["Console", "Crawl"], "Site Explorer has a Console and a Crawl page")
+    check(WebStudioDestination.siteExplorer(.crawl).mode == .explore
+              && WebStudioDestination.siteExplorer(.crawl).explorerDestination == .crawl
+              && WebStudioDestination(mode: .explore).explorerDestination == nil
+              && WebStudioDestination.requests.explorerDestination == nil,
+          "a Site Explorer page is shown in Site Explorer; the mode alone keeps the last page")
+
+    let address = "https://site.example/docs/start"
+    let html = "<html><body><a href=\"/docs/a\">a</a><a href=\"/docs/b\">b</a><a href=\"https://other.example/x\">x</a></body></html>"
+    let seed = CrawlSeed(
+        id: UUID(), responseSerial: 3, paneID: UUID(), pageURL: address,
+        page: PageExtractor.extract(html: html, pageURL: address), status: 200, bytes: html.utf8.count, milliseconds: 12
+    )
+    var gate = CrawlConfirmationGate()
+    let first = gate.open(seed: seed, limits: CrawlLimits(maxPages: 9_999, maxDepth: 99, delay: 0), replacing: nil)
+    check(first.seed == seed && first.startURL == address && first.host == "site.example", "the proposal is of its seed")
+    check(first.directory == "/docs/" && first.candidates == 2 && first.refusal == nil,
+          "the seed's own links on its own site are what would be queued")
+    check(first.limits == CrawlLimits(maxPages: 9_999, maxDepth: 99, delay: 0).clamped(), "the proposal's limits are clamped as before")
+
+    let second = gate.open(seed: seed, limits: CrawlLimits(), replacing: CrawlReplacement(site: "site.example", pages: 4))
+    check(second.id != first.id && second.replacing == CrawlReplacement(site: "site.example", pages: 4),
+          "a newer question replaces the older one and says what it would clear")
+    check(gate.confirm(first.id) == nil, "a yes to a replaced question starts nothing")
+    check(gate.confirm(second.id)?.seed == seed, "the yes hands over the seed it was asked about")
+    check(gate.confirm(second.id) == nil, "a second yes starts nothing")
+
+    let third = gate.open(seed: seed, limits: CrawlLimits(), replacing: nil)
+    check(gate.invalidate() && gate.pending == nil, "a new response drops the open question")
+    check(gate.confirm(third.id) == nil, "a late yes after a new response starts nothing")
+    check(!gate.invalidate(), "with nothing open, a new response has nothing to drop")
+
+    let fourth = gate.open(seed: seed, limits: CrawlLimits(), replacing: nil)
+    gate.cancel(fourth.id - 1)
+    check(gate.pending?.id == fourth.id, "cancelling an older question leaves the open one")
+    gate.cancel(fourth.id)
+    check(gate.pending == nil && gate.confirm(fourth.id) == nil, "Cancel drops the question")
+
+    let local = CrawlSeed(
+        id: UUID(), responseSerial: 1, paneID: UUID(), pageURL: "http://192.168.1.10/",
+        page: PageExtractor.extract(html: "", pageURL: "http://192.168.1.10/"), status: 200, bytes: 0, milliseconds: 1
+    )
+    check(CrawlProposal.make(id: 1, seed: local, limits: CrawlLimits(), replacing: nil).refusal != nil,
+          "the download rule still refuses plain http off this Mac")
+}
+
 checkWebStudioNavigation()
+checkWebStudioCrawlSeed()
 
 // Web Studio's library (Phase 4): the stored values it has always used, read back
 // safely, and shown in the spec's order.

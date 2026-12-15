@@ -14,7 +14,8 @@ struct ExtractionNavigator: View {
     let layout: Layout
 
     @ObservedObject private var settings = AppSettings.shared
-    /// An answer or a crawl that arrived while something else was being read.
+    /// An answer that arrived while something else was being read. (A crawl is
+    /// in Site Explorer since Phase 7.)
     @State private var arrived: ExtractSection?
 
     private var entryIDs: [String] { groups.flatMap { $0.entries.map(\.id) } }
@@ -28,7 +29,7 @@ struct ExtractionNavigator: View {
         }
         .onChange(of: entryIDs) { old, new in
             for entry in groups.flatMap(\.entries)
-            where !old.contains(entry.id) && (entry.section == .ask || entry.section == .crawl) {
+            where !old.contains(entry.id) && entry.section == .ask {
                 guard extraction.section != entry.section else { continue }
                 arrived = entry.section
                 AccessibilityNotification.Announcement("\(entry.title) is available").post()

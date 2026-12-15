@@ -352,7 +352,7 @@ final class ScreenshotRun {
 
     private func siteExplorer() async -> Bool {
         let model = store.panelHTTPClient
-        model.mode = .explore
+        model.show(.siteExplorer(.console))
         await pause(1.5)
         await explore("open \(Self.site)", model.explorer)
         await explore("ls -l", model.explorer)
@@ -621,9 +621,9 @@ final class ScreenshotRun {
 
         // The sheet first: what the crawl will do, before it has done anything.
         let before = requestLog().count
-        extraction.proposeCrawl(settings: settings)
+        model.proposeCrawl(settings: settings)
         await pause(1.5)
-        guard let proposal = extraction.crawlProposal else {
+        guard let proposal = model.crawl.proposal else {
             say("crawl: no proposal was made")
             closePanels()
             return false
@@ -639,9 +639,11 @@ final class ScreenshotRun {
             say("crawl: the sheet did not appear")
         }
 
-        let crawler = extraction.crawler
+        // Start moves the pane to Site Explorer › Crawl, where the crawl is shown
+        // (Phase 7); the IDs below are the published ones (A21).
+        let crawler = model.crawl.crawler
         let started = requestLog().count
-        extraction.confirmCrawl(limits: proposal.limits, settings: settings)
+        model.confirmCrawl(proposal.id, limits: proposal.limits, settings: settings)
         let finished = await ScreenshotMode.until(timeout: 120) { !crawler.isActive && !crawler.isIdle }
         say("crawl: finished \(finished): \(crawler.phase)")
         say("crawl: \(crawler.robotsNote)")
@@ -660,7 +662,7 @@ final class ScreenshotRun {
         taken = capture("extract-crawl") && taken
 
         crawler.list = .links
-        extraction.selection = []
+        model.crawl.selection = []
         await pause(0.8)
         taken = capture("extract-crawl-links") && taken
         closePanels()

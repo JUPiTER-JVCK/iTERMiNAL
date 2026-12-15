@@ -132,13 +132,13 @@ A tour of the app in thirty-four pictures, in five groups.
   <img src="docs/images/extract-crawl-confirm.png" width="572" alt="The crawl sheet: the site, up to 25 pages, 2 links deep, a second between requests, an option to stay under the page's folder, and four lines on what it will and won't do.">
 </p>
 
-**Crawl** — follow a page's own links to the rest of its site, after a sheet that says how far, how fast, and what it will and won't do.
+**Crawl** — from a fetched page's Extract tab, follow its own links to the rest of its site, after a sheet that says how far, how fast, and what it will and won't do. The crawl is shown in Site Explorer › Crawl.
 
 <p align="center">
-  <img src="docs/images/extract-crawl.png" width="880" alt="The crawl's pages: each address reached with its status, title and depth, and the one robots.txt rules out listed as left alone.">
+  <img src="docs/images/extract-crawl.png" width="880" alt="Site Explorer's Crawl page: what the crawl is of, and each address it reached with its status, title and depth, the one robots.txt rules out listed as left alone.">
 </p>
 
-**What a crawl reached** — one page at a time, `robots.txt` first and obeyed: the page it rules out is listed, not fetched. See [Extract](#extract).
+**What a crawl reached** — in Site Explorer › Crawl, one page at a time, `robots.txt` first and obeyed: the page it rules out is listed, not fetched. See [Extract](#extract).
 
 <p align="center">
   <img src="docs/images/extract-ask-confirm.png" width="592" alt="The Ask sheet: a request, the question that would be sent and where, and a disclosure for every character of it.">
@@ -159,10 +159,10 @@ A tour of the app in thirty-four pictures, in five groups.
 **Download** — says which sites, which folder, and what will not be fetched (and why) before anything is requested.
 
 <p align="center">
-  <img src="docs/images/extract-crawl-links.png" width="880" alt="The links found on the crawled pages, each once with how often it came up and the first page it was found on.">
+  <img src="docs/images/extract-crawl-links.png" width="880" alt="Site Explorer's Crawl page listing the links found on the crawled pages, each once with how often it came up and the first page it was found on.">
 </p>
 
-**What a crawl found** — every link, image, video and file on the pages it reached, each once, with the page it was first found on, in the same lists as above.
+**What a crawl found** — every link, image, video and file on the pages it reached, each once, with the page it was first found on, in the same lists as Extract's.
 
 <p align="center">
   <img src="docs/images/browser.png" width="880" alt="The browser panel beside a terminal: three tabs with the pages' titles, an address bar, and the sample site's home page.">
@@ -2403,7 +2403,9 @@ on this Mac.
 
 ## Site explorer
 
-Switch an HTTP pane from **Requests** to **Site Explorer** and it becomes a command
+Switch an HTTP pane from **Requests** to **Site Explorer** and it has two pages:
+**Console**, described here, and **Crawl**, the pane's one crawl (see
+[Crawling](#extract)). The Console is a command
 line over one website's published paths. Type an address (`example.com`, or
 `http://localhost:3000` for a local server) and press Return — or, from
 Request, press the list icon beside Send to map the address in the URL field.
@@ -2591,10 +2593,13 @@ downloads' rules — no cookies or credentials, a `Referer` like a browser's,
 nothing aimed at your network, a redirect judged again — and a row that isn't
 fetched says why when you point at its frame.
 
-**Crawling.** **Crawl…**, at the top right of the Extract tab for a web page,
+**Crawling.** **Crawl…**, at the top right of the Extract tab for a web page
+(or **Crawl from This Page…** in Site Explorer › Crawl),
 follows the page's links to the other pages of the same site and gathers what
-they hold into the lists above. A sheet comes first, and nothing is requested
-until you press Start: the site; how many pages (10 to 200, the one in hand
+they hold into lists like the ones above. A sheet comes first, and nothing is requested
+until you press Start — and then only from the page the sheet was opened on. If a
+new response arrives while the sheet is open, the sheet closes and says so, and
+nothing is requested. The sheet shows the site; how many pages (10 to 200, the one in hand
 counted); how deep (1 to 4 links from here); how long to wait between requests
 (half a second to five); and, if you like, to stay under the page's own folder.
 
@@ -2627,14 +2632,18 @@ counted); how deep (1 to 4 links from here); how long to wait between requests
   (+https://github.com/JUPiTER-JVCK/iTERMiNAL)`. Each request stands alone — no
   cookies, no credentials, nothing carried from one to the next — and the
   headers the page was first fetched with are not sent.
-- **What it found** is the crawl's own tab: the pages (address, status, title,
+- **What it found** is in **Site Explorer › Crawl**, beside the Console: what the
+  crawl is of (its site and start page), how far it has got, and the pages (address, status, title,
   depth, how many links and images, size, and the page that linked to it), and
   the links, images, video and audio, and files found on any of them, each once
-  with the first page it was found on, in the same lists as above — so Filter,
-  Export and Download work on them. **Stop** ends it after the request in flight,
-  and what was found stays. A crawl is kept while you look at other pages of the
-  same site and dropped when you fetch a page of another, and it is not saved
-  with a layout or in a snapshot.
+  with the first page it was found on, in the same lists as Extract's — so Filter,
+  Export and Download work on them, by the crawl's own start page. **Stop** ends it after the request in flight,
+  and what was found stays. One crawl per pane: it keeps running, and its results
+  stay, whatever you fetch next and wherever in the pane you go, until **New Crawl…**
+  (which asks first and says it replaces them) or **Clear**. Closing a split pane, or
+  the tab it is in, ends its crawl; hiding the side panel, docking or popping out a pane
+  does not, and the side panel keeps its crawl while hidden. It is not saved with a layout or in a snapshot,
+  and never restarts by itself.
 
 **Asking the assistant.** **AI Extraction…**, beside Crawl…, has the AI assistant you set up
 in Settings → AI read the page's text into rows. Say what you want — "every

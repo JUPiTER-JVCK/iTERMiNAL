@@ -43,6 +43,8 @@ final class HTTPClientModel: ObservableObject, Identifiable {
     /// The Network page and Neighbors table on show. Kept while the pane is open,
     /// so coming back to Network finds them; never saved.
     @Published var networkDestination: NetworkDestination = .hostLookup
+    /// The Site Explorer page on show (Phase 7). Kept while the pane is open; never saved.
+    @Published var explorerDestination: ExplorerDestination = .console
     @Published var neighborTable: NeighborTable = .arp
 
     /// The command-line site explorer. Not part of what is saved with a
@@ -59,6 +61,12 @@ final class HTTPClientModel: ObservableObject, Identifiable {
     /// The response read into lists, tables and queries (the Extract tab).
     /// Like the explorer, it is rebuilt by asking and is not saved with a layout.
     let extraction = PageExtractionModel()
+
+    /// This pane's one crawl and the one question that starts it (Phase 7, A10).
+    /// Rebuilt by asking, like the explorer; nothing of it is saved.
+    let crawl = CrawlCoordinator()
+    /// Which response of this pane is the latest, for a crawl's seed.
+    private(set) var responseSerial = 0
 
     @Published private(set) var isSending = false
     /// The request height a person dragged to; nil while the pane decides.
@@ -255,7 +263,7 @@ final class HTTPClientModel: ObservableObject, Identifiable {
                 self.lastResponse = response
                 self.networkInspector.recordHTTP(response)
                 self.lastFormatted = formatted
-                self.extraction.attach(response)
+                self.receiveForAnalysis(response)
                 // A page fetched here counts as one the person fetched: if it
                 // is on the site being explored, its links join the map.
                 self.explorer.recordDiscovered(from: response, settings: settings)
@@ -573,6 +581,49 @@ final class HTTPClientModel: ObservableObject, Identifiable {
         revealLibrary()
     }
 
+    // MARK: Reading a response
+
+    /// A new response is in hand: Extract reads it when someone looks, and a
+    /// crawl question open about the page before it is dropped (D54). A crawl
+    /// that runs or ran is left as it is (A10). The one way a response reaches them.
+    func receiveForAnalysis(_ response: HTTPResponseSummary) {
+        responseSerial += 1
+        let crawlDropped = crawl.responseArrived()
+        extraction.attach(response, alsoCancelled: crawlDropped ? [CrawlCoordinator.droppedByResponse] : [])
+    }
+
+    // MARK: Crawling
+
+    /// Where a crawl would start now: the current response, when it is a web
+    /// page Extract has read. Nil when there is none.
+    var crawlSeedAddress: String? {
+        guard extraction.extraction?.page != nil, let response = extraction.attachedResponse else { return nil }
+        return response.finalURL
+    }
+
+    /// Opens the crawl sheet for the page on show, capturing it as the seed now:
+    /// whatever arrives later, a yes starts from this page or not at all.
+    /// Requests nothing.
+    @discardableResult
+    func proposeCrawl(settings: AppSettings) -> Bool {
+        guard let page = extraction.extraction?.page, let response = extraction.attachedResponse else { return false }
+        let seed = CrawlSeed(
+            id: UUID(), responseSerial: responseSerial, paneID: id, pageURL: response.finalURL, page: page,
+            status: response.statusCode, bytes: response.body.count, milliseconds: Int(response.duration * 1_000)
+        )
+        let limits = CrawlLimits(maxPages: settings.httpCrawlPages, maxDepth: settings.httpCrawlDepth, delay: settings.httpCrawlDelay)
+        return crawl.propose(seed, limits: limits)
+    }
+
+    /// The crawl sheet's Start: one crawl, from the question's seed, then Site
+    /// Explorer › Crawl. A stale or repeated yes does nothing.
+    @discardableResult
+    func confirmCrawl(_ id: Int, limits: CrawlLimits, settings: AppSettings) -> Bool {
+        guard crawl.confirm(id, limits: limits, settings: settings) else { return false }
+        show(.siteExplorer(.crawl))
+        return true
+    }
+
     // MARK: Where the pane shows
 
     /// Changes only what is shown: nothing is loaded, sent or looked up.
@@ -580,6 +631,7 @@ final class HTTPClientModel: ObservableObject, Identifiable {
         mode = destination.mode
         if let tab = destination.responseTab { responseTab = tab }
         if let page = destination.networkDestination { networkDestination = page }
+        if let page = destination.explorerDestination { explorerDestination = page }
     }
 
     /// Network → Host Lookup's way to the last response's connection, which is shown
@@ -719,7 +771,7 @@ final class HTTPClientModel: ObservableObject, Identifiable {
     /// site that address is on, the same as typing `open <address>` there.
     /// Nothing is sent until this is pressed — Send still sends one request.
     func mapSite(settings: AppSettings) {
-        mode = .explore
+        show(.siteExplorer(.console))
         explorer.mapSite(urlText, settings: settings)
     }
 
@@ -951,12 +1003,15 @@ struct HTTPClientPaneView: View {
                         .frame(width: proxy.size.width, height: proxy.size.height)
                 }
             case .explore:
-                SiteExplorerView(explorer: model.explorer)
+                SiteExplorerShell(pane: model)
             case .lookup:
                 NetworkShellView(pane: model)
             }
         }
         .background(theme.background)
+        // The crawl and download questions belong to the pane, not to the view
+        // that asked: they stay up across Requests, Extract and Site Explorer.
+        .webStudioPaneSheets(model)
         .sheet(isPresented: $comparingResponses) {
             HTTPResponseComparisonView(model: model)
         }

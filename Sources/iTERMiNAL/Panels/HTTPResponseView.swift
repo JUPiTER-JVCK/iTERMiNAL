@@ -151,7 +151,10 @@ struct HTTPResponseView: View {
                 ResponseHeadersView(headers: response.headers, theme: theme)
             case .extract:
                 FadedDivider()
-                PageExtractView(extraction: model.extraction, response: response)
+                PageExtractView(
+                    extraction: model.extraction, crawl: model.crawl, response: response,
+                    proposeCrawl: { [model, settings] in model.proposeCrawl(settings: settings) }
+                )
             case .connection:
                 FadedDivider()
                 ConnectionTabView(response: response, inspectAddress: model.openInIPCalculator)
