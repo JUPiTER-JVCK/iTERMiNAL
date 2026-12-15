@@ -995,7 +995,7 @@ struct HTTPClientPaneView: View {
     }
 
     private func requestMode(theme: Theme, width: CGFloat) -> some View {
-        let library = PanelFit.library(width: Double(width), placement: historyPlacement,
+        let library = PanelFit.library(width: Double(width), placement: HTTPLibraryPlacement(stored: historyPlacement).rawValue,
                                        drawerOpen: drawerOpen, preferred: libraryWidth)
         let drawer: CGFloat? = { if case .drawer(let w) = library { return CGFloat(w) }; return nil }()
         return VStack(spacing: 0) {
@@ -1077,10 +1077,10 @@ struct HTTPClientPaneView: View {
     private func toggleLibrary(_ library: PanelFit.Library, width: CGFloat) {
         switch library {
         case .beside, .drawer:
-            historyPlacement = "hidden"
+            historyPlacement = HTTPLibraryPlacement.hidden.rawValue
             drawerOpen = false
         case .away:
-            historyPlacement = "shown"
+            historyPlacement = HTTPLibraryPlacement.shown.rawValue
             if !PanelFit.splits(width: Double(width)) { openDrawer() }
         }
     }
@@ -1203,7 +1203,7 @@ struct HTTPClientPaneView: View {
             Image(systemName: "sidebar.left")
                 // Kept shown, with no room beside: the mark says it is one press away.
                 .overlay(alignment: .topTrailing) {
-                    if !showing && historyPlacement == "shown" {
+                    if !showing && HTTPLibraryPlacement(stored: historyPlacement) == .shown {
                         Circle().fill(settings.accentColor).frame(width: 5, height: 5).offset(x: 3, y: -3)
                     }
                 }

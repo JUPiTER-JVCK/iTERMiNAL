@@ -58,6 +58,8 @@ struct HTTPRequestBuilderView: View {
     private func headersSection(theme: Theme) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text("Headers")
+                .accessibilityLabel("Request Headers")
+                .accessibilityAddTraits(.isHeader)
                 .font(.system(size: 11, weight: .medium))
                 .foregroundStyle(theme.textSecondary)
                 .padding(.horizontal, PanelMetrics.inset)
@@ -154,6 +156,8 @@ struct HTTPRequestBuilderView: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 8) {
                 Text("Body")
+                    .accessibilityLabel("Request Body")
+                    .accessibilityAddTraits(.isHeader)
                     .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(theme.textSecondary)
                 Menu {

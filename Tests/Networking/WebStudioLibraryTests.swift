@@ -37,9 +37,17 @@ final class WebStudioLibraryTests: XCTestCase {
         let hosting = NSHostingView(rootView: view
             .environmentObject(AppSettings.shared)
             .environmentObject(WorkspaceStore.shared))
-        hosting.frame = NSRect(x: 0, y: 0, width: width, height: height)
+        // In a window, off screen, so onAppear and ViewThatFits run as they do in use.
+        let window = NSWindow(contentRect: NSRect(x: -4000, y: -4000, width: width, height: height),
+                              styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        hosting.sizingOptions = []
+        window.contentView = hosting
+        window.orderFrontRegardless()
         hosting.layoutSubtreeIfNeeded()
-        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+        window.orderOut(nil)
+        window.contentView = nil
     }
 
     func testStoredValuesReadBackAndUnknownOnesFallBack() {
@@ -49,7 +57,7 @@ final class WebStudioLibraryTests: XCTestCase {
         XCTAssertEqual(HTTPLibrarySection(stored: nil), .history, "the baseline default")
         XCTAssertEqual(HTTPLibrarySection(stored: "Collections"), .history, "stored values are exact")
         XCTAssertEqual(HTTPLibraryPlacement(stored: "hidden"), .hidden)
-        XCTAssertEqual(HTTPLibraryPlacement(stored: "sideways"), .auto)
+        XCTAssertEqual(HTTPLibraryPlacement(stored: "sideways"), .auto, "what the pane lays out with (PanelFit.library)")
         XCTAssertEqual(HTTPLibrarySection.allCases.map(\.title), ["Collections", "Request History", "Browser Visits"])
     }
 
