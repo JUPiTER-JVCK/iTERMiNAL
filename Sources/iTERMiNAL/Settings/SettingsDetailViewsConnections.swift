@@ -6,6 +6,25 @@ struct ConnectionsSettingsView: View {
     @State private var selectedID: UUID?
 
     var body: some View {
+        // The page can be asked to bring a section into view (SettingsAnchor): when
+        // it opens, or when it is already open and the request arrives.
+        ScrollViewReader { proxy in
+            form
+                .onAppear { scrollToRequestedAnchor(proxy) }
+                .onReceive(NotificationCenter.default.publisher(for: SettingsNavigator.didRequest)) { _ in
+                    scrollToRequestedAnchor(proxy)
+                }
+        }
+    }
+
+    private func scrollToRequestedAnchor(_ proxy: ScrollViewProxy) {
+        guard SettingsNavigator.pending == nil || SettingsNavigator.pending == .connections,
+              let anchor = SettingsNavigator.takeAnchor() else { return }
+        // After this pass, so the rows above it have been laid out.
+        DispatchQueue.main.async { proxy.scrollTo(anchor, anchor: .top) }
+    }
+
+    private var form: some View {
         Form {
             Section("Saved hosts") {
                 if settings.sshConnections.isEmpty {
@@ -104,6 +123,7 @@ struct ConnectionsSettingsView: View {
             BackgroundTunnelsSection()
 
             NetworkAlertsSection()
+                .id(SettingsAnchor.networkAlerts)
 
             HostLookupSection()
 

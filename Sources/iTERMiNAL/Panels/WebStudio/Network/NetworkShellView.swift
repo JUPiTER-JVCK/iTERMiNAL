@@ -58,11 +58,11 @@ struct NetworkShellView: View {
     /// The one way to the Network Alerts preference, which lives in Settings (A25).
     private var alertsLink: some View {
         Button("Network Alerts…") {
-            SettingsNavigator.request(.connections)
+            SettingsNavigator.request(.connections, anchor: .networkAlerts)
             openSettings()
         }
         .controlSize(.small)
-        .help("Network Alerts are set in Settings › Connections")
+        .help("Opens Settings › Connections at Network Alerts")
     }
 
     @ViewBuilder

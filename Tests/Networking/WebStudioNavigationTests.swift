@@ -548,4 +548,18 @@ final class WebStudioNavigationTests: XCTestCase {
         let view = NSHostingView(rootView: NetworkAlertsSection().environmentObject(AppSettings.shared))
         view.layoutSubtreeIfNeeded()
     }
+
+    /// The Network Alerts link opens Connections at its section: the anchor is
+    /// taken once, and a later request without one clears it (A36).
+    @MainActor
+    func testNetworkAlertsLinkCarriesItsAnchorOnce() {
+        defer { _ = SettingsNavigator.take(); _ = SettingsNavigator.takeAnchor() }
+        SettingsNavigator.request(.connections, anchor: .networkAlerts)
+        XCTAssertEqual(SettingsNavigator.take(), .connections)
+        XCTAssertEqual(SettingsNavigator.takeAnchor(), .networkAlerts)
+        XCTAssertNil(SettingsNavigator.takeAnchor(), "taken once")
+        SettingsNavigator.request(.connections, anchor: .networkAlerts)
+        SettingsNavigator.request(.connections)
+        XCTAssertNil(SettingsNavigator.takeAnchor(), "a newer request without an anchor replaces it")
+    }
 }
