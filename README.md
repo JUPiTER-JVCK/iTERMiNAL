@@ -2635,7 +2635,8 @@ counted); how deep (1 to 4 links from here); how long to wait between requests
 in Settings → AI read the page's text into rows. Say what you want — "every
 product with its price" — and a sheet shows where it would go (the assistant on
 this Mac, which stays there, or the named host) and, one click away, every
-character of what would be sent. Nothing is sent until you press Ask.
+character of what would be sent. Nothing is sent until you press **Send to**
+followed by that destination's name, and pressing it sends straight away.
 
 - **What goes** is the page's reading as Markdown, its address and title, and your
   request, under a system prompt the sheet shows too. Anything that looks like a
