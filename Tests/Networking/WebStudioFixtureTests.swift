@@ -97,6 +97,10 @@ final class WebStudioFixtureTests: XCTestCase {
         let entry = try Self.historyDecoder.decode(HTTPHistoryEntry.self, from: fixture("ws-history-entry", "json"))
         XCTAssertFalse(entry.isPinned)
         XCTAssertEqual(HTTPHistoryStore.redacted(entry), entry, "fixture is already redacted")
+        // Records D64 as it stands at a796d60: history masks a credential header's
+        // value but leaves it enabled (drafts switch it off). Change on purpose only.
+        XCTAssertEqual(entry.headers.first { $0.name == "Authorization" }?.isEnabled, true)
+        XCTAssertEqual(HTTPHistoryStore.redacted(entry).headers.first { $0.name == "Authorization" }?.value, "[redacted]")
 
         let draft = try JSONDecoder().decode(HTTPDraft.self, from: fixture("ws-draft", "json"))
         XCTAssertTrue(draft.leftOut)
@@ -118,7 +122,8 @@ final class WebStudioFixtureTests: XCTestCase {
                        [Self.paneA, Self.paneB])
     }
 
-    // V04, V10: legacy library values and a harmless collection with its environment.
+    // V10 (and fixture data for V04): legacy library values and a harmless collection with its
+    // environment. The V04 fallback itself lives in view code and is tested in Phase 4.
     func testLibraryAndCollectionFixtures() throws {
         let prefs = try XCTUnwrap(JSONSerialization.jsonObject(with: fixture("ws-legacy-preferences", "json")) as? [String: Any])
         XCTAssertEqual(prefs["httpSidebarContent"] as? [String], ["history", "collections", "cache", "unknown-future-value"])
@@ -135,7 +140,8 @@ final class WebStudioFixtureTests: XCTestCase {
         XCTAssertEqual(env.values(for: "local")["baseUrl"], "http://127.0.0.1:8799")
     }
 
-    // V30: the event and kind names the local API publishes.
+    // V30 (partial): the event and kind names the local API publishes. The payload built by
+    // `recordHistory` and APIRouter's pane description are compared in Phase 1/2/9.
     func testAPIContractFixtureMatchesEventNames() throws {
         let api = try XCTUnwrap(JSONSerialization.jsonObject(with: fixture("ws-api-contract", "json")) as? [String: Any])
         let event = try XCTUnwrap(api["event"] as? [String: Any])

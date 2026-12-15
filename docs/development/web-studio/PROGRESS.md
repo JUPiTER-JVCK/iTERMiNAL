@@ -88,7 +88,7 @@ Phase P approved by the owner on 2026-12-14.
 - Status: IN REVIEW (all §5.3 row 0 criteria met; awaiting owner approval)
 - Branch `refactor/web-studio`; start SHA `7a99cb5083bf5951cc6df477a3eb7aa6c40d5e44`; end SHA: the Phase 0 commit(s) after it (`git log 7a99cb5..HEAD`). Draft PR per A24.
 - Environment: macOS 26.7.3 (25G342), Xcode 26.5 (17F42), XcodeGen 2.49.0, Swift 6.3.2, Intel `x86_64` (`uname -m`).
-- Prerequisites: Phase P approved by the owner 2026-12-14; UI capture run approved by the owner in this session after a warning.
+- Prerequisites: Phase P approved by the owner in the Phase 0 session's opening chat message, 2026-12-14 ("Phase P is approved. Record it in PROGRESS.md, then start Phase 0."). UI capture: owner warned and answered "Run captures now" in the same session before `capture.sh` ran.
 
 **Implementation summary.** No app source changed. Added synthetic compatibility fixtures and one test file. Verified the dependency register at HEAD with four read-only Explore scouts (S1–S4) plus driver spot checks, and recorded the baseline.
 
@@ -110,12 +110,12 @@ Generated, not committed: `Resources/Info.plist` (xcodegen), `iTERMiNAL.xcodepro
 
 **Architecture and ownership.** Preserved; nothing changed. Confirmed at HEAD: pane `id` = history/draft scope; side panel fixed `6F0C5A0E-…`; cross-panel routes always target `panelHTTPClient` (D43); exactly one `SiteCrawler`/`PageAssistant`/`AssetDownloader` per `PageExtractionModel`; one `NetworkInspectorModel` per HTTP pane, each subscribing to the `NetworkWatch` singleton (D52).
 
-**Dependency impact.** D01–D40: 26 verified (2 with added anchors or hosts), 14 corrected (see DEPENDENCIES §1a). D41–D65 added. Material corrections: D09 (`openHTTPFile` has one entry point, Files' "Open in HTTP Client"); D24 (Network Alerts toggle lives only in Infrastructure ▸ Health, no Settings UI); D33 (on `main`; 7 builder-replacing routes bypass it → D41); D27 (confirm reads the current page, not the proposed one).
+**Dependency impact.** D01–D40: 26 verified (2 with added anchors or hosts), 14 corrected (see DEPENDENCIES §1a). D41–D65 added. Material corrections: D09 (`openHTTPFile` has one entry point, Files' "Open in HTTP Client"); D24 (Network Alerts toggle lives only in Infrastructure ▸ Health, no Settings UI); D33 (on `main`; six builder-replacing entry points bypass it → D41); D27 (confirm reads the current page, not the proposed one).
 
 **Pre-existing defects found (recorded, not fixed; A26):**
 - D55 — Ask sheet: "Review Request" sends to the AI provider immediately, while the sheet says "Nothing is sent until you press Ask" (AskViews.swift:40/:102; driver-verified).
 - D54 — a new response while Crawl/Ask/Download sheets are open leaves stale consent; `confirmCrawl` seeds from the current page with the old proposal's directory (PageExtractionModel.swift:165-179/:462-474; driver-verified).
-- D41/D42/D45 — 7 builder-replacing routes skip the replace-confirmation; explorer/extraction Load keep old headers/body; `openHTTPFile` writes prefs before confirmation (Phase 2 scope, A19).
+- D41/D42/D45 — six builder-replacing entry points (network entry, two cURL paste paths, console `req`, extraction Load/Fetch, Containers) skip the replace-confirmation; explorer/extraction Load keep old headers/body; `openHTTPFile` writes prefs before confirmation (Phase 2 scope, A19).
 - D44 — side-panel `http.sent` never reaches Space-scoped API subscribers. D59 — certificate temp `.der` files never removed; export errors swallowed. D64 — history reload keeps masked credential headers enabled.
 
 **E08 (rawValue consumers):** resolved, recorded in DECISIONS A23. Label enums are safe to rename via `title`; `SidePanel`, `RailItem`, `GeoProvider`, `AssetNaming.Kind` raw values are persisted/exported and must not change; `ExtractSection.title` feeds export filenames.
@@ -135,7 +135,7 @@ Generated, not committed: `Resources/Info.plist` (xcodegen), `iTERMiNAL.xcodepro
 | `check_frames.py` | Capture folder | 202 captures, 3616 controls, 0 problems |
 | CI arm64 | Draft PR | NOT RUN until push (record link) |
 
-**Reviewer.** See "Reviewer findings" below.
+**Reviewer.** `web-studio-reviewer` on `7a99cb5...860738a`: 0 critical, 0 high, 3 medium, 9 low. Fixed: M2 (history fixture now stores the enabled, masked header the app really writes; a test pins D64), L1 (D41 route list), L2 (D52 subscription scope), L3 (D22 anchor), L4 (made-up `panelIDs` key removed), L7 (D45 adds collection write and panel open), L8 (approval sources cited), L9 (run count). Recorded, not fixed: M1 (V04/V30 marked partial), M3 (PNG durability and missing pop-out capture → known gaps), L5 (risk), L6 (N/A row added). The reviewer confirmed D44, D54, D55, D64 in source and could not verify executed results.
 
 **Acceptance criteria (§5.3 row 0)**
 
@@ -145,11 +145,11 @@ Generated, not committed: `Resources/Info.plist` (xcodegen), `iTERMiNAL.xcodepro
 | Baseline build, logic check, mirror tests and captures recorded with counts | PASS |
 | D01–D40 verified or corrected with file:line | PASS (DEPENDENCIES §1a) |
 | E08 resolved | PASS (A23) |
-| Fixtures load under the mirror identity | PASS (`WebStudioFixtureTests` 6/6 in `/tmp/ws-base`) |
+| Fixtures load under the mirror identity | PASS (`WebStudioFixtureTests` 6/6 in `/tmp/ws-base`). V04/V30 coverage is partial (fixture data and names only) |
 | No source changes outside fixtures/tests | PASS (`git diff --stat 7a99cb5 -- Sources` empty) |
 | Global: no raw ID/key diff; 0 frame defects; reviewer no unresolved high | PASS / PASS / see reviewer |
 
-**Known issues / rollback.** Rollback = revert the Phase 0 commit (tests, fixtures, docs only). Baseline PNGs live in the session scratch folder and are not durable; the manifest records their hashes.
+**Known issues / rollback.** Rollback = revert the Phase 0 commits (tests, fixtures, docs only). Baseline PNGs live in the session scratch folder and are not durable; the manifest records their hashes (owner: choose a durable location or CI artifact). No pop-out view is captured by `Snapshots.swift` (spec 0.4) — add in Phase 1 or 8. Risk (reviewer L5): `WebStudioFixtureTests` redirects the static store roots while the host app is live; a debounced draft save from a model outliving a test could land in the restored mirror root. No retain cycle found; mirror-only data.
 
 **Next phase.** Phase 1 — Display naming, on owner approval. Owner question: place the D54/D55 consent fixes in Phase 6/7, or fix D55 first as its own PR to `main` (A26)?
 

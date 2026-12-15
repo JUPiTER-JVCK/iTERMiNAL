@@ -1,5 +1,5 @@
 {
-  "_comment": "Legacy Web Studio preference values (DEPENDENCIES \u00a72). Synthetic. Not written to any real defaults domain.",
+  "_comment": "Library preference values at a796d60 (DEPENDENCIES \u00a72), plus unknown values for fallback tests. Synthetic. Not written to any real defaults domain; only these keys exist in the app.",
   "httpSidebarContent": [
     "history",
     "collections",
@@ -17,8 +17,5 @@
   "appShortcutOverrides": {
     "panel.http": "14:j"
   },
-  "panelIDs": [
-    "http"
-  ],
   "sidePanelHistoryID": "6F0C5A0E-8B1D-4E55-9C47-3D2A1B7E9F10"
 }

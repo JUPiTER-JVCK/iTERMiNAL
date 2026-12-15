@@ -8,7 +8,7 @@
       "id": "0B5E0000-0000-4000-8000-0000000000F1",
       "name": "Authorization",
       "value": "[redacted]",
-      "isEnabled": false
+      "isEnabled": true
     },
     {
       "id": "0B5E0000-0000-4000-8000-0000000000F2",
