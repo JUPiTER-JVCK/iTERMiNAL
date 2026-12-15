@@ -453,6 +453,17 @@ final class Snapshots: XCTestCase {
         model.responseTab = .headers
         for width in [360, 420, 520, 560, 720, 900] { shoot(view, "http-headers", width, 680, dark: dark) }
         for width in [420, 560] { shoot(view, "http-headers", width, 301, dark: dark) }
+        // Response > Extraction (Phase 6): the grouped navigator beside a list and as a
+        // menu, for a page and for data. Selection only; nothing is sent by it.
+        send(model, "/guides")
+        model.responseTab = .extract
+        shoot(view, "http-extract-nav-warm", 560, 680, dark: dark)   // lets the reading finish first
+        settle(0.5)
+        model.extraction.select(.links)
+        for width in [360, 420, 520, 560, 720, 900] { shoot(view, "http-extract-nav-page", width, 680, dark: dark) }
+        for width in [420, 560] { shoot(view, "http-extract-nav-page", width, 301, dark: dark) }
+        send(model, "/json")
+        for width in [360, 560, 900] { shoot(view, "http-extract-nav-data", width, 680, dark: dark) }
         model.responseTab = .body
     }
 
