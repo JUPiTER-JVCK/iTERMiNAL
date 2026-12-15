@@ -24408,6 +24408,20 @@ func checkWebStudioNavigation() {
               && WebStudioDestination.response(.headers).responseTab == .headers
               && WebStudioDestination.response(.headers).mode == .request,
           "the old response tabs keep their values; Headers is a response destination in Requests")
+    let headerLines = [HTTPHeaderField(name: "Set-Cookie", value: "a=1"), HTTPHeaderField(name: "Content-Type", value: "text/html"),
+                       HTTPHeaderField(name: "Set-Cookie", value: "b=2"), HTTPHeaderField(name: "X-Empty", value: "")]
+    check(ResponseHeaderFilter.filter(headerLines, query: " ") == headerLines
+              && ResponseHeaderFilter.filter(headerLines, query: "SET-cookie").map(\.value) == ["a=1", "b=2"]
+              && ResponseHeaderFilter.filter(headerLines, query: "content-type: text").count == 1
+              && ResponseHeaderFilter.filter(headerLines, query: "x-empty").map(\.value) == [""]
+              && ResponseHeaderFilter.filter(headerLines, query: "zzz").isEmpty,
+          "header search keeps order and repeats, ignores case, and a miss shows nothing")
+    check(ResponseHeaderFilter.filter([HTTPHeaderField(name: "X", value: "Café")], query: "cafe").count == 1,
+          "header search ignores accents")
+    check(ResponseHeaderFilter.text(Array(headerLines.prefix(3))) == "Set-Cookie: a=1\nContent-Type: text/html\nSet-Cookie: b=2"
+              && ResponseHeaderFilter.countLabel(shown: 2, total: 4) == "2 of 4 headers"
+              && ResponseHeaderFilter.countLabel(shown: 1, total: 1) == "1 header",
+          "Copy All is the shown lines in order; the count says how many of how many")
 
     let sending = BuilderReplacementSource.allCases.filter(\.sendsAfterReplacing)
     check(sending == [.browserVisit, .extractionFetch], "only the two Fetch routes send after replacing")

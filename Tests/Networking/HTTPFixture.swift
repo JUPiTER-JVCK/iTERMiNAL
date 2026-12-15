@@ -90,6 +90,11 @@ final class HTTPFixture {
         case "/redirect":
             headers = "HTTP/1.1 302 Found\r\nLocation: /text\r\n"
             body = Data()
+        case "/headers":
+            // Phase 5 (V17): repeats, a long value and an empty one, in this order.
+            headers += "Content-Type: text/plain\r\nSet-Cookie: a=1; Path=/\r\nX-Long: \(String(repeating: "v", count: 2_000))\r\n"
+                + "Set-Cookie: b=2; Path=/\r\nX-Empty:\r\n"
+            body = Data("hello".utf8)
         case "/binary":
             headers += "Content-Type: application/octet-stream\r\n"
             body = Data(repeating: 0xff, count: 65_537)

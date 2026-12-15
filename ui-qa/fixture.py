@@ -28,6 +28,12 @@ class Handler(BaseHTTPRequestHandler):
             return
         body, kind = (b"[1,2,3]", "application/json") if self.path == "/json" else (PAGE, "text/html")
         self.send_response(200)
+        if self.path == "/headers":
+            # Response > Headers: repeats, a long value and an empty one (Phase 5).
+            self.send_header("Set-Cookie", "session=synthetic-a; Path=/; HttpOnly")
+            self.send_header("Content-Security-Policy", "default-src 'self'; " + "img-src 'self' data: https://cdn.example.test; " * 6)
+            self.send_header("Set-Cookie", "theme=dark; Path=/")
+            self.send_header("X-Empty", "")
         self.send_header("Content-Type", kind)
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()

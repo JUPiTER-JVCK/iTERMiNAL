@@ -84,6 +84,11 @@ final class Snapshots: XCTestCase {
             window.contentView = nil
         }
         sweep(HTTPClientPaneView(model: http), [900, 720, 640, 601, 600, 560, 559, 520, 420, 360], [680, 301])
+        XCTAssertEqual(http.responseTab, .extract)
+        http.responseTab = .headers
+        sweep(HTTPClientPaneView(model: http), [900, 560, 420, 360], [680, 301])
+        XCTAssertEqual(http.responseTab, .headers, "resizing keeps the Headers tab")
+        http.responseTab = .extract
         sweep(CommandCenterView(workbench: bench), [1112, 1111, 880, 879, 720, 719, 560, 531, 530, 360], [650, 328])
         XCTAssertEqual(http.urlText, site + "/unsent-draft")
         XCTAssertEqual(http.responseTab, .extract)
@@ -443,6 +448,12 @@ final class Snapshots: XCTestCase {
         for width in [360, 560] { shoot(view, "http-redirect", width, 680, dark: dark) }
         send(model, "/json")
         for width in [360, 420, 520] { shoot(view, "http-json", width, 680, dark: dark) }
+        // Response > Headers (Phase 5): repeats, a long value, an empty one.
+        send(model, "/headers")
+        model.responseTab = .headers
+        for width in [360, 420, 520, 560, 720, 900] { shoot(view, "http-headers", width, 680, dark: dark) }
+        for width in [420, 560] { shoot(view, "http-headers", width, 301, dark: dark) }
+        model.responseTab = .body
     }
 
     /// Rows that used to read alike: one path on two hosts, a long path, a
