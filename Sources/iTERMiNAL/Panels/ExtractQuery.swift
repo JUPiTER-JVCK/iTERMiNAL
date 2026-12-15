@@ -114,10 +114,10 @@ struct ExtractQuery: View {
             switch extraction.queryLanguage {
             case .css, .xpath:
                 HStack(spacing: 8) {
-                    Text("Take")
+                    Text("Output")
                         .font(.system(size: 11))
                         .foregroundStyle(theme.textSecondary)
-                    Picker("Take", selection: $extraction.queryOutput) {
+                    Picker("Output", selection: $extraction.queryOutput) {
                         ForEach(PageExtractionModel.OutputChoice.allCases) { choice in
                             Text(choice.rawValue).tag(choice)
                         }

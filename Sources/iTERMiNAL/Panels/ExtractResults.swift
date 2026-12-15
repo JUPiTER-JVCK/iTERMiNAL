@@ -306,7 +306,7 @@ struct ExtractResults: View {
 
             if section == .images {
                 Toggle(isOn: $settings.httpImagePreviews) {
-                    Label("Previews", systemImage: "photo")
+                    Label("Image Previews", systemImage: "photo")
                         .font(.system(size: 11, weight: .medium))
                 }
                 .toggleStyle(.button)

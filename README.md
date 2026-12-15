@@ -829,7 +829,7 @@ A tour of the app in thirty-four pictures, in five groups.
   that speaks CSS selectors, XPath, JSONPath and regular expressions. Images,
   media and files can be downloaded, after a sheet that says from where, into
   which folder, and what will not be fetched. Image previews (off until you turn
-  them on), a same-site crawl that obeys `robots.txt`, and **Ask…**, which has your
+  them on), a same-site crawl that obeys `robots.txt`, and **AI Extraction…**, which has your
   AI assistant read the page into rows, are each one click, after a sheet that says
   what they will do. See [Extract](#extract).
 - **#HEX panel** — drop any file on it (⌥⌘Y), or choose one, and see every byte:
@@ -2112,7 +2112,7 @@ to `ssh`, never to iTERMiNAL. **Try Again** afterwards.
   them on, and go by the same rules as downloads. A crawl stays on the one site,
   reads `robots.txt` before anything else and obeys it (a redirect into a page it
   rules out is not followed either), goes one page at a time, and starts only
-  after a sheet that says so. **Ask…** sends a page's text to your assistant only
+  after a sheet that says so. **AI Extraction…** sends a page's text to your assistant only
   after a sheet that names the destination and can show every character, with
   anything that looks like a key or a password masked first (best effort, not a
   promise); what comes back is shown as text and never run, opened or fetched.
@@ -2363,7 +2363,7 @@ This is an API key, not a Claude.ai account sign-in: iTERMiNAL does not log in
 to a Claude subscription. It talks to Anthropic's OpenAI-compatible endpoint,
 which Anthropic describes as meant for testing and comparing models rather than
 long-term use. That endpoint refuses a `temperature` below 1 on current models,
-so for `api.anthropic.com` the page reader's **Ask…** leaves the field out
+so for `api.anthropic.com` the page reader's **AI Extraction…** leaves the field out
 instead of sending 0, and no longer asks for repeatable answers there.
 A key that is not scoped to a workspace also needs an `anthropic-workspace-id`
 header, which iTERMiNAL cannot send; use a key scoped to a workspace.
@@ -2491,7 +2491,7 @@ beside the tabs whichever one is showing, and none of them sends anything.
 **Extract** reads that one response into lists and tables. It works
 on what is already in hand: opening the tab requests nothing, and nothing in it
 follows a link by itself. What does reach out is something you ask for by name —
-**Fetch** on a row, **Download**, **Previews**, **Crawl…**, **Ask…** — and each of
+**Fetch** on a row, **Download**, **Image Previews**, **Crawl…**, **AI Extraction…** — and each of
 them says what it will ask of whom before it does, or, for a preview, is off
 until you turn it on.
 
@@ -2636,7 +2636,7 @@ counted); how deep (1 to 4 links from here); how long to wait between requests
   same site and dropped when you fetch a page of another, and it is not saved
   with a layout or in a snapshot.
 
-**Asking the assistant.** **Ask…**, beside Crawl…, has the AI assistant you set up
+**Asking the assistant.** **AI Extraction…**, beside Crawl…, has the AI assistant you set up
 in Settings → AI read the page's text into rows. Say what you want — "every
 product with its price" — and a sheet shows where it would go (the assistant on
 this Mac, which stays there, or the named host) and, one click away, every
