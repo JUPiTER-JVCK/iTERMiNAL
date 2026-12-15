@@ -13,7 +13,7 @@
 | 1 | Display naming / compatibility | 0 | APPROVED 2026-12-14 | `4fabae7` on `refactor/web-studio` (after `b508b0e`); draft PR #222 | Phase 1 report below; owner approved 2026-12-14, CI green on `4fabae7` ([run 49455838014](https://github.com/JUPiTER-JVCK/iTERMiNAL/actions/runs/49455838014)) |
 | 2 | Pane-scoped routing (+ replace-confirmation, A19) | 1 | APPROVED 2026-12-15 | Phase 2 commits on `refactor/web-studio` after `af8d31c` (`7800692`, `5b2c769`, `683e733`); draft PR #222 | Phase 2 report below; owner approved 2026-12-15 ("Phase 2 is approved … start Phase 3") |
 | 3 | Network navigation and alerts | 2 | APPROVED 2026-12-15 | Phase 3 commits on `refactor/web-studio` after `683e733` (`76f1d9c`..`7308160`); draft PR #222 | Phase 3 report below; owner approved 2026-12-15 ("Phase 3 is approved … start Phase 4") |
-| 4 | Requests and Library | 3 | APPROVED 2026-12-15 | Phase 4 commits on `refactor/web-studio` after `7308160` (`c9364c6`..`2425b29`); draft PR #222 | Phase 4 report below; owner approved 2026-12-15 ("Approve Phase 4"); CI on `2425b29` ([run 49485577578](https://github.com/JUPiTER-JVCK/iTERMiNAL/actions/runs/49485577578)) still running at approval |
+| 4 | Requests and Library | 3 | APPROVED 2026-12-15 | Phase 4 commits on `refactor/web-studio` after `7308160` (`c9364c6`..`2425b29`); draft PR #222 | Phase 4 report below; owner approved 2026-12-15 ("Approve Phase 4"); CI on `2425b29` ([run 49485577578](https://github.com/JUPiTER-JVCK/iTERMiNAL/actions/runs/49485577578)) success |
 | 5 | Response and Headers | 4 | IN PROGRESS | Phase 5 commits on `refactor/web-studio` after `ed24456`; draft PR #222 | Plan approved by the owner 2026-12-15 (plan mode); owner decisions A38 |
 | 6 | Extraction navigation | 5 | NOT STARTED | — | — |
 | 7 | Site Explorer and crawl lifecycle | 6 | NOT STARTED | — | — |
@@ -382,7 +382,7 @@ Capture ran before the reviewer fixes; those changed dialog dismissal timing, th
 
 ## Phase 4 report — Requests and Library (2026-12-15)
 
-- Status: APPROVED by the owner 2026-12-15 ("Approve Phase 4"). Global gate passed locally (below); CI on `2425b29` ([run 49485577578](https://github.com/JUPiTER-JVCK/iTERMiNAL/actions/runs/49485577578)) was still running at approval — record its result here when it completes. A37 approved with the phase.
+- Status: APPROVED by the owner 2026-12-15 ("Approve Phase 4"). Global gate passed locally (below); CI on `2425b29` ([run 49485577578](https://github.com/JUPiTER-JVCK/iTERMiNAL/actions/runs/49485577578)) completed after approval: **success** (Checks (macOS), Build (macOS), Command variants (Linux), btop x86_64/arm64; Publish release skipped). A37 approved with the phase.
 - Branch `refactor/web-studio`; start SHA `7308160`; commits `c9364c6` (Phase 3 approval), `9eb3839` (typed library values), `ff6ec3c` (library order, labels, More menu, Request heading), `e979eef` (tests), `6e7d029` (reviewer fixes), then this docs commit. Interleaved owner commits `8609531` (A36 anchor) and `dfa2539` (A34/A36 docs) are Phase 3 follow-up and were in every Phase 4 run below. Draft PR #222.
 - Environment: macOS 26.7.3, Xcode 26.5, XcodeGen 2.49.0, Intel `x86_64`.
 - Prerequisites: Phase 3 approved by the owner 2026-12-15 ("Phase 3 is approved … start Phase 4"). Plan shown in plan mode and approved before code changed. UI captures: owner warned, answered "Yes, run captures".
@@ -416,7 +416,7 @@ Capture ran before the reviewer fixes; those changed dialog dismissal timing, th
 | Unit tests, `-skip-testing:UIQATests` | Mirror `/tmp/ws-p4` (`dfa2539`), `/tmp/ws-p4b` (`6e7d029`) | **78 run / 78 passed / 0 failed** both times (EvidenceTests 22, NetworkingTests bundle 56 incl. WebStudioLibraryTests 4, WebStudioNavigationTests 17) |
 | UIQATests via `ui-qa/capture.sh` | Mirror `/tmp/ws-p4-ui` (`dfa2539`, before reviewer fixes) | 9/9 passed |
 | `check_frames.py` | Capture folder | 214 captures, 3660 controls, **0 problems** |
-| CI arm64 | Draft PR #222 | Pending this push |
+| CI arm64 | Draft PR #222 | **success** on `2425b29`, [run 49485577578](https://github.com/JUPiTER-JVCK/iTERMiNAL/actions/runs/49485577578) |
 
 **Reviewer.** `web-studio-reviewer` on `7308160..dfa2539`: 0 high, 1 medium, 4 low for Phase 4; 1 medium, 1 low for A36. Fixed in `6e7d029`: M1 (section accessibility names; coverage gaps now listed in VALIDATION), L1 (placement fallback now used by the pane), L3 (library tests host views in an offscreen window). Recorded, not fixed: L2 (a bogus `httpSidebarContent` stays until another section is chosen — by design, reading never writes), L4 (heading not seen at `builderMinimum` with a response; captures report no frame defect). A36 (owner's commit, not changed here): **A36-M1** — `.id` on a `Section` in a grouped `Form` applies to its rows, so the scroll may land below the "Network Alerts" title or not at all; **A36-L1** — an anchor can outlive a request that never shows Connections.
 
