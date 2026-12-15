@@ -150,6 +150,16 @@ Negative findings (searched at `a796d60`): no `HTTPPaneMode`/`HTTPResponseTab` `
 
 New edges: `SiteExplorerModel.loadIntoBuilder` is now `((String) -> Bool)?`; `WorkspaceStore.openHTTPFile` → `HTTPCollections.firstRequest(in:)`; `HTTPPaneMode`/`HTTPResponseTab` declared in WebStudioNavigation.swift (raw values unchanged, asserted by the logic check).
 
+### Phase 3 updates (2026-12-15, from `683e733`)
+
+| ID | Status after Phase 3 | Where now |
+|---|---|---|
+| D38 | Applied. `LocalNetworkSnapshot.title` (Interfaces, Routing Table, ARP (IPv4), NDP (IPv6), Sockets) is what is shown; raw values unchanged. `NetworkInspectorView.Section` and `NetworkInfrastructureView.Section` removed with their views | Remote/LocalNetworkSnapshot.swift; Panels/WebStudio/Network/* |
+| D39 | Preserved. `start()` is called only by `NetworkShellView.onAppear`; the `pathUpdates == nil` guard is unchanged | NetworkShellView.swift; `testNetworkObservationSubscribesOnce` |
+| D50 | Changed. UI-QA no longer presses "This Mac": it sets `networkDestination = .interfaces` (list rows are not `AXButton`s). Shot name `inspector-thismac` kept | ui-qa/Snapshots.swift `inspector(dark:)` |
+
+New edges: `HTTPClientModel.networkDestination`/`neighborTable` (pane-owned, not saved); `showLastConnection()` → `.response(.connection)` gated by `canShowLastConnection`; `openInIPCalculator(_:)` → `networkInspector.address`; `ConnectionTabView.inspectAddress` (from `HTTPResponseView`); `NetworkAlertsSection` (Settings › Connections) → `NetworkHealth.shared.setEnabled`; Network's "Network Alerts…" → `SettingsNavigator.request(.connections)`. `NetworkInspectorModel` stays in `Panels/NetworkInspectorView.swift` (file holds no view now).
+
 ## 2. Stable storage, contracts and keys
 
 | Category | Preserve |

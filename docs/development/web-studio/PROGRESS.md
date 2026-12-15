@@ -1,6 +1,6 @@
 # Web Studio — progress tracker
 
-**Status (2026-12-15):** Phase P approved 2026-12-14. Phase 0 APPROVED by the owner 2026-12-14 (CI green on draft PR #222). D55 fixed on `main` by #223 (`d858656`); `refactor/web-studio` rebased onto it. Phase 1 (display naming) APPROVED by the owner 2026-12-14 (CI green on `4fabae7`). Phase 2 (pane-scoped routing) APPROVED by the owner 2026-12-15. Phase 3 (network flattening) IN PROGRESS. The Step 1 baseline (build, unit tests, logic check) passed on `a796d60`; see the Phase P report below.
+**Status (2026-12-15):** Phase P approved 2026-12-14. Phase 0 APPROVED by the owner 2026-12-14 (CI green on draft PR #222). D55 fixed on `main` by #223 (`d858656`); `refactor/web-studio` rebased onto it. Phase 1 (display naming) APPROVED by the owner 2026-12-14 (CI green on `4fabae7`). Phase 2 (pane-scoped routing) APPROVED by the owner 2026-12-15. Phase 3 (network flattening) complete and IN REVIEW: awaiting owner approval before Phase 4. The Step 1 baseline (build, unit tests, logic check) passed on `a796d60`; see the Phase P report below.
 
 **Initial status:** planning complete and reviewed (rev 2); implementation NOT STARTED. Neither the original audit nor the rev 2 review modified repository source, executed a macOS build, or ran tests. Update this file only with actual evidence. See [CLAUDE_CODE_PLAN.md](CLAUDE_CODE_PLAN.md) (runbook), [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) (design spec), [DEPENDENCIES.md](DEPENDENCIES.md), [DECISIONS.md](DECISIONS.md) and [VALIDATION.md](VALIDATION.md).
 
@@ -12,7 +12,7 @@
 | 0 | Baseline and dependency mapping | P | APPROVED 2026-12-14 | Phase 0 commits on `refactor/web-studio` after `7a99cb5` (rebased onto `d858656`: `094c3e2..1c2feaa`); draft PR #222 | Phase 0 report below; owner approved 2026-12-14, CI green on #222 ([run 49432927601](https://github.com/JUPiTER-JVCK/iTERMiNAL/actions/runs/49432927601), `614c52c`) |
 | 1 | Display naming / compatibility | 0 | APPROVED 2026-12-14 | `4fabae7` on `refactor/web-studio` (after `b508b0e`); draft PR #222 | Phase 1 report below; owner approved 2026-12-14, CI green on `4fabae7` ([run 49455838014](https://github.com/JUPiTER-JVCK/iTERMiNAL/actions/runs/49455838014)) |
 | 2 | Pane-scoped routing (+ replace-confirmation, A19) | 1 | APPROVED 2026-12-15 | Phase 2 commits on `refactor/web-studio` after `af8d31c` (`7800692`, `5b2c769`, `683e733`); draft PR #222 | Phase 2 report below; owner approved 2026-12-15 ("Phase 2 is approved … start Phase 3") |
-| 3 | Network navigation and alerts | 2 | IN PROGRESS 2026-12-15 | Phase 3 commits on `refactor/web-studio` after `683e733` | — |
+| 3 | Network navigation and alerts | 2 | IN REVIEW 2026-12-15 | Phase 3 commits on `refactor/web-studio` after `683e733` (`76f1d9c`..`f6ec437` + docs); draft PR #222 | Phase 3 report below; awaiting owner approval |
 | 4 | Requests and Library | 3 | NOT STARTED | — | — |
 | 5 | Response and Headers | 4 | NOT STARTED | — | — |
 | 6 | Extraction navigation | 5 | NOT STARTED | — | — |
@@ -27,7 +27,7 @@ A phase is complete only when its acceptance criteria (CLAUDE_CODE_PLAN.md §5.3
 
 ## Current work cursor
 
-- Current phase: **Phase 3 — Network flattening IN PROGRESS** (start SHA `683e733`). Phase 2 approved by the owner 2026-12-15; Phases 0 and 1 approved 2026-12-14.
+- Current phase: **Phase 3 — Network flattening IN REVIEW** (start SHA `683e733`; report below). Next: Phase 4, after owner approval. Phase 2 approved by the owner 2026-12-15; Phases 0 and 1 approved 2026-12-14.
 - Rebase (2026-12-14): `refactor/web-studio` rebased onto `main@d858656` (#223, D55). `git range-diff` shows the four Phase P/0 commits unchanged (`7a99cb5→094c3e2`, `860738a→d64cbcb`, `3f88206→3379816`, `614c52c→1c2feaa`); no conflicts; `git diff origin/main...refactor/web-studio -- Sources` empty. Verified after the rebase: real-tree Debug build BUILD SUCCEEDED (`lipo -archs` → `x86_64 arm64`); mirror `/tmp/ws-rebase` unit tests `-skip-testing:UIQATests` → `** TEST SUCCEEDED **`, 50 run / 50 passed / 0 failed (EvidenceTests 22, NetworkingTests 28). Pushed with `--force-with-lease` (`614c52c...1c2feaa`); CI on `1c2feaa`: [run 49446138940](https://github.com/JUPiTER-JVCK/iTERMiNAL/actions/runs/49446138940) — success.
 - Baseline: `refactor/web-studio` was created from `main` at `a796d604b68e9f358322f583abf0161100032518` (#221).
 - Audited revision: `4c5d3930f6f967fd8e60820105deab0145f4c12c`.
@@ -303,6 +303,81 @@ Capture ran before the reviewer fixes; those changed dialog dismissal timing, th
 **Known issues / rollback.** Rollback = revert the Phase 2 commits; no persisted format changed. Open: L5 (stale pending question after the pane is hidden), deep `.http` file without its variables, V02/V07/V13 UI legs (Phase 8 extends UIQATests).
 
 **Next phase.** Phase 3 — Network navigation and alerts, on owner approval of Phase 2. Owner decision needed: approve A33 (Proposed).
+
+## Phase 3 report — Network flattening (2026-12-15)
+
+- Status: IN REVIEW (§5.3 row 3 criteria met or recorded as partial below; awaiting owner approval)
+- Branch `refactor/web-studio`; start SHA `683e733`; commits `76f1d9c` (Phase 2 approval), `682593f` (contract, shell, stubs), `07fad3a`/`6d3b6e6`/`45e5e03` (workers 3A/3B/3C, merged in `44887cc`, `68065e2`), `8716307` (old pickers retired, Network Alerts, handoff), `ec7f374` (tests), `f6ec437` (reviewer fixes), then this docs commit. Draft PR #222.
+- Environment: macOS 26.7.3, Xcode 26.5, XcodeGen 2.49.0, Intel `x86_64`.
+- Prerequisites: Phase 2 approved by the owner 2026-12-15 ("Phase 2 is approved … start Phase 3"). Plan shown in plan mode and approved before code changed. Breakpoint chosen by the owner ("keep 520", A35). UI captures: owner warned each time and answered "Run captures now", "Run captures again", "Rerun that test".
+- Parallel workers: three `isolation: worktree` subagents (Sonnet), one per folder, each replacing only its own stub files. Their worktrees were created from `main@d858656`, not from the branch; each reset its own clean branch to `682593f` before editing. Verified: each worker commit's parent is `682593f` and its diff touches only its own files.
+
+**Implementation summary.** Network is one grouped navigator of 12 pages — Diagnostics (Host Lookup, IP Calculator, Port Reference), Local Network (Interfaces, Routing Table, Neighbors [ARP (IPv4) / NDP (IPv6)], Sockets, Activity Log), Infrastructure (Assets, SSH, Tunnels, Proxmox) — shown as a sidebar list, or as a "Group › Page" menu below 520 pt. `NetworkShellView` owns `model.start()` (D39), the snapshot-refresh announcement and the "Network Alerts…" link. The Endpoint toggle and its embedded `ConnectionTabView` are gone: **View Last HTTP Connection** routes to Requests › Response › Connection. The nested Infrastructure picker and its Health page are gone: **Network Alerts** is one switch in Settings › Connections on the same key. `NetworkInspectorModel` and all shared owners are unchanged.
+
+**Files changed**
+
+| Path | Change | Purpose |
+|---|---|---|
+| `Panels/WebStudio/WebStudioNavigation.swift` | M | `NetworkDestination` (+`Group`), `NeighborTable`, `.network(NetworkDestination? = nil)` |
+| `Panels/WebStudio/Network/NetworkShellView.swift`, `NetworkNavigator.swift` | A | Shell (start, announcer, alerts link, one place for the page), list and menu navigator, breakpoint |
+| `Panels/WebStudio/Network/Diagnostics/*` (3), `LocalNetwork/*` (2), `Infrastructure/*` (5) | A | Pages extracted from the old views |
+| `Panels/NetworkInspectorView.swift` | M | View removed; model kept |
+| `Panels/NetworkInfrastructureView.swift` | D | Pages moved; Health → Settings |
+| `Panels/HTTPClientPane.swift` | M | `networkDestination`, `neighborTable`, `showLastConnection`, `canShowLastConnection`, `openInIPCalculator`; pane shows `NetworkShellView` |
+| `Remote/LocalNetworkSnapshot.swift` | M | `title`, `init?(_:neighbors:)`; raw values unchanged |
+| `Panels/ConnectionViews.swift`, `HTTPResponseView.swift`, `IPLookupView.swift` | M | Open in IP Calculator from Response › Connection; button relabelled |
+| `Settings/SettingsDetailViewsConnections{,Extras}.swift`, `SettingsSection.swift` | M | `NetworkAlertsSection`; subtitle names network alerts |
+| `Chrome/CommandPalette.swift` | M | Aliases "Endpoint", "IP / CIDR" |
+| `/scripts/input-logic-check/main.swift` | M | 5 Network checks |
+| `/Tests/Networking/WebStudioNavigationTests.swift`, `NetworkingTests.swift`, `WebStudioNamingTests.swift` | M | 6 new tests; infra test now hosts the new pages; alias list |
+| `/ui-qa/Snapshots.swift` | M | Interfaces set directly (D50); `network-tunnels`, `network-neighbors` |
+| tracking docs (4) | M | Evidence; A34–A36 |
+
+`build.yml` unchanged (no new Foundation-only file). Generated, not committed: `Resources/Info.plist`, `iTERMiNAL.xcodeproj`; worker worktrees under `.claude/worktrees/` (untracked).
+
+**Architecture and ownership.** Page selection is pane-owned (`HTTPClientModel`), never saved; leaving Network and coming back keeps the page. The page keeps one position in the view tree at any width, so a resize across 520 pt keeps a search, a running SSH test and scroll positions (reviewer M3). One `NetworkWatch` subscription per pane (guard unchanged). No `onAppear`/`task` in any page; only buttons read, look up, test, refresh or start/stop.
+
+**Dependency impact.** D38 applied, D39 preserved, D50 changed (DEPENDENCIES "Phase 3 updates").
+
+**Backward compatibility.** No §2 key, raw value or format changed (guard in VALIDATION). `networkHealthNotifications` read and written through `NetworkHealth` as before. Display changes: "Clear History" → "Clear Activity Log"; "HTTP pane" → "Web Studio pane"; Port Reference says it is not a scan.
+
+**Security/privacy.** No new network access. Navigation, appearance and resize start nothing (tests at model level and hosted views at 360/640). Open in IP Calculator only fills an input. The SSH test, tunnels and Proxmox refresh act only from their existing buttons.
+
+**Verification** (exact commands in VALIDATION §4):
+
+| Check | Where | Result |
+|---|---|---|
+| Debug build, `ONLY_ACTIVE_ARCH=NO` | Real tree | BUILD SUCCEEDED at `682593f`, `ec7f374`, `f6ec437`; `lipo -archs` → `x86_64 arm64` |
+| `input-logic-check` (CI run block, unchanged) | Real tree | **41819/41819** (+5) |
+| Unit tests, `-skip-testing:UIQATests` | Mirror `/tmp/ws-p3b` | 72/72 before fixes; **73 run / 73 passed / 0 failed** after (EvidenceTests 22, NetworkingTests bundle 51 incl. WebStudioNavigationTests 16) |
+| UIQATests via `ui-qa/capture.sh` | Mirror `/tmp/ws-p3-ui2` | 8/9 at `f6ec437`; the failure (`testKeyboardAndShortPane`, Command Center) passed alone on rerun, 1/1 |
+| `check_frames.py` | Capture folder | 214 captures, 3660 controls, **0 problems** |
+| CI arm64 | Draft PR #222 | Pending this push |
+
+**Reviewer.** `web-studio-reviewer` on `683e733..ec7f374`: 1 high, 3 medium (+2 risks), 8 low. Fixed in `f6ec437`: H1 (UI-QA pressed a list row), M1 (refresh announcement never fired: the pane does not forward the inspector model's changes → `RefreshAnnouncer` observes it), M2 (View Last HTTP Connection could land on an error or Sending view), M3 (page rebuilt when crossing 520 pt), M4 (test posted a fake path status app-wide), L2 (Activity Log rules test), L4 (row label read the group twice), L6 (stale comment); M5 partly (subtitle; anchor → A36). Recorded, not fixed: L1 (hosted-view test has no window, so `onAppear` is not exercised), L3 (breakpoint not in `PanelFit`), L5 (IP Calculator container label — check_frames reports no unnamed control), L7 (model file name).
+
+**Acceptance criteria (§5.3 row 3)**
+
+| Criterion | Result |
+|---|---|
+| 12 destinations reachable from one grouped navigator | PASS (logic check, `testNetworkPagesRouteWithoutSideEffects`, captures) |
+| No nested pickers; Endpoint toggle removed | PASS (only ARP/NDP inside Neighbors, a representation) |
+| "View Last HTTP Connection" → Response › Connection | PASS at model level (no-op without a response); with a real response NOT RUN |
+| One `NetworkWatch` subscription, `start()` on the shell | PASS (`testNetworkObservationSubscribesOnce`) |
+| Network Alerts single control in Settings | PASS (`NetworkAlertsSection`, key round-trip); opens Connections top (A36) |
+| V20 | N/A this phase (connection handoff only); rest Phase 5 |
+| V22 | PASS (handoff fills input, no lookup; last connection absent) — present-case UI not run |
+| V23 | Unchanged code; NOT RUN (Phase 9) |
+| V24 | PASS (titles, explicit Refresh only, no read on navigation) — permission-denied/stale shown by existing model tests |
+| V25 | PASS (cap, gaps, pause, clear, single subscription) |
+| V26 | PARTIAL (hosting pages leaves tunnels unchanged; live shared tunnel across pop-out not run) |
+| V27 | PARTIAL (no refresh on appear; fake inventory UI states not run) |
+| V28 | PASS for key and single control; sleep/wake via existing model test |
+| Global: build, logic check, mirror XCTest, 0 frame defects, no raw-ID diff, reviewer no unresolved high | PASS |
+
+**Known issues / rollback.** Rollback = revert `682593f..f6ec437` as a unit; no persisted format changed and shared services were not touched. Open: A36 anchor, L1, L3, L7; V26/V27 UI legs.
+
+**Next phase.** Phase 4 — Requests and Library, on owner approval of Phase 3. Owner decisions needed: A34, A36 (Proposed).
 
 ## Phase completion report template (copy per phase)
 
