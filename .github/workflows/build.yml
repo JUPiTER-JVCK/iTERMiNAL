@@ -359,6 +359,7 @@ jobs:
             Sources/iTERMiNAL/ByteTools/IPTools.swift \
             Sources/iTERMiNAL/ByteTools/ByteToolRegistry.swift \
             Sources/iTERMiNAL/Panels/WebStudio/WebStudioNavigation.swift \
+            Sources/iTERMiNAL/Panels/WebStudio/Response/ResponseHeaderFilter.swift \
             Sources/iTERMiNAL/Panels/WebStudio/Requests/HTTPLibraryPrefs.swift \
             scripts/input-logic-check/CommandExampleAudit.swift \
             scripts/input-logic-check/main.swift

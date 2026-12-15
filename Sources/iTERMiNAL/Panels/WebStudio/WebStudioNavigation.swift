@@ -13,10 +13,17 @@ enum HTTPPaneMode: String, CaseIterable {
     case request, explore, lookup
 }
 
-/// What the response area is showing: the body as it came, or the response read
-/// into lists and tables.
+/// What the response area is showing: the body as it came, its headers, or the
+/// response read into lists and tables.
+///
+/// Declared in the order the picker shows them. Only the raw values of the
+/// first three (`body`, `extract`, `connection`) date from before Phase 5; none
+/// is saved (D62), but keep them as they are.
 enum HTTPResponseTab: String, CaseIterable {
-    case body, extract
+    case body
+    /// Every header line as it came: in order, repeats kept (spec 5.2).
+    case headers
+    case extract
     /// How it came: protocol, TLS, timing, certificates, security headers.
     case connection
 }

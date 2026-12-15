@@ -34,6 +34,8 @@ struct HTTPRequestStack: View {
         switch model.responseTab {
         case .extract: return 270
         case .body: return 220
+        // The search field, the count and three header lines.
+        case .headers: return 200
         case .connection: return 200
         }
     }

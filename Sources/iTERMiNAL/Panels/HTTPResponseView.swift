@@ -144,6 +144,9 @@ struct HTTPResponseView: View {
             switch model.responseTab {
             case .body:
                 bodyTab(response, formatted: formatted, theme: theme)
+            case .headers:
+                FadedDivider()
+                ResponseHeadersView(headers: response.headers, theme: theme)
             case .extract:
                 FadedDivider()
                 PageExtractView(extraction: model.extraction, response: response)
@@ -236,10 +239,11 @@ struct HTTPResponseView: View {
     private var tabChoice: some View {
         PanelChoice(title: "Show",
                     options: [PanelChoiceOption(value: HTTPResponseTab.body, label: "Body"),
+                              PanelChoiceOption(value: HTTPResponseTab.headers, label: "Headers"),
                               PanelChoiceOption(value: HTTPResponseTab.extract, label: "Extract"),
                               PanelChoiceOption(value: HTTPResponseTab.connection, label: "Connection")],
                     selection: $model.responseTab)
-        .help("Body: the response as it came · Extract: links, images, media, files, tables, text, and a query box · Connection: protocol, TLS, timing, certificates and security headers")
+        .help("Body: the response as it came · Headers: every header line, in order, with search and copy · Extract: links, images, media, files, tables, text, and a query box · Connection: protocol, TLS, timing, certificates and security headers")
     }
 
     private var tabRow: some View {

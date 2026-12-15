@@ -24401,8 +24401,13 @@ func checkWebStudioNavigation() {
           "a Network page is shown in Network; the mode alone keeps the last page")
     check(NeighborTable.allCases.map(\.title) == ["ARP (IPv4)", "NDP (IPv6)"], "Neighbors has its two tables")
     check(HTTPPaneMode.allCases.map(\.rawValue) == ["request", "explore", "lookup"]
-              && HTTPResponseTab.allCases.map(\.rawValue) == ["body", "extract", "connection"],
-          "stored mode and tab values are unchanged")
+              && HTTPResponseTab.allCases.map(\.rawValue) == ["body", "headers", "extract", "connection"],
+          "stored mode and tab values are unchanged; Headers is added after Body")
+    check(HTTPResponseTab(rawValue: "body") == .body && HTTPResponseTab(rawValue: "extract") == .extract
+              && HTTPResponseTab(rawValue: "connection") == .connection
+              && WebStudioDestination.response(.headers).responseTab == .headers
+              && WebStudioDestination.response(.headers).mode == .request,
+          "the old response tabs keep their values; Headers is a response destination in Requests")
 
     let sending = BuilderReplacementSource.allCases.filter(\.sendsAfterReplacing)
     check(sending == [.browserVisit, .extractionFetch], "only the two Fetch routes send after replacing")
