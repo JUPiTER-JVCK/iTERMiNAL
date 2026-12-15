@@ -1,0 +1,426 @@
+import Foundation
+import XCTest
+@testable import iTERMiNAL
+
+/// Phase 2: every route that fills the request builder goes through the pane's one
+/// replacement gate (D33, D41, A19). For each route: where it lands, which pane it
+/// lands in, and how many requests reach the loopback fixture — none for a load,
+/// exactly one for a confirmed Fetch, none for a no.
+///
+/// History and draft stores point at a temporary folder for each test. All data is
+/// synthetic and every address is 127.0.0.1.
+final class WebStudioNavigationTests: XCTestCase {
+    private var scratch: URL!
+    private var savedHistoryRoot: URL!
+    private var savedDraftRoot: URL!
+
+    override func setUpWithError() throws {
+        scratch = FileManager.default.temporaryDirectory.appendingPathComponent("webstudio-nav-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: false)
+        savedHistoryRoot = HTTPHistoryStore.rootDirectory
+        savedDraftRoot = HTTPDraftStore.rootDirectory
+        HTTPHistoryStore.rootDirectory = scratch.appendingPathComponent("HTTPHistory", isDirectory: true)
+        HTTPDraftStore.rootDirectory = scratch.appendingPathComponent("HTTPDrafts", isDirectory: true)
+    }
+
+    override func tearDownWithError() throws {
+        HTTPHistoryStore.rootDirectory = savedHistoryRoot
+        HTTPDraftStore.rootDirectory = savedDraftRoot
+        try FileManager.default.removeItem(at: scratch)
+    }
+
+    // MARK: Helpers
+
+    private static let secret = "Bearer synthetic-secret"
+
+    /// A builder holding unsent work that must never leak into the next request.
+    @MainActor
+    private func makeDirty(_ model: HTTPClientModel, port: UInt16) {
+        model.method = .post
+        model.urlText = "http://127.0.0.1:\(port)/dirty"
+        model.headerFields = [HTTPHeaderField(name: "Authorization", value: Self.secret)]
+        model.bodyText = "stale-body"
+        XCTAssertTrue(model.holdsUnsentWork)
+    }
+
+    @MainActor
+    private func waitUntil(_ description: String, timeout: TimeInterval = 8, _ condition: () -> Bool) async throws {
+        let deadline = Date().addingTimeInterval(timeout)
+        while !condition() && Date() < deadline { try await Task.sleep(nanoseconds: 30_000_000) }
+        if !condition() { XCTFail("Timed out waiting for \(description)") }
+    }
+
+    /// One way into the builder for each route, with what it should leave there.
+    private struct Route {
+        let source: BuilderReplacementSource
+        let url: String
+        /// The only headers the route's own request has.
+        let headers: [String]
+        let body: String
+        let trigger: (HTTPClientModel) -> Void
+    }
+
+    private func routes(port: UInt16, file: URL) throws -> [Route] {
+        let base = "http://127.0.0.1:\(port)"
+        let entry = HTTPHistoryEntry(
+            id: UUID(), sentAt: Date(), method: "GET", url: "\(base)/history",
+            headers: [HTTPHeaderField(name: "X-From", value: "history")], body: nil,
+            statusCode: 200, errorDescription: nil, pinned: false)
+        let saved = try XCTUnwrap(HTTPFile(text: "### Saved\nGET \(base)/saved\nX-From: collection\n").requests.first)
+        let fromFile = try XCTUnwrap(HTTPCollections.firstRequest(in: file))
+        let visit = BrowserVisit(id: UUID(), visitedAt: Date(), url: "\(base)/visit",
+                                 title: "Visit", statusCode: 200, userAgent: "synthetic-agent")
+        let network = NetworkEntry(source: .fetch, method: "PUT", url: "\(base)/entry",
+                                   requestHeaders: [HTTPHeaderField(name: "X-From", value: "network")],
+                                   requestBody: "entry-body")
+        let curl = "curl -H 'X-From: curl' \(base)/curl"
+        return [
+            Route(source: .history, url: "\(base)/history", headers: ["X-From"], body: "") { $0.askToLoad(entry) },
+            Route(source: .collection, url: "\(base)/saved", headers: ["X-From"], body: "") {
+                $0.askToOpen(saved, index: 0, file: file, collection: UUID())
+            },
+            Route(source: .httpFile, url: fromFile.url, headers: ["X-From"], body: "") {
+                $0.askToOpenFile(file, first: fromFile)
+            },
+            Route(source: .browserVisit, url: "\(base)/visit", headers: ["User-Agent"], body: "") {
+                $0.askToFetch(visit, settings: .shared, sendCookies: false)
+            },
+            Route(source: .networkEntry, url: "\(base)/entry", headers: ["X-From"], body: "entry-body") {
+                $0.askToLoadNetworkEntry(network)
+            },
+            Route(source: .curlPaste, url: "\(base)/curl", headers: ["X-From"], body: "") { model in
+                let old = model.urlText
+                model.urlText = curl
+                model.noteAddressEdit(from: old, to: curl)
+            },
+            Route(source: .curlImport, url: "\(base)/curl", headers: ["X-From"], body: "") { $0.loadCurl(curl) },
+            Route(source: .consoleLoad, url: "\(base)/console", headers: [], body: "") {
+                _ = $0.explorer.loadIntoBuilder?("\(base)/console")
+            },
+            Route(source: .extractionLoad, url: "\(base)/link", headers: [], body: "") {
+                $0.extraction.request("\(base)/link", send: false)
+            },
+            Route(source: .extractionFetch, url: "\(base)/fetch", headers: [], body: "") {
+                $0.extraction.request("\(base)/fetch", send: true)
+            },
+            Route(source: .containerURL, url: "\(base)/container", headers: [], body: "") {
+                $0.askToLoadURL("\(base)/container")
+            },
+        ]
+    }
+
+    /// A `.http` file in its own folder, and a cleanup that takes its collection
+    /// off the list and puts the library's two settings back.
+    private func httpFile(_ text: String, port: UInt16) throws -> (URL, () -> Void) {
+        let folder = scratch.appendingPathComponent("collection-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        let file = folder.appendingPathComponent("routes.http")
+        try text.write(to: file, atomically: true, encoding: .utf8)
+        let defaults = UserDefaults.standard
+        let kept = (defaults.object(forKey: "httpSidebarContent"), defaults.object(forKey: "httpHistoryPlacement"))
+        return (file, {
+            if let id = HTTPCollections.shared.collection(containing: file)?.id { HTTPCollections.shared.remove(id) }
+            for (key, value) in [("httpSidebarContent", kept.0), ("httpHistoryPlacement", kept.1)] {
+                if let value { defaults.set(value, forKey: key) } else { defaults.removeObject(forKey: key) }
+            }
+        })
+    }
+
+    // MARK: Routes
+
+    /// Owner decisions 1 and 2 (D41, D42): with unsent work every route asks and
+    /// changes nothing; a yes replaces the whole builder — no stale Authorization
+    /// header or body survives — and leaves it reading as not unsent. Loads send
+    /// nothing; each Fetch sends once, even after a second yes.
+    @MainActor
+    func testEveryRouteAsksThenReplacesFromACleanBuilder() async throws {
+        let server = try HTTPFixture()
+        defer { server.stop() }
+        let port = try await server.port()
+        let (file, cleanup) = try httpFile("### File\nGET http://127.0.0.1:\(port)/file\nX-From: file\n", port: port)
+        defer { cleanup() }
+        let all = try routes(port: port, file: file)
+        XCTAssertEqual(Set(all.map(\.source)), Set(BuilderReplacementSource.allCases), "every source is covered")
+
+        var expectedSent: [String] = []
+        for route in all {
+            let name = route.source.rawValue
+            let model = HTTPClientModel(id: UUID())
+            defer { model.clearHistory() }
+            makeDirty(model, port: port)
+
+            route.trigger(model)
+            let pending = try XCTUnwrap(model.pendingReplacement, "\(name): did not ask")
+            XCTAssertEqual(pending.confirm, route.source.confirmTitle, name)
+            XCTAssertEqual(model.urlText, "http://127.0.0.1:\(port)/dirty", "\(name): replaced without asking")
+            XCTAssertEqual(model.headerFields.map(\.value), [Self.secret], "\(name): changed headers without asking")
+            XCTAssertEqual(model.bodyText, "stale-body", name)
+            XCTAssertFalse(model.isBusy, "\(name): sent without asking")
+
+            pending.perform()
+            pending.perform()   // a second yes finds nothing
+            XCTAssertNil(model.pendingReplacement, name)
+            if route.source.sendsAfterReplacing {
+                expectedSent.append(URL(string: route.url)!.path)
+                try await waitUntil("\(name) sent") { !model.isBusy && model.lastResponse != nil }
+            }
+            XCTAssertEqual(model.urlText, route.url, name)
+            XCTAssertEqual(model.mode, .request, "\(name): lands in Requests")
+            let names = model.headerFields.map(\.name).filter { !$0.isEmpty }
+            XCTAssertEqual(names, route.headers, "\(name): only the route's own headers")
+            XCTAssertFalse(model.headerFields.contains { $0.value == Self.secret }, "\(name): Authorization carried over")
+            XCTAssertEqual(model.bodyText, route.body, "\(name): a stale body carried over")
+            XCTAssertFalse(model.holdsUnsentWork, "\(name): a fresh load reads as unsent work")
+            XCTAssertEqual(server.requests, expectedSent, "\(name): requests sent")
+        }
+        XCTAssertEqual(server.requests, ["/visit", "/fetch"], "exactly one request per confirmed Fetch")
+    }
+
+    /// A clean builder is replaced at once, without a question (A19, as #221).
+    @MainActor
+    func testACleanBuilderIsReplacedWithoutAsking() async throws {
+        let server = try HTTPFixture()
+        defer { server.stop() }
+        let port = try await server.port()
+        let (file, cleanup) = try httpFile("### File\nGET http://127.0.0.1:\(port)/file\n", port: port)
+        defer { cleanup() }
+        for route in try routes(port: port, file: file) where !route.source.sendsAfterReplacing {
+            let model = HTTPClientModel(id: UUID())
+            defer { model.clearHistory() }
+            XCTAssertFalse(model.holdsUnsentWork)
+            route.trigger(model)
+            XCTAssertNil(model.pendingReplacement, "\(route.source): asked about an empty builder")
+            XCTAssertEqual(model.urlText, route.url, "\(route.source)")
+        }
+        XCTAssertEqual(server.requests, [], "a load sends nothing")
+    }
+
+    /// A no changes nothing and sends nothing — including the Fetch routes, and a
+    /// pasted cURL command, whose address goes back to what it was before the paste.
+    @MainActor
+    func testANoChangesNothingAndSendsNothing() async throws {
+        let server = try HTTPFixture()
+        defer { server.stop() }
+        let port = try await server.port()
+        let (file, cleanup) = try httpFile("### File\nGET http://127.0.0.1:\(port)/file\n", port: port)
+        defer { cleanup() }
+        for route in try routes(port: port, file: file) {
+            let model = HTTPClientModel(id: UUID())
+            defer { model.clearHistory() }
+            makeDirty(model, port: port)
+            route.trigger(model)
+            let pending = try XCTUnwrap(model.pendingReplacement, "\(route.source)")
+            model.pendingReplacement = nil
+            pending.perform()   // a yes to a question that was answered no
+            XCTAssertEqual(model.urlText, "http://127.0.0.1:\(port)/dirty", "\(route.source)")
+            XCTAssertEqual(model.headerFields.map(\.value), [Self.secret], "\(route.source)")
+            XCTAssertEqual(model.bodyText, "stale-body", "\(route.source)")
+            XCTAssertTrue(model.holdsUnsentWork, "\(route.source)")
+        }
+        try await Task.sleep(nanoseconds: 200_000_000)
+        XCTAssertEqual(server.requests, [], "a no sends nothing")
+    }
+
+    /// A newer route replaces an older question: the older yes then does nothing.
+    @MainActor
+    func testANewerQuestionReplacesAnOlderOne() throws {
+        let model = HTTPClientModel(id: UUID())
+        defer { model.clearHistory() }
+        makeDirty(model, port: 9)
+        model.askToLoadURL("http://127.0.0.1:9/first")
+        let first = try XCTUnwrap(model.pendingReplacement)
+        model.loadCurl("curl http://127.0.0.1:9/second")
+        first.perform()
+        XCTAssertEqual(model.urlText, "http://127.0.0.1:9/dirty", "an older yes applies nothing")
+        try XCTUnwrap(model.pendingReplacement).perform()
+        XCTAssertEqual(model.urlText, "http://127.0.0.1:9/second")
+    }
+
+    // MARK: Panes
+
+    /// A route lands only in the pane it was given, from any starting mode, and
+    /// moving between modes never rebuilds the pane's own models. (A popped-out or
+    /// split pane holds this same object, so this is the identity it keeps.)
+    @MainActor
+    func testRoutesStayInTheirPaneAndKeepItsModels() throws {
+        let a = HTTPClientModel(id: UUID())
+        let b = HTTPClientModel(id: UUID())
+        defer { a.clearHistory(); b.clearHistory() }
+        XCTAssertNotEqual(a.id, b.id)
+        let models = [ObjectIdentifier(a.explorer), ObjectIdentifier(a.extraction),
+                      ObjectIdentifier(a.networkInspector), ObjectIdentifier(a.lookup), ObjectIdentifier(a.library)]
+
+        for start in HTTPPaneMode.allCases {
+            a.show(WebStudioDestination(mode: start))
+            XCTAssertEqual(a.mode, start)
+            a.askToLoadURL("http://127.0.0.1:9/\(start.rawValue)")
+            XCTAssertEqual(a.mode, .request, "from \(start): lands in Requests")
+            XCTAssertEqual(a.urlText, "http://127.0.0.1:9/\(start.rawValue)")
+            XCTAssertEqual(a.explorer.loadIntoBuilder?("http://127.0.0.1:9/console-\(start.rawValue)"), true,
+                           "a clean builder is loaded at once")
+            XCTAssertEqual(a.urlText, "http://127.0.0.1:9/console-\(start.rawValue)")
+        }
+        XCTAssertEqual(b.urlText, "", "the other pane is untouched")
+        XCTAssertNil(b.pendingReplacement)
+        XCTAssertEqual([ObjectIdentifier(a.explorer), ObjectIdentifier(a.extraction),
+                        ObjectIdentifier(a.networkInspector), ObjectIdentifier(a.lookup), ObjectIdentifier(a.library)],
+                       models, "switching never rebuilds the pane's models")
+
+        a.show(.response(.connection))
+        XCTAssertEqual(a.mode, .request)
+        XCTAssertEqual(a.responseTab, .connection)
+        a.show(.requests)
+        XCTAssertEqual(a.responseTab, .connection, "Requests leaves the response tab as it is")
+        a.show(.network)
+        XCTAssertEqual(a.mode, .lookup)
+        a.show(.siteExplorer)
+        XCTAssertEqual(a.mode, .explore)
+        XCTAssertNil(a.lastResponse, "showing a place sends nothing")
+    }
+
+    /// D43: a Browser network entry goes to the shared side panel, never a split pane.
+    /// (Uses the mirror app's one shared panel; its builder and note are put back,
+    /// and the draft its change schedules is let land in this test's folder.)
+    @MainActor
+    func testBrowserNetworkEntryGoesToTheSharedPanel() async throws {
+        let panel = WorkspaceStore.shared.panelHTTPClient
+        let split = HTTPClientModel(id: UUID())
+        defer { split.clearHistory() }
+        try XCTSkipIf(panel.openedIsEdited || panel.pendingReplacement != nil,
+                      "the mirror's shared panel is in the middle of something")
+        let before = (panel.method, panel.urlText, panel.headerFields, panel.bodyText, panel.mode,
+                      panel.responseTab, panel.builderNote)
+        panel.urlText = ""
+        panel.headerFields = [HTTPHeaderField(name: "", value: "")]
+        panel.bodyText = ""
+        try XCTSkipIf(panel.holdsUnsentWork, "the mirror's shared panel has a request open")
+
+        NetworkEntryActions.sendToHTTPClient(
+            NetworkEntry(source: .fetch, method: "GET", url: "http://127.0.0.1:9/shared"))
+        XCTAssertEqual(panel.id, HTTPClientModel.sidePanelHistoryID)
+        XCTAssertEqual(panel.urlText, "http://127.0.0.1:9/shared")
+        XCTAssertEqual(split.urlText, "", "a split pane is never the target")
+
+        (panel.method, panel.urlText, panel.headerFields, panel.bodyText, panel.mode,
+         panel.responseTab, panel.builderNote) = before
+        try await Task.sleep(nanoseconds: 1_400_000_000)   // the draft's one-second debounce
+    }
+
+    // MARK: The dialog
+
+    /// M1: SwiftUI may reset the dialog's binding before or after it runs the
+    /// chosen button. Either way a yes replaces once, and a dismissal on its own is a no.
+    @MainActor
+    func testTheDialogsYesHoldsInEitherOrder() async throws {
+        let model = HTTPClientModel(id: UUID())
+        defer { model.clearHistory() }
+
+        makeDirty(model, port: 9)
+        model.askToLoadURL("http://127.0.0.1:9/binding-first")
+        var pending = try XCTUnwrap(model.pendingReplacement)
+        model.dismissReplacement(pending.id)
+        pending.perform()
+        try await Task.sleep(nanoseconds: 50_000_000)
+        XCTAssertEqual(model.urlText, "http://127.0.0.1:9/binding-first", "binding reset first, then the yes")
+
+        makeDirty(model, port: 9)
+        model.askToLoadURL("http://127.0.0.1:9/action-first")
+        pending = try XCTUnwrap(model.pendingReplacement)
+        pending.perform()
+        model.dismissReplacement(pending.id)
+        try await Task.sleep(nanoseconds: 50_000_000)
+        XCTAssertEqual(model.urlText, "http://127.0.0.1:9/action-first", "the yes, then the binding reset")
+
+        makeDirty(model, port: 9)
+        model.askToLoadURL("http://127.0.0.1:9/dismissed")
+        pending = try XCTUnwrap(model.pendingReplacement)
+        model.dismissReplacement(pending.id)
+        try await Task.sleep(nanoseconds: 50_000_000)
+        XCTAssertNil(model.pendingReplacement, "a dismissal alone is a no")
+        XCTAssertEqual(model.urlText, "http://127.0.0.1:9/dirty")
+
+        model.askToLoadURL("http://127.0.0.1:9/older")
+        let older = try XCTUnwrap(model.pendingReplacement)
+        model.loadCurl("curl http://127.0.0.1:9/newer")
+        model.dismissReplacement(older.id)
+        try await Task.sleep(nanoseconds: 50_000_000)
+        XCTAssertNotNil(model.pendingReplacement, "dismissing an older question leaves the newer one")
+    }
+
+    /// L1: the console tells the truth about whether it loaded or is waiting.
+    @MainActor
+    func testConsoleSaysWhetherItLoadedOrAsked() throws {
+        let model = HTTPClientModel(id: UUID())
+        defer { model.clearHistory() }
+        XCTAssertEqual(model.explorer.loadIntoBuilder?("http://127.0.0.1:9/a"), true)
+        makeDirty(model, port: 9)
+        XCTAssertEqual(model.explorer.loadIntoBuilder?("http://127.0.0.1:9/b"), false)
+        XCTAssertNotNil(model.pendingReplacement)
+    }
+
+    // MARK: Opening a .http file (D45)
+
+    /// Nothing is written — no collection, no library setting, no reveal — until
+    /// the question is answered yes; a no leaves no trace.
+    @MainActor
+    func testOpeningAFileWritesNothingUntilYes() throws {
+        let (file, cleanup) = try httpFile("### File\nGET http://127.0.0.1:9/file\n", port: 9)
+        defer { cleanup() }
+        let defaults = UserDefaults.standard
+        defaults.set("history", forKey: "httpSidebarContent")
+        defaults.set("auto", forKey: "httpHistoryPlacement")
+        let model = HTTPClientModel(id: UUID())
+        defer { model.clearHistory() }
+        makeDirty(model, port: 9)
+
+        func untouched(_ step: String) {
+            HTTPCollections.shared.reload()
+            XCTAssertNil(HTTPCollections.shared.collection(containing: file), "\(step): collection added")
+            XCTAssertEqual(defaults.string(forKey: "httpSidebarContent"), "history", step)
+            XCTAssertEqual(defaults.string(forKey: "httpHistoryPlacement"), "auto", step)
+            XCTAssertFalse(model.libraryRevealPending, step)
+            XCTAssertNil(model.collectionID, step)
+        }
+
+        model.askToOpenFile(file, first: HTTPCollections.firstRequest(in: file))
+        XCTAssertNotNil(model.pendingReplacement)
+        untouched("while asking")
+        model.pendingReplacement = nil
+        untouched("after no")
+
+        // As Files hands it over: standardized, which can differ from the library's URL.
+        let fromFiles = URL(fileURLWithPath: file.path).standardizedFileURL
+        model.askToOpenFile(fromFiles, first: HTTPCollections.firstRequest(in: fromFiles))
+        try XCTUnwrap(model.pendingReplacement).perform()
+        let collection = try XCTUnwrap(HTTPCollections.shared.collection(containing: file), "a yes adds it")
+        XCTAssertEqual(model.collectionID, collection.id)
+        XCTAssertEqual(model.urlText, "http://127.0.0.1:9/file")
+        XCTAssertEqual(model.opened?.file, collection.files.first?.url,
+                       "the file is opened as the library lists it, so its variables are found")
+        XCTAssertEqual(defaults.string(forKey: "httpSidebarContent"), "collections")
+        XCTAssertEqual(defaults.string(forKey: "httpHistoryPlacement"), "shown")
+        XCTAssertTrue(model.libraryRevealPending, "the library is brought into view once")
+        XCTAssertEqual(model.mode, .request)
+    }
+
+    /// A file with no request in it replaces nothing, so nothing is asked: the pane
+    /// shows Requests, the library and a note, and the builder is left as it was.
+    @MainActor
+    func testAFileWithNoRequestIsShownHonestly() throws {
+        let (file, cleanup) = try httpFile("# only a comment\n", port: 9)
+        defer { cleanup() }
+        let model = HTTPClientModel(id: UUID())
+        defer { model.clearHistory() }
+        makeDirty(model, port: 9)
+        model.show(.siteExplorer)
+
+        XCTAssertNil(HTTPCollections.firstRequest(in: file))
+        model.askToOpenFile(file, first: nil)
+        XCTAssertNil(model.pendingReplacement, "nothing is replaced, so nothing is asked")
+        XCTAssertEqual(model.urlText, "http://127.0.0.1:9/dirty", "the builder is left as it was")
+        XCTAssertEqual(model.mode, .request)
+        XCTAssertTrue(model.libraryRevealPending)
+        XCTAssertNotNil(model.collectionID)
+        XCTAssertTrue(model.builderNote?.contains("routes.http") == true)
+    }
+}
