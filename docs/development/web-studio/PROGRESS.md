@@ -306,7 +306,7 @@ Capture ran before the reviewer fixes; those changed dialog dismissal timing, th
 
 ## Phase 3 report — Network flattening (2026-12-15)
 
-- Status: IN REVIEW (§5.3 row 3 criteria met or recorded as partial below; awaiting owner approval)
+- Status: APPROVED by the owner 2026-12-15 ("Phase 3 is approved (CI green on #222 / local gate passed)"; CI green on `7308160`, [run 49476788606](https://github.com/JUPiTER-JVCK/iTERMiNAL/actions/runs/49476788606)). A34 approved; A36 approved with the scroll case, implemented after approval in `8609531` (build passed; mirror unit tests passed, EvidenceTests 22/22 and NetworkingTests bundle 56/56 including the Phase 4 commits then on the branch; not pushed — see DECISIONS A36)
 - Branch `refactor/web-studio`; start SHA `683e733`; commits `76f1d9c` (Phase 2 approval), `682593f` (contract, shell, stubs), `07fad3a`/`6d3b6e6`/`45e5e03` (workers 3A/3B/3C, merged in `44887cc`, `68065e2`), `8716307` (old pickers retired, Network Alerts, handoff), `ec7f374` (tests), `f6ec437` (reviewer fixes), then this docs commit. Draft PR #222.
 - Environment: macOS 26.7.3, Xcode 26.5, XcodeGen 2.49.0, Intel `x86_64`.
 - Prerequisites: Phase 2 approved by the owner 2026-12-15 ("Phase 2 is approved … start Phase 3"). Plan shown in plan mode and approved before code changed. Breakpoint chosen by the owner ("keep 520", A35). UI captures: owner warned each time and answered "Run captures now", "Run captures again", "Rerun that test".
@@ -377,7 +377,7 @@ Capture ran before the reviewer fixes; those changed dialog dismissal timing, th
 
 **Known issues / rollback.** Rollback = revert `682593f..f6ec437` as a unit; no persisted format changed and shared services were not touched. Open: A36 anchor, L1, L3, L7; V26/V27 UI legs.
 
-**Next phase.** Phase 4 — Requests and Library, on owner approval of Phase 3. Owner decisions needed: A34, A36 (Proposed).
+**Next phase.** Phase 4 — Requests and Library, on owner approval of Phase 3. A34 and A36 approved 2026-12-15.
 
 ## Phase completion report template (copy per phase)
 
