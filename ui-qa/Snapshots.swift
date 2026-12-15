@@ -468,10 +468,19 @@ final class Snapshots: XCTestCase {
         model.mode = .lookup
         let view = HTTPClientPaneView(model: model)
         for width in [360, 420, 560] {
-            shoot(view, "inspector-thismac", width, 420, dark: dark, press: "This Mac", pressedAt: 560)
+            // Phase 3 (D50): "This Mac" is now the Local Network group; its first page
+            // is Interfaces, pressed in the list at 560 and kept by the pane after.
+            model.networkDestination = .hostLookup
+            shoot(view, "inspector-thismac", width, 420, dark: dark, press: "Interfaces", pressedAt: 560)
+            model.networkDestination = .hostLookup
             shoot(view, "inspector-endpoint", width, 350, dark: dark)
             shoot(view, "inspector-endpoint", width, 680, dark: dark)
+            model.networkDestination = .tunnels
+            shoot(view, "network-tunnels", width, 520, dark: dark)
+            model.networkDestination = .neighbors
+            shoot(view, "network-neighbors", width, 420, dark: dark)
         }
+        model.networkDestination = .hostLookup
         settings.uiFontDesign = .monospaced
         for width in [360, 420, 560] { shoot(view, "inspector-mono", width, 350, dark: dark) }
         settings.uiFontDesign = .system

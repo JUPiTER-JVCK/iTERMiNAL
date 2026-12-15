@@ -294,8 +294,11 @@ final class NetworkingTests: XCTestCase {
         XCTAssertTrue(PortCatalog.reference(matching: "PostgreSQL").contains { $0.port == 5432 })
         XCTAssertTrue(PortCatalog.reference(matching: "not-in-reference").isEmpty)
         let before = TunnelManager.shared.tunnels
-        let view = NSHostingView(rootView: NetworkInfrastructureView().environmentObject(AppSettings.shared))
-        view.layoutSubtreeIfNeeded()
+        for page in [AnyView(AssetsDetail()), AnyView(SSHDetail(selection: .constant(nil))),
+                     AnyView(TunnelsDetail()), AnyView(ProxmoxDetail(selection: .constant(nil))), AnyView(PortReferenceDetail())] {
+            let view = NSHostingView(rootView: page.environmentObject(AppSettings.shared))
+            view.layoutSubtreeIfNeeded()
+        }
         XCTAssertEqual(TunnelManager.shared.tunnels, before)
     }
 

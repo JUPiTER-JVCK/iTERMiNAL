@@ -1,4 +1,6 @@
+import AppKit
 import Foundation
+import SwiftUI
 import XCTest
 @testable import iTERMiNAL
 
@@ -422,5 +424,102 @@ final class WebStudioNavigationTests: XCTestCase {
         XCTAssertTrue(model.libraryRevealPending)
         XCTAssertNotNil(model.collectionID)
         XCTAssertTrue(model.builderNote?.contains("routes.http") == true)
+    }
+
+    // MARK: Phase 3 — Network
+
+    /// Every Network page is reached by one route, in its own pane, and showing a
+    /// page reads, looks up and sends nothing (V22, V24).
+    @MainActor
+    func testNetworkPagesRouteWithoutSideEffects() {
+        let a = HTTPClientModel(id: UUID())
+        let b = HTTPClientModel(id: UUID())
+        defer { a.clearHistory(); b.clearHistory() }
+        XCTAssertEqual(a.networkDestination, .hostLookup, "Network opens on Host Lookup")
+        for page in NetworkDestination.allCases {
+            a.show(.network(page))
+            XCTAssertEqual(a.mode, .lookup)
+            XCTAssertEqual(a.networkDestination, page)
+        }
+        a.show(.network(.tunnels))
+        a.show(.requests)
+        a.show(.network())
+        XCTAssertEqual(a.networkDestination, .tunnels, "coming back keeps the last page")
+        XCTAssertEqual(WebStudioDestination(mode: .lookup), .network(), "the stored mode reads as Network")
+        XCTAssertEqual(b.networkDestination, .hostLookup, "the other pane is untouched")
+        XCTAssertTrue(a.networkInspector.snapshots.isEmpty && a.networkInspector.refreshing.isEmpty,
+                      "no snapshot is read by navigating")
+        XCTAssertFalse(a.lookup.isWorking)
+        XCTAssertTrue(a.lookup.entries.isEmpty, "no lookup is made by navigating")
+        XCTAssertNil(a.lastResponse, "nothing is sent")
+    }
+
+    /// View Last HTTP Connection goes to Response → Connection, and only when there
+    /// is a response; Open in IP Calculator fills the input and looks nothing up.
+    @MainActor
+    func testLastConnectionAndIPCalculatorHandoff() {
+        let a = HTTPClientModel(id: UUID())
+        defer { a.clearHistory() }
+        a.show(.network(.hostLookup))
+        a.showLastConnection()
+        XCTAssertEqual(a.mode, .lookup, "without a response it stays on Host Lookup")
+        XCTAssertEqual(a.responseTab, .body)
+
+        a.openInIPCalculator("192.0.2.10")
+        XCTAssertEqual(a.mode, .lookup)
+        XCTAssertEqual(a.networkDestination, .ipCalculator)
+        XCTAssertEqual(a.networkInspector.address.value(.ipAddress, "input"), "192.0.2.10")
+        XCTAssertTrue(a.lookup.entries.isEmpty && !a.lookup.isWorking, "nothing is looked up")
+        XCTAssertNil(a.lastResponse)
+    }
+
+    /// The Network section may appear many times; it listens to macOS once (D39, V25).
+    @MainActor
+    func testNetworkObservationSubscribesOnce() {
+        let model = NetworkInspectorModel()
+        model.start()
+        model.start()
+        model.setRecording(true)
+        let before = model.history.count
+        let path = NetworkWatch.Observation(at: Date(), status: "Satisfied", interfaces: ["en0"], capabilities: "IPv4")
+        NotificationCenter.default.post(name: NetworkWatch.observedPath, object: path)
+        XCTAssertEqual(model.history.count, before + 1, "one observation is recorded once")
+        model.setRecording(false)
+    }
+
+    /// Hosting the Network shell on every page starts no lookup, read or tunnel.
+    @MainActor
+    func testNetworkShellPagesHaveNoSideEffects() {
+        let a = HTTPClientModel(id: UUID())
+        defer { a.clearHistory() }
+        let tunnels = TunnelManager.shared.tunnels
+        for width in [360.0, 640.0] {
+            for page in NetworkDestination.allCases {
+                a.show(.network(page))
+                let view = NSHostingView(rootView: NetworkShellView(pane: a).environmentObject(AppSettings.shared))
+                view.frame = NSRect(x: 0, y: 0, width: width, height: 480)
+                view.layoutSubtreeIfNeeded()
+            }
+        }
+        XCTAssertEqual(TunnelManager.shared.tunnels, tunnels)
+        XCTAssertTrue(a.networkInspector.refreshing.isEmpty && a.networkInspector.snapshots.isEmpty)
+        XCTAssertTrue(a.lookup.entries.isEmpty && !a.lookup.isWorking)
+        XCTAssertFalse(NetworkNavigatorLayout.usesMenu(width: 520))
+        XCTAssertTrue(NetworkNavigatorLayout.usesMenu(width: 519))
+    }
+
+    /// Network Alerts keeps its legacy key; Settings is its one switch (A25, V28).
+    @MainActor
+    func testNetworkAlertsKeepTheirPreference() throws {
+        let suite = "ws.alerts.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(true, forKey: "networkHealthNotifications")
+        let on = NetworkHealth(defaults: defaults, authorize: {}, notify: { _ in })
+        XCTAssertTrue(on.enabled, "an existing on is read from the same key")
+        on.setEnabled(false)
+        XCTAssertEqual(defaults.object(forKey: "networkHealthNotifications") as? Bool, false)
+        let view = NSHostingView(rootView: NetworkAlertsSection().environmentObject(AppSettings.shared))
+        view.layoutSubtreeIfNeeded()
     }
 }
