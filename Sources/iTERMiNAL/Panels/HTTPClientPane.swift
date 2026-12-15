@@ -1013,7 +1013,7 @@ struct HTTPClientPaneView: View {
                         .frame(width: CGFloat(beside))
                     libraryDivider(current: beside, width: Double(width), theme: theme)
                 }
-                HTTPRequestStack(model: model)
+                HTTPRequestStack(model: model) { comparingResponses = true }
                     .frame(maxWidth: .infinity)
                     .disabled(drawer != nil)
             }

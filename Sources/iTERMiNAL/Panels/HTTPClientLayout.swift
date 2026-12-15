@@ -7,6 +7,8 @@ import SwiftUI
 /// caret, the chosen tab and the scroll survive a resize.
 struct HTTPRequestStack: View {
     @ObservedObject var model: HTTPClientModel
+    /// Opens the pane's Compare Responses sheet: the one the More menu opens.
+    let compareResponses: () -> Void
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.appThemeID) private var appThemeID
 
@@ -74,7 +76,7 @@ struct HTTPRequestStack: View {
 
                 if let request { handle(height: request, total: proxy.size.height, theme: theme) }
 
-                HTTPResponseView(model: model)
+                HTTPResponseView(model: model, compareResponses: compareResponses)
                     .frame(minHeight: 0, maxHeight: responseShown ? .infinity : 0)
                     .clipped()
                     .opacity(responseShown ? 1 : 0)

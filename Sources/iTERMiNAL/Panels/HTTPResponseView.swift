@@ -22,13 +22,15 @@ extension HTTPStatusClass {
 /// content that was never going anywhere.
 struct HTTPResponseView: View {
     @ObservedObject var model: HTTPClientModel
+    /// Opens the pane's Compare Responses sheet. Compares responses the pane
+    /// already holds; never sends.
+    let compareResponses: () -> Void
     @EnvironmentObject private var settings: AppSettings
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.appThemeID) private var appThemeID
     @Environment(\.openSettings) private var openSettings
     @AppStorage("httpResponseWrap") private var wrapLines = true
     @StateObject private var textController = ResponseTextController()
-    @State private var headersExpanded = false
     @State private var copied = false
 
     var body: some View {
@@ -321,14 +323,19 @@ struct HTTPResponseView: View {
         )
     }
 
+    /// The same actions in every tab (spec 5.5): none of them depends on what
+    /// the response area is showing, and none sends anything.
     private func actions(_ response: HTTPResponseSummary) -> some View {
         HStack(spacing: PanelMetrics.compact) {
             if let format = Self.dataFormat(of: response) {
-                Button("Open in Data") { openInData(response, format: format) }
+                Button("Inspect Data") { openInData(response, format: format) }
                     .help("Read the body as a tree in the Data panel")
             }
-            Button("Save…") { model.extraction.saveBody(response) }
-                .help("Save the response body to a file")
+            Button("Save Response…") { model.extraction.saveBody(response) }
+                .help("Save the whole response body to a file, not only what is shown")
+            Button("Compare…", action: compareResponses)
+                .help("Compare Responses: two responses this pane already has, side by side. Nothing is sent.")
+                .accessibilityLabel("Compare Responses")
         }
         .buttonStyle(PanelActionStyle(height: PanelMetrics.iconTarget, horizontalPadding: 8, fontSize: 11))
         .fixedSize()
@@ -337,9 +344,10 @@ struct HTTPResponseView: View {
     private func actionsMenu(_ response: HTTPResponseSummary) -> some View {
         Menu("Actions") {
             if let format = Self.dataFormat(of: response) {
-                Button("Open in Data") { openInData(response, format: format) }
+                Button("Inspect Data") { openInData(response, format: format) }
             }
-            Button("Save…") { model.extraction.saveBody(response) }
+            Button("Save Response…") { model.extraction.saveBody(response) }
+            Button("Compare Responses…", action: compareResponses)
         }
         .font(.system(size: 11, weight: .medium))
         .fixedSize()
@@ -399,9 +407,6 @@ struct HTTPResponseView: View {
         theme: Theme
     ) -> some View {
         VStack(spacing: 0) {
-            if !response.headers.isEmpty {
-                headersSection(response, theme: theme)
-            }
             if formatted.kind == .binary {
                 // Its own view, so what it has chosen to show goes with the response.
                 BinaryResponseView(model: model, response: response, contentType: contentType(of: response), theme: theme)
@@ -410,30 +415,6 @@ struct HTTPResponseView: View {
                 textBody(formatted, theme: theme)
             }
         }
-    }
-
-    private func headersSection(_ response: HTTPResponseSummary, theme: Theme) -> some View {
-        DisclosureGroup("Headers (\(response.headers.count))", isExpanded: $headersExpanded) {
-            // Its own scroll, with a ceiling: a long list of headers is not allowed
-            // to push the body out of the pane.
-            ScrollView {
-                VStack(alignment: .leading, spacing: 2) {
-                    ForEach(response.headers) { header in
-                        Text("\(header.name): \(header.value)")
-                            .font(.system(size: 11, design: .monospaced))
-                            .foregroundStyle(theme.textSecondary)
-                            .textSelection(.enabled)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                }
-            }
-            .frame(maxHeight: 160)
-            .padding(.top, 4)
-        }
-        .font(.system(size: 11, weight: .medium))
-        .foregroundStyle(theme.textSecondary)
-        .padding(.horizontal, PanelMetrics.inset)
-        .padding(.bottom, 6)
     }
 
     private func textBody(_ formatted: HTTPResponseFormatter.FormattedBody, theme: Theme) -> some View {
@@ -454,7 +435,7 @@ struct HTTPResponseView: View {
                     Text("Only the start is shown")
                         .font(.system(size: 11))
                         .foregroundStyle(Color.ink(.caution))
-                        .help("Rendering stops at \(HTTPClientModel.maxRenderedCharacters) characters. Save… keeps the whole response.")
+                        .help("Rendering stops at \(HTTPClientModel.maxRenderedCharacters) characters. Save Response… keeps the whole response.")
                 }
             }
 
@@ -562,7 +543,7 @@ private struct BinaryResponseView: View {
                 }
                 button("Open in #HEX") { model.openResponseInBytes() }
                     .help("See the bytes in the #HEX panel")
-                button("Save…") { model.extraction.saveBody(response) }
+                button("Save Response…") { model.extraction.saveBody(response) }
             }
             .padding(.bottom, 4)
         }

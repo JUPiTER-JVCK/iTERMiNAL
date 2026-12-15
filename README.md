@@ -666,8 +666,8 @@ A tour of the app in thirty-four pictures, in five groups.
   never shown. A remote tab's environment is on another machine and is not read.
   Design: [`docs/design/environment-inspector.md`](docs/design/environment-inspector.md).
 - **Data panel** — JSON (and JSON Lines), YAML and TOML as a tree: paste it,
-  drop a file on it, or choose **Open in Data** on an HTTP response, a terminal
-  selection that is an object or a list, or a file in the file browser
+  drop a file on it, choose **Inspect Data** on an HTTP response, or choose
+  **Open in Data** on a terminal selection that is an object or a list, or a file in the file browser
   (`iterminalctl data.open path=…` too). The tree opens a page of a level at a
   time, so an array of a hundred thousand items opens at once; ⌥-click opens or
   closes everything below. **Source** shows the text with the selected value
@@ -2539,8 +2539,8 @@ run as a formula — one that starts with `=`, `@`, or a `+`/`-` that isn't a
 number — gets a leading apostrophe, since a page can put anything in a link's
 text); and each row has a menu: **Copy Address**, **Open in Browser Panel**,
 **Load as Request**, **Fetch (GET)**, **Download…**. Load and Fetch are how you
-get from one page to the next, one click each. **Save…** beside the tabs saves
-the response body itself.
+get from one page to the next, one click each. **Save Response…** beside the tabs
+saves the response body itself, whole, even when only the start is shown.
 
 **Downloading.** Tick the rows you want (or use *All*) and choose Download. A
 sheet shows how many files, the sites they come from, the folder, the size
