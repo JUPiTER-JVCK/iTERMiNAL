@@ -160,6 +160,10 @@ New edges: `SiteExplorerModel.loadIntoBuilder` is now `((String) -> Bool)?`; `Wo
 
 New edges: `HTTPClientModel.networkDestination`/`neighborTable` (pane-owned, not saved); `showLastConnection()` → `.response(.connection)` gated by `canShowLastConnection`; `openInIPCalculator(_:)` → `networkInspector.address`; `ConnectionTabView.inspectAddress` (from `HTTPResponseView`); `NetworkAlertsSection` (Settings › Connections) → `NetworkHealth.shared.setEnabled`; Network's "Network Alerts…" → `SettingsNavigator.request(.connections)`. `NetworkInspectorModel` stays in `Panels/NetworkInspectorView.swift` (file holds no view now).
 
+### Phase 4 updates (2026-12-15, from `7308160`)
+
+Library keys unchanged (§2): `httpSidebarContent`, `httpHistoryPlacement`, `httpLibraryWidth`, `httpCacheSendCookies`. New pure file `Panels/WebStudio/Requests/HTTPLibraryPrefs.swift` (Foundation only, in the CI logic list): `HTTPLibrarySection` (raw `collections`/`history`/`cache`) is read by `HTTPSidebarView`; `HTTPLibraryPlacement` (raw `auto`/`shown`/`hidden`) is read by `HTTPClientPaneView` before `PanelFit.library`. Writers unchanged: `PanelChoice` (on a change only), the placement pickers, `toggleLibrary`, `openFile`.
+
 ## 2. Stable storage, contracts and keys
 
 | Category | Preserve |

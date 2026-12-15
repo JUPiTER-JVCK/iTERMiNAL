@@ -1,6 +1,6 @@
 # Web Studio — progress tracker
 
-**Status (2026-12-15):** Phase P approved 2026-12-14. Phase 0 APPROVED by the owner 2026-12-14 (CI green on draft PR #222). D55 fixed on `main` by #223 (`d858656`); `refactor/web-studio` rebased onto it. Phase 1 (display naming) APPROVED by the owner 2026-12-14 (CI green on `4fabae7`). Phase 2 (pane-scoped routing) APPROVED by the owner 2026-12-15. Phase 3 (network flattening) APPROVED by the owner 2026-12-15. Phase 4 (Requests and Library) IN PROGRESS. The Step 1 baseline (build, unit tests, logic check) passed on `a796d60`; see the Phase P report below.
+**Status (2026-12-15):** Phase P approved 2026-12-14. Phase 0 APPROVED by the owner 2026-12-14 (CI green on draft PR #222). D55 fixed on `main` by #223 (`d858656`); `refactor/web-studio` rebased onto it. Phase 1 (display naming) APPROVED by the owner 2026-12-14 (CI green on `4fabae7`). Phase 2 (pane-scoped routing) APPROVED by the owner 2026-12-15. Phase 3 (network flattening) APPROVED by the owner 2026-12-15. Phase 4 (Requests and Library) complete and IN REVIEW: awaiting owner approval before Phase 5. The Step 1 baseline (build, unit tests, logic check) passed on `a796d60`; see the Phase P report below.
 
 **Initial status:** planning complete and reviewed (rev 2); implementation NOT STARTED. Neither the original audit nor the rev 2 review modified repository source, executed a macOS build, or ran tests. Update this file only with actual evidence. See [CLAUDE_CODE_PLAN.md](CLAUDE_CODE_PLAN.md) (runbook), [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) (design spec), [DEPENDENCIES.md](DEPENDENCIES.md), [DECISIONS.md](DECISIONS.md) and [VALIDATION.md](VALIDATION.md).
 
@@ -13,7 +13,7 @@
 | 1 | Display naming / compatibility | 0 | APPROVED 2026-12-14 | `4fabae7` on `refactor/web-studio` (after `b508b0e`); draft PR #222 | Phase 1 report below; owner approved 2026-12-14, CI green on `4fabae7` ([run 49455838014](https://github.com/JUPiTER-JVCK/iTERMiNAL/actions/runs/49455838014)) |
 | 2 | Pane-scoped routing (+ replace-confirmation, A19) | 1 | APPROVED 2026-12-15 | Phase 2 commits on `refactor/web-studio` after `af8d31c` (`7800692`, `5b2c769`, `683e733`); draft PR #222 | Phase 2 report below; owner approved 2026-12-15 ("Phase 2 is approved … start Phase 3") |
 | 3 | Network navigation and alerts | 2 | APPROVED 2026-12-15 | Phase 3 commits on `refactor/web-studio` after `683e733` (`76f1d9c`..`7308160`); draft PR #222 | Phase 3 report below; owner approved 2026-12-15 ("Phase 3 is approved … start Phase 4") |
-| 4 | Requests and Library | 3 | IN PROGRESS 2026-12-15 | Phase 4 commits on `refactor/web-studio` after `7308160` | — |
+| 4 | Requests and Library | 3 | IN REVIEW 2026-12-15 | Phase 4 commits on `refactor/web-studio` after `7308160` (`c9364c6`, `9eb3839`, `ff6ec3c`, `e979eef`, `6e7d029` + docs); draft PR #222 | Phase 4 report below; awaiting owner approval |
 | 5 | Response and Headers | 4 | NOT STARTED | — | — |
 | 6 | Extraction navigation | 5 | NOT STARTED | — | — |
 | 7 | Site Explorer and crawl lifecycle | 6 | NOT STARTED | — | — |
@@ -27,7 +27,7 @@ A phase is complete only when its acceptance criteria (CLAUDE_CODE_PLAN.md §5.3
 
 ## Current work cursor
 
-- Current phase: **Phase 4 — Requests and Library IN PROGRESS** (start SHA `7308160`). Phase 3 approved by the owner 2026-12-15 (start SHA `683e733`; report below). Phase 2 approved 2026-12-15; Phases 0 and 1 approved 2026-12-14.
+- Current phase: **Phase 4 — Requests and Library IN REVIEW** (start SHA `7308160`; report below). Next: Phase 5, after owner approval. Phase 3 approved by the owner 2026-12-15 (start SHA `683e733`; report below). Phase 2 approved 2026-12-15; Phases 0 and 1 approved 2026-12-14.
 - Rebase (2026-12-14): `refactor/web-studio` rebased onto `main@d858656` (#223, D55). `git range-diff` shows the four Phase P/0 commits unchanged (`7a99cb5→094c3e2`, `860738a→d64cbcb`, `3f88206→3379816`, `614c52c→1c2feaa`); no conflicts; `git diff origin/main...refactor/web-studio -- Sources` empty. Verified after the rebase: real-tree Debug build BUILD SUCCEEDED (`lipo -archs` → `x86_64 arm64`); mirror `/tmp/ws-rebase` unit tests `-skip-testing:UIQATests` → `** TEST SUCCEEDED **`, 50 run / 50 passed / 0 failed (EvidenceTests 22, NetworkingTests 28). Pushed with `--force-with-lease` (`614c52c...1c2feaa`); CI on `1c2feaa`: [run 49446138940](https://github.com/JUPiTER-JVCK/iTERMiNAL/actions/runs/49446138940) — success.
 - Baseline: `refactor/web-studio` was created from `main` at `a796d604b68e9f358322f583abf0161100032518` (#221).
 - Audited revision: `4c5d3930f6f967fd8e60820105deab0145f4c12c`.
@@ -378,6 +378,64 @@ Capture ran before the reviewer fixes; those changed dialog dismissal timing, th
 **Known issues / rollback.** Rollback = revert `682593f..f6ec437` as a unit; no persisted format changed and shared services were not touched. Open: A36 anchor, L1, L3, L7; V26/V27 UI legs.
 
 **Next phase.** Phase 4 — Requests and Library, on owner approval of Phase 3. A34 and A36 approved 2026-12-15.
+
+## Phase 4 report — Requests and Library (2026-12-15)
+
+- Status: IN REVIEW — awaiting owner approval. Global gate passed locally (below); CI on the pushed head pending.
+- Branch `refactor/web-studio`; start SHA `7308160`; commits `c9364c6` (Phase 3 approval), `9eb3839` (typed library values), `ff6ec3c` (library order, labels, More menu, Request heading), `e979eef` (tests), `6e7d029` (reviewer fixes), then this docs commit. Interleaved owner commits `8609531` (A36 anchor) and `dfa2539` (A34/A36 docs) are Phase 3 follow-up and were in every Phase 4 run below. Draft PR #222.
+- Environment: macOS 26.7.3, Xcode 26.5, XcodeGen 2.49.0, Intel `x86_64`.
+- Prerequisites: Phase 3 approved by the owner 2026-12-15 ("Phase 3 is approved … start Phase 4"). Plan shown in plan mode and approved before code changed. UI captures: owner warned, answered "Yes, run captures".
+- Parallel workers: none. The runbook lists Phase 4 as a single worker (every file is in the `HTTPClientPane.swift` family). The three Phase 3 worker worktrees under `.claude/worktrees/` are still present (untracked); not touched.
+
+**Implementation summary.** The library lists **Collections, Request History, Browser Visits** (that order), read through `HTTPLibrarySection(stored:)`; an unknown stored value is shown as Request History and not rewritten (exact match only — owner chose "You write it", A37). Placement is read through `HTTPLibraryPlacement(stored:)` (unknown → Automatic) where the pane lays out. Toggle reads "Show Library"/"Hide Library"; "History Placement" → "Library Placement". The More menu keeps every action, grouped into Request, Copy, Compare and Explore, Library sections, at every width. The builder starts with a **Request** heading (method · enabled headers); its sections are named "Request Headers"/"Request Body" for VoiceOver. No Params/Auth, no tabs, no layout change.
+
+**Files changed**
+
+| Path | Change | Purpose |
+|---|---|---|
+| `Panels/WebStudio/Requests/HTTPLibraryPrefs.swift` | A | `HTTPLibrarySection`, `HTTPLibraryPlacement` — raw values are the stored strings |
+| `Panels/HTTPCollectionsViews.swift` | M | `HTTPSidebarView` order and enum binding |
+| `Panels/HTTPClientPane.swift` | M | Library labels, placement through the enum, grouped More menu |
+| `Panels/HTTPRequestBuilderView.swift` | M | Request heading; section accessibility names |
+| `/.github/workflows/build.yml` | M | New Foundation-only file in the "Check input logic" list |
+| `/scripts/input-logic-check/main.swift` | M | `checkWebStudioLibrary()` (19 checks) |
+| `/Tests/Networking/WebStudioLibraryTests.swift` | A | 4 tests: fallback, no writes when showing the library or the pane, cookie opt-in |
+| tracking docs (4) | M | Evidence; A37 |
+
+**Backward compatibility.** `httpSidebarContent` ("history"), `httpHistoryPlacement` ("auto"), `httpLibraryWidth` (260), `httpCacheSendCookies` (false): keys, defaults and stored values unchanged; the only diff lines that name them are comments (guard in VALIDATION). `openFile` still writes `"collections"`/`"shown"`.
+
+**Security/privacy.** No new network access. Load ≠ send unchanged (Phase 2 per-route tests still pass). Browser Visits cookies stay opt-in; "Clear Visits" still only clears the list.
+
+**Verification** (exact commands in VALIDATION §4):
+
+| Check | Where | Result |
+|---|---|---|
+| Debug build, `ONLY_ACTIVE_ARCH=NO` | Real tree | BUILD SUCCEEDED at `e979eef` (`lipo -archs` → `x86_64 arm64`) and at `6e7d029` |
+| `input-logic-check` (CI list, 249 files) | Real tree | **41838/41838** (+19) |
+| Unit tests, `-skip-testing:UIQATests` | Mirror `/tmp/ws-p4` (`dfa2539`), `/tmp/ws-p4b` (`6e7d029`) | **78 run / 78 passed / 0 failed** both times (EvidenceTests 22, NetworkingTests bundle 56 incl. WebStudioLibraryTests 4, WebStudioNavigationTests 17) |
+| UIQATests via `ui-qa/capture.sh` | Mirror `/tmp/ws-p4-ui` (`dfa2539`, before reviewer fixes) | 9/9 passed |
+| `check_frames.py` | Capture folder | 214 captures, 3660 controls, **0 problems** |
+| CI arm64 | Draft PR #222 | Pending this push |
+
+**Reviewer.** `web-studio-reviewer` on `7308160..dfa2539`: 0 high, 1 medium, 4 low for Phase 4; 1 medium, 1 low for A36. Fixed in `6e7d029`: M1 (section accessibility names; coverage gaps now listed in VALIDATION), L1 (placement fallback now used by the pane), L3 (library tests host views in an offscreen window). Recorded, not fixed: L2 (a bogus `httpSidebarContent` stays until another section is chosen — by design, reading never writes), L4 (heading not seen at `builderMinimum` with a response; captures report no frame defect). A36 (owner's commit, not changed here): **A36-M1** — `.id` on a `Section` in a grouped `Form` applies to its rows, so the scroll may land below the "Network Alerts" title or not at all; **A36-L1** — an anchor can outlive a request that never shows Connections.
+
+**Acceptance criteria (§5.3 row 4)**
+
+| Criterion | Result |
+|---|---|
+| Library shows Collections, Request History, Browser Visits | PASS (logic check, captures) |
+| Four library keys unchanged; unknown values fall back | PASS (key guard, `testStoredValuesReadBackAndUnknownOnesFallBack`, `testShowingTheLibraryWritesNothing`, `testThePaneAtAnyWidthWritesNothing`) |
+| Secondary actions reachable in compact mode | PASS by source (More menu at every width) and captures 360–900 pt; menu contents not opened in a UI run |
+| V04 | PASS except relaunch (NOT RUN) |
+| V09 | PASS (Phase 2 per-route tests re-run) — hidden/narrow-panel UI legs NOT RUN |
+| V10, V11 | Unchanged code paths; NOT RUN this phase (Phase 9) |
+| V12 | PARTIAL (method/body rules unchanged; heading reflects method) |
+| V14 | PARTIAL (opt-in default and no write; fixture refetch with cookies NOT RUN) |
+| Global: build, logic check, mirror XCTest, 0 frame defects, no raw-ID diff, reviewer no unresolved high | PASS |
+
+**Known issues / rollback.** Rollback = revert `9eb3839..6e7d029`; no persisted format changed. Open: L2, L4, A36-M1, A36-L1; V04 relaunch; captures not re-run after `6e7d029` (accessibility names and placement read only).
+
+**Next phase.** Phase 5 — Response and Headers, on owner approval of Phase 4.
 
 ## Phase completion report template (copy per phase)
 
