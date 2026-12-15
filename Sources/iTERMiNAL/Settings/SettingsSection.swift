@@ -41,7 +41,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         case .commandCenter: return "Search mode, the draft, Ask AI, and the rail button for Command Studio."
         case .files: return "What the file browser shows, and the folder it opens on."
         case .http: return "Requests, Site Explorer, Network and its IP lookup, and downloads for Web Studio."
-        case .connections: return "Saved SSH hosts, SSH keys, tunnels, and the machines on your network."
+        case .connections: return "Saved SSH hosts, SSH keys, tunnels, network alerts, and the machines on your network."
         case .security: return "The local scripting API, Secure Keyboard Entry, and what this app does with your data."
         case .ai: return "The OpenAI-compatible assistant behind @ai, Explain / Fix it, and Ask."
         case .backup: return "Where your setup is stored, and snapshots that move it."

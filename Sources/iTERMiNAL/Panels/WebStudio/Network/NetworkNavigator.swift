@@ -25,7 +25,6 @@ struct NetworkNavigator: View {
                     ForEach(NetworkDestination.destinations(in: group), id: \.self) { destination in
                         Text(destination.title)
                             .tag(destination)
-                            .accessibilityLabel("\(destination.title), \(group.title)")
                     }
                 }
             }

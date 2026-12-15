@@ -468,10 +468,10 @@ final class Snapshots: XCTestCase {
         model.mode = .lookup
         let view = HTTPClientPaneView(model: model)
         for width in [360, 420, 560] {
-            // Phase 3 (D50): "This Mac" is now the Local Network group; its first page
-            // is Interfaces, pressed in the list at 560 and kept by the pane after.
-            model.networkDestination = .hostLookup
-            shoot(view, "inspector-thismac", width, 420, dark: dark, press: "Interfaces", pressedAt: 560)
+            // Phase 3 (D50): "This Mac" is now the Local Network group. Its first page,
+            // Interfaces, is a list row, not a button, so the pane is put there directly.
+            model.networkDestination = .interfaces
+            shoot(view, "inspector-thismac", width, 420, dark: dark)
             model.networkDestination = .hostLookup
             shoot(view, "inspector-endpoint", width, 350, dark: dark)
             shoot(view, "inspector-endpoint", width, 680, dark: dark)

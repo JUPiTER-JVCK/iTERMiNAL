@@ -19,9 +19,23 @@ struct NetworkShellView: View {
     var body: some View {
         let theme = Theme.current(for: colorScheme, themeID: appThemeID)
         GeometryReader { proxy in
-            Group {
-                if NetworkNavigatorLayout.usesMenu(width: proxy.size.width) {
+            let menu = NetworkNavigatorLayout.usesMenu(width: proxy.size.width)
+            // The page keeps one place in the tree whichever way the list is shown,
+            // so crossing the breakpoint never rebuilds it (a search, a running SSH
+            // test and scroll positions stay).
+            HStack(spacing: 0) {
+                if !menu {
                     VStack(alignment: .leading, spacing: 0) {
+                        NetworkNavigator(selection: $pane.networkDestination)
+                        FadedDivider()
+                        alertsLink
+                            .padding(PanelMetrics.compact)
+                    }
+                    .frame(width: NetworkNavigatorLayout.columnWidth)
+                    Divider()
+                }
+                VStack(alignment: .leading, spacing: 0) {
+                    if menu {
                         HStack(spacing: PanelMetrics.compact) {
                             NetworkNavigatorMenu(selection: $pane.networkDestination)
                             Spacer(minLength: 0)
@@ -30,33 +44,15 @@ struct NetworkShellView: View {
                         .padding(.horizontal, PanelMetrics.inset)
                         .padding(.vertical, PanelMetrics.compact)
                         FadedDivider()
-                        detail
                     }
-                } else {
-                    HStack(spacing: 0) {
-                        VStack(alignment: .leading, spacing: 0) {
-                            NetworkNavigator(selection: $pane.networkDestination)
-                            FadedDivider()
-                            alertsLink
-                                .padding(PanelMetrics.compact)
-                        }
-                        .frame(width: NetworkNavigatorLayout.columnWidth)
-                        Divider()
-                        detail
-                    }
+                    detail
                 }
             }
             .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
         }
         .background(theme.background)
+        .background(RefreshAnnouncer(model: pane.networkInspector))
         .onAppear { pane.networkInspector.start() }
-        .onChange(of: pane.networkInspector.refreshing) { old, new in
-            for finished in old.subtracting(new) {
-                let problem = pane.networkInspector.snapshots[finished]?.problem
-                AccessibilityNotification.Announcement(
-                    problem.map { "\(finished.title): \($0)" } ?? "\(finished.title) refreshed").post()
-            }
-        }
     }
 
     /// The one way to the Network Alerts preference, which lives in Settings (A25).
@@ -75,7 +71,7 @@ struct NetworkShellView: View {
             switch pane.networkDestination {
             case .hostLookup:
                 HostLookupDetail(lookup: pane.lookup,
-                                 lastResponse: pane.lastResponse,
+                                 lastResponse: pane.canShowLastConnection ? pane.lastResponse : nil,
                                  showLastConnection: pane.showLastConnection,
                                  inspectAddress: pane.openInIPCalculator)
             case .ipCalculator:
@@ -99,5 +95,23 @@ struct NetworkShellView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+}
+
+/// Says when a snapshot read finishes. It watches the inspector model itself: the
+/// pane does not pass that model's changes on, so the shell alone would not see them.
+private struct RefreshAnnouncer: View {
+    @ObservedObject var model: NetworkInspectorModel
+
+    var body: some View {
+        Color.clear
+            .accessibilityHidden(true)
+            .onChange(of: model.refreshing) { old, new in
+                for finished in old.subtracting(new) {
+                    let problem = model.snapshots[finished]?.problem
+                    AccessibilityNotification.Announcement(
+                        problem.map { "\(finished.title): \($0)" } ?? "\(finished.title) refreshed").post()
+                }
+            }
     }
 }

@@ -586,8 +586,15 @@ final class HTTPClientModel: ObservableObject, Identifiable {
     /// in one place only: Requests → Response → Connection. Without a response
     /// there is nothing to show, and it stays where it is.
     func showLastConnection() {
-        guard lastResponse != nil else { return }
+        guard canShowLastConnection else { return }
         show(.response(.connection))
+    }
+
+    /// Whether Response would show the last response's connection now: not while
+    /// a request is sending, and not when the latest one failed — Response then
+    /// shows that instead.
+    var canShowLastConnection: Bool {
+        lastResponse != nil && lastError == nil && !isSending
     }
 
     /// Puts an address in the IP Calculator and shows it. The calculator works

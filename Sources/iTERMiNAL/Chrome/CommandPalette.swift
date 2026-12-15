@@ -173,8 +173,8 @@ struct CommandPaletteView: View {
     /// Names Web Studio's actions were found by before the rename, so that
     /// typing an old name still finds them. Shared by `panel.http` and
     /// `split.http`; matching is `matches(query:in:)`, a fuzzy subsequence.
-    /// Only names of what is already here. "Endpoint", "IP / CIDR", "Explore"
-    /// and "Cache" join when their pages move (Phases 3, 4 and 7).
+    /// Only names of what is already here. "Endpoint" and "IP / CIDR" joined when
+    /// Network's pages moved (Phase 3); "Explore" and "Cache" join in Phases 4 and 7.
     nonisolated static let webStudioAliases: [String] = ["HTTP Client", "REST Client", "Network Inspector", "Endpoint", "IP / CIDR"]
 
     /// Web Studio's two actions, built here rather than inline so a test can

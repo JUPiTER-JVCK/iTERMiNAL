@@ -481,10 +481,36 @@ final class WebStudioNavigationTests: XCTestCase {
         model.start()
         model.setRecording(true)
         let before = model.history.count
-        let path = NetworkWatch.Observation(at: Date(), status: "Satisfied", interfaces: ["en0"], capabilities: "IPv4")
+        // The post goes to the whole app, so it repeats what macOS last said rather
+        // than inventing a change other listeners (Network Alerts) would act on.
+        let current = NetworkWatch.shared.observation
+        let path = NetworkWatch.Observation(at: Date(), status: current?.status ?? "Available",
+                                            interfaces: current?.interfaces ?? [], capabilities: current?.capabilities ?? "")
         NotificationCenter.default.post(name: NetworkWatch.observedPath, object: path)
         XCTAssertEqual(model.history.count, before + 1, "one observation is recorded once")
         model.setRecording(false)
+    }
+
+    /// The Activity Log keeps its rules: gaps are marked, nothing is kept while
+    /// paused, at most 100 entries, and Clear empties only this log (V25).
+    @MainActor
+    func testActivityLogRules() {
+        let model = NetworkInspectorModel()
+        model.recordHTTPFailure()
+        XCTAssertTrue(model.history.isEmpty, "nothing is kept before recording")
+        model.setRecording(true)
+        XCTAssertEqual(model.history.last?.source, "Recording", "starting marks a gap")
+        for _ in 0..<120 { model.recordHTTPFailure() }
+        XCTAssertEqual(model.history.count, 100, "the log keeps the latest 100")
+        XCTAssertEqual(model.history.last?.detail, "Request failed · timing unknown")
+        model.setRecording(false)
+        XCTAssertTrue(model.history.last?.detail.hasPrefix("Paused") == true, "pausing marks a gap")
+        let paused = model.history.count
+        model.recordHTTPFailure()
+        XCTAssertEqual(model.history.count, paused, "nothing is kept while paused")
+        model.clearHistory()
+        XCTAssertTrue(model.history.isEmpty)
+        XCTAssertFalse(model.recording, "clearing leaves recording as it was")
     }
 
     /// Hosting the Network shell on every page starts no lookup, read or tunnel.
