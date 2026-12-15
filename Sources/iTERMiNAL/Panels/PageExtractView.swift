@@ -15,10 +15,8 @@ struct PageExtractView: View {
     @EnvironmentObject private var settings: AppSettings
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.appThemeID) private var appThemeID
-    /// The width of this tab, read only to choose between the side list and the menu.
-    @State private var width: CGFloat = 0
-    /// Below this the grouped list would crowd the section it is for.
-    private static let sidebarMinWidth: CGFloat = 520
+    /// The size of this tab, read only to choose between the side list and the menu.
+    @State private var size = CGSize.zero
 
     var body: some View {
         let theme = Theme.current(for: colorScheme, themeID: appThemeID)
@@ -41,7 +39,7 @@ struct PageExtractView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
         .onAppear { extraction.ensureExtracted() }
         // A new response while this tab is open — a link fetched from a row.
         .onChange(of: extraction.isIdle) { _, idle in
@@ -149,24 +147,26 @@ struct PageExtractView: View {
     private func navigation(_ result: ResponseExtraction, theme: Theme) -> some View {
         let groups = extraction.navGroups(for: result)
         let hasOverview = extraction.chips(for: result).contains { $0.section == .overview }
-        Group {
-            if width >= Self.sidebarMinWidth {
-                HStack(spacing: 0) {
+        let sidebar = PanelFit.extractionSidebar(width: size.width, height: size.height)
+        // One tree for both layouts: the section keeps its place when the pane is
+        // resized across the breakpoint, so nothing in it is re-created (and
+        // nothing that runs on appear runs again).
+        VStack(spacing: 0) {
+            if !sidebar {
+                HStack {
+                    ExtractionNavigator(extraction: extraction, groups: groups, hasOverview: hasOverview, theme: theme, layout: .menu)
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, PanelMetrics.inset)
+                .padding(.vertical, 4)
+                FadedDivider()
+            }
+            HStack(spacing: 0) {
+                if sidebar {
                     ExtractionNavigator(extraction: extraction, groups: groups, hasOverview: hasOverview, theme: theme, layout: .sidebar)
                     Divider()
-                    sectionBody(result, theme: theme)
                 }
-            } else {
-                VStack(spacing: 0) {
-                    HStack {
-                        ExtractionNavigator(extraction: extraction, groups: groups, hasOverview: hasOverview, theme: theme, layout: .menu)
-                        Spacer(minLength: 0)
-                    }
-                    .padding(.horizontal, PanelMetrics.inset)
-                    .padding(.vertical, 4)
-                    FadedDivider()
-                    sectionBody(result, theme: theme)
-                }
+                sectionBody(result, theme: theme)
             }
         }
         // An answer or a crawl that was cleared leaves nothing to show: pick a valid section.
@@ -301,7 +301,7 @@ private struct ExtractOverview: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 } else {
-                    Text("Pick a list above, or ask a question in Query.")
+                    Text("Pick a list from the section list, or ask a question in Query.")
                         .font(.system(size: 12))
                         .foregroundStyle(theme.textSecondary)
                 }

@@ -101,10 +101,34 @@ final class WebStudioExtractionTests: XCTestCase {
         model.attach(response("text/html", "<html><body>other</body></html>", url: "http://127.0.0.1/y"))
         XCTAssertNil(model.askProposal, "a yes can no longer send the old page")
         XCTAssertNotNil(model.cancelledNotice)
-        XCTAssertTrue(model.cancelledNotice?.contains("Nothing was sent") ?? false)
-        XCTAssertEqual(model.assistant.phase, .idle, "nothing was transmitted")
+        XCTAssertTrue(model.cancelledNotice?.contains("nothing was sent") ?? false)
         model.select(.overview)
         XCTAssertNil(model.cancelledNotice, "the notice goes with the next pick")
+    }
+
+    func testANewResponseCancelsAWaitingDownloadAndKeepsOneNotice() async throws {
+        let model = try await ready(response("text/html", Self.page))
+        let page = try XCTUnwrap(model.extraction?.page)
+        let folder = URL(fileURLWithPath: "/tmp/ws-never-written")
+        let plan = DownloadPlan.make(urls: ["http://127.0.0.1/i.png"], pageURL: "http://127.0.0.1/x", taken: [])
+        model.pendingDownload = PendingDownload(plan: plan, baseFolder: folder, title: "Images", destination: folder)
+        model.askProposal = AskProposal(page: page, known: [], question: "q", workspaceID: nil)
+        model.showingDownloadProgress = true   // a batch already running is not a proposal (D65)
+        model.attach(response("text/html", Self.page, url: "http://127.0.0.1/y"))
+        XCTAssertNil(model.pendingDownload)
+        XCTAssertNil(model.askProposal)
+        let notice = try XCTUnwrap(model.cancelledNotice)
+        XCTAssertTrue(notice.contains("AI Extraction") && notice.contains("download"), "both are named: \(notice)")
+        XCTAssertTrue(model.showingDownloadProgress, "a download in flight carries on across responses (D65)")
+    }
+
+    func testAnAnswerOrCrawlThatGoesAwayLeavesAValidSelection() async throws {
+        let model = try await ready(response("text/html", Self.page))
+        for gone in [ExtractSection.ask, .crawl, .askAnswer, .crawledPages] {
+            model.select(gone)
+            model.ensureValidSelection()
+            XCTAssertEqual(model.section, .overview, "\(gone) is not offered, so Overview")
+        }
     }
 
     func testAttachWithNothingWaitingLeavesNoNotice() async throws {

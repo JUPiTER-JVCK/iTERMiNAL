@@ -176,15 +176,18 @@ final class PageExtractionModel: ObservableObject {
         // A request or download waiting for a yes was about the previous
         // response: a yes must never send or fetch for a page that is not the one
         // that was shown (D54, Ask and Download parts; the crawl sheet is Phase 7).
-        if askProposal != nil {
-            askProposal = nil
-            cancelledNotice = "The response changed, so the AI Extraction request was cancelled. Nothing was sent."
-        } else if pendingDownload != nil {
-            cancelledNotice = "The response changed, so the download was cancelled. Nothing was fetched."
-        } else {
-            cancelledNotice = nil
-        }
+        var cancelled: [String] = []
+        if askProposal != nil { cancelled.append("the AI Extraction request was cancelled and nothing was sent") }
+        if pendingDownload != nil { cancelled.append("the download was cancelled and nothing was fetched") }
+        askProposal = nil
         pendingDownload = nil
+        if cancelled.isEmpty {
+            cancelledNotice = nil
+        } else {
+            let text = "The response changed, so " + cancelled.joined(separator: "; ") + "."
+            cancelledNotice = text
+            AccessibilityNotification.Announcement(text).post()
+        }
         selection = []
         filter = ""
         tableIndex = 0
@@ -484,7 +487,11 @@ final class PageExtractionModel: ObservableObject {
         panel.canCreateDirectories = true
         panel.directoryURL = pending.baseFolder
         panel.prompt = "Choose"
+        let before = pending.id
         guard panel.runModal() == .OK, let url = panel.url else { return }
+        // A response that arrived while the panel was open cancelled this proposal;
+        // it must not come back (D54).
+        guard pendingDownload?.id == before else { return }
         settings.httpDownloadFolder = url.path
         pending.baseFolder = url
         pending.destination = Self.destination(base: url, pageURL: pageURL)

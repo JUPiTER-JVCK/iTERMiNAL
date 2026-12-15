@@ -24333,6 +24333,10 @@ checkVisualDesignMetrics()
 
 // The HTTP client's fit rules: pure arithmetic, so the boundaries are pinned here.
 func checkPanelFit() {
+    check(!PanelFit.extractionSidebar(width: 519, height: 680) && PanelFit.extractionSidebar(width: 520, height: 680),
+          "the Extract section list sits beside the section from 520 pt wide")
+    check(!PanelFit.extractionSidebar(width: 900, height: 339) && PanelFit.extractionSidebar(width: 900, height: 340),
+          "a short pane takes the one-row menu, not a column it cannot show")
     check(!PanelFit.splits(width: 600) && PanelFit.splits(width: 601),
           "the library splits only with room for itself and the response")
     check(PanelFit.library(width: 601, placement: "auto", drawerOpen: false, preferred: 320) == .beside(width: 240),

@@ -12,6 +12,18 @@ enum PanelFit {
     static let responseMinimum: Double = 360
     static let divider: Double = 1
 
+    // MARK: The Extract tab's section list (Phase 6)
+
+    static let extractionSidebarMinimumWidth: Double = 520
+    static let extractionSidebarMinimumHeight: Double = 340
+
+    /// Whether the Extract tab's grouped list sits beside the section (true) or is
+    /// one menu above it (false). Short panes take the menu, which costs one row
+    /// instead of a column the height cannot show.
+    static func extractionSidebar(width: Double, height: Double) -> Bool {
+        width >= extractionSidebarMinimumWidth && height >= extractionSidebarMinimumHeight
+    }
+
     enum Library: Equatable {
         case beside(width: Double)
         /// Left out. `available` says whether a drawer may still be opened.

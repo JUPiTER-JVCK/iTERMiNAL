@@ -2582,7 +2582,7 @@ Download.
   same rules as the first address.
 
 **Previews.** The Images list can show a small picture beside each address —
-the **Previews** button beside the filter, or Settings → Web Studio. They start
+the **Image Previews** button beside the filter, or Settings → Web Studio. They start
 off: a picture is a request to the site that hosts it, which you didn't type,
 and it is decoded by the system's image code, as Quick Look would. Turned on, a
 picture is fetched as you scroll to its row, three at a time, for at most 60
