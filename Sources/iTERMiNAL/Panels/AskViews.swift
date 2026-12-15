@@ -32,12 +32,19 @@ struct AskAssistantSheet: View {
 
     private var isConfigured: Bool { service.isConfigured }
 
+    /// The confirm button sends at once, so it says where to; "Ask" only while
+    /// there is no request yet and the button is disabled.
+    private var sendLabel: String {
+        guard isConfigured, let request else { return "Ask" }
+        return "Send to \(request.destination.name)"
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Ask the assistant about this page")
                 .font(.headline)
 
-            Text("It reads the text of the page you have in hand and answers as a list of rows. Nothing is sent until you press Ask.")
+            Text("It reads the text of the page you have in hand and answers as a list of rows. Nothing is sent until you press \(sendLabel), and pressing it sends straight away.")
                 .font(.system(size: 11))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -99,7 +106,7 @@ struct AskAssistantSheet: View {
                 Spacer()
                 Button("Cancel") { extraction.askProposal = nil }
                     .keyboardShortcut(.cancelAction)
-                Button("Review Request") { extraction.confirmAsk(question: question) }
+                Button(sendLabel) { extraction.confirmAsk(question: question) }
                     .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)
                     .disabled(request == nil || !isConfigured)
