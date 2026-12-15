@@ -7,6 +7,7 @@ enum NetworkNavigatorLayout {
 
     /// Whether a Network section this wide shows its tools as a menu above the page
     /// rather than as a list beside it.
+    /// Below 520 the page beside the list would get under the ~320 its fields need.
     static func usesMenu(width: CGFloat) -> Bool {
         width < 520
     }

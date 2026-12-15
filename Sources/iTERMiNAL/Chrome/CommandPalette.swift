@@ -175,7 +175,7 @@ struct CommandPaletteView: View {
     /// `split.http`; matching is `matches(query:in:)`, a fuzzy subsequence.
     /// Only names of what is already here. "Endpoint", "IP / CIDR", "Explore"
     /// and "Cache" join when their pages move (Phases 3, 4 and 7).
-    nonisolated static let webStudioAliases: [String] = ["HTTP Client", "REST Client", "Network Inspector"]
+    nonisolated static let webStudioAliases: [String] = ["HTTP Client", "REST Client", "Network Inspector", "Endpoint", "IP / CIDR"]
 
     /// Web Studio's two actions, built here rather than inline so a test can
     /// search them exactly as the palette does. Building one runs nothing.

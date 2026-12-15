@@ -81,8 +81,10 @@ final class WebStudioNamingTests: XCTestCase {
         XCTAssertEqual(SettingsSection.allCases.filter { $0.matches("HTTP Client") }, [.http])
     }
 
-    // Only names of pages already here; the rest join when their pages move.
-    func testAliasesAreOnlyTheSpecsThree() {
-        XCTAssertEqual(CommandPaletteView.webStudioAliases, ["HTTP Client", "REST Client", "Network Inspector"])
+    // Only names of pages already here: Endpoint and IP / CIDR joined in Phase 3,
+    // when Network's pages moved; Explore and Cache join with theirs.
+    func testAliasesAreOnlyPagesAlreadyHere() {
+        XCTAssertEqual(CommandPaletteView.webStudioAliases,
+                       ["HTTP Client", "REST Client", "Network Inspector", "Endpoint", "IP / CIDR"])
     }
 }

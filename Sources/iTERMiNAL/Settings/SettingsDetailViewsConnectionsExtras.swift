@@ -293,3 +293,18 @@ struct HostLookupSection: View {
         }
     }
 }
+
+/// Network Alerts: the one place this preference is set (A25). Web Studio's
+/// Network section links here rather than showing a second switch.
+struct NetworkAlertsSection: View {
+    @ObservedObject private var health = NetworkHealth.shared
+
+    var body: some View {
+        Section("Network Alerts") {
+            Toggle("Network health notifications",
+                   isOn: Binding(get: { health.enabled }, set: health.setEnabled))
+            Text("Receive macOS banners for network loss and recovery, tunnel failures, and SSH reconnect attempts.")
+                .font(.callout).foregroundStyle(.secondary)
+        }
+    }
+}

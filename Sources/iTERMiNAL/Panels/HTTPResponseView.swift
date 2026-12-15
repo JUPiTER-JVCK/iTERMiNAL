@@ -149,7 +149,7 @@ struct HTTPResponseView: View {
                 PageExtractView(extraction: model.extraction, response: response)
             case .connection:
                 FadedDivider()
-                ConnectionTabView(response: response)
+                ConnectionTabView(response: response, inspectAddress: model.openInIPCalculator)
             }
         }
     }

@@ -103,6 +103,8 @@ struct ConnectionsSettingsView: View {
 
             BackgroundTunnelsSection()
 
+            NetworkAlertsSection()
+
             HostLookupSection()
 
             RemoteServicesSettingsSection()

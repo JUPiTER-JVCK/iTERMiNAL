@@ -6,6 +6,8 @@ import SwiftUI
 /// system's verdict on them — and notes on its security headers.
 struct ConnectionTabView: View {
     let response: HTTPResponseSummary
+    /// Puts a hop's address in Network → IP Calculator, when the pane offers it.
+    var inspectAddress: ((String) -> Void)?
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.appThemeID) private var appThemeID
 
@@ -67,6 +69,11 @@ struct ConnectionTabView: View {
                     if let address = hop.remoteAddress {
                         let kind = HostLookup.classify(address).map { " · \($0.kind.label)" } ?? ""
                         ConnectionFactRow(label: "Address", value: "\(address)\(hop.remotePort.map { " port \($0)" } ?? "")\(kind)")
+                        if let inspectAddress {
+                            Button("Open in IP Calculator") { inspectAddress(address) }
+                                .controlSize(.small)
+                                .help("Puts \(address) in Network › IP Calculator. Nothing is looked up.")
+                        }
                     }
                     TimingBar(timing: hop.timing, axis: connection.waterfallDuration, theme: theme)
                 }

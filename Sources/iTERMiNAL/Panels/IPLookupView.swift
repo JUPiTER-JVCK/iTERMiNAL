@@ -467,7 +467,7 @@ struct IPLookupView: View {
                 .foregroundStyle(theme.textPrimary)
                 .textSelection(.enabled)
             row("Kind", address.kind.label, theme: theme)
-            Button("Open in IP / CIDR") { inspectAddress(address.text) }
+            Button("Open in IP Calculator") { inspectAddress(address.text) }
                 .controlSize(.small)
             row("Name", entry.reverseName ?? "No name found for it", theme: theme)
 
