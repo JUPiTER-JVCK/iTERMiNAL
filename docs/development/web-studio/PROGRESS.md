@@ -32,7 +32,7 @@ A phase is complete only when its acceptance criteria (CLAUDE_CODE_PLAN.md §5.3
 - Audited revision: `4c5d3930f6f967fd8e60820105deab0145f4c12c`.
 - Rev 2 source check (14 Dec 2026, read-only clone, no build): `main` = `087e0377baad7fe404dd4c3aa59eb1782cf63e46`; diff vs audit touches only `ui-qa/REPORT.md`, `ui-qa/Snapshots.swift`. Unmerged `origin/fix/http-unsent-work` = `29ce68d05d798c179a7f5359326d8a00d1f2a125` (affects HTTP load routes). No `refactor/web-studio` branch and no `docs/development/` folder existed at that check. Since then `29ce68d` was merged as #221, and both now exist.
 - Actual HEAD / branch for implementation: `refactor/web-studio`, Phase 0 start `7a99cb5083bf5951cc6df477a3eb7aa6c40d5e44` (docs-only on top of `main@a796d604`).
-- Current blockers: none. `UIQATests` and captures ran in Phase 0 with owner approval. Owner decisions requested: A26 (where D54/D55 consent defects get fixed).
+- Current blockers: none. `UIQATests` and captures ran in Phase 0 with owner approval. Owner decisions (Phase 0 review, 2026-12-14): A26 approved — D55 first as its own small PR to `main` (label + copy only, no flow change), D54 in Phase 6/7 via the captured seed. Baseline PNGs archived at `~/iTERMiNAL-evidence/phase0/`. Auto-fix on PR #222 left **off** by owner decision. Phase 0 itself still awaits owner approval.
 - Owner answers (2026-12-14): Q1 merge `fix/http-unsent-work` to main first as its own PR; Q2 Network Alerts → Settings › Connections; Q3 every builder-replacing route asks first; Q4 push `refactor/web-studio` + draft PR for CI is AUTHORIZED (never merge, never push main); Q5 keep published screenshot filenames; Q6 crawl lifecycle direction approved, final sign-off at Phase 7 gate. Recorded in DECISIONS A06, A10, A18, A19, A21, A24, A25.
 - Pending owner decisions: remaining Proposed rows in DECISIONS.md (A01–A05, A07–A09, A11–A17, A20, A22, A23) are reviewed at the phase that uses them.
 
@@ -137,6 +137,8 @@ Generated, not committed: `Resources/Info.plist` (xcodegen), `iTERMiNAL.xcodepro
 
 **Reviewer.** `web-studio-reviewer` on `7a99cb5...860738a`: 0 critical, 0 high, 3 medium, 9 low. Fixed: M2 (history fixture now stores the enabled, masked header the app really writes; a test pins D64), L1 (D41 route list), L2 (D52 subscription scope), L3 (D22 anchor), L4 (made-up `panelIDs` key removed), L7 (D45 adds collection write and panel open), L8 (approval sources cited), L9 (run count). Recorded, not fixed: M1 (V04/V30 marked partial), M3 (PNG durability and missing pop-out capture → known gaps), L5 (risk), L6 (N/A row added). The reviewer confirmed D44, D54, D55, D64 in source and could not verify executed results.
 
+**Owner review decisions (2026-12-14).** A26 approved with a split: D55 is fixed first as its own small PR to `main` (button label and sheet copy match the real behavior; no flow change); D54 stays in Phase 6/7 via the captured seed. Baseline screenshots copied to `~/iTERMiNAL-evidence/phase0/` and verified against the manifest (204/204). Auto-fix on draft PR #222 stays off (owner decision); CI results are read and recorded by the driver.
+
 **Acceptance criteria (§5.3 row 0)**
 
 | Criterion | Result |
@@ -149,9 +151,9 @@ Generated, not committed: `Resources/Info.plist` (xcodegen), `iTERMiNAL.xcodepro
 | No source changes outside fixtures/tests | PASS (`git diff --stat 7a99cb5 -- Sources` empty) |
 | Global: no raw ID/key diff; 0 frame defects; reviewer no unresolved high | PASS / PASS / see reviewer |
 
-**Known issues / rollback.** Rollback = revert the Phase 0 commits (tests, fixtures, docs only). Baseline PNGs live in the session scratch folder and are not durable; the manifest records their hashes (owner: choose a durable location or CI artifact). No pop-out view is captured by `Snapshots.swift` (spec 0.4) — add in Phase 1 or 8. Risk (reviewer L5): `WebStudioFixtureTests` redirects the static store roots while the host app is live; a debounced draft save from a model outliving a test could land in the restored mirror root. No retain cycle found; mirror-only data.
+**Known issues / rollback.** Rollback = revert the Phase 0 commits (tests, fixtures, docs only). Baseline PNGs are archived at `~/iTERMiNAL-evidence/phase0/` (outside the repo), verified 204/204 against the manifest. No pop-out view is captured by `Snapshots.swift` (spec 0.4) — add in Phase 1 or 8. Risk (reviewer L5): `WebStudioFixtureTests` redirects the static store roots while the host app is live; a debounced draft save from a model outliving a test could land in the restored mirror root. No retain cycle found; mirror-only data.
 
-**Next phase.** Phase 1 — Display naming, on owner approval. Owner question: place the D54/D55 consent fixes in Phase 6/7, or fix D55 first as its own PR to `main` (A26)?
+**Next phase.** Phase 1 — Display naming, on owner approval of Phase 0. Separately, the D55 wording PR to `main` (A26).
 
 ## Phase completion report template (copy per phase)
 
