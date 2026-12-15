@@ -1,6 +1,6 @@
 # Web Studio — progress tracker
 
-**Status (2026-12-14):** Phase P approved 2026-12-14. Phase 0 complete and IN REVIEW: baseline recorded, D01–D40 verified, D41–D65 added, fixtures added. No app source changed (tests and fixtures only). Waiting for owner approval before Phase 1. The Step 1 baseline (build, unit tests, logic check) passed on `a796d60`; see the Phase P report below.
+**Status (2026-12-14):** Phase P approved 2026-12-14. Phase 0 APPROVED by the owner 2026-12-14 (CI green on draft PR #222). D55 fixed on `main` by #223 (`d858656`); `refactor/web-studio` rebased onto it. Phase 1 (display naming) is next. The Step 1 baseline (build, unit tests, logic check) passed on `a796d60`; see the Phase P report below.
 
 **Initial status:** planning complete and reviewed (rev 2); implementation NOT STARTED. Neither the original audit nor the rev 2 review modified repository source, executed a macOS build, or ran tests. Update this file only with actual evidence. See [CLAUDE_CODE_PLAN.md](CLAUDE_CODE_PLAN.md) (runbook), [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) (design spec), [DEPENDENCIES.md](DEPENDENCIES.md), [DECISIONS.md](DECISIONS.md) and [VALIDATION.md](VALIDATION.md).
 
@@ -9,7 +9,7 @@
 | Phase | Scope | Prerequisite | Status | Commit/PR | Gate evidence / approval |
 |---|---|---|---|---|---|
 | P | Pre-flight: resolve `fix/http-unsent-work`, branch, docs, CLAUDE.md, reviewer agent, owner answers Q1–Q6 | None | APPROVED 2026-12-14 | P1: #221 (`a796d60`); P2–P3: the commit that adds this file, on the `refactor/web-studio` draft PR | Phase P report below; Q1–Q6 answered 2026-12-14 |
-| 0 | Baseline and dependency mapping | P | IN REVIEW 2026-12-14 | Phase 0 commits on `refactor/web-studio` after `7a99cb5` | Phase 0 report below; awaiting owner approval |
+| 0 | Baseline and dependency mapping | P | APPROVED 2026-12-14 | Phase 0 commits on `refactor/web-studio` after `7a99cb5` (rebased onto `d858656`: `094c3e2..1c2feaa`); draft PR #222 | Phase 0 report below; owner approved 2026-12-14, CI green on #222 ([run 49432927601](https://github.com/JUPiTER-JVCK/iTERMiNAL/actions/runs/49432927601), `614c52c`) |
 | 1 | Display naming / compatibility | 0 | NOT STARTED | — | — |
 | 2 | Pane-scoped routing (+ replace-confirmation, A19) | 1 | NOT STARTED | — | — |
 | 3 | Network navigation and alerts | 2 | NOT STARTED | — | — |
@@ -27,12 +27,13 @@ A phase is complete only when its acceptance criteria (CLAUDE_CODE_PLAN.md §5.3
 
 ## Current work cursor
 
-- Current phase: **Phase 0 IN REVIEW** (report below). Next: Phase 1, after owner approval.
+- Current phase: **Phase 1 — Display naming** (planning). Phase 0 approved by the owner 2026-12-14.
+- Rebase (2026-12-14): `refactor/web-studio` rebased onto `main@d858656` (#223, D55). `git range-diff` shows the four Phase P/0 commits unchanged (`7a99cb5→094c3e2`, `860738a→d64cbcb`, `3f88206→3379816`, `614c52c→1c2feaa`); no conflicts; `git diff origin/main...refactor/web-studio -- Sources` empty. Verified after the rebase: real-tree Debug build BUILD SUCCEEDED (`lipo -archs` → `x86_64 arm64`); mirror `/tmp/ws-rebase` unit tests `-skip-testing:UIQATests` → `** TEST SUCCEEDED **`, 50 run / 50 passed / 0 failed (EvidenceTests 22, NetworkingTests 28). Pushed with `--force-with-lease` (`614c52c...1c2feaa`); CI on `1c2feaa`: [run 49446138940](https://github.com/JUPiTER-JVCK/iTERMiNAL/actions/runs/49446138940), queued at push — record its result.
 - Baseline: `refactor/web-studio` was created from `main` at `a796d604b68e9f358322f583abf0161100032518` (#221).
 - Audited revision: `4c5d3930f6f967fd8e60820105deab0145f4c12c`.
 - Rev 2 source check (14 Dec 2026, read-only clone, no build): `main` = `087e0377baad7fe404dd4c3aa59eb1782cf63e46`; diff vs audit touches only `ui-qa/REPORT.md`, `ui-qa/Snapshots.swift`. Unmerged `origin/fix/http-unsent-work` = `29ce68d05d798c179a7f5359326d8a00d1f2a125` (affects HTTP load routes). No `refactor/web-studio` branch and no `docs/development/` folder existed at that check. Since then `29ce68d` was merged as #221, and both now exist.
 - Actual HEAD / branch for implementation: `refactor/web-studio`, Phase 0 start `7a99cb5083bf5951cc6df477a3eb7aa6c40d5e44` (docs-only on top of `main@a796d604`).
-- Current blockers: none. `UIQATests` and captures ran in Phase 0 with owner approval. Owner decisions (Phase 0 review, 2026-12-14): A26 approved — D55 first as its own small PR to `main` (label + copy only, no flow change), D54 in Phase 6/7 via the captured seed. Baseline PNGs archived at `~/iTERMiNAL-evidence/phase0/`. Auto-fix on PR #222 left **off** by owner decision. Phase 0 itself still awaits owner approval.
+- Current blockers: none. `UIQATests` and captures ran in Phase 0 with owner approval. Owner decisions (Phase 0 review, 2026-12-14): A26 approved — D55 first as its own small PR to `main` (label + copy only, no flow change), D54 in Phase 6/7 via the captured seed. Baseline PNGs archived at `~/iTERMiNAL-evidence/phase0/`. Auto-fix on PR #222 left **off** by owner decision. Phase 0 approved by the owner 2026-12-14 (CI green on #222). D55 done: fixed on `main` by #223 (`d858656`); D54 stays in Phase 6/7.
 - Owner answers (2026-12-14): Q1 merge `fix/http-unsent-work` to main first as its own PR; Q2 Network Alerts → Settings › Connections; Q3 every builder-replacing route asks first; Q4 push `refactor/web-studio` + draft PR for CI is AUTHORIZED (never merge, never push main); Q5 keep published screenshot filenames; Q6 crawl lifecycle direction approved, final sign-off at Phase 7 gate. Recorded in DECISIONS A06, A10, A18, A19, A21, A24, A25.
 - Pending owner decisions: remaining Proposed rows in DECISIONS.md (A01–A05, A07–A09, A11–A17, A20, A22, A23) are reviewed at the phase that uses them.
 
@@ -85,7 +86,7 @@ Phase P approved by the owner on 2026-12-14.
 
 ## Phase 0 report — Baseline and dependency mapping (2026-12-14)
 
-- Status: IN REVIEW (all §5.3 row 0 criteria met; awaiting owner approval)
+- Status: APPROVED by the owner 2026-12-14 (all §5.3 row 0 criteria met; CI green on #222)
 - Branch `refactor/web-studio`; start SHA `7a99cb5083bf5951cc6df477a3eb7aa6c40d5e44`; end SHA: the Phase 0 commit(s) after it (`git log 7a99cb5..HEAD`). Draft PR per A24.
 - Environment: macOS 26.7.3 (25G342), Xcode 26.5 (17F42), XcodeGen 2.49.0, Swift 6.3.2, Intel `x86_64` (`uname -m`).
 - Prerequisites: Phase P approved by the owner in the Phase 0 session's opening chat message, 2026-12-14 ("Phase P is approved. Record it in PROGRESS.md, then start Phase 0."). UI capture: owner warned and answered "Run captures now" in the same session before `capture.sh` ran.
@@ -133,7 +134,7 @@ Generated, not committed: `Resources/Info.plist` (xcodegen), `iTERMiNAL.xcodepro
 | Unit tests, `-skip-testing:UIQATests` | Mirror `/tmp/ws-base` | 50 run / 50 passed / 0 failed (baseline 44 + 6 new) |
 | UIQATests via `ui-qa/capture.sh` | Mirror `/tmp/ws-base-ui` | 9/9 passed; 204 PNGs |
 | `check_frames.py` | Capture folder | 202 captures, 3616 controls, 0 problems |
-| CI arm64 | Draft PR | NOT RUN until push (record link) |
+| CI arm64 | Draft PR #222 | Success on `614c52c`: [run 49432927601](https://github.com/JUPiTER-JVCK/iTERMiNAL/actions/runs/49432927601) |
 
 **Reviewer.** `web-studio-reviewer` on `7a99cb5...860738a`: 0 critical, 0 high, 3 medium, 9 low. Fixed: M2 (history fixture now stores the enabled, masked header the app really writes; a test pins D64), L1 (D41 route list), L2 (D52 subscription scope), L3 (D22 anchor), L4 (made-up `panelIDs` key removed), L7 (D45 adds collection write and panel open), L8 (approval sources cited), L9 (run count). Recorded, not fixed: M1 (V04/V30 marked partial), M3 (PNG durability and missing pop-out capture → known gaps), L5 (risk), L6 (N/A row added). The reviewer confirmed D44, D54, D55, D64 in source and could not verify executed results.
 
@@ -153,7 +154,9 @@ Generated, not committed: `Resources/Info.plist` (xcodegen), `iTERMiNAL.xcodepro
 
 **Known issues / rollback.** Rollback = revert the Phase 0 commits (tests, fixtures, docs only). Baseline PNGs are archived at `~/iTERMiNAL-evidence/phase0/` (outside the repo), verified 204/204 against the manifest. No pop-out view is captured by `Snapshots.swift` (spec 0.4) — add in Phase 1 or 8. Risk (reviewer L5): `WebStudioFixtureTests` redirects the static store roots while the host app is live; a debounced draft save from a model outliving a test could land in the restored mirror root. No retain cycle found; mirror-only data.
 
-**Next phase.** Phase 1 — Display naming, on owner approval of Phase 0. Separately, the D55 wording PR to `main` (A26).
+**Next phase.** Phase 1 — Display naming. The D55 wording PR to `main` (A26) landed as #223 (`d858656`); this branch is rebased onto it.
+
+**Owner approval.** Phase 0 approved by the owner 2026-12-14, with CI green on draft PR #222.
 
 ## Phase completion report template (copy per phase)
 
@@ -195,7 +198,7 @@ Generated, not committed: `Resources/Info.plist` (xcodegen), `iTERMiNAL.xcodepro
 ## Core release checklist
 
 - [x] Phase P complete (2026-12-14).
-- [ ] Phase 0 inventory and baseline reviewed. (Recorded 2026-12-14; awaiting owner approval.)
+- [x] Phase 0 inventory and baseline reviewed (owner approved 2026-12-14).
 - [ ] Phases 1–8 individually verified and approved.
 - [ ] Phase 9 integration/security gate passed.
 - [ ] Phase 11 required tests, macOS verification (Intel local, arm64 CI), docs and screenshots complete.
