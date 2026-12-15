@@ -51,11 +51,11 @@ final class PageAssistant: ObservableObject {
 
     /// Sends `request` — which the person has seen, whole — and reads the reply.
     @MainActor
-    func ask(_ request: AIExtractionRequest, known: Set<String>, workspaceID: UUID?) {
+    func ask(_ request: AIExtractionRequest, known: Set<String>, workspaceID: UUID?, service given: OpenAICompatibleAssistant? = nil) {
         task?.cancel()
         generation += 1
         let mine = generation
-        let service = AssistantServiceProvider.service(for: workspaceID)
+        let service = given ?? AssistantServiceProvider.service(for: workspaceID)
         if let issue = service.configurationIssue {
             phase = .failed(issue.localizedDescription)
             return

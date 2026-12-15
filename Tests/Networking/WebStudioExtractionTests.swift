@@ -144,4 +144,67 @@ final class WebStudioExtractionTests: XCTestCase {
         let stray = PageExtractionModel()
         XCTAssertNil(WorkspaceStore.shared.assistantWorkspace(for: stray))
     }
+
+    // MARK: Counting every request AI Extraction makes (V16, V31)
+
+    /// A provider whose requests are counted. It answers over a stub session, so
+    /// nothing leaves the machine.
+    private final class CountingProvider {
+        private static let lock = NSLock()
+        private static var count = 0
+        static var requests: Int { lock.withLock { count } }
+        static func reset() { lock.withLock { count = 0 } }
+
+        private final class Stub: URLProtocol {
+            override class func canInit(with request: URLRequest) -> Bool { true }
+            override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+            override func startLoading() {
+                CountingProvider.lock.withLock { CountingProvider.count += 1 }
+                let json = #"{"choices":[{"message":{"content":"[]"}}],"usage":{"prompt_tokens":1,"completion_tokens":1}}"#
+                let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: nil)!
+                client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+                client?.urlProtocol(self, didLoad: Data(json.utf8))
+                client?.urlProtocolDidFinishLoading(self)
+            }
+            override func stopLoading() {}
+        }
+
+        @MainActor static func service() -> OpenAICompatibleAssistant {
+            OpenAICompatibleAssistant(review: { $0 }, session: { _ in
+                let configuration = URLSessionConfiguration.ephemeral
+                configuration.protocolClasses = [Stub.self]
+                return URLSession(configuration: configuration)
+            }, access: { try AssistantAccess(baseURL: "http://127.0.0.1:11434/v1", model: "fixture", localOnly: true) })
+        }
+    }
+
+    @MainActor
+    func testAIExtractionSendsNothingUntilConfirmedAndExactlyOnceAfter() async throws {
+        CountingProvider.reset()
+        let model = try await ready(response("text/html", Self.page))
+        model.assistantService = { _ in CountingProvider.service() }
+        let page = try XCTUnwrap(model.extraction?.page)
+
+        model.proposeAsk(question: "List the links")
+        XCTAssertNotNil(model.askProposal, "opening AI Extraction only shows the sheet")
+        XCTAssertEqual(CountingProvider.requests, 0, "opening sends nothing")
+
+        model.askProposal = nil   // Cancel
+        XCTAssertEqual(CountingProvider.requests, 0, "cancelling sends nothing")
+
+        model.askProposal = AskProposal(page: page, known: [], question: "List the links", workspaceID: nil)
+        model.attach(response("text/html", "<html><body>other</body></html>", url: "http://127.0.0.1/y"))
+        model.confirmAsk(question: "List the links")   // a stale yes
+        XCTAssertEqual(CountingProvider.requests, 0, "a new response cancels the confirmation; a late yes sends nothing")
+        XCTAssertEqual(model.assistant.phase, .idle)
+
+        let fresh = try await ready(response("text/html", Self.page))
+        fresh.assistantService = { _ in CountingProvider.service() }
+        fresh.askProposal = AskProposal(page: try XCTUnwrap(fresh.extraction?.page), known: [], question: "List the links", workspaceID: nil)
+        fresh.confirmAsk(question: "List the links")
+        fresh.confirmAsk(question: "List the links")   // a double click
+        for _ in 0..<100 where fresh.assistant.phase == .asking { try await Task.sleep(nanoseconds: 50_000_000) }
+        XCTAssertEqual(CountingProvider.requests, 1, "exactly one request after confirming, and still one after a second confirm")
+        XCTAssertNil(fresh.askProposal)
+    }
 }

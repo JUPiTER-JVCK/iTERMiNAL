@@ -129,6 +129,9 @@ final class PageExtractionModel: ObservableObject {
     // Asking the assistant about the page.
     let assistant = PageAssistant()
     @Published var askProposal: AskProposal?
+    /// Where the assistant for a workspace comes from. Tests replace it with one
+    /// whose traffic they can count; nothing else does.
+    var assistantService: @MainActor (UUID?) -> OpenAICompatibleAssistant = { AssistantServiceProvider.service(for: $0) }
     /// Why a confirmation sheet went away on its own; cleared by the next section pick or proposal.
     @Published private(set) var cancelledNotice: String?
     private var assistantWatch: AnyCancellable?
@@ -570,13 +573,13 @@ final class PageExtractionModel: ObservableObject {
     @MainActor
     func confirmAsk(question: String) {
         guard let proposal = askProposal else { return }
-        let service = AssistantServiceProvider.service(for: proposal.workspaceID)
+        let service = assistantService(proposal.workspaceID)
         guard let request = AIExtractionRequest.make(
             question: question, page: proposal.page, baseURL: (try? service.endpoint().baseURL.absoluteString) ?? ""
         )
         else { return }
         askProposal = nil
-        assistant.ask(request, known: proposal.known, workspaceID: proposal.workspaceID)
+        assistant.ask(request, known: proposal.known, workspaceID: proposal.workspaceID, service: service)
         select(.ask)
     }
 
