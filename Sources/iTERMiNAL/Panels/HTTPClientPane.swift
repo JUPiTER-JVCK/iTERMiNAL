@@ -1198,7 +1198,7 @@ struct HTTPClientPaneView: View {
 
     private func libraryToggle(_ library: PanelFit.Library, width: CGFloat) -> some View {
         let showing = library != .away
-        let label = showing ? "Hide history and collections" : "Show history and collections"
+        let label = showing ? "Hide Library" : "Show Library"
         return Button { toggleLibrary(library, width: width) } label: {
             Image(systemName: "sidebar.left")
                 // Kept shown, with no room beside: the mark says it is one press away.
@@ -1214,12 +1214,15 @@ struct HTTPClientPaneView: View {
         .help(label)
         .accessibilityLabel(label)
         .contextMenu {
-            Picker("History Placement", selection: $historyPlacement) {
-                Text("Automatic").tag("auto")
-                Text("Shown").tag("shown")
-                Text("Hidden").tag("hidden")
-            }
-            .pickerStyle(.inline)
+            libraryPlacementPicker
+                .pickerStyle(.inline)
+        }
+    }
+
+    /// Where the library sits. The tags are `httpHistoryPlacement`'s stored values.
+    private var libraryPlacementPicker: some View {
+        Picker("Library Placement", selection: $historyPlacement) {
+            ForEach(HTTPLibraryPlacement.allCases, id: \.self) { Text($0.title).tag($0.rawValue) }
         }
     }
 
@@ -1325,34 +1328,38 @@ struct HTTPClientPaneView: View {
 
     private var moreMenu: some View {
             Menu {
-                if model.opened != nil {
-                    Button("Save", action: save)
-                }
-                Button("Save to Collection…") { savingToCollection = true }
-                Picker("History Placement", selection: $historyPlacement) {
-                    Text("Automatic").tag("auto")
-                    Text("Shown").tag("shown")
-                    Text("Hidden").tag("hidden")
-                }
-                if model.collectionID != nil {
-                    Button("Edit Environments…") { editingEnvironments = true }
-                }
-                Divider()
-                Button("Compare Responses…") { comparingResponses = true }
-                Button("Map This Site", action: mapSite)
-                Button("Copy as cURL") { copyAsCURL(filledIn: false) }
-                Button("Copy as cURL, Variables Filled In") { copyAsCURL(filledIn: true) }
-                Menu("Copy as Code") {
-                    ForEach(HTTPCodeExport.Language.allCases) { language in
-                        Button(language.title) { copyAsCode(language, filledIn: false) }
+                // The same actions as before, grouped by what they act on.
+                Section("Request") {
+                    if model.opened != nil {
+                        Button("Save", action: save)
                     }
-                    Section("Variables Filled In") {
+                    Button("Save to Collection…") { savingToCollection = true }
+                    if model.collectionID != nil {
+                        Button("Edit Environments…") { editingEnvironments = true }
+                    }
+                    Button("Paste cURL", action: model.pasteCurl)
+                }
+                Section("Copy") {
+                    Button("Copy as cURL") { copyAsCURL(filledIn: false) }
+                    Button("Copy as cURL, Variables Filled In") { copyAsCURL(filledIn: true) }
+                    Menu("Copy as Code") {
                         ForEach(HTTPCodeExport.Language.allCases) { language in
-                            Button(language.title) { copyAsCode(language, filledIn: true) }
+                            Button(language.title) { copyAsCode(language, filledIn: false) }
+                        }
+                        Section("Variables Filled In") {
+                            ForEach(HTTPCodeExport.Language.allCases) { language in
+                                Button(language.title) { copyAsCode(language, filledIn: true) }
+                            }
                         }
                     }
                 }
-                Button("Paste cURL", action: model.pasteCurl)
+                Section("Compare and Explore") {
+                    Button("Compare Responses…") { comparingResponses = true }
+                    Button("Map This Site", action: mapSite)
+                }
+                Section("Library") {
+                    libraryPlacementPicker
+                }
             } label: {
                 Image(systemName: "ellipsis.circle")
                     .frame(width: PanelMetrics.iconTarget, height: PanelMetrics.iconTarget)

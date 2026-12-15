@@ -18,6 +18,7 @@ struct HTTPRequestBuilderView: View {
         let theme = Theme.current(for: colorScheme, themeID: appThemeID)
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
+                requestHeading(theme: theme)
                 headersSection(theme: theme)
                 if !HTTPMethod.bodylessByConvention.contains(model.method) {
                     FadedDivider()
@@ -28,6 +29,28 @@ struct HTTPRequestBuilderView: View {
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { naturalHeight($0) }
         }
         .background(theme.background)
+    }
+
+    // MARK: Request
+
+    /// Names the editor as the Request, apart from the Library beside it and the
+    /// Response under it. Method and URL stay in the toolbar above.
+    private func requestHeading(theme: Theme) -> some View {
+        let sent = model.headerFields.filter { $0.isEnabled && !$0.name.isEmpty }.count
+        return HStack(spacing: PanelMetrics.iconGap) {
+            Text("Request")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(theme.textPrimary)
+                .accessibilityAddTraits(.isHeader)
+            Text("\(model.method.rawValue) · \(sent == 1 ? "1 header" : "\(sent) headers")")
+                .font(.system(size: 11))
+                .foregroundStyle(theme.textSecondary)
+                .lineLimit(1)
+                .truncationMode(.tail)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, PanelMetrics.inset)
+        .padding(.top, 8)
     }
 
     // MARK: Headers
