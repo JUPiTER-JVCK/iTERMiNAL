@@ -1,6 +1,6 @@
 # Web Studio — progress tracker
 
-**Status (2026-12-15):** Phase P approved 2026-12-14. Phase 0 APPROVED by the owner 2026-12-14 (CI green on draft PR #222). D55 fixed on `main` by #223 (`d858656`); `refactor/web-studio` rebased onto it. Phase 1 (display naming) APPROVED by the owner 2026-12-14 (CI green on `4fabae7`). Phase 2 (pane-scoped routing) APPROVED by the owner 2026-12-15. Phase 3 (network flattening) APPROVED by the owner 2026-12-15. Phase 4 (Requests and Library) APPROVED by the owner 2026-12-15. Phase 5 (Response and Headers) IN PROGRESS (start SHA `ed24456`). The Step 1 baseline (build, unit tests, logic check) passed on `a796d60`; see the Phase P report below.
+**Status (2026-12-15):** Phase P approved 2026-12-14. Phase 0 APPROVED by the owner 2026-12-14 (CI green on draft PR #222). D55 fixed on `main` by #223 (`d858656`); `refactor/web-studio` rebased onto it. Phase 1 (display naming) APPROVED by the owner 2026-12-14 (CI green on `4fabae7`). Phase 2 (pane-scoped routing) APPROVED by the owner 2026-12-15. Phase 3 (network flattening) APPROVED by the owner 2026-12-15. Phase 4 (Requests and Library) APPROVED by the owner 2026-12-15. Phase 5 (Response and Headers) IN REVIEW — local gate passed; awaiting owner approval (start SHA `ed24456`). The Step 1 baseline (build, unit tests, logic check) passed on `a796d60`; see the Phase P report below.
 
 **Initial status:** planning complete and reviewed (rev 2); implementation NOT STARTED. Neither the original audit nor the rev 2 review modified repository source, executed a macOS build, or ran tests. Update this file only with actual evidence. See [CLAUDE_CODE_PLAN.md](CLAUDE_CODE_PLAN.md) (runbook), [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) (design spec), [DEPENDENCIES.md](DEPENDENCIES.md), [DECISIONS.md](DECISIONS.md) and [VALIDATION.md](VALIDATION.md).
 
@@ -14,7 +14,7 @@
 | 2 | Pane-scoped routing (+ replace-confirmation, A19) | 1 | APPROVED 2026-12-15 | Phase 2 commits on `refactor/web-studio` after `af8d31c` (`7800692`, `5b2c769`, `683e733`); draft PR #222 | Phase 2 report below; owner approved 2026-12-15 ("Phase 2 is approved … start Phase 3") |
 | 3 | Network navigation and alerts | 2 | APPROVED 2026-12-15 | Phase 3 commits on `refactor/web-studio` after `683e733` (`76f1d9c`..`7308160`); draft PR #222 | Phase 3 report below; owner approved 2026-12-15 ("Phase 3 is approved … start Phase 4") |
 | 4 | Requests and Library | 3 | APPROVED 2026-12-15 | Phase 4 commits on `refactor/web-studio` after `7308160` (`c9364c6`..`2425b29`); draft PR #222 | Phase 4 report below; owner approved 2026-12-15 ("Approve Phase 4"); CI on `2425b29` ([run 49485577578](https://github.com/JUPiTER-JVCK/iTERMiNAL/actions/runs/49485577578)) success |
-| 5 | Response and Headers | 4 | IN PROGRESS | Phase 5 commits on `refactor/web-studio` after `ed24456`; draft PR #222 | Plan approved by the owner 2026-12-15 (plan mode); owner decisions A38 |
+| 5 | Response and Headers | 4 | IN REVIEW | Phase 5 commits on `refactor/web-studio` after `ed24456` (`a1e7718`..`d85c79e`, then the docs commit); draft PR #222 | Phase 5 report below; local gate passed; owner decisions A38, A39; awaiting approval |
 | 6 | Extraction navigation | 5 | NOT STARTED | — | — |
 | 7 | Site Explorer and crawl lifecycle | 6 | NOT STARTED | — | — |
 | 8 | Adaptive layout | 7 | NOT STARTED | — | — |
@@ -27,7 +27,7 @@ A phase is complete only when its acceptance criteria (CLAUDE_CODE_PLAN.md §5.3
 
 ## Current work cursor
 
-- Current phase: **Phase 5 — Response and Headers IN PROGRESS** 2026-12-15 (start SHA `ed24456`, the Phase 4 approval commit). Owner opened it with "Phase 4 is approved. Record it in PROGRESS.md, then start Phase 5"; the approval was already recorded in `ed24456`. Single worker (runbook §4). Owner decisions in plan mode: rename the response actions to "Inspect Data" / "Save Response…" with README updated, and remove the Body tab's Headers disclosure (A38).
+- Current phase: **Phase 5 — Response and Headers IN REVIEW** 2026-12-15 (report below) (start SHA `ed24456`, the Phase 4 approval commit). Owner opened it with "Phase 4 is approved. Record it in PROGRESS.md, then start Phase 5"; the approval was already recorded in `ed24456`. Single worker (runbook §4). Owner decisions in plan mode: rename the response actions to "Inspect Data" / "Save Response…" with README updated, and remove the Body tab's Headers disclosure (A38).
 - Phase 4: **APPROVED** 2026-12-15 (start SHA `7308160`; report below). Phase 3 approved by the owner 2026-12-15 (start SHA `683e733`; report below). Phase 2 approved 2026-12-15; Phases 0 and 1 approved 2026-12-14.
 - Rebase (2026-12-14): `refactor/web-studio` rebased onto `main@d858656` (#223, D55). `git range-diff` shows the four Phase P/0 commits unchanged (`7a99cb5→094c3e2`, `860738a→d64cbcb`, `3f88206→3379816`, `614c52c→1c2feaa`); no conflicts; `git diff origin/main...refactor/web-studio -- Sources` empty. Verified after the rebase: real-tree Debug build BUILD SUCCEEDED (`lipo -archs` → `x86_64 arm64`); mirror `/tmp/ws-rebase` unit tests `-skip-testing:UIQATests` → `** TEST SUCCEEDED **`, 50 run / 50 passed / 0 failed (EvidenceTests 22, NetworkingTests 28). Pushed with `--force-with-lease` (`614c52c...1c2feaa`); CI on `1c2feaa`: [run 49446138940](https://github.com/JUPiTER-JVCK/iTERMiNAL/actions/runs/49446138940) — success.
 - Baseline: `refactor/web-studio` was created from `main` at `a796d604b68e9f358322f583abf0161100032518` (#221).
@@ -437,6 +437,69 @@ Capture ran before the reviewer fixes; those changed dialog dismissal timing, th
 **Known issues / rollback.** Rollback = revert `9eb3839..6e7d029`; no persisted format changed. Open: L2, L4, A36-M1, A36-L1; V04 relaunch; captures not re-run after `6e7d029` (accessibility names and placement read only).
 
 **Next phase.** Phase 5 — Response and Headers (approved to start; one phase per session).
+
+## Phase 5 report — Response and Headers (2026-12-15)
+
+- Status: IN REVIEW. Global gate passed locally (below); awaiting owner approval. CI on the pushed head to be read and recorded.
+- Branch `refactor/web-studio`; start SHA `ed24456`; commits `a1e7718` (start, A38), `a638a8d` (Headers tab), `56971d8` (actions, Body), `64affd8` (tests), `7373c72` (A39 note), `d85c79e` (reviewer fixes), then this docs commit. `ffa8107` (Phase 4 CI result, docs only) was committed from another session mid-phase. Draft PR #222.
+- Environment: macOS 26.7.3, Xcode 26.5, XcodeGen 2.49.0, Intel `x86_64`.
+- Prerequisites: Phase 4 approved ("Phase 4 is approved. Record it in PROGRESS.md, then start Phase 5"; already recorded in `ed24456`). Plan shown in plan mode and approved before code changed. Owner choices: "Rename, fix README", "Remove it" (A38); "Document and say so" (A39). Header matching: owner answered "You write it". UI captures: owner warned each time, answered "Run captures now", "Run captures again".
+- Parallel workers: none. The runbook lists Phase 5 as a single worker (all files in the response-view family).
+
+**Implementation summary.** `HTTPResponseTab` gains `headers`; the picker reads Body · Headers · Extract · Connection. Response › Headers (`ResponseHeadersView`) lists the headers exactly as the model holds them, with a case- and accent-insensitive search over the `Name: value` line, a count ("3 of 12 headers"), distinct empty and no-match states, per-line Copy and Copy All (clipboard on click only). It says how headers arrive: sorted by name, a repeated header joined by commas by macOS (A39, pre-existing in `HTTPRequestExecutor`). Actions beside the tabs, the same in every tab: **Inspect Data**, **Save Response…**, **Compare…** (the pane's existing Compare sheet; nothing sent). Body no longer carries a Headers disclosure; its detail line shows "n headers" as a link to the tab. `ConnectionTabView` unchanged (it already has sections, honest absent states and "not a grade" wording — reviewer agreed); its cookie note is scoped to its own notes. README, the Data panel hint and `docs/design/data-explorer.md` use the new labels and describe four tabs.
+
+**Files changed**
+
+| Path | Change | Purpose |
+|---|---|---|
+| `Panels/WebStudio/WebStudioNavigation.swift` | M | `HTTPResponseTab.headers` |
+| `Panels/WebStudio/Response/ResponseHeadersView.swift` | A | Headers tab |
+| `Panels/WebStudio/Response/ResponseHeaderFilter.swift` | A | Search, copy text, count (Foundation only) |
+| `Panels/HTTPResponseView.swift` | M | Switch, picker, actions, Body, header-count link |
+| `Panels/HTTPClientLayout.swift` | M | `responseNeeds` `.headers` = 270; `compareResponses` closure |
+| `Panels/HTTPClientPane.swift` | M | Passes the Compare sheet opener to the stack |
+| `Panels/ConnectionViews.swift`, `Panels/DataPanel.swift` | M | Note wording; Inspect Data hint |
+| `/README.md`, `/docs/design/data-explorer.md` | M | Labels, four tabs, A39 note |
+| `/.github/workflows/build.yml` | M | New Foundation-only file in "Check input logic" |
+| `/scripts/input-logic-check/main.swift` | M | +4 checks |
+| `/Tests/Networking/WebStudioResponseTests.swift` | A | 5 tests |
+| `/Tests/Networking/HTTPFixture.swift`, `/ui-qa/fixture.py`, `/ui-qa/Snapshots.swift` | M | `/headers` route; `http-headers` captures; Headers resize sweep |
+| tracking docs (4) | M | Evidence; A38, A39 |
+
+**Backward compatibility.** Raw values `body`, `extract`, `connection` unchanged (logic check); `HTTPResponseTab` is never saved (D62). No key, default, file format or archive change; raw-ID guard clean.
+
+**Security/privacy.** No new network, logging or persistence. Switching tabs sends nothing (fixture: one send → one request across all four tabs). The Headers tab shows `Set-Cookie` values, as the removed Body disclosure did; copying is click-only.
+
+**Verification** (exact commands in VALIDATION §4):
+
+| Check | Where | Result |
+|---|---|---|
+| Debug build, `ONLY_ACTIVE_ARCH=NO` | Real tree | BUILD SUCCEEDED at `a638a8d`, `64affd8`, `d85c79e` (`lipo -archs` → `x86_64 arm64`) |
+| `input-logic-check` (CI list + new file) | Real tree | **41842/41842** (+4) |
+| Unit tests, `-skip-testing:UIQATests` | Mirror `/tmp/ws-phase5` | First run found A39 (1 test failed); then **83/83** at `7373c72` and at `d85c79e` (EvidenceTests 22, NetworkingTests bundle 61 incl. WebStudioResponseTests 5) |
+| UIQATests via `ui-qa/capture.sh` | Mirrors `/tmp/ws-p5-ui` (`7373c72`), `/tmp/ws-p5-ui2` (`d85c79e`) | 9/9 both times |
+| `check_frames.py` | `/tmp/ws-p5-png2` | 230 captures, 4194 controls, **0 problems** |
+| CI arm64 | Draft PR #222 | Pending push |
+
+**Reviewer.** `web-studio-reviewer` on `ed24456..7373c72`: 0 critical, 0 high, 2 medium, 3 low, 6 risks. Fixed in `d85c79e`: M1 (stale "Open in Data"/two-tab text in DataPanel, README, data-explorer.md), M2 (`responseNeeds` 200 → 270), L1 (header count back on Body as a link), L2 (row Copy hit area; captures confirm), R1 (Connection cookie note scoped). L3 (evidence) done in this commit. Recorded, not fixed: R2 (one-row status line now needs more width; falls back to the menu row; 0 frame problems), R3 (new Compare… not pressed in a test), R4 (search resets when leaving the tab — no persistence by design), R5 (⌘F does not focus header search; spec asks ⌘F for Body only), R6 (README screenshots show old labels — Phase 11 re-shoot).
+
+**Acceptance criteria (§5.3 row 5)**
+
+| Criterion | Result |
+|---|---|
+| `.headers` added and all switches compile | PASS (build; logic check) |
+| Duplicate and ordered headers preserved, with search and copy | PASS for what the model receives; PARTIAL for wire lines — URLSession joins repeats and the executor sorts (A39, shown in the UI and pinned by test) |
+| Body/Data/#HEX/compare behave unchanged | PASS by source and existing tests (Body path unchanged except the removed disclosure; Inspect Data eligibility test; compare test unchanged); #HEX/compare UI legs NOT RUN |
+| V17 | PASS (search, count, empty/no-match, long/empty values) except wire repeats (A39) |
+| V18 | PARTIAL (one response per send across tabs; render/decode/save legs unchanged, NOT RUN) |
+| V19 | PARTIAL (Data eligibility tested; #HEX NOT RUN) |
+| V20 | NOT RUN (Connection unchanged) |
+| V21 | PARTIAL (tab switching leaves the response and history unchanged; comparison covered by the existing test) |
+| Global: build, logic check, mirror XCTest, 0 frame defects, raw-ID guard, reviewer no unresolved high | PASS |
+
+**Known issues / rollback.** Rollback = revert `a638a8d..d85c79e`; no persisted format changed. Open: A39 (wire repeats), R2–R6, V18–V21 legs listed in VALIDATION.
+
+**Next phase.** Phase 6 — Extraction navigation, on owner approval of Phase 5.
 
 ## Phase completion report template (copy per phase)
 

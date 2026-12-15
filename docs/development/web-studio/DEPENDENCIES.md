@@ -164,6 +164,18 @@ New edges: `HTTPClientModel.networkDestination`/`neighborTable` (pane-owned, not
 
 Library keys unchanged (§2): `httpSidebarContent`, `httpHistoryPlacement`, `httpLibraryWidth`, `httpCacheSendCookies`. New pure file `Panels/WebStudio/Requests/HTTPLibraryPrefs.swift` (Foundation only, in the CI logic list): `HTTPLibrarySection` (raw `collections`/`history`/`cache`) is read by `HTTPSidebarView`; `HTTPLibraryPlacement` (raw `auto`/`shown`/`hidden`) is read by `HTTPClientPaneView` before `PanelFit.library`. Writers unchanged: `PanelChoice` (on a change only), the placement pickers, `toggleLibrary`, `openFile`.
 
+### Phase 5 updates (2026-12-15, from `ed24456`)
+
+| ID | Status after Phase 5 | Where now |
+|---|---|---|
+| D17 | Changed (A38). The Body tab's headers `DisclosureGroup` is removed; headers are their own tab, `ResponseHeadersView` (Panels/WebStudio/Response/). Formatter, Find/⌘F, Wrap, Copy, truncation notice and `BinaryResponseView` unchanged. The header count is shown in `detailLine` as a link to Headers | HTTPResponseView.swift `bodyTab`, `detailLine` |
+| D18 | Preserved. "Inspect Data" (was "Open in Data") keeps `dataFormat(of:)` eligibility and `WorkspaceStore.openInData`; #HEX handoff and certificate exports untouched | HTTPResponseView.swift `actions`/`actionsMenu`; `testInspectDataEligibilityIsUnchanged` |
+| D19 | Preserved. A response-header "Compare…" opens the same `comparingResponses` sheet as the More menu; no send | HTTPClientPane.swift (`HTTPRequestStack(model:) { comparingResponses = true }`) |
+| D62 | Applied. `HTTPResponseTab` is `body, headers, extract, connection`; the only exhaustive sites were `responseNeeds` (HTTPClientLayout.swift, `.headers` → 270) and `HTTPResponseView` (switch, picker). `ScreenshotDriving.swift` has no switch on it (runbook expected one). Old raw values asserted by the logic check | WebStudioNavigation.swift |
+| (new) | Found in Phase 5 (A39). Response headers come from `HTTPURLResponse.allHeaderFields` (HTTPRequestExecutor.swift:124; also BrowserNetworkLog.swift:52): a repeated header is already one comma-joined value, and the executor sorts by name. Shown as-is with a note; pinned by `testHeadersArriveAsSentAndTabsNeverResend` | — |
+
+New edges: `HTTPResponseView.compareResponses` and `HTTPRequestStack.compareResponses` closures (pane → stack → response view); `ResponseHeadersView(headers:theme:)`; `ResponseHeaderFilter` (Foundation-only, in the "Check input logic" list) used by the view and the count link. No new key, persistence, logging or network path.
+
 ## 2. Stable storage, contracts and keys
 
 | Category | Preserve |
