@@ -44,7 +44,9 @@ final class SiteExplorerModel: ObservableObject {
     /// listed in the transcript instead.
     var recordRequest: ((HTTPRequestSpec, Int?, String?) -> Void)?
     /// Set by the owner: put this address in the request builder.
-    var loadIntoBuilder: ((String) -> Void)?
+    /// Puts an address in the request builder. False when the builder asked first
+    /// and the answer is still to come.
+    var loadIntoBuilder: ((String) -> Bool)?
 
     /// How a request is sent. The real one is `HTTPRequestExecutor`, with
     /// redirects that leave the origin not followed; a different one can be
@@ -215,8 +217,11 @@ final class SiteExplorerModel: ObservableObject {
             case .error(let message):
                 append(.error, "req: \(message)")
             case .url(let url):
-                loadIntoBuilder?(url)
-                append(.note, "loaded \(url) into the request builder — nothing was sent")
+                if loadIntoBuilder?(url) == false {
+                    append(.note, "the request builder holds unsent changes — asked there before replacing it with \(url); nothing was sent")
+                } else {
+                    append(.note, "loaded \(url) into the request builder — nothing was sent")
+                }
             }
         }
     }

@@ -1484,25 +1484,14 @@ final class WorkspaceStore: ObservableObject {
         panelData.open(file: URL(fileURLWithPath: path))
     }
 
-    /// Opens a `.http` file's first request in the HTTP client panel, its folder
-    /// added as a collection when it is not in one already. Nothing is sent.
+    /// Opens a `.http` file's first request in the shared Web Studio panel (D43), its
+    /// folder added as a collection when it is not in one already. Nothing is sent.
+    /// Asks first when the builder holds unsent work, and writes nothing until it is
+    /// answered: not the collection, not the library's settings (D45).
     func openHTTPFile(at path: String) {
         let url = URL(fileURLWithPath: path).standardizedFileURL
-        let collections = HTTPCollections.shared
-        collections.reload()
-        let id = collections.collection(containing: url)?.id ?? collections.add(folder: url.deletingLastPathComponent())
-        UserDefaults.standard.set("collections", forKey: "httpSidebarContent")
-        UserDefaults.standard.set("shown", forKey: "httpHistoryPlacement")
         openPanel(.http)
-        let model = panelHTTPClient
-        model.libraryRevealPending = true
-        if let file = collections.collection(id)?.files.first(where: { $0.url.standardizedFileURL == url }),
-           let first = file.content?.requests.first {
-            // Sets the collection too, once nothing unsent would be lost.
-            model.askToOpen(first, index: 0, file: file.url, collection: id)
-        } else {
-            model.collectionID = id
-        }
+        panelHTTPClient.askToOpenFile(url, first: HTTPCollections.firstRequest(in: url))
     }
 
     func analyzeLog(at path: String) {

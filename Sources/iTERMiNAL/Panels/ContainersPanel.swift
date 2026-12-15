@@ -398,7 +398,7 @@ struct ContainersPanelView: View {
                             Button("Open in \(RailItem.http.title)") {
                                 let store = WorkspaceStore.shared
                                 store.openPanel(.http)
-                                store.panelHTTPClient.loadURL("http://localhost:\(hostPort)")
+                                store.panelHTTPClient.askToLoadURL("http://localhost:\(hostPort)")
                             }
                             Button("Copy Address") {
                                 NSPasteboard.general.clearContents()

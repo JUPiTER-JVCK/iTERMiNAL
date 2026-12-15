@@ -2,19 +2,8 @@ import SwiftUI
 import AppKit
 import Combine
 
-/// Which half of the pane is showing: composing a request, or walking a
-/// site's published paths from a command line.
-enum HTTPPaneMode: String, CaseIterable {
-    case request, explore, lookup
-}
-
-/// What the response area is showing: the body as it came, or the response read
-/// into lists and tables.
-enum HTTPResponseTab: String, CaseIterable {
-    case body, extract
-    /// How it came: protocol, TLS, timing, certificates, security headers.
-    case connection
-}
+// `HTTPPaneMode` and `HTTPResponseTab` live in WebStudio/WebStudioNavigation.swift,
+// beside the routing that reads them.
 
 /// One request/response pane: the fields that make up a request, what came
 /// back, and history of what was sent before. Used both as a split-pane
@@ -180,11 +169,7 @@ final class HTTPClientModel: ObservableObject, Identifiable {
             self?.recordHistory(spec: spec, statusCode: statusCode, errorDescription: errorDescription)
         }
         explorer.loadIntoBuilder = { [weak self] url in
-            guard let self else { return }
-            self.opened = nil
-            self.method = .get
-            self.urlText = url
-            self.mode = .request
+            self?.askToLoadAddress(url, from: .consoleLoad) ?? false
         }
         extraction.openInBrowser = { address in
             WorkspaceStore.shared.openLinkFromTerminal(address)
@@ -192,12 +177,7 @@ final class HTTPClientModel: ObservableObject, Identifiable {
         // A row's Load as Request / Fetch: the one way from a page's links to the
         // next page, and a person's click each time.
         extraction.loadRequest = { [weak self] address, send in
-            guard let self else { return }
-            self.opened = nil
-            self.method = .get
-            self.urlText = address
-            self.mode = .request
-            if send { self.send(settings: AppSettings.shared) }
+            self?.askToLoadAddress(address, from: send ? .extractionFetch : .extractionLoad)
         }
         restoreDraft()
         startSavingDraft()
@@ -424,36 +404,184 @@ final class HTTPClientModel: ObservableObject, Identifiable {
         return !now.isEmpty && now != kept
     }
 
-    /// A load waiting on a yes, because it would replace unsent work.
+    // MARK: Replacing the builder
+
+    /// What a route puts in the builder: values only. What is done with them is
+    /// decided in one place, `apply(_:from:)`.
+    enum BuilderLoad {
+        case history(HTTPHistoryEntry)
+        case collection(HTTPFile.Request, index: Int, file: URL, collection: UUID)
+        /// A `.http` file opened from outside the pane: its first request, if it has one.
+        case httpFile(HTTPFile.Request?, file: URL)
+        case browserVisit(BrowserVisit, settings: AppSettings, sendCookies: Bool)
+        /// A request from somewhere else, written into a cleared builder.
+        case request(method: HTTPMethod, url: String, headers: [HTTPHeaderField], body: String,
+                     responseTab: HTTPResponseTab?, note: String?)
+    }
+
+    /// The one waiting replacement, if any (D33, D41, A19). Every route that fills
+    /// the builder goes through it; nothing else stores a pending load.
+    @Published private(set) var replacementGate = BuilderReplacementGate<BuilderLoad>()
+
+    /// The waiting replacement as the dialog shows it. Read from the gate, never
+    /// stored apart from it; setting it to nil is the no.
     struct PendingReplacement {
+        let id: Int
         let confirm: String
         let perform: () -> Void
     }
 
-    @Published var pendingReplacement: PendingReplacement?
+    var pendingReplacement: PendingReplacement? {
+        get {
+            guard let pending = replacementGate.pending else { return nil }
+            return PendingReplacement(id: pending.id, confirm: pending.source.confirmTitle) { [weak self] in
+                self?.confirmReplacement(pending.id)
+            }
+        }
+        set {
+            if newValue == nil { replacementGate.cancel() }
+        }
+    }
 
-    /// Loads at once when nothing would be lost, and asks first when it would.
-    /// Every list that fills the builder comes through here.
-    private func replaceBuilder(confirm: String = "Replace", _ load: @escaping (HTTPClientModel) -> Void) {
-        guard holdsUnsentWork else { return load(self) }
-        pendingReplacement = PendingReplacement(confirm: confirm) { [weak self] in
-            if let self { load(self) }
+    /// The yes. It applies the replacement it was asked about, once; a second yes,
+    /// or one to a question a newer route replaced, does nothing.
+    func confirmReplacement(_ id: Int) {
+        guard let pending = replacementGate.confirm(id) else { return }
+        apply(pending.payload, from: pending.source)
+    }
+
+    /// The dialog went away. SwiftUI may reset its binding before or after it runs
+    /// the chosen button, so the no waits a turn and is only for this question:
+    /// after a yes there is nothing left to cancel, and a newer question stays.
+    func dismissReplacement(_ id: Int) {
+        DispatchQueue.main.async { [weak self] in self?.replacementGate.cancel(id) }
+    }
+
+    /// Replaces at once when nothing would be lost, and asks first when it would.
+    private func replaceBuilder(_ source: BuilderReplacementSource, _ load: BuilderLoad) {
+        if let now = replacementGate.request(source, load, holdsUnsentWork: holdsUnsentWork) {
+            apply(now, from: source)
+        }
+    }
+
+    /// Every replacement ends here. Each one starts from a cleared builder: no
+    /// header or body of the request before it is carried to the next address
+    /// (D42). Only the two Fetch routes send, and each sends once.
+    private func apply(_ load: BuilderLoad, from source: BuilderReplacementSource) {
+        // A Browser visit still reading cookies was about the builder before this one.
+        if case .browserVisit = load {} else { endVisitFetch() }
+        switch load {
+        case .history(let entry):
+            loadFromHistory(entry)
+            show(.requests)
+        case .collection(let request, let index, let file, let collection):
+            open(request, index: index, file: file, collection: collection)
+        case .httpFile(let request, let file):
+            openFile(request, file: file)
+        case .browserVisit(let visit, let settings, let sendCookies):
+            guard !isBusy else {
+                builderNote = "A request was already being sent, so the Browser visit wasn't fetched. Fetch it again when it is done."
+                return
+            }
+            loadBrowserVisit(visit, settings: settings, sendCookies: sendCookies)
+        case .request(let method, let url, let headers, let body, let responseTab, let note):
+            opened = nil
+            self.method = method
+            urlText = url
+            headerFields = headers.isEmpty ? [HTTPHeaderField(name: "", value: "")] : headers
+            bodyText = body
+            show(responseTab.map { .response($0) } ?? .requests)
+            kept = builderState
+            builderNote = note
+            if source.sendsAfterReplacing { send(settings: AppSettings.shared) }
         }
     }
 
     func askToLoad(_ entry: HTTPHistoryEntry) {
-        replaceBuilder { $0.loadFromHistory(entry) }
+        replaceBuilder(.history, .history(entry))
     }
 
     func askToOpen(_ request: HTTPFile.Request, index: Int, file: URL, collection: UUID) {
-        replaceBuilder { $0.open(request, index: index, file: file, collection: collection) }
+        replaceBuilder(.collection, .collection(request, index: index, file: file, collection: collection))
     }
 
     func askToFetch(_ visit: BrowserVisit, settings: AppSettings, sendCookies: Bool) {
         guard !isBusy else { return }
-        replaceBuilder(confirm: "Replace and Fetch") {
-            $0.loadBrowserVisit(visit, settings: settings, sendCookies: sendCookies)
+        replaceBuilder(.browserVisit, .browserVisit(visit, settings: settings, sendCookies: sendCookies))
+    }
+
+    /// A `.http` file opened from Files. With a request in it, that request is put
+    /// in the builder, asking first like any other load. Nothing is written — not
+    /// the collection, not the library's settings — until it is (D45). With none,
+    /// nothing is replaced, so nothing is asked.
+    func askToOpenFile(_ file: URL, first request: HTTPFile.Request?) {
+        guard let request else { return apply(.httpFile(nil, file: file), from: .httpFile) }
+        replaceBuilder(.httpFile, .httpFile(request, file: file))
+    }
+
+    /// A request the Browser's page made, put in the builder. Nothing is sent.
+    func askToLoadNetworkEntry(_ entry: NetworkEntry) {
+        let spec = entry.requestSpec
+        var note = "Loaded from the Browser's Network list. Nothing was sent."
+        if entry.source == .navigation {
+            note += " WebKit does not tell the app what it sent for a page, so no request headers were available."
         }
+        replaceBuilder(.networkEntry, .request(method: spec.method, url: spec.url, headers: spec.headers,
+                                               body: spec.body ?? "", responseTab: .body, note: note))
+    }
+
+    /// A plain GET of an address, ready to send. Nothing is sent.
+    func askToLoadURL(_ url: String) {
+        replaceBuilder(.containerURL, .request(method: .get, url: url, headers: [], body: "",
+                                               responseTab: nil, note: nil))
+    }
+
+    /// A GET of an address from the explorer's `req`, or from a page's list of
+    /// links. `send` is that list's Fetch: it sends once, after any yes.
+    /// True when it was put in the builder now, false when it waits for a yes.
+    @discardableResult
+    private func askToLoadAddress(_ address: String, from source: BuilderReplacementSource) -> Bool {
+        replaceBuilder(source, .request(method: .get, url: address, headers: [], body: "",
+                                        responseTab: nil, note: nil))
+        return replacementGate.pending == nil
+    }
+
+    private func openFile(_ request: HTTPFile.Request?, file: URL) {
+        let collections = HTTPCollections.shared
+        collections.reload()
+        let id = collections.collection(containing: file)?.id
+            ?? collections.add(folder: file.deletingLastPathComponent())
+        // The file as the library lists it, when it does, so its own variables are
+        // found by the same address. One deeper than the library reads is opened
+        // from where it is, without them.
+        let listed = collections.collection(id)?.files
+            .first { $0.url.standardizedFileURL.resolvingSymlinksInPath() == file.resolvingSymlinksInPath() }?.url
+        if let request {
+            open(request, index: 0, file: listed ?? file, collection: id)
+        } else {
+            collectionID = id
+            show(.requests)
+            builderNote = "No request could be read from \(file.lastPathComponent). Its collection is in the library."
+        }
+        // The same two settings as before, written only now.
+        UserDefaults.standard.set("collections", forKey: "httpSidebarContent")
+        UserDefaults.standard.set("shown", forKey: "httpHistoryPlacement")
+        revealLibrary()
+    }
+
+    // MARK: Where the pane shows
+
+    /// Changes only what is shown: nothing is loaded, sent or looked up.
+    func show(_ destination: WebStudioDestination) {
+        mode = destination.mode
+        if let tab = destination.responseTab { responseTab = tab }
+    }
+
+    /// Requests, with the library brought into view once — by the pane when it is
+    /// next on screen, if it is not now.
+    func revealLibrary() {
+        show(.requests)
+        libraryRevealPending = true
     }
 
     /// Whether the builder no longer says what the open request's file says.
@@ -622,27 +750,34 @@ final class HTTPClientModel: ObservableObject, Identifiable {
     /// Every change to the address field comes through here. Several characters
     /// arriving at once is a paste, and a paste that starts as a curl command is
     /// loaded as one — typing `curl` a letter at a time never is.
+    ///
+    /// By then the field already holds the command, so the address goes back to what
+    /// it was, and the question is whether *that* builder held unsent work. A no
+    /// leaves it as it was before the paste.
     func noteAddressEdit(from old: String, to new: String) {
         guard new.count - old.count > 8, CurlImport.looksLikeCurl(new) else { return }
-        loadCurl(new)
+        guard let load = curlLoad(new) else { return }
+        urlText = old
+        replaceBuilder(.curlPaste, load)
     }
 
-    /// Fills the builder from a curl command. Nothing is sent: the person looks at
-    /// what was read, and sends it.
+    /// Fills the builder from a curl command, asking first like any other load.
+    /// Nothing is sent: the person looks at what was read, and sends it.
     func loadCurl(_ text: String) {
+        guard let load = curlLoad(text) else { return }
+        replaceBuilder(.curlImport, load)
+    }
+
+    /// A curl command read into a request, or nil with a note saying why not.
+    private func curlLoad(_ text: String) -> BuilderLoad? {
         guard let imported = CurlImport.parse(text) else {
             builderNote = "That looks like a cURL command, but no address could be read from it."
-            return
+            return nil
         }
-        opened = nil
-        method = imported.spec.method
-        urlText = imported.spec.url
-        headerFields = imported.spec.headers.isEmpty ? [HTTPHeaderField(name: "", value: "")] : imported.spec.headers
-        bodyText = imported.spec.body ?? ""
-        mode = .request
         var note = "Loaded from a cURL command. Nothing was sent."
         if !imported.notApplied.isEmpty { note += " Not applied: " + imported.notApplied.joined(separator: "; ") + "." }
-        builderNote = note
+        return .request(method: imported.spec.method, url: imported.spec.url, headers: imported.spec.headers,
+                        body: imported.spec.body ?? "", responseTab: nil, note: note)
     }
 
     /// A page the Browser loaded, fetched again and shown: a GET of its address with the user
@@ -679,35 +814,6 @@ final class HTTPClientModel: ObservableObject, Identifiable {
             self.visitTask = nil
             self.send(settings: settings)
         }
-    }
-
-    /// A request the Browser's page made, loaded into the builder. Nothing is sent.
-    func loadNetworkEntry(_ entry: NetworkEntry) {
-        let spec = entry.requestSpec
-        opened = nil
-        method = spec.method
-        urlText = spec.url
-        headerFields = spec.headers.isEmpty ? [HTTPHeaderField(name: "", value: "")] : spec.headers
-        bodyText = spec.body ?? ""
-        mode = .request
-        responseTab = .body
-        var note = "Loaded from the Browser's Network list. Nothing was sent."
-        if entry.source == .navigation {
-            note += " WebKit does not tell the app what it sent for a page, so no request headers were available."
-        }
-        builderNote = note
-    }
-
-    /// A plain GET of an address, ready to send. Nothing is sent.
-    func loadURL(_ url: String) {
-        opened = nil
-        method = .get
-        urlText = url
-        headerFields = [HTTPHeaderField(name: "", value: "")]
-        bodyText = ""
-        mode = .request
-        kept = builderState
-        builderNote = nil
     }
 
     /// "Paste cURL" in the menu: the clipboard, read as a command.
@@ -849,7 +955,7 @@ struct HTTPClientPaneView: View {
         .onChange(of: model.id) { _, _ in drawerOpen = false }
         .confirmationDialog("Replace the request in the builder?",
                             isPresented: Binding(get: { model.pendingReplacement != nil },
-                                                 set: { if !$0 { model.pendingReplacement = nil } }),
+                                                 set: { if !$0, let id = model.pendingReplacement?.id { model.dismissReplacement(id) } }),
                             presenting: model.pendingReplacement) { pending in
             Button(pending.confirm, role: .destructive, action: pending.perform)
             Button("Cancel", role: .cancel) {}

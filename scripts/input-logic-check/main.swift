@@ -24374,6 +24374,59 @@ func checkPanelFit() {
 }
 checkPanelFit()
 
+// Web Studio's routing (Phase 2): where a destination lands, and the one gate every
+// replacement of the request builder goes through.
+func checkWebStudioNavigation() {
+    for mode in HTTPPaneMode.allCases {
+        check(WebStudioDestination(mode: mode).mode == mode, "\(mode) reads back as itself")
+    }
+    check(WebStudioDestination.response(.connection).mode == .request
+              && WebStudioDestination.response(.connection).responseTab == .connection,
+          "the response is shown inside Requests, on the tab asked for")
+    check(WebStudioDestination.requests.responseTab == nil, "Requests leaves the response tab as it is")
+    check(HTTPPaneMode.allCases.map(\.rawValue) == ["request", "explore", "lookup"]
+              && HTTPResponseTab.allCases.map(\.rawValue) == ["body", "extract", "connection"],
+          "stored mode and tab values are unchanged")
+
+    let sending = BuilderReplacementSource.allCases.filter(\.sendsAfterReplacing)
+    check(sending == [.browserVisit, .extractionFetch], "only the two Fetch routes send after replacing")
+    check(BuilderReplacementSource.allCases.count == 11, "every builder-replacing route has a source")
+    check(BuilderReplacementSource.extractionFetch.confirmTitle == "Replace and Fetch"
+              && BuilderReplacementSource.curlPaste.confirmTitle == "Replace", "the yes says whether it sends")
+
+    for source in BuilderReplacementSource.allCases {
+        var gate = BuilderReplacementGate<String>()
+        check(gate.request(source, "clean", holdsUnsentWork: false) == "clean" && gate.pending == nil,
+              "\(source): nothing unsent is replaced at once")
+        check(gate.request(source, "dirty", holdsUnsentWork: true) == nil && gate.pending?.source == source,
+              "\(source): unsent work is asked about first")
+        let id = gate.pending?.id ?? -1
+        check(gate.confirm(id)?.payload == "dirty" && gate.pending == nil, "\(source): a yes hands it over")
+        check(gate.confirm(id) == nil, "\(source): a second yes finds nothing")
+    }
+
+    var gate = BuilderReplacementGate<Int>()
+    _ = gate.request(.history, 1, holdsUnsentWork: true)
+    let first = gate.pending?.id ?? -1
+    _ = gate.request(.curlImport, 2, holdsUnsentWork: true)
+    check(gate.confirm(first) == nil && gate.pending?.payload == 2, "a newer question replaces an older one")
+    gate.cancel()
+    check(gate.pending == nil, "no replaces nothing")
+    _ = gate.request(.history, 3, holdsUnsentWork: true)
+    check(gate.request(.collection, 4, holdsUnsentWork: false) == 4 && gate.pending == nil,
+          "a replacement made at once drops an older question")
+    _ = gate.request(.history, 5, holdsUnsentWork: true)
+    let older = gate.pending?.id ?? -1
+    _ = gate.request(.history, 6, holdsUnsentWork: true)
+    gate.cancel(older)
+    check(gate.pending?.payload == 6, "a no to an older question leaves the newer one")
+    let newer = gate.pending?.id ?? -1
+    check(gate.confirm(newer)?.payload == 6, "the newer question is still answered")
+    gate.cancel(newer)
+    check(gate.pending == nil && gate.confirm(newer) == nil, "a no after the yes changes nothing")
+}
+checkWebStudioNavigation()
+
 // The palette's keyboard row is held by identity while the list changes under it.
 do {
     let ids = ["a", "b", "c", "files.truncated"]
