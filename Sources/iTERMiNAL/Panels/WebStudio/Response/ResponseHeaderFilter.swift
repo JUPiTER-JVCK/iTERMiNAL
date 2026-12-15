@@ -4,9 +4,10 @@ import Foundation
 // be checked on its own (scripts/input-logic-check). Foundation only: it is in the
 // "Check input logic" list in .github/workflows/build.yml.
 
-/// Reads a response's header lines as they came. Nothing here reorders, merges or
-/// drops a line: two `Set-Cookie` lines stay two lines, in the order the response
-/// holds them (spec 5.2). It never turns the list into a dictionary.
+/// Reads a response's header list as the model holds it. Nothing here reorders,
+/// merges or drops a line, and it never turns the list into a dictionary (spec 5.2).
+/// (Before it gets here, URLSession has already joined a repeated header into one
+/// value and the executor has sorted by name: A39.)
 enum ResponseHeaderFilter {
     /// The lines a search shows, in their original order. An empty or
     /// all-whitespace query shows every line.

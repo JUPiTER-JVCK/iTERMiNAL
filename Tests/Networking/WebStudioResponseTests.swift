@@ -60,13 +60,17 @@ final class WebStudioResponseTests: XCTestCase {
         try await waitUntil("the response") { !model.isSending }
         let response = try XCTUnwrap(model.lastResponse, model.lastError?.localizedDescription ?? "")
 
+        // What the transport gives (A39): URLSession joins a repeated header into
+        // one value, in the order sent, and the executor sorts by name. Pinned so
+        // a change to either is seen, and so the view's note stays true.
         let names = response.headers.map { $0.name.lowercased() }
-        XCTAssertEqual(names.filter { $0 == "set-cookie" }.count, 2, "repeats are kept: \(names)")
+        XCTAssertEqual(names, names.sorted(), "sorted by name")
         let cookies = response.headers.filter { $0.name.lowercased() == "set-cookie" }.map(\.value)
-        XCTAssertEqual(cookies, ["a=1; Path=/", "b=2; Path=/"], "in the order they came")
+        XCTAssertEqual(cookies, ["a=1; Path=/, b=2; Path=/"], "both values kept, joined, in the order sent")
         XCTAssertEqual(response.headers.first { $0.name.lowercased() == "x-long" }?.value.count, 2_000)
         XCTAssertEqual(response.headers.first { $0.name.lowercased() == "x-empty" }?.value, "")
-        XCTAssertEqual(ResponseHeaderFilter.filter(response.headers, query: "SET-COOKIE").count, 2)
+        XCTAssertEqual(ResponseHeaderFilter.filter(response.headers, query: "b=2").map { $0.name.lowercased() }, ["set-cookie"],
+                       "the second value is still found")
 
         let view = NSHostingView(rootView: HTTPResponseView(model: model, compareResponses: {})
             .environmentObject(AppSettings.shared)

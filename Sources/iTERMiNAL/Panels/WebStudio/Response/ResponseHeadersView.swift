@@ -1,8 +1,13 @@
 import AppKit
 import SwiftUI
 
-/// Response › Headers: every header line of the selected response, in the order
-/// it came, repeats kept, with a search and copy (spec 5.2, V17).
+/// Response › Headers: every header the selected response holds, in the order the
+/// model holds them, with a search and copy (spec 5.2, V17).
+///
+/// The model gets its headers from `HTTPURLResponse.allHeaderFields`: macOS has
+/// already joined a repeated header (two `Set-Cookie`) into one value with ", ",
+/// and the executor sorts them by name. The raw lines are not available from
+/// URLSession, so the view says so rather than implying wire order (A39).
 ///
 /// Read-only. It shows only what `HTTPResponseSummary.headers` already holds;
 /// nothing is logged or saved, and the clipboard is written only on a click.
@@ -37,6 +42,12 @@ struct ResponseHeadersView: View {
                     .help("Copy the headers shown, one per line, in order")
             }
 
+            if !headers.isEmpty {
+                Text("Sorted by name. A header sent more than once arrives as one line, its values joined by commas, as macOS hands it over.")
+                    .font(.system(size: 10))
+                    .foregroundStyle(theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             if headers.isEmpty {
                 absent("This response has no headers.")
             } else if shown.isEmpty {
