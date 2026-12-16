@@ -891,4 +891,4 @@ Phase 6's open items 3 (Images footer at 360–560 pt) and 5 (short-pane Export 
 
 ## O1 — Parameters editor (in progress, 2026-12-16)
 
-Branch `feature/web-studio-params` from `origin/main`. Built: `HTTPQueryItems`, `HTTPParamsEditorView`, a Headers | Params picker in `HTTPRequestBuilderView`, logic checks, `WebStudioParamsTests`. Evidence and open items: VALIDATION.md "O1 Params evidence"; decision A61. Not committed, not pushed; captures and CI not run. Awaiting owner approval.
+Branch `feature/web-studio-params` from `origin/main`. Built: `HTTPQueryItems`, `HTTPParamsEditorView`, a Headers | Params picker in `HTTPRequestBuilderView`, logic checks, `WebStudioParamsTests`. Evidence and open items: VALIDATION.md "O1 Params evidence"; decision A61. Committed `76fe145`. Headers | Params choice moved to `HTTPClientModel.builderSection` (not persisted) so the capture harness can show the tab. Captures: 0 problems (VALIDATION). **Owner authorization (2026-12-16, in chat):** push `feature/web-studio-params` and open a draft PR so CI runs on arm64, an explicit exception to the refactor-only push rule. Not merged. Awaiting owner approval.

@@ -21,6 +21,13 @@ import Combine
 /// same reason neither of those two carries the annotation either. `send()`
 /// pins its own continuation to the main actor instead, so the `@Published`
 /// mutations that follow the network await still land on the main thread.
+/// The row editors the request builder switches between. View state only.
+enum HTTPBuilderSection: String, CaseIterable, Identifiable {
+    case headers = "Headers"
+    case params = "Params"
+    var id: String { rawValue }
+}
+
 final class HTTPClientModel: ObservableObject, Identifiable {
     /// Also this pane's history scope — `HTTPHistoryStore` keys its on-disk
     /// directory by this value, so two panes never show or clear each
@@ -45,6 +52,8 @@ final class HTTPClientModel: ObservableObject, Identifiable {
     @Published var networkDestination: NetworkDestination = .hostLookup
     /// The Site Explorer page on show (Phase 7). Kept while the pane is open; never saved.
     @Published var explorerDestination: ExplorerDestination = .console
+    /// Which row editor the request builder shows (O1). Kept while the pane is open; never saved.
+    @Published var builderSection: HTTPBuilderSection = .headers
     @Published var neighborTable: NeighborTable = .arp
 
     /// The command-line site explorer. Not part of what is saved with a
