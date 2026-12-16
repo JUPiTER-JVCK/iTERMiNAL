@@ -531,6 +531,16 @@ final class Snapshots: XCTestCase {
         model.responseTab = .headers
         for width in [360, 420, 520, 560, 720, 900] { shoot(view, "http-headers", width, 680, dark: dark) }
         for width in [420, 560] { shoot(view, "http-headers", width, 301, dark: dark) }
+        // Request > Params (O1): query rows beside the raw URL, with duplicates, an empty value,
+        // a variable and a long value. Showing them sends nothing.
+        model.responseTab = .body
+        model.urlText = site + "/api?a=1&a=2&empty=&flag&{{key}}={{value}}&long=" + String(repeating: "abcdef", count: 14) + "#frag"
+        model.builderSection = .params
+        for width in [360, 420, 520, 720, 900] { shoot(view, "http-params", width, 680, dark: dark) }
+        for width in [420, 560] { shoot(view, "http-params", width, 301, dark: dark) }
+        model.urlText = site + "/api"
+        for width in [360, 560] { shoot(view, "http-params-empty", width, 680, dark: dark) }
+        model.builderSection = .headers
         // Response > Extraction (Phase 6): the grouped navigator beside a list and as a
         // menu, for a page and for data. Selection only; nothing is sent by it.
         send(model, "/guides")

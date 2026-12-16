@@ -195,6 +195,7 @@ jobs:
             Sources/iTERMiNAL/HTTP/ResponseLinkScanner.swift \
             Sources/iTERMiNAL/HTTP/ScriptLinks.swift \
             Sources/iTERMiNAL/HTTP/SitePathTree.swift \
+            Sources/iTERMiNAL/Panels/WebStudio/Requests/HTTPQueryItems.swift \
             Sources/iTERMiNAL/HTTP/SiteExplorerCommands.swift \
             Sources/iTERMiNAL/HTTP/HTMLEntities.swift \
             Sources/iTERMiNAL/HTTP/HTMLParser.swift \

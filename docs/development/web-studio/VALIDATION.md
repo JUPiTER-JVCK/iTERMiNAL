@@ -224,6 +224,19 @@ Intel (local) and Apple Silicon (CI) are recorded separately; neither stands in 
 | Manual M1 Full Keyboard Access | Owner | **PASS** (owner report 2026-12-16: "keyboard works") |
 | Manual M2 VoiceOver, M3 Increase Contrast, M4 scroll bars "Always" | Owner | **NOT RUN** — owner does not use these settings; accepted as open, not as passed. Icon-only controls have accessibility names by source/test (Phase 8–9) only |
 
+### O1 Params evidence (2026-12-16, branch `feature/web-studio-params`, from `origin/main`)
+
+| Check | Environment | Result |
+|---|---|---|
+| `xcodegen generate && xcodebuild -project iTERMiNAL.xcodeproj -scheme iTERMiNAL -configuration Debug -destination 'platform=macOS' ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO build` | Intel, local | `** BUILD SUCCEEDED **` (after reviewer fixes) |
+| Logic check: exact `swiftc` list from `build.yml` ("Check input logic") plus `checkQueryItems()` | Intel, local | `41968/41968 checks passed` |
+| `xcodebuild … -skip-testing:UIQATests -only-testing:NetworkingTests/WebStudioParamsTests test` in `/tmp/ws-o1` (`ui-qa/mirror.sh`) | Mirror, Intel | 4 run / 0 failed (after reviewer fixes) |
+| `web-studio-reviewer` on the O1 diff | read-only | 1 high, 3 medium, 2 low. Fixed: blank Add Parameter, switched-off row bytes, variables holding `& # = %`, cleared value, row labels. Documented: editing a field re-encodes it; rows are dropped on leaving the tab. Rows now carry stable identities and switched-off rows follow a row's identity (not its position); a hand edit that changes the row count renames the rows and sends off-rows to the end. **Not exercised through the UI** (no unit test reaches view state; captures not re-run after this change). Picker at 360 wide checked in captures |
+| `ui-qa/capture.sh "$PWD" /tmp/ws-o1-cap /tmp/ws-o1-dd /tmp/ws-o1-png /tmp/ws-o1-cap.log` (owner warned and agreed), then `python3 -I ui-qa/check_frames.py /tmp/ws-o1-png` | Mirror, Intel, light and dark | UIQATests 9 run / 0 failed; `652 captures, 14056 controls, 0 problems`. New scenes `http-params` (360–900 wide, 301 high) and `http-params-empty`; 360×680 and 420×301 viewed, nothing clipped |
+| `ui-qa/capture.sh` re-run after the row-identity change (`/tmp/ws-o1-cap2`), then `check_frames.py` | Mirror, Intel, light and dark | `652 captures, 14056 controls, 0 problems`; Params shots viewed and unchanged in layout. UIQATests **9 run / 2 failed**: both in `testPaletteRunsTheMarkedRow` (Snapshots.swift:199 and :209, "the arrow did not move the selection"; Return ran the row 13 times, expected 14). Not a Params scene; it passed 0 failed in the first capture run on the same code before the row change. Cause not established (it sends real key presses, so a stray keystroke or focus change is possible). Re-run of that one test alone on the same code (`-only-testing:UIQATests/Snapshots/testPaletteRunsTheMarkedRow`, `/tmp/ws-o1-cap2`): **1 run / 0 failed**. So it did not reproduce; treated as a key-press flake in the full run, cause not proven |
+| CI on arm64 | — | Pending: draft PR opened with owner authorization (see PROGRESS O1) |
+| V43 | — | Partial: parser, prepared URL, `.http` round trip and zero sends covered; import/export of a collection and the on-screen UI not exercised |
+
 ## 5. Release gate
 
 - [ ] All required V01–V42 and V47–V49 accounted for; critical/high and security/data-loss checks pass.

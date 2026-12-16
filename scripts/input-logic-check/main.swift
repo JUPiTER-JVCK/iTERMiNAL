@@ -24710,5 +24710,81 @@ for theme in AppThemes.all {
     }
 }
 
+// The Params editor reads and writes the URL text and nothing else: an untouched URL comes back byte for byte.
+func checkQueryItems() {
+    let urls = [
+        "", "https://x", "https://x/", "https://x?", "https://x/?", "https://x??", "https://x/p?a", "https://x/p?a=",
+        "https://x/p?=v", "https://x/p?a&&b", "https://x/p?&", "https://x/p?a=1&a=2&a=1", "https://x/p?a=1;b=2",
+        "https://x/p?q=%zz&r=%41%2", "https://x/p?q=a+b&r=%20", "https://x/p?{{k}}={{v}}&b={{a}}/{{b}}",
+        "https://{{host}}/{{path}}?x=1#top", "https://x/p#frag?not=query", "https://x/p?a=1#", "https://x/p?a=b=c",
+        "https://[::1]:8080/p?a=1", "x?a=1", "?a=1", "#?a", "https://x/p?a=\u{00E9}&b=%C3%A9", "https://x/p?a=1&", "?",
+    ]
+    for url in urls {
+        check(HTTPQueryItems(parsing: url).text == url, "query round trip keeps \(url)")
+    }
+
+    let q = HTTPQueryItems(parsing: "https://x/p?b=1&a&a=2&c=&a=3#f?g")
+    check(q.rows.map(\.name) == ["b", "a", "a", "c", "a"], "query keeps order and duplicate keys")
+    check(q.rows[1].hasEquals == false && q.rows[3].hasEquals == true && q.rows[3].value.isEmpty,
+          "query tells `a` from `a=`")
+    check(q.fragment == "#f?g" && q.prefix == "https://x/p", "query splits at the first # and ?")
+    check(HTTPQueryItems(parsing: "https://x?").rows.isEmpty && HTTPQueryItems(parsing: "https://x?&").rows.count == 2,
+          "an empty query is no rows and && is empty rows")
+
+    // Editing changes the one row and nothing else.
+    var e = q
+    e.setValue("9", at: 0)
+    check(e.text == "https://x/p?b=9&a&a=2&c=&a=3#f?g", "setting a value touches only that row")
+    e.setValue("", at: 3)
+    check(e.text == "https://x/p?b=9&a&a=2&c=&a=3#f?g", "an edit that changes nothing keeps the bytes")
+    e.setName("z", at: 1)
+    check(e.text == "https://x/p?b=9&z&a=2&c=&a=3#f?g", "renaming keeps `a` without an =")
+    e.remove(at: 1)
+    e.move(from: 0, to: 1)
+    check(e.text == "https://x/p?a=2&b=9&c=&a=3#f?g", "remove and move keep the rest")
+    var empty = HTTPQueryItems(parsing: "https://x/p#f")
+    empty.append(name: "k", value: "v")
+    check(empty.text == "https://x/p?k=v#f", "adding a row puts ? before the fragment")
+    empty.remove(at: 0)
+    check(empty.text == "https://x/p#f", "removing the last row removes the ?")
+
+    // What is typed reads back as typed, and `{{vars}}` stay whole.
+    for typed in ["a b", "a&b#c", "50%", "%41", "x+y=z", "caf\u{00E9}", "a/b?c:d;e,f", "{{var}}", "a {{v}} b&", "{{open", "q\"<>\\^`{|}"] {
+        var t = HTTPQueryItems(parsing: "https://x?k=")
+        t.setValue(typed, at: 0)
+        check(HTTPQueryItems.display(t.rows[0].value) == typed, "typed \(typed) reads back")
+        check(HTTPQueryItems(parsing: t.text).rows.count == 1 && HTTPQueryItems(parsing: t.text).fragment == nil,
+              "typed \(typed) keeps one row and no fragment")
+    }
+    check(HTTPQueryItems.encodeEdited("{{a}}&{{b}}") == "{{a}}%26{{b}}", "variables are not escaped")
+    // A blank new row is still a row when the URL is read again.
+    for base in ["https://x", "https://x?", "https://x?a=1", "https://x#f"] {
+        var blank = HTTPQueryItems(parsing: base)
+        let before = blank.rows.count
+        blank.append()
+        check(HTTPQueryItems(parsing: blank.text).rows.count == before + 1, "Add Parameter shows a row on \(base)")
+    }
+    // A variable that holds & # = or % is escaped like other text, and reads back as typed.
+    for typed in ["{{a&b}}", "{{a#b}}", "{{a=b}}", "{{a%41}}"] {
+        var t = HTTPQueryItems(parsing: "https://x?k=")
+        t.setValue(typed, at: 0)
+        check(HTTPQueryItems.display(t.rows[0].value) == typed && HTTPQueryItems(parsing: t.text).rows.count == 1
+              && HTTPQueryItems(parsing: t.text).fragment == nil, "variable \(typed) reads back as typed")
+    }
+    // Clearing a value keeps `a` as `a`; a taken-out row goes back as it was.
+    var clear = HTTPQueryItems(parsing: "https://x?a&b=1")
+    clear.setValue("x", at: 0)
+    clear.setValue("", at: 0)
+    check(clear.text == "https://x?a=&b=1", "clearing a value that was typed in leaves the =")
+    var restore = HTTPQueryItems(parsing: "https://x?a=&q=%zz&c=%7B%7B")
+    let taken = restore.rows[1]
+    restore.remove(at: 1)
+    restore.insert(taken, at: 1)
+    check(restore.text == "https://x?a=&q=%zz&c=%7B%7B", "a row put back is byte for byte")
+    check(HTTPQueryItems.encodeEdited("a b") == "a%20b" && HTTPQueryItems.encodeEdited("\u{00E9}") == "%C3%A9",
+          "spaces and non-ASCII are escaped")
+}
+checkQueryItems()
+
 print("\(checks - failures)/\(checks) checks passed")
 exit(failures == 0 ? 0 : 1)
