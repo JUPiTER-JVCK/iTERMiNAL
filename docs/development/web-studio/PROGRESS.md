@@ -701,8 +701,8 @@ Design: [O4_NETWORK_OVERVIEW_PLAN.md](O4_NETWORK_OVERVIEW_PLAN.md), approved in 
 | 0 requests / lookups / reads / tunnels from navigation, onAppear, resize, links | DONE (model seams) | `testOverviewStartsNothingAndKeepsTheModels`, and the existing "every Network page in a window" tests now include Overview |
 | Pane/model identity, per-pane | DONE | `testOverviewIsPerPane`, identity check in the first test |
 | Reviewer | DONE | `web-studio-reviewer` on `806dfd7..8f1021d`: no critical/high. Fixed: Proxmox refresh failure hidden behind an old snapshot (now "failed"); duplicate "Open …" button names (now "Open Interfaces for This Mac's network path"); recorded time is spoken; Proxmox staleness uses the page clock; the bidi check is no longer vacuous. Recorded, not changed: 4xx/5xx response still "Recorded" (it was received); the 30 s redraw (A66); the empty and path+recording scenes only, no tunnel/Proxmox fixture scene; tests prove model seams, not that `onAppear` fired; Proxmox/SSH loaders are not counted by the test |
-| Keyboard arrows in the sidebar, VoiceOver, 360 pt clipping | **NOT VERIFIED** | not driven in tests; needs the UI gate and a manual pass |
-| `ui-qa/capture.sh` + `check_frames.py` | **NOT RUN** | not run without the owner's go-ahead (takes the mouse and keyboard). Scenes `network-overview-empty`, `network-overview-recorded` are added to `ui-qa/Snapshots.swift` |
+| Keyboard arrows in the sidebar, VoiceOver | **NOT VERIFIED** | not driven in tests; manual pass (owner) |
+| `ui-qa/capture.sh` + `check_frames.py` | RAN (owner go-ahead), then a fix after it | `ui-qa/capture.sh "$PWD" /tmp/ws-o4-ui /tmp/ws-o4-dd /tmp/ws-o4-png`: Executed 9 tests, 0 failures, TEST SUCCEEDED. `check_frames.py /tmp/ws-o4-png`: 646 captures, 13292 controls, 0 problems (24 Overview captures). Reading the 360 pt frame showed the long button names ("Open Interfaces for This Ma…") cut off on screen; the drawn name is now short and only VoiceOver gets the long one (build SUCCEEDED). **That change is not re-captured** |
 | Manual V46 (Activity Log, offline, active tunnel) | **NOT RUN** | Owner |
 | Push / PR | NOT DONE | no authorization recorded |
 

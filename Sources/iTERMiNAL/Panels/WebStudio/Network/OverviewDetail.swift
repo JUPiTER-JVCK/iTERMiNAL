@@ -62,13 +62,15 @@ struct OverviewDetail: View {
     /// One line plus the one thing the page can do for it: go somewhere.
     struct Row: Identifiable {
         let line: OverviewLine
-        let action: (title: String, run: () -> Void)?
+        /// `title` is what is drawn; `spoken` names the row too, so repeated buttons differ for VoiceOver.
+        let action: (title: String, spoken: String, run: () -> Void)?
         var id: String { line.id }
     }
 
     private func go(_ line: OverviewLine) -> Row {
         Row(line: line, action: line.link.map { page in
-            (page.title == line.title ? "Open \(page.title)" : "Open \(page.title) for \(line.title)", { pane.show(.network(page)) })
+            ("Open \(page.title)", page.title == line.title ? "Open \(page.title)" : "Open \(page.title) for \(line.title)",
+             { pane.show(.network(page)) })
         })
     }
 
@@ -99,7 +101,7 @@ struct OverviewDetail: View {
         var rows = [Row(line: NetworkOverviewSummary.responseLine(statusCode: response?.statusCode,
                                                                  address: response?.finalURL,
                                                                  at: response?.startedAt),
-                        action: pane.canShowLastConnection ? ("View Connection", { pane.showLastConnection() }) : nil)]
+                        action: pane.canShowLastConnection ? ("View Connection", "View the last HTTP connection", { pane.showLastConnection() }) : nil)]
         rows.append(go(NetworkOverviewSummary.lookupLine(entryCount: lookup.entries.count, message: lookup.message)))
         rows.append(go(NetworkOverviewSummary.logLine(recording: inspector.recording,
                                                      count: inspector.history.count,
@@ -163,6 +165,8 @@ struct OverviewDetail: View {
                 if let action = row.action {
                     Button(action.title, action: action.run)
                         .controlSize(.small)
+                        .fixedSize()
+                        .accessibilityLabel(action.spoken)
                 }
             }
             .padding(.horizontal, PanelMetrics.inset)
