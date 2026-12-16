@@ -19,7 +19,7 @@
 | 7 | Site Explorer and crawl lifecycle | 6 | APPROVED 2026-12-15 | Phase 7 commits on `refactor/web-studio` after `5a20204` (`4116d5c` code, `fb87af4` docs); draft PR #222 | Phase 7 report below; owner approved 2026-12-15 ("Phase 7 is approved"); CI on `fb87af4` ([run 49630895301](https://github.com/JUPiTER-JVCK/iTERMiNAL/actions/runs/49630895301)) success; A10 final sign-off and A45–A48 approved |
 | 8 | Adaptive layout | 7 | APPROVED 2026-12-15 | `96ad0de` on `refactor/web-studio` after `5e28592`; draft PR #222 | Phase 8 report below; owner approved 2026-12-15 ("Phase 8 is approved"); CI on `96ad0de` ([run 49682758024](https://github.com/JUPiTER-JVCK/iTERMiNAL/actions/runs/49682758024)) success; check_frames 0 problems |
 | 9 | Integration/security gate | 8 | APPROVED 2026-12-16 | `e13fbb2`..`40b5d6d`, approval `0053bd7` | Phase 9 report below; owner approved 2026-12-16 ("Approve Phase 9"); CI on `40b5d6d` run 49720439213 attempt 2 success; captures 634, 0 problems; M1–M4 carried to Phase 11 |
-| 11 | Core release validation | 9 | IN REVIEW (waiting for owner approval) | `a6a960b`..`5bbe8fc` + docs commit, on `refactor/web-studio` after `0053bd7`; draft PR #222 | Phase 11 report below |
+| 11 | Core release validation | 9 | APPROVED 2026-12-16 | `a6a960b`..`5bbe8fc` + docs commit, on `refactor/web-studio` after `0053bd7`; draft PR #222 | Phase 11 report below |
 | O1–O4 | Optional: Params, Auth, Site Map, Network Overview (formerly Phase 10) | 11 + explicit approval | DEFERRED | — | — |
 | 9/11 repeat | Optional-feature validation | Each approved O-item | DEFERRED | — | — |
 
@@ -27,7 +27,7 @@ A phase is complete only when its acceptance criteria (CLAUDE_CODE_PLAN.md §5.3
 
 ## Current work cursor
 
-- Current phase: **Phase 11 — Release validation and docs IN REVIEW** (start SHA `0053bd7`). Done: executor cancel race fixed (A60, not reproduced), README and design docs renamed, local gate, captures 0 problems, CI run 1 green. M1 passed; M2–M4 not run (owner does not use them). Open: Screenshots regeneration (owner chose push only). CI green twice (49815116976, 49823461310). Never merge.
+- Current phase: **Phase 11 — Release validation and docs APPROVED 2026-12-16** ("Approve Phase 11"; screenshots not regenerated and M2–M4 not run, both accepted open by the owner; merge not requested) (start SHA `0053bd7`). Done: executor cancel race fixed (A60, not reproduced), README and design docs renamed, local gate, captures 0 problems, CI run 1 green. M1 passed; M2–M4 not run (owner does not use them). Open: Screenshots regeneration (owner chose push only). CI green twice (49815116976, 49823461310). Never merge.
 - Previous: **Phase 9 — Integration and security gate APPROVED** 2026-12-16 ("Approve Phase 9"; start SHA `e13fbb2`, last code commit `40b5d6d`, approval commit = the one that adds this line). Owner approved with manual checks M1–M4 not run: they stay open, accepted by the owner, for Phase 11. Next: Phase 10, in a new session. Opened with "Phase 8 is approved. Start Phase 9"; four read-only reviewers (R1–R4) on `origin/main...HEAD` in plan mode; owner decisions A53–A58; plan approved before code changed. Captures and CI done.
 - Phase 8 — Adaptive layout APPROVED 2026-12-15 (start SHA `5e28592`, code commit `96ad0de`; approval commit = the one that adds this line). Next: Phase 9 — Integration and security gate, in a new session. Opened with "Phase 7 is approved. Start Phase 8"; plan shown in plan mode and approved before code changed; owner deferred spec 8.3 (A49) and chose the pop-out floor (A52). Single driver; `web-studio-reviewer` twice (full diff, then the delta).
 - Phase 7 — Site Explorer and crawl lifecycle APPROVED 2026-12-15 (start SHA `5a20204`, the Phase 6 approval commit; approval commit = the one that adds this line). Next: Phase 8 — Adaptive layout, in a new session. Opened with "Phase 6 is approved. Start Phase 7"; plan shown in plan mode and approved before code changed. Single worker (runbook §4); one Explore scout on every crawler reference first. Owner tested the crawl in the mirror app before approving.
@@ -691,7 +691,7 @@ Generated, not committed: `Resources/Info.plist`, `iTERMiNAL.xcodeproj`.
 
 ## Phase 11 report — Release validation and docs (2026-12-16)
 
-- Status: **IN REVIEW**. M1 passed, M2–M4 not run (owner does not use them); screenshots not regenerated (see below). Never merged.
+- Status: **APPROVED by the owner 2026-12-16** ("Approve Phase 11"), with screenshots not regenerated and M2–M4 not run accepted as open. M1 passed, M2–M4 not run (owner does not use them); screenshots not regenerated (see below). Never merged.
 - Branch `refactor/web-studio`; start SHA `0053bd7`; commits `a6a960b` (executor fix + tests), `5c455ed` (README, design docs), `de951fa` (MANUAL_CHECKS.md), `5bbe8fc` (reviewer fixes), then this docs commit. Draft PR #222.
 - Environment: macOS 26.7.3, Xcode 26.5, XcodeGen 2.49.0, Intel `x86_64` (local); `macos-26` arm64 (CI).
 - Prerequisites: Phase 9 approved 2026-12-16 ("Phase 9 is approved. Start Phase 11"). Plan shown in plan mode and approved before code changed. Owner answers: keep the executor fix (A60); "Run captures now"; "Push only".
@@ -886,5 +886,5 @@ Phase 6's open items 3 (Images footer at 360–560 pt) and 5 (short-pane Export 
 - [x] Phase 0 inventory and baseline reviewed (owner approved 2026-12-14).
 - [x] Phases 1–8 individually verified and approved. (Phase 1 approved 2026-12-14; Phases 2–8 approved 2026-12-15.)
 - [x] Phase 9 integration/security gate passed (approved 2026-12-16).
-- [ ] Phase 11 required tests, macOS verification (Intel local, arm64 CI), docs and screenshots complete.
+- [x] Phase 11 tests, macOS verification (Intel local, arm64 CI) and docs complete; screenshots not regenerated and M2–M4 not run (owner-accepted open items).
 - [ ] Owner approved core release; optional scope (O1–O4) separated.
