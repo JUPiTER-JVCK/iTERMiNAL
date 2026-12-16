@@ -27,11 +27,19 @@ struct ExtractResults: View {
     private var selection: Binding<Set<Int>> { listSelection ?? $extraction.selection }
 
     @EnvironmentObject private var settings: AppSettings
+    /// This list's room, read only to choose what its note and footer show.
+    @State private var size = CGSize.zero
+
+    private var showsNote: Bool { PanelFit.resultNote(height: Double(size.height)) }
+    private var compactFooter: Bool {
+        PanelFit.resultFooter(width: Double(size.width), previewsToggle: section == .images) == .compact
+    }
 
     var body: some View {
         let rows = table.filtered(by: filter.wrappedValue)
         VStack(spacing: 0) {
-            if let note = noteLine {
+            // A short list keeps its rows and footer; the note moves to the count's help.
+            if let note = noteLine, showsNote {
                 Text(note)
                     .font(.system(size: 11))
                     .foregroundStyle(theme.textSecondary)
@@ -39,7 +47,7 @@ struct ExtractResults: View {
                     .padding(.vertical, 4)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
-            if section == .images, settings.httpImagePreviews {
+            if section == .images, settings.httpImagePreviews, showsNote {
                 ImagePreviewNote(loader: extraction.previews, theme: theme)
             }
             if rows.isEmpty {
@@ -56,7 +64,11 @@ struct ExtractResults: View {
             }
             FadedDivider()
             footer(rows)
+                .fixedSize(horizontal: false, vertical: true)
+                .layoutPriority(1)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
         // Off means off: no more requests to the hosts of the pictures, including
         // the ones already waiting their turn.
         .onChange(of: settings.httpImagePreviews) { _, on in
@@ -311,46 +323,72 @@ struct ExtractResults: View {
             .padding(.horizontal, 7)
             .padding(.vertical, 3)
             .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(theme.surface))
-            .frame(maxWidth: 170)
+            .frame(minWidth: 60, maxWidth: 170)
 
             Text(rows.count == table.rows.count ? "\(rows.count)" : "\(rows.count) of \(table.rows.count)")
                 .font(.system(size: 11))
                 .foregroundStyle(theme.textSecondary)
                 .monospacedDigit()
+                .fixedSize()
+
+            // A short list leaves its note out; this says there is one, and
+            // what it is, so "more than is listed" or "written by the
+            // assistant" is never hover-only (review M1).
+            if !showsNote, let note = noteLine {
+                Image(systemName: table.truncated || section == .askAnswer ? "exclamationmark.circle" : "info.circle")
+                    .font(.system(size: 11))
+                    .foregroundStyle(theme.textSecondary)
+                    .help(note)
+                    .accessibilityElement()
+                    .accessibilityLabel(note)
+            }
 
             if section == .images {
                 Toggle(isOn: $settings.httpImagePreviews) {
                     Label("Image Previews", systemImage: "photo")
                         .font(.system(size: 11, weight: .medium))
+                        .labelStyle(FooterLabelStyle(iconOnly: compactFooter))
                 }
                 .toggleStyle(.button)
                 .controlSize(.small)
+                .fixedSize()
+                .accessibilityLabel("Image Previews")
                 .help("Show a small picture beside each image. Each one is fetched from the site that hosts it, so this is off until you turn it on.")
             }
 
             Spacer(minLength: 0)
 
             if !downloadable.isEmpty {
-                Button(selected.count == downloadable.count ? "None" : "All") {
-                    if selected.count == downloadable.count {
-                        selection.wrappedValue = []
-                    } else {
-                        selection.wrappedValue = Set(downloadable.map(\.id))
+                if !compactFooter {
+                    Button(selected.count == downloadable.count ? "None" : "All") {
+                        if selected.count == downloadable.count {
+                            selection.wrappedValue = []
+                        } else {
+                            selection.wrappedValue = Set(downloadable.map(\.id))
+                        }
                     }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(theme.textPrimary)
+                    .help("Select or clear every file that can be saved")
+                    .fixedSize()
                 }
-                .buttonStyle(.plain)
-                .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(theme.textPrimary)
-                .help("Select or clear every file that can be saved")
 
                 Menu {
-                    Button("Selected (\(selected.filter { $0.canDownload && $0.url != nil }.count))…") {
+                    if compactFooter {
+                        // All / None live here when the footer is narrow.
+                        Button(selected.count == downloadable.count ? "Select None" : "Select All") {
+                            selection.wrappedValue = selected.count == downloadable.count ? [] : Set(downloadable.map(\.id))
+                        }
+                        Divider()
+                    }
+                    Button("Selected (\(picked(selected)))…") {
                         extraction.prepareDownload(
                             urls: ResultTable.downloadURLs(in: selected), title: section.title, settings: settings,
                             pageURL: sourcePage
                         )
                     }
-                    .disabled(selected.filter { $0.canDownload && $0.url != nil }.isEmpty)
+                    .disabled(picked(selected) == 0)
                     Button("All shown (\(downloadable.count))…") {
                         extraction.prepareDownload(
                             urls: ResultTable.downloadURLs(in: downloadable), title: section.title, settings: settings,
@@ -359,12 +397,14 @@ struct ExtractResults: View {
                     }
                 } label: {
                     // What pressing it will take, once something is picked.
-                    let picked = selected.filter { $0.canDownload && $0.url != nil }.count
-                    Label(picked > 0 ? "Download \(picked)" : "Download", systemImage: "arrow.down.circle")
+                    Label(picked(selected) > 0 ? "Download \(picked(selected))" : "Download", systemImage: "arrow.down.circle")
                         .font(.system(size: 11, weight: .medium))
+                        .labelStyle(FooterLabelStyle(iconOnly: compactFooter))
                 }
                 .menuStyle(.borderlessButton)
                 .fixedSize()
+                .help(picked(selected) > 0 ? "Download \(picked(selected)) selected, or every file shown" : "Download the selected files, or every file shown")
+                .accessibilityLabel(picked(selected) > 0 ? "Download \(picked(selected))" : "Download")
             }
 
             Menu {
@@ -383,13 +423,35 @@ struct ExtractResults: View {
             } label: {
                 Label("Export", systemImage: "square.and.arrow.up")
                     .font(.system(size: 11, weight: .medium))
+                    .labelStyle(FooterLabelStyle(iconOnly: compactFooter))
             }
             .menuStyle(.borderlessButton)
             .fixedSize()
             .disabled(rows.isEmpty)
+            .help("Copy or save these rows")
+            .accessibilityLabel("Export")
         }
         .foregroundStyle(theme.textPrimary)
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
+    }
+
+    private func picked(_ selected: [ResultTable.Row]) -> Int {
+        selected.filter { $0.canDownload && $0.url != nil }.count
+    }
+}
+
+/// A footer control's words and icon, or the icon alone when the footer is
+/// narrow (`PanelFit.resultFooter`). The title stays the accessibility name.
+private struct FooterLabelStyle: LabelStyle {
+    let iconOnly: Bool
+
+    @ViewBuilder
+    func makeBody(configuration: Configuration) -> some View {
+        if iconOnly {
+            configuration.icon
+        } else {
+            Label(configuration).labelStyle(.titleAndIcon)
+        }
     }
 }

@@ -25,23 +25,17 @@ struct PageExtractView: View {
 
     var body: some View {
         let theme = Theme.current(for: colorScheme, themeID: appThemeID)
-        VStack(spacing: 0) {
-            switch extraction.phase {
-            case .idle, .working:
-                if let notice = extraction.cancelledNotice { noticeRow(notice, theme: theme) }
-                HStack(spacing: 6) {
-                    ProgressView().controlSize(.small)
-                    Text("Reading the response…")
-                        .font(.system(size: 12))
-                        .foregroundStyle(theme.textSecondary)
-                }
-                .padding(10)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            case .ready(let result):
-                header(result, theme: theme)
-                if let notice = extraction.cancelledNotice { noticeRow(notice, theme: theme) }
-                navigation(result, theme: theme)
-            }
+        // One scroll view at every height, so crossing the minimum re-creates
+        // nothing. Its content is exactly its own height until the tab is
+        // shorter than the least it is drawn at (Phase 8); only then is there
+        // anything to scroll, and the footer is a scroll away. Nothing here
+        // sets scrolling or indicators: those reach every list inside
+        // (review C1), and the lists must scroll as before.
+        ScrollView(.vertical) {
+            tabContent(theme: theme)
+                .frame(maxWidth: .infinity)
+                .frame(height: PanelFit.extractionScrolls(height: Double(size.height))
+                       ? CGFloat(PanelFit.extractionMinimumHeight) : size.height, alignment: .topLeading)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
@@ -57,37 +51,71 @@ struct PageExtractView: View {
         }
     }
 
+    @ViewBuilder
+    private func tabContent(theme: Theme) -> some View {
+        VStack(spacing: 0) {
+            switch extraction.phase {
+            case .idle, .working:
+                if let notice = extraction.cancelledNotice { noticeRow(notice, theme: theme) }
+                HStack(spacing: 6) {
+                    ProgressView().controlSize(.small)
+                    Text("Reading the response…")
+                        .font(.system(size: 12))
+                        .foregroundStyle(theme.textSecondary)
+                }
+                .padding(10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            case .ready(let result):
+                // A short tab gives the section menu no row of its own: it joins
+                // the header's (Phase 8, A43), so the list keeps rows and its footer.
+                // Not measured yet (the first frame) counts as tall (review L2).
+                let menuInHeader = size != .zero
+                    && !PanelFit.extractionSidebar(width: size.width, height: size.height)
+                    && !PanelFit.extractionMenuRow(height: size.height)
+                header(result, menuInHeader: menuInHeader, theme: theme)
+                if let notice = extraction.cancelledNotice { noticeRow(notice, theme: theme) }
+                navigation(result, menuInHeader: menuInHeader, theme: theme)
+            }
+        }
+    }
+
     // MARK: Header and navigation
 
     /// The kind, its size and the two sheet-opening actions (item 03). The size
     /// goes first, then the pair moves down together, then stacks; no label is
-    /// ever cut.
-    private func header(_ result: ResponseExtraction, theme: Theme) -> some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: PanelMetrics.compact) {
-                kind(result, theme: theme)
-                size(result, theme: theme)
-                Spacer(minLength: 0)
-                pageActions(result, stacked: false)
-            }
-            HStack(spacing: PanelMetrics.compact) {
-                kind(result, theme: theme)
-                Spacer(minLength: 0)
-                pageActions(result, stacked: false)
-            }
-            VStack(alignment: .leading, spacing: PanelMetrics.iconGap) {
+    /// ever cut. With `menuInHeader` the section menu leads the row, and the
+    /// kind and size give way to it first.
+    private func header(_ result: ResponseExtraction, menuInHeader: Bool, theme: Theme) -> some View {
+        // The section menu is built once, ahead of the choices, so a short tab
+        // has one menu, not one in each candidate layout (review L1).
+        HStack(alignment: .top, spacing: PanelMetrics.compact) {
+            if menuInHeader { sectionMenu(result, theme: theme) }
+            ViewThatFits(in: .horizontal) {
                 HStack(spacing: PanelMetrics.compact) {
                     kind(result, theme: theme)
                     size(result, theme: theme)
+                    Spacer(minLength: 0)
+                    pageActions(result, stacked: false)
                 }
-                pageActions(result, stacked: false)
+                HStack(spacing: PanelMetrics.compact) {
+                    if !menuInHeader { kind(result, theme: theme) }
+                    Spacer(minLength: 0)
+                    pageActions(result, stacked: false)
+                }
+                VStack(alignment: .leading, spacing: PanelMetrics.iconGap) {
+                    HStack(spacing: PanelMetrics.compact) {
+                        kind(result, theme: theme)
+                        size(result, theme: theme)
+                    }
+                    pageActions(result, stacked: false)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                VStack(alignment: .leading, spacing: PanelMetrics.iconGap) {
+                    if !menuInHeader { kind(result, theme: theme) }
+                    pageActions(result, stacked: true)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            VStack(alignment: .leading, spacing: PanelMetrics.iconGap) {
-                kind(result, theme: theme)
-                pageActions(result, stacked: true)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.horizontal, PanelMetrics.inset)
         .padding(.top, PanelMetrics.compact)
@@ -144,7 +172,7 @@ struct PageExtractView: View {
     /// above it when there is not. Either way the same model and the same
     /// `select(_:)`: nothing is read again or requested by moving between them.
     @ViewBuilder
-    private func navigation(_ result: ResponseExtraction, theme: Theme) -> some View {
+    private func navigation(_ result: ResponseExtraction, menuInHeader: Bool, theme: Theme) -> some View {
         let groups = extraction.navGroups(for: result)
         let hasOverview = extraction.chips(for: result).contains { $0.section == .overview }
         let sidebar = PanelFit.extractionSidebar(width: size.width, height: size.height)
@@ -152,13 +180,15 @@ struct PageExtractView: View {
         // resized across the breakpoint, so nothing in it is re-created (and
         // nothing that runs on appear runs again).
         VStack(spacing: 0) {
-            if !sidebar {
+            if !sidebar && !menuInHeader {
                 HStack {
-                    ExtractionNavigator(extraction: extraction, groups: groups, hasOverview: hasOverview, theme: theme, layout: .menu)
+                    sectionMenu(result, theme: theme)
                     Spacer(minLength: 0)
                 }
                 .padding(.horizontal, PanelMetrics.inset)
                 .padding(.vertical, 4)
+                FadedDivider()
+            } else if menuInHeader {
                 FadedDivider()
             }
             HStack(spacing: 0) {
@@ -171,6 +201,12 @@ struct PageExtractView: View {
         }
         // An answer or a crawl that was cleared leaves nothing to show: pick a valid section.
         .onChange(of: groups.flatMap { $0.entries.map(\.id) }) { _, _ in extraction.ensureValidSelection() }
+    }
+
+    private func sectionMenu(_ result: ResponseExtraction, theme: Theme) -> some View {
+        ExtractionNavigator(extraction: extraction, groups: extraction.navGroups(for: result),
+                            hasOverview: extraction.chips(for: result).contains { $0.section == .overview },
+                            theme: theme, layout: .menu)
     }
 
     private func noticeRow(_ text: String, theme: Theme) -> some View {

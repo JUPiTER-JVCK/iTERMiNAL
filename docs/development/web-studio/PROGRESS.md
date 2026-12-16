@@ -1,6 +1,6 @@
 # Web Studio — progress tracker
 
-**Status (2026-12-15):** Phase P approved 2026-12-14. Phase 0 APPROVED by the owner 2026-12-14 (CI green on draft PR #222). D55 fixed on `main` by #223 (`d858656`); `refactor/web-studio` rebased onto it. Phase 1 (display naming) APPROVED by the owner 2026-12-14 (CI green on `4fabae7`). Phase 2 (pane-scoped routing) APPROVED by the owner 2026-12-15. Phase 3 (network flattening) APPROVED by the owner 2026-12-15. Phase 4 (Requests and Library) APPROVED by the owner 2026-12-15. Phase 5 (Response and Headers) APPROVED by the owner 2026-12-15. Phase 6 (Extraction navigation) APPROVED by the owner 2026-12-15 (CI green on `34d9d0c`); its 4 short-pane frame problems are pre-existing (baseline `ef0bec3` shows the same 4) and deferred to Phase 8. Phase 7 (Site Explorer and crawl lifecycle) APPROVED by the owner 2026-12-15 (CI green on `fb87af4`); A10 final sign-off and A45–A48 approved. Next: Phase 8 (Adaptive layout), in a new session. The Step 1 baseline (build, unit tests, logic check) passed on `a796d60`; see the Phase P report below.
+**Status (2026-12-15):** Phase P approved 2026-12-14. Phase 0 APPROVED by the owner 2026-12-14 (CI green on draft PR #222). D55 fixed on `main` by #223 (`d858656`); `refactor/web-studio` rebased onto it. Phase 1 (display naming) APPROVED by the owner 2026-12-14 (CI green on `4fabae7`). Phase 2 (pane-scoped routing) APPROVED by the owner 2026-12-15. Phase 3 (network flattening) APPROVED by the owner 2026-12-15. Phase 4 (Requests and Library) APPROVED by the owner 2026-12-15. Phase 5 (Response and Headers) APPROVED by the owner 2026-12-15. Phase 6 (Extraction navigation) APPROVED by the owner 2026-12-15 (CI green on `34d9d0c`); its 4 short-pane frame problems are pre-existing (baseline `ef0bec3` shows the same 4) and deferred to Phase 8. Phase 7 (Site Explorer and crawl lifecycle) APPROVED by the owner 2026-12-15 (CI green on `fb87af4`); A10 final sign-off and A45–A48 approved. Phase 8 (Adaptive layout) IN REVIEW 2026-12-15: gate passed locally (check_frames 0 problems, UIQATests 9/9); awaiting owner approval. The Step 1 baseline (build, unit tests, logic check) passed on `a796d60`; see the Phase P report below.
 
 **Initial status:** planning complete and reviewed (rev 2); implementation NOT STARTED. Neither the original audit nor the rev 2 review modified repository source, executed a macOS build, or ran tests. Update this file only with actual evidence. See [CLAUDE_CODE_PLAN.md](CLAUDE_CODE_PLAN.md) (runbook), [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) (design spec), [DEPENDENCIES.md](DEPENDENCIES.md), [DECISIONS.md](DECISIONS.md) and [VALIDATION.md](VALIDATION.md).
 
@@ -17,7 +17,7 @@
 | 5 | Response and Headers | 4 | APPROVED 2026-12-15 | Phase 5 commits on `refactor/web-studio` after `ed24456` (`a1e7718`..`b6b64c5`); draft PR #222 | Phase 5 report below; owner approved 2026-12-15 ("Approve Phase 5"); CI on `b6b64c5` ([run 49595013399](https://github.com/JUPiTER-JVCK/iTERMiNAL/actions/runs/49595013399)) success (read 2026-12-15 in the Phase 6 session: status completed, conclusion success, head `b6b64c5e6a7c`; it was still running at approval) |
 | 6 | Extraction navigation | 5 | APPROVED 2026-12-15 | Phase 6 commits on `refactor/web-studio` after `ef0bec3` (`60af849`..`3c46e9b`, then the docs commit); draft PR #222 | Phase 6 report below; owner approved 2026-12-15 ("Phase 6 is approved"); CI on `34d9d0c` ([run 49610960547](https://github.com/JUPiTER-JVCK/iTERMiNAL/actions/runs/49610960547)) success; check_frames 4 problems, identical at `ef0bec3` (pre-existing, deferred to Phase 8) |
 | 7 | Site Explorer and crawl lifecycle | 6 | APPROVED 2026-12-15 | Phase 7 commits on `refactor/web-studio` after `5a20204` (`4116d5c` code, `fb87af4` docs); draft PR #222 | Phase 7 report below; owner approved 2026-12-15 ("Phase 7 is approved"); CI on `fb87af4` ([run 49630895301](https://github.com/JUPiTER-JVCK/iTERMiNAL/actions/runs/49630895301)) success; A10 final sign-off and A45–A48 approved |
-| 8 | Adaptive layout | 7 | NOT STARTED | — | — |
+| 8 | Adaptive layout | 7 | IN REVIEW | Phase 8 commit on `refactor/web-studio` after `5e28592`; draft PR #222 | Phase 8 report below; awaiting owner approval |
 | 9 | Integration/security gate | 8 | NOT STARTED | — | — |
 | 11 | Core release validation | 9 | NOT STARTED | — | — |
 | O1–O4 | Optional: Params, Auth, Site Map, Network Overview (formerly Phase 10) | 11 + explicit approval | DEFERRED | — | — |
@@ -27,7 +27,8 @@ A phase is complete only when its acceptance criteria (CLAUDE_CODE_PLAN.md §5.3
 
 ## Current work cursor
 
-- Current phase: **Phase 7 — Site Explorer and crawl lifecycle APPROVED** 2026-12-15 (start SHA `5a20204`, the Phase 6 approval commit; approval commit = the one that adds this line). Next: Phase 8 — Adaptive layout, in a new session. Opened with "Phase 6 is approved. Start Phase 7"; plan shown in plan mode and approved before code changed. Single worker (runbook §4); one Explore scout on every crawler reference first. Owner tested the crawl in the mirror app before approving.
+- Current phase: **Phase 8 — Adaptive layout IN REVIEW** 2026-12-15 (start SHA `5e28592`). Opened with "Phase 7 is approved. Start Phase 8"; plan shown in plan mode and approved before code changed; owner deferred spec 8.3 (A49) and chose the pop-out floor (A52). Single driver; `web-studio-reviewer` twice (full diff, then the delta). Next: owner approval, then Phase 9 in a new session.
+- Phase 7 — Site Explorer and crawl lifecycle APPROVED 2026-12-15 (start SHA `5a20204`, the Phase 6 approval commit; approval commit = the one that adds this line). Next: Phase 8 — Adaptive layout, in a new session. Opened with "Phase 6 is approved. Start Phase 7"; plan shown in plan mode and approved before code changed. Single worker (runbook §4); one Explore scout on every crawler reference first. Owner tested the crawl in the mirror app before approving.
 - Current phase: **Phase 6 — Extraction navigation APPROVED** 2026-12-15 (start SHA `ef0bec3`, the Phase 5 approval commit; approval commit = the one that adds this line). Next: Phase 7 in a new session. Opened with "Phase 5 is approved. Record it in PROGRESS.md, then start Phase 6"; the approval was already recorded in `ef0bec3`. One worktree implementer built `ExtractionNavigator.swift` (runbook §4); the driver did the model edits. Phase 7 (Site Explorer and crawl lifecycle) is next, in a new session. The three older agent worktrees from earlier phases were removed 2026-12-15 (each: no tracked changes, no commits outside this branch; only derived data and the generated `Info.plist` untracked).
 
 - Current phase: **Phase 5 — Response and Headers APPROVED** 2026-12-15 ("Approve Phase 5"; report below). Next: Phase 6 — Extraction navigation, in a new session (start SHA = this approval commit). (start SHA `ed24456`, the Phase 4 approval commit). Owner opened it with "Phase 4 is approved. Record it in PROGRESS.md, then start Phase 5"; the approval was already recorded in `ed24456`. Single worker (runbook §4). Owner decisions in plan mode: rename the response actions to "Inspect Data" / "Save Response…" with README updated, and remove the Body tab's Headers disclosure (A38).
@@ -667,6 +668,104 @@ Generated, not committed: `Resources/Info.plist`, `iTERMiNAL.xcodeproj`.
 **Next phase.** Phase 8 — Adaptive layout (approved to start; one phase per session). Its first item stays the A43 short-pane Export overflow.
 
 **Owner approval.** Phase 7 approved by the owner 2026-12-15 ("Phase 7 is approved"), with CI green on `fb87af4`.
+
+## Phase 8 report — Adaptive layout (2026-12-15)
+
+- Status: IN REVIEW (§5.3 row 8 gate passed locally; awaiting owner approval)
+- Branch `refactor/web-studio`; start SHA `5e28592`; one code-and-docs commit after it. Draft PR #222.
+- Environment: macOS 26.7.3, Xcode 26.5, XcodeGen 2.49.0, Intel `x86_64`.
+- Prerequisites: Phase 7 approved ("Phase 7 is approved. Start Phase 8"). Plan shown in plan mode and approved before code changed. Owner choices: "Defer 8.3" (A49), "Raise its minimum" (A52). UI runs: owner warned before each and answered "Run captures now", "Run captures again" (×2), "Run the diagnosis", "Run both now", "Run captures now".
+- Parallel workers: none (runbook: driver plus ui-qa).
+
+**Implementation summary.** Web Studio now fits every host it runs in, and the four A43 frame problems are gone. Every responsive rule is a pure `PanelFit` function with a logic check on each side of its boundary:
+- **Short Extract tab:** below 170 pt the section menu joins the header row (`extractionMenuRow`); below 110 pt the tab scrolls as a whole, inside one always-present `ScrollView` that sets no scroll environment (`extractionScrolls`).
+- **Short response:** below 230 pt the content-type / header-count / connection line is left out (`responseDetailLine`); a redirect mark beside the status keeps "Redirected from …" (review H1).
+- **Short list:** below 120 pt its note is left out (`resultNote`); a visible info or caution icon carries it (review M1).
+- **Narrow footer:** below 360 pt (480 with Image Previews) Image Previews, Download and Export are icons named for VoiceOver and in help, and All/None moves into the Download menu (`resultFooter`).
+- **Network:** the 520 pt rule moved to `PanelFit.networkMenu` (A35 value unchanged; reviewer L3 from Phase 3 closed).
+- **Pop-out floor (A52):** a Web Studio pop-out window, pane or side panel, is never smaller than Web Studio docked: 360×340 content plus the 44 pt bar (window 360×384). Other pop-outs keep 320×200.
+
+Intentionally not changed: spec 8.3 presentations (A49, deferred); dock and split minimums; every key, default and rawValue.
+
+**Files changed**
+
+| Path | Change | Purpose |
+|---|---|---|
+| `Input/PanelFit.swift` | M | Six rules and their constants |
+| `Panels/PageExtractView.swift` | M | Scroll wrapper, menu in header (built once), first frame counts as tall |
+| `Panels/ExtractResults.swift` | M | Note rule and icon, compact footer, footer fixed height |
+| `Panels/HTTPResponseView.swift` | M | Detail-line rule, redirect mark |
+| `Panels/WebStudio/Network/NetworkNavigator.swift`, `NetworkShellView.swift` | M | Network rule moved to `PanelFit` |
+| `Workspace/PopOutFrame.swift`, `PoppedPanes.swift`, `PoppedPanels.swift`, `WorkspaceStore.swift` | M | `contentMinimum`, `SidePanel.popOutMinimum` (A52) |
+| `/scripts/input-logic-check/main.swift` | M | +7 boundary checks |
+| `/Tests/Networking/WebStudioLayoutTests.swift` | A | 5 tests: pop-out floor, wheel-event method (2 controls), nested `.scrollDisabled` control, Extract list scrolls |
+| `/Tests/Networking/WebStudioNavigationTests.swift` | M | Uses `PanelFit.networkMenu` |
+| `/ui-qa/Snapshots.swift` | M | `hosts(dark:)` scenes; Images footer and height sweep; `testResizeKeepsState` over three hosts; Files test waits for its listing; capture windows closed |
+| `/ui-qa/fixture.py` | M | `/images`, `/hits` |
+| tracking docs (4) | M | Evidence; A35, A43, A49–A52 |
+
+Generated, not committed: `Resources/Info.plist`, `iTERMiNAL.xcodeproj`.
+
+**Host bounds (verified at HEAD, A51)**
+
+| Host | Code | Supported | Captured |
+|---|---|---|---|
+| Split leaf | `PaneTreeView.swift` `.http` | from 280 wide (split minimum 160) | 280–1400 × 301/680 |
+| Docked panel | `DockRegionView` → `SidePanelContent` | 360×340 (`dockMinimum`) to 1200 wide | 360–1200 × 340/680 |
+| Pop-out | `PoppedPanes`/`PoppedPanels` → `PopOutFrame` | 360×384 after A52 (was 320×200) | 360–1400 × 384/680 |
+
+**Architecture and ownership.** Preserved: `HTTPClientPaneView(model:)` is the only entry point in all three hosts; the same model moves between them (identity asserted in each host). Rules read measured sizes only; no geometry outside `PanelFit`. No `onAppear`/`task` added.
+
+**Dependency impact.** DEPENDENCIES "Phase 8 updates": new `PopOutFrame(contentMinimum:)` / `SidePanel.popOutMinimum` edge; `NetworkNavigatorLayout.usesMenu` removed (no caller left); D60 preserved.
+
+**Backward compatibility.** No key, default, rawValue, archive or file format changed (raw-ID guard, VALIDATION). Visible behaviour change: a Web Studio pop-out window cannot be made smaller than 360×384 (A52, owner decision).
+
+**Security/privacy.** No new network path. Resizing across every breakpoint in every host sends nothing, starts no lookup, crawl or snapshot read, and writes no preference (`testResizeKeepsState`, fixture `/hits` counter). `/images` pictures are never fetched (previews off).
+
+**Verification** (commands in VALIDATION §4)
+
+| Check | Where | Result |
+|---|---|---|
+| Debug build, `ONLY_ACTIVE_ARCH=NO` | Real tree | BUILD SUCCEEDED (final: `build5.log`) |
+| `input-logic-check` (CI block, unchanged list) | Real tree | **41866/41866** (+7) |
+| Unit tests, `-skip-testing:UIQATests` | Mirror `/tmp/ws-phase8g` | **88/88** NetworkingTests bundle (`WebStudioLayoutTests` 5/5), EvidenceTests 22/22 |
+| UIQATests via `ui-qa/capture.sh` | Mirror `/tmp/ws-p8-ui5` | **9/9** |
+| `check_frames.py` | `/tmp/ws-p8-out/shots5` | **634 captures, 13124 controls, 0 problems** (A43 resolved) |
+| Raw-ID guard | Real tree | PASS |
+| CI arm64 | Draft PR #222 | Pending this push |
+
+Five capture runs: 38 → 18 → 0 problems, then 190 when the review added the pop-out's old 200 pt floor (→ A52), then 0. The Files UI test failed in runs 1–3 and was diagnosed with the owner's go-ahead: the listing arrived 0.21 s when run alone, 4.08 s after the capture test, so it was a backlog, not a stall. The test now waits for the listing.
+
+**Breakpoints re-checked (plan item 3).** Network 520 (A35) and Extraction 520/340 (A40) captured at 519/520 in all three hosts: 0 problems, not retuned.
+
+**Reviewer.** `web-studio-reviewer` on `5e28592` + working tree, then on the delta.
+- **First pass:** 1 critical, 1 high, 3 medium, 4 low.
+  - **C1** (outer `.scrollDisabled` would stop Extract's lists): **not reproduced** on macOS 26.7.3. The same wheel test moved the list with the faulty modifiers restored, and a minimal nested case shows an outer `.scrollDisabled` does not stop an inner scroll view. The reviewer agreed. The fix is kept as defensive; the indicator half was not tested.
+  - **Fixed:** H1 (redirect mark), M1 (note icon), M2 (lookup/crawl/snapshot and readable-count asserts), M3 (pop-out floor capture → A52), L1 (menu built once), L2 (first frame), L4 (docs).
+  - **Recorded, not fixed:** L3 (compact Download menu shows its count only in help and VoiceOver).
+- **Delta pass:** 0 critical, 0 high, 1 medium (evidence), several low.
+  - **Fixed:** test doc comment, `tall.count == 1`, nested control kept as a test.
+  - **Recorded, not fixed:**
+    - no capture shown to land the Extract tab under 110/170 pt or the response under 230 pt (those paths are covered by `checkPanelFit` only);
+    - redirect mark not captured short;
+    - a pop-out restored below the new minimum from an older build may not grow (`.windowResizability(.contentMinSize)` suggested; not added);
+    - no crawl-seed assert beyond idle and no proposal.
+
+**Acceptance criteria (§5.3 row 8)**
+
+| Criterion | Result |
+|---|---|
+| All 3 hosts × listed sizes × both themes captured, 0 frame defects | PASS at each host's supported sizes (unsupported pairs recorded, not drawn, A51) |
+| No model recreation on resize (`testResizeKeepsState` extended) | PASS |
+| V34 | PARTIAL — `testKeyboardAndShortPane` passes; keyboard and drawers inside the dock and pop-out hosts NOT RUN |
+| V35 | PASS (boundaries, host minimums, long labels, compact library/extraction/network) |
+| V36 | PARTIAL — light and dark captured; contrast, reduced motion and VoiceOver by hand NOT RUN; icon-only controls have accessibility names |
+| Gate: existing `checkPanelFit` and new boundaries pass | PASS |
+| Global: build, logic check, mirror XCTest, raw-ID guard, reviewer no unresolved high | PASS |
+
+**Known issues / rollback.** Rollback = revert the Phase 8 commit; no persisted state. A52 can be reverted alone (remove `contentMinimum`). Open: the items above, the 8.4 realistic-content legs in the hosts, and L3.
+
+**Next phase.** Phase 9 — Integration and security gate, on owner approval (A50, A51 Proposed).
 
 ## Phase completion report template (copy per phase)
 

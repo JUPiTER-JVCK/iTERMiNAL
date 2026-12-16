@@ -196,6 +196,18 @@ New edges: `HTTPResponseView.compareResponses` and `HTTPRequestStack.compareResp
 | D40 | Preserved (A21): scene `extract-crawl` captures `extract-crawl-confirm`, `extract-crawl`, `extract-crawl-links` with the same IDs; it now drives `model.proposeCrawl`/`confirmCrawl` and captures Site Explorer › Crawl. `scripts/screenshots/publish.py` unchanged | ScreenshotScenes.swift `siteCrawl()` |
 | Policy | Unchanged: no diff under `Sources/iTERMiNAL/HTTP/`; `SiteCrawler.swift` diff is only `CrawlProposal` moving to `CrawlSeed.swift` (`CrawlProposal.make` repeats the old checks); `HTTPRequestExecutor`, `AssetDownloader`, `AppSettings` crawl keys and `WorkspaceArchive` untouched | `git diff 5a20204 -- Sources/iTERMiNAL/HTTP Sources/iTERMiNAL/Panels/SiteCrawler.swift` |
 
+### Phase 8 updates (2026-12-15, from `5e28592`)
+
+| D-ID | Status after Phase 8 | Evidence |
+|---|---|---|
+| (layout rules) | All new responsive rules are Foundation-only `PanelFit` functions with logic checks on both sides: `extractionMenuRow`, `extractionScrolls`, `responseDetailLine`, `resultNote`, `resultFooter`, `networkMenu` (A35 moved from `NetworkNavigatorLayout.usesMenu`, value unchanged) | `checkPanelFit`; `build.yml` list unchanged (PanelFit.swift already in it) |
+| (host entry point) | Preserved: `HTTPClientPaneView(model:)` is still the only entry in `PaneTreeView`, `DockRegionView`/`SidePanelContent` and `PoppedPanes`; same model through dock/undock/pop-out | `testResizeKeepsState` (identity across all three hosts) |
+| (new edge) | `PopOutFrame(contentMinimum:)` and `SidePanel.popOutMinimum` (non-nil only for `.http`), used by `PoppedPanes` (pane) and `PoppedPanels` (side panel): Web Studio pop-out window ≥ 360×384 (A52). Other pop-outs unchanged | `testWebStudioPopsOutNoSmallerThanItDocks` |
+| (removed) | `NetworkNavigatorLayout.usesMenu` (callers: `NetworkShellView`, one test) — `columnWidth` kept | grep: no remaining caller |
+| D60 | Preserved: `ExtractSection.title` untouched; the compact footer changes labels only | source |
+| Keys | No preference key, default, rawValue, archive or file format changed; `httpImagePreviews` only read | raw-ID guard (VALIDATION) |
+| (test harness) | `ui-qa/fixture.py` gains `/images` (12 inert `<img>`, never fetched: previews off) and `/hits` (request count, not itself counted) | Snapshots `hosts(dark:)`, `testResizeKeepsState` |
+
 ## 2. Stable storage, contracts and keys
 
 | Category | Preserve |

@@ -33,6 +33,9 @@ struct HTTPResponseView: View {
     @StateObject private var textController = ResponseTextController()
     @State private var copied = false
 
+    /// This view's height, read only to choose whether the detail line shows.
+    @State private var height: CGFloat = 0
+
     var body: some View {
         let theme = Theme.current(for: colorScheme, themeID: appThemeID)
         Group {
@@ -47,8 +50,14 @@ struct HTTPResponseView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
         .background(theme.background)
     }
+
+    /// The content type, header count and connection line under the tabs. A short
+    /// response gives it up first (Phase 8): Extract says the kind, and the Headers
+    /// and Connection tabs hold the rest.
+    private var showsDetail: Bool { PanelFit.responseDetailLine(height: Double(height)) }
 
     private func sendingView(theme: Theme) -> some View {
         HStack(spacing: 6) {
@@ -187,42 +196,46 @@ struct HTTPResponseView: View {
             VStack(spacing: 0) {
                 HStack(spacing: PanelMetrics.compact) {
                     statusCode(response)
+                    if !showsDetail { redirectMark(response) }
                     metrics(response, theme: theme)
                     connectionLink(response, theme: theme)
                     Spacer(minLength: 0)
                     tabChoice.fixedSize()
                     actions(response)
                 }
-                detailLine(response, theme: theme, connection: false)
+                if showsDetail { detailLine(response, theme: theme, connection: false) }
             }
             // Values and actions, then the tabs.
             VStack(spacing: 0) {
                 HStack(spacing: PanelMetrics.compact) {
                     statusCode(response)
+                    if !showsDetail { redirectMark(response) }
                     trustWarning(response)
                     metrics(response, theme: theme)
                     Spacer(minLength: 0)
                     actions(response)
                 }
                 tabRow
-                detailLine(response, theme: theme, connection: true)
+                if showsDetail { detailLine(response, theme: theme, connection: true) }
             }
             // The actions in a menu.
             VStack(spacing: 0) {
                 HStack(spacing: PanelMetrics.compact) {
                     statusCode(response)
+                    if !showsDetail { redirectMark(response) }
                     trustWarning(response)
                     metrics(response, theme: theme)
                     Spacer(minLength: 0)
                     actionsMenu(response)
                 }
                 tabRow
-                detailLine(response, theme: theme, connection: true)
+                if showsDetail { detailLine(response, theme: theme, connection: true) }
             }
             // Timing and size on their own line.
             VStack(spacing: 0) {
                 HStack(spacing: PanelMetrics.compact) {
                     statusCode(response)
+                    if !showsDetail { redirectMark(response) }
                     trustWarning(response)
                     Spacer(minLength: 0)
                     actionsMenu(response)
@@ -233,7 +246,7 @@ struct HTTPResponseView: View {
                 }
                 .padding(.top, PanelMetrics.iconGap)
                 tabRow
-                detailLine(response, theme: theme, connection: true)
+                if showsDetail { detailLine(response, theme: theme, connection: true) }
             }
         }
         .padding(.horizontal, PanelMetrics.inset)
@@ -257,6 +270,20 @@ struct HTTPResponseView: View {
             Spacer(minLength: 0)
         }
         .padding(.top, 6)
+    }
+
+    /// Where the detail line is left out, the one thing in it that is not a tab
+    /// away: that the response came from another address (review H1).
+    @ViewBuilder
+    private func redirectMark(_ response: HTTPResponseSummary) -> some View {
+        if let redirect = HTTPAddress.redirectTarget(requested: model.lastRequestedURL ?? "", final: response.finalURL) {
+            Image(systemName: "arrow.turn.down.right")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(Color.ink(.caution))
+                .help("Redirected: this response came from \(redirect)")
+                .accessibilityElement()
+                .accessibilityLabel("Redirected from \(redirect)")
+        }
     }
 
     private func statusCode(_ response: HTTPResponseSummary) -> some View {

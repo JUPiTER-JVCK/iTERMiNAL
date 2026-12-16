@@ -24337,6 +24337,23 @@ func checkPanelFit() {
           "the Extract section list sits beside the section from 520 pt wide")
     check(!PanelFit.extractionSidebar(width: 900, height: 339) && PanelFit.extractionSidebar(width: 900, height: 340),
           "a short pane takes the one-row menu, not a column it cannot show")
+    // Phase 8: every new boundary, from both sides.
+    check(!PanelFit.extractionMenuRow(height: 169) && PanelFit.extractionMenuRow(height: 170),
+          "a short Extract tab puts its section menu in the header's row")
+    check(PanelFit.extractionScrolls(height: 109) && !PanelFit.extractionScrolls(height: 110),
+          "an Extract tab shorter than header, two rows and footer scrolls instead of losing its footer")
+    check(!PanelFit.responseDetailLine(height: 229) && PanelFit.responseDetailLine(height: 230),
+          "a short response gives up its detail line before its tab's rows")
+    check(!PanelFit.resultNote(height: 119) && PanelFit.resultNote(height: 120),
+          "a short list drops its note before its rows or footer")
+    check(PanelFit.resultFooter(width: 359, previewsToggle: false) == .compact
+              && PanelFit.resultFooter(width: 360, previewsToggle: false) == .full,
+          "a list footer keeps its words from 360 pt")
+    check(PanelFit.resultFooter(width: 479, previewsToggle: true) == .compact
+              && PanelFit.resultFooter(width: 480, previewsToggle: true) == .full,
+          "the Images footer, with Image Previews, keeps its words from 480 pt")
+    check(PanelFit.networkMenu(width: 519) && !PanelFit.networkMenu(width: 520),
+          "Network's tools are a list beside the page from 520 pt (A35)")
     check(!PanelFit.splits(width: 600) && PanelFit.splits(width: 601),
           "the library splits only with room for itself and the response")
     check(PanelFit.library(width: 601, placement: "auto", drawerOpen: false, preferred: 320) == .beside(width: 240),

@@ -19,7 +19,7 @@ struct NetworkShellView: View {
     var body: some View {
         let theme = Theme.current(for: colorScheme, themeID: appThemeID)
         GeometryReader { proxy in
-            let menu = NetworkNavigatorLayout.usesMenu(width: proxy.size.width)
+            let menu = PanelFit.networkMenu(width: Double(proxy.size.width))
             // The page keeps one place in the tree whichever way the list is shown,
             // so crossing the breakpoint never rebuilds it (a search, a running SSH
             // test and scroll positions stay).

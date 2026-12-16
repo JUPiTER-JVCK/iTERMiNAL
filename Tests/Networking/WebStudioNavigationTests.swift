@@ -532,8 +532,8 @@ final class WebStudioNavigationTests: XCTestCase {
         XCTAssertEqual(TunnelManager.shared.tunnels, tunnels)
         XCTAssertTrue(a.networkInspector.refreshing.isEmpty && a.networkInspector.snapshots.isEmpty)
         XCTAssertTrue(a.lookup.entries.isEmpty && !a.lookup.isWorking)
-        XCTAssertFalse(NetworkNavigatorLayout.usesMenu(width: 520))
-        XCTAssertTrue(NetworkNavigatorLayout.usesMenu(width: 519))
+        XCTAssertFalse(PanelFit.networkMenu(width: 520))
+        XCTAssertTrue(PanelFit.networkMenu(width: 519))
     }
 
     /// Network Alerts keeps its legacy key; Settings is its one switch (A25, V28).

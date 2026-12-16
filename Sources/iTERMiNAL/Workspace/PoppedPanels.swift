@@ -150,7 +150,8 @@ private struct PoppedPanelContent: View {
         PopOutFrame(
             title: panel.title,
             icon: panel.icon,
-            bringBack: { PoppedPanels.shared.bringBack(panel) }
+            bringBack: { PoppedPanels.shared.bringBack(panel) },
+            contentMinimum: panel.popOutMinimum
         ) {
             SidePanelContent(panel: panel)
         }

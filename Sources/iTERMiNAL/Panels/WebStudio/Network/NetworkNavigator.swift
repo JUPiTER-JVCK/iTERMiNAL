@@ -1,16 +1,9 @@
 import SwiftUI
 
-/// When the Network list stands beside its page, and when it folds into a menu.
+/// The Network list's column. When it folds into a menu is `PanelFit.networkMenu`.
 enum NetworkNavigatorLayout {
     /// The list's width when it stands beside the page.
     static let columnWidth: CGFloat = 176
-
-    /// Whether a Network section this wide shows its tools as a menu above the page
-    /// rather than as a list beside it.
-    /// Below 520 the page beside the list would get under the ~320 its fields need.
-    static func usesMenu(width: CGFloat) -> Bool {
-        width < 520
-    }
 }
 
 /// The Network tools as one grouped list: one selection, each tool its own page.

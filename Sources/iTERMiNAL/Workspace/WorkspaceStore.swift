@@ -110,6 +110,14 @@ enum SidePanel: String, CaseIterable, Identifiable {
     /// wide, beside what it shows for the one chosen, so it is asked for room
     /// for both. Bytes is asked for the width of a row of eight bit
     /// switches and the two tiles of its home screen.
+    /// The least a popped-out panel's content may be, under its window's bar, or
+    /// nil for the shared pop-out minimum. Only Web Studio sets one: its dock
+    /// minimum, below which its toolbar and response overlap (Phase 8, A52).
+    var popOutMinimum: CGSize? {
+        guard self == .http else { return nil }
+        return CGSize(width: dockMinimum.width, height: dockMinimum.height)
+    }
+
     var dockMinimum: DockSize {
         switch self {
         case .browser: return DockSize(width: 280, height: 220)
