@@ -199,9 +199,9 @@ final class WebStudioAuthTests: XCTestCase {
         model.networkInspector.setRecording(true)
         try await sendAndWait(model)
         XCTAssertEqual(events.count, 1)
-        XCTAssertEqual(Set(events.first?.data.keys ?? []), ["pane", "method", "url", "status"])
+        XCTAssertEqual(Set(events.first.map { Array($0.data.keys) } ?? []), ["pane", "method", "url", "status"])
         XCTAssertFalse("\(events.first?.data ?? [:])".contains(secret), "the event holds the value")
-        XCTAssertEqual(model.networkInspector.history.count, 1)
+        XCTAssertEqual(model.networkInspector.history.filter { $0.source == "HTTP request" }.count, 1)
         for row in model.networkInspector.history {
             XCTAssertFalse("\(row)".contains(secret) || "\(row)".contains("/text"), "the Activity Log row holds the value or the address")
         }
@@ -255,12 +255,33 @@ final class WebStudioAuthTests: XCTestCase {
         XCTAssertEqual(model.auth, HTTPAuth(), "an old request's authorization was carried to a new address")
     }
 
+    /// Every route that fills the builder starts without the old authorization (A29).
+    @MainActor
+    func testEveryReplacementRouteStartsWithNoAuth() throws {
+        let active = HTTPAuth(kind: .bearer, secret: "token")
+        // An empty builder holds nothing unsent, so a route replaces it without asking.
+        let cURL = HTTPClientModel(id: UUID())
+        cURL.auth = active
+        cURL.loadCurl("curl https://api.example/x")
+        XCTAssertEqual(cURL.urlText, "https://api.example/x")
+        XCTAssertEqual(cURL.auth, HTTPAuth(), "cURL kept the old authorization")
+
+        let opened = HTTPClientModel(id: UUID())
+        opened.auth = active
+        let request = HTTPFile(text: "GET https://api.example/y\n").requests[0]
+        opened.open(request, index: 0, file: scratch.appendingPathComponent("collection/x.http"), collection: collectionID)
+        XCTAssertEqual(opened.auth, HTTPAuth(), "a collection request kept the old authorization")
+    }
+
     @MainActor
     func testADraftKeepsNamesAndDropsAPastedToken() {
         let pasted = HTTPAuth(kind: .bearer, secret: "ghp_" + String(repeating: "a1", count: 18))
         let prepared = HTTPDraftStore.prepared(method: .get, url: "", headers: [], body: "", auth: pasted)
         XCTAssertTrue(prepared.leftOut)
         XCTAssertEqual(prepared.auth?.secret, "", "a pasted value was kept in the draft")
+        let oddHeader = HTTPDraftStore.prepared(method: .get, url: "", headers: [], body: "",
+                                                auth: HTTPAuth(kind: .apiKey, secret: "key", headerName: "Authorization"))
+        XCTAssertFalse(oddHeader.leftOut, "a header name reset is not a secret being left out")
         let good = HTTPDraftStore.prepared(method: .get, url: "", headers: [], body: "", auth: HTTPAuth(kind: .bearer, secret: "token"))
         XCTAssertFalse(good.leftOut)
         XCTAssertEqual(good.auth?.secret, "token")

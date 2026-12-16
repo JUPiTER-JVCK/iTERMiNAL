@@ -258,6 +258,7 @@ final class HTTPClientModel: ObservableObject, Identifiable {
         // A request that carries generated authorization follows a redirect only to
         // a host every secret in it may go to; anything else comes back as the 3xx.
         let redirectHosts = ready.redirectHosts
+        let origin = HTTPMessage.normalizedURL(from: spec.url)
         kept = builderState
         let responseKey = opened.flatMap { opened in opened.name.map { Self.chainKey(opened.file, $0) } }
         isSending = true
@@ -269,7 +270,7 @@ final class HTTPClientModel: ObservableObject, Identifiable {
             do {
                 let response = try await self.executor.execute(
                     spec, settings: settings,
-                    followRedirectTo: redirectHosts.map { hosts in { HTTPAuth.redirectAllowed(to: $0, hosts: hosts) } }
+                    followRedirectTo: redirectHosts.map { hosts in { HTTPAuth.redirectAllowed(to: $0, hosts: hosts, from: origin) } }
                 )
                 // Off the main actor: pretty-printing a large body takes
                 // long enough to be felt, and `HTTPResponseFormatter` is
@@ -766,7 +767,9 @@ final class HTTPClientModel: ObservableObject, Identifiable {
             return nil
         }
         guard let row = auth.fileRow else {
-            return (now.headers, "Authorization wasn't written: a .http file has no way to hold Basic from two variables, so Basic is added only when sending.")
+            return (now.headers, auth.kind == .basic
+                ? "Authorization wasn't written: a .http file has no way to hold Basic from two variables, so Basic is added only when sending."
+                : "Authorization wasn't written: choose its variable first.")
         }
         return (now.headers + [HTTPFile.Request.Header(name: row.name, value: row.value)],
                 "Saved with \(row.name): \(row.value) as a header row. The value is the variable's name; the secret stays in the Keychain.")

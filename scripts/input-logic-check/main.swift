@@ -24681,6 +24681,14 @@ func checkHTTPAuth() {
               && !HTTPAuth.redirectAllowed(to: URL(string: "https://evil.example/")!, hosts: ["api.example"])
               && !HTTPAuth.redirectAllowed(to: URL(string: "https://api.example.evil.example/")!, hosts: ["api.example"]),
           "a redirect is followed only to a listed host")
+    let origin = URL(string: "https://api.example/v1")!
+    check(HTTPAuth.redirectAllowed(to: URL(string: "https://api.example:443/next")!, hosts: ["api.example"], from: origin)
+              && !HTTPAuth.redirectAllowed(to: URL(string: "https://api.example:8443/next")!, hosts: ["api.example"], from: origin)
+              && !HTTPAuth.redirectAllowed(to: URL(string: "http://api.example/next")!, hosts: ["api.example"], from: origin),
+          "a redirect stays on the request's own scheme and port")
+    check(!HTTPAuth(kind: .apiKey, secret: "token", headerName: "Authorization").sanitized().changed
+              && HTTPAuth(kind: .apiKey, secret: "token", headerName: "Authorization").sanitized().auth.headerName == HTTPAuth.defaultKeyHeader,
+          "an unusable header name is reset without saying a secret was left out")
     check(!bearer.summary.contains(value) && !HTTPAuth(kind: .basic, username: "user", secret: "pass").summary.contains(value),
           "the summary for the screen never has a value")
 }

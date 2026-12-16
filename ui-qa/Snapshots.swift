@@ -26,6 +26,7 @@ final class Snapshots: XCTestCase {
     func testCapture() throws {
         for dark in [false, true] {
             http(dark: dark)
+            auth(dark: dark)
             hosts(dark: dark)
             inspector(dark: dark)
             studio(dark: dark)
@@ -505,6 +506,39 @@ final class Snapshots: XCTestCase {
     }
 
     // MARK: Scenes
+
+    /// O2: the Authorization section of the request editor, in each state. Only variable
+    /// names are shown; the one secret here is a synthetic value in the disposable Keychain.
+    private func auth(dark: Bool) {
+        let model = HTTPClientModel(id: UUID())
+        model.urlText = "https://api.example/v1/items"
+        let view = HTTPRequestBuilderView(model: model)
+        for width in [360, 640] { shoot(view, "http-auth-none", width, 480, dark: dark) }
+        model.auth = HTTPAuth(kind: .bearer, secret: "token")
+        for width in [360, 640] { shoot(view, "http-auth-no-collection", width, 480, dark: dark) }
+
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("ui-qa-auth-\(UUID().uuidString)")
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let id = HTTPCollections.shared.add(folder: folder)
+        defer {
+            if let collection = HTTPCollections.shared.collection(id) {
+                try? HTTPCollections.shared.remove("token", environment: "dev", in: collection)
+            }
+            HTTPCollections.shared.remove(id)
+            try? FileManager.default.removeItem(at: folder)
+        }
+        HTTPCollections.shared.choose(environment: "dev", for: id)
+        if let collection = HTTPCollections.shared.collection(id) {
+            try? HTTPCollections.shared.set("token", value: "ui-qa-synthetic-value", secret: ["api.example"], environment: "dev", in: collection)
+        }
+        model.collectionID = id
+        for width in [360, 640] { shoot(view, "http-auth-bearer", width, 480, dark: dark) }
+        model.auth = HTTPAuth(kind: .basic, username: "token", secret: "token")
+        for width in [360, 640] { shoot(view, "http-auth-basic", width, 480, dark: dark) }
+        model.auth = HTTPAuth(kind: .bearer, secret: "token")
+        model.headerFields = [HTTPHeaderField(name: "Authorization", value: "Bearer typed-by-hand-1")]
+        for width in [360, 640] { shoot(view, "http-auth-conflict", width, 480, dark: dark) }
+    }
 
     private func http(dark: Bool) {
         UserDefaults.standard.set("auto", forKey: "httpHistoryPlacement")

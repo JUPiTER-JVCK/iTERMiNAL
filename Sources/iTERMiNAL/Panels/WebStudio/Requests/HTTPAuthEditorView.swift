@@ -129,7 +129,7 @@ struct HTTPAuthEditorView: View {
                 if let allowed = collections.secretHosts(id, environment, name) {
                     Text(allowed.isEmpty
                          ? "{{\(name)}} has no host yet. Add one in the environment, or this request is refused."
-                         : "{{\(name)}} is sent only to \(allowed.joined(separator: ", ")). Redirects elsewhere are not followed.")
+                         : "{{\(name)}} is sent only to \(allowed.joined(separator: ", ")). Redirects to another host, scheme or port are not followed.")
                         .font(.system(size: 11))
                         .foregroundStyle(theme.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)

@@ -227,6 +227,16 @@ New edges: `HTTPResponseView.compareResponses` and `HTTPRequestStack.compareResp
 
 Check raw values and all persistence consumers before changing any enum. Archive coverage is a subset of settings; do not infer full coverage from this list. Avoid schema changes; if unavoidable, propose migration and rollback tests before implementation.
 
+### O2 updates (2026-12-16, from `806dfd7`)
+
+| Edge | Detail |
+|---|---|
+| New | `HTTPClientModel.auth` (pane-owned, `@Published`) → `prepared()` → `HTTPAuth.prepare` → `HTTPTemplate.resolve` (D10: secrets and host lists unchanged) → `HTTPCollections.context` (Keychain read only inside a Send or a filled-in copy). `HTTPAuthEditorView` reads `HTTPCollections.secrets`/`secretHosts` names and hosts only |
+| New | `send` passes `followRedirectTo` (existing executor parameter) when auth is generated: hosts ∩ of the request's secrets, same scheme and port. Executor, `HTTPTemplate`, `AppSettings`, archive untouched |
+| New | `HTTPDraft.auth` (optional, `decodeIfPresent`; names only; older builds ignore it). `HTTPAuth.Kind` rawValues `none`, `basic`, `bearer`, `apiKey` exist only in that draft. `.http` save may write `Authorization: Bearer {{token}}` or `<Header>: {{key}}` as an ordinary row; Basic is never written |
+| Reset | Every builder replacement resets `auth` (`apply(.request)`, `open`, `loadFromHistory`, `loadBrowserVisit`) per A29 |
+| §2 keys | No new UserDefaults key, Keychain account or file format. Existing `httpSecretVariables` and `http.env.<collection>.<env>.<name>` accounts are read, never created by the editor |
+
 ## 3. Phase 0 discovery queue (worked in Phase 0; results in §1a)
 
 - [x] Current HEAD diff vs audit; new HTTP-related changes and branch conflicts.

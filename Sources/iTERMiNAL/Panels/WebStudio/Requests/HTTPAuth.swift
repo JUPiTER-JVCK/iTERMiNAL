@@ -65,9 +65,10 @@ struct HTTPAuth: Codable, Equatable {
     // MARK: Names
 
     /// A variable *name*: letters, digits, `_` and `-`, starting with a letter or
-    /// `_`, at most 64 long. A pasted token has the same alphabet, so one that
-    /// `SecretRedactor` recognises is refused as well, and no dot is allowed
-    /// (`{{request.response…}}` is a chain reference, not an environment name).
+    /// `_`, at most 64 long, and no dot (`{{request.response…}}` is a chain
+    /// reference, not an environment name). A pasted token has the same alphabet;
+    /// only a shape `SecretRedactor` knows is refused on that ground, so the
+    /// real protection is that the editor offers a picker and never a text field.
     static func isVariableName(_ text: String) -> Bool {
         guard !text.isEmpty, text.utf8.count <= 64, let first = text.unicodeScalars.first,
               first == "_" || (first.isASCII && CharacterSet.letters.contains(first)) else { return false }
@@ -88,12 +89,15 @@ struct HTTPAuth: Codable, Equatable {
 
     /// The same value with every field that is not a clean name cleared, and
     /// whether anything was. Used for anything read back from disk.
+    /// `changed` is true only when a variable name was cleared (something that might
+    /// have been a credential); an unusable header name is reset quietly.
     func sanitized() -> (auth: HTTPAuth, changed: Bool) {
         var copy = self
         if !username.isEmpty, !Self.isVariableName(username) { copy.username = "" }
         if !secret.isEmpty, !Self.isVariableName(secret) { copy.secret = "" }
+        let changed = copy != self
         if !Self.isHeaderName(headerName) { copy.headerName = Self.defaultKeyHeader }
-        return (copy, copy != self)
+        return (copy, changed)
     }
 
     /// What is missing before a request can carry this, or nil when it is whole.
@@ -298,9 +302,13 @@ struct HTTPAuth: Codable, Equatable {
     // MARK: Redirects
 
     /// Whether a redirect may be followed by a request that carries `hosts`'
-    /// secrets: only to a host every one of them may go to.
-    static func redirectAllowed(to target: URL, hosts: Set<String>) -> Bool {
-        guard let host = target.host?.lowercased() else { return false }
-        return hosts.contains(host)
+    /// secrets: only to a host every one of them may go to, and, when the request's
+    /// own address is known, on the same scheme and port (another port of a host is
+    /// another service, and a custom key header would be forwarded to it).
+    static func redirectAllowed(to target: URL, hosts: Set<String>, from origin: URL? = nil) -> Bool {
+        guard let host = target.host?.lowercased(), hosts.contains(host) else { return false }
+        guard let origin else { return true }
+        func port(_ url: URL) -> Int { url.port ?? (url.scheme?.lowercased() == "https" ? 443 : 80) }
+        return target.scheme?.lowercased() == origin.scheme?.lowercased() && port(target) == port(origin)
     }
 }
