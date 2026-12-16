@@ -45,6 +45,7 @@ struct OverviewLine: Equatable, Identifiable {
     /// What a screen reader says for the row as a whole.
     var spoken: String {
         var parts = [title, freshness.label, detail]
+        if let observedAt { parts.append("Recorded " + observedAt.formatted(date: .abbreviated, time: .standard)) }
         if let link { parts.append("Opens \(link.title)") }
         return parts.joined(separator: ". ")
     }

@@ -6,7 +6,7 @@ import SwiftUI
 /// It only reads. It holds the same shared models the other pages hold and adds no
 /// observer, timer, request, lookup, probe, SSH test or tunnel of its own: opening it,
 /// restoring a pane to it or resizing it changes what is drawn and nothing else. The
-/// only buttons go to another page, and the clock below redraws what is already known.
+/// only buttons go to another page. One thing recurs: a redraw twice a minute (below) so "stale" is said when it becomes true; it reads nothing (A66).
 struct OverviewDetail: View {
     @ObservedObject var pane: HTTPClientModel
     @ObservedObject private var inspector: NetworkInspectorModel
@@ -31,7 +31,7 @@ struct OverviewDetail: View {
                 VStack(alignment: .leading, spacing: 0) {
                     section("This Mac", lines: thisMac(now: clock.date))
                     section("This pane", lines: thisPane())
-                    section("Infrastructure", lines: infrastructure())
+                    section("Infrastructure", lines: infrastructure(now: clock.date))
                     Text("Shows only what this pane and this app have already recorded. Nothing on this page reads, looks up or connects; each page it opens does that only from its own buttons.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -67,7 +67,9 @@ struct OverviewDetail: View {
     }
 
     private func go(_ line: OverviewLine) -> Row {
-        Row(line: line, action: line.link.map { page in ("Open \(page.title)", { pane.show(.network(page)) }) })
+        Row(line: line, action: line.link.map { page in
+            (page.title == line.title ? "Open \(page.title)" : "Open \(page.title) for \(line.title)", { pane.show(.network(page)) })
+        })
     }
 
     private func thisMac(now: Date) -> [Row] {
@@ -105,7 +107,7 @@ struct OverviewDetail: View {
         return rows
     }
 
-    private func infrastructure() -> [Row] {
+    private func infrastructure(now: Date) -> [Row] {
         let states = settings.savedTunnels.map { saved.state(of: $0.id) }
         let tunnelLine = NetworkOverviewSummary.tunnelLine(
             open: tunnels.tunnels.count, saved: states.count,
@@ -113,11 +115,12 @@ struct OverviewDetail: View {
             running: states.filter { $0 == .running }.count,
             failed: states.filter { if case .failed = $0 { return true } else { return false } }.count)
         let hosts = settings.proxmoxHosts.map { host -> OverviewProxmoxHost in
-            let failed = inventory.failure(for: host) != nil
+            // A refused or failed read is shown as such even when an older snapshot exists.
+            if inventory.failure(for: host) != nil { return OverviewProxmoxHost(name: host.name, state: .failed) }
             guard let snapshot = inventory.snapshot(for: host) else {
-                return OverviewProxmoxHost(name: host.name, state: failed ? .failed : .notRead)
+                return OverviewProxmoxHost(name: host.name, state: .notRead)
             }
-            return OverviewProxmoxHost(name: host.name, state: snapshot.isStale() || failed ? .stale : .current)
+            return OverviewProxmoxHost(name: host.name, state: snapshot.isStale(now: now) ? .stale : .current)
         }
         return [go(tunnelLine),
                 go(NetworkOverviewSummary.proxmoxLine(hosts: hosts)),
@@ -160,7 +163,6 @@ struct OverviewDetail: View {
                 if let action = row.action {
                     Button(action.title, action: action.run)
                         .controlSize(.small)
-                        .accessibilityLabel(action.title)
                 }
             }
             .padding(.horizontal, PanelMetrics.inset)

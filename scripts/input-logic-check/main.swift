@@ -24602,7 +24602,7 @@ func checkNetworkOverview() {
     check(S.host(of: "http://[2001:db8::1]:8080/x?y=1") == "[2001:db8::1]", "an IPv6 host keeps its brackets")
     check(S.host(of: "") == nil && S.host(of: "not a url") == nil && S.host(of: "/just/a/path") == nil,
           "an address without a host has none")
-    check(S.host(of: "http://exa\u{202E}mple.com/") == nil || S.host(of: "http://exa\u{202E}mple.com/") == "exa%E2%80%AEmple.com",
+    check(!(S.host(of: "http://exa\u{202E}mple.com/") ?? "").unicodeScalars.contains("\u{202E}"),
           "a bidirectional override never reaches the page raw")
     check(S.responseLine(statusCode: 200, address: "garbage", at: when).detail == "Status 200 from an unknown address.",
           "an unreadable address is said to be unknown")

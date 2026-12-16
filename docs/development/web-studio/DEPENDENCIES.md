@@ -245,3 +245,10 @@ Add discovered edges rather than treating this as exhaustive. For each: ID, exac
 
 - `HTTPRequestExecutor.execute` → `SizeLimitingRedirectRunner.run` (`Panels/HTTPRequestExecutor.swift`): cancellation now decided under `gate` (`cancelRequested`, `transferStarted`). Callers unchanged: Send, Fetch, the crawler's robots.txt and page requests, lookups. A cancel before start ends as `HTTPClientError.cancelled` without a transfer (A60).
 - No key, rawValue, file format, archive field or API payload changed (raw-ID guard over `git diff 0053bd7..HEAD`: clean). Text-only: README, five `docs/design` files, two comments and one Settings help string in `Sources/`.
+
+## O4 updates
+
+- New edge: `OverviewDetail` (Panels/WebStudio/Network) → `pane.networkInspector` (`path`, `snapshots`, `history`, `recording`), `pane.lookup`, `pane.lastResponse`/`canShowLastConnection`/`showLastConnection()`, `TunnelManager.shared`, `SavedTunnelRunner.shared`, `ProxmoxInventory.shared`, `NetworkHealth.shared.enabled`, `AppSettings.savedTunnels`/`proxmoxHosts`. All read-only; its buttons call `HTTPClientModel.show(_:)` only.
+- `NetworkDestination` gained `.overview` and `Group.summary`; neither has a raw value or is saved. No key, rawValue, `.http`/env format, archive field or §2 ID changed.
+- `NetworkOverviewSummary.swift` is Foundation-only and in the "Check input logic" list in `.github/workflows/build.yml`.
+- No second `NetworkWatch` subscription: the one remains `NetworkInspectorModel.start()`.
