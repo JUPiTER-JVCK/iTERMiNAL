@@ -682,11 +682,11 @@ Generated, not committed: `Resources/Info.plist`, `iTERMiNAL.xcodeproj`.
 
 **Phase review** (`web-studio-reviewer`, VALIDATION §4): 0 Critical/High; M1 (`http.sent` read the Space on completion) fixed and tested; M2 (⌘Return in the library lists) and L1–L3, L7 fixed; L5/L6 leftovers listed there.
 
-**Gate (VALIDATION §4).** Build + `lipo` PASS (`x86_64 arm64`); logic 41897/41897 after review fixes (41885 before); API lists 19/19; mirror unit EvidenceTests 22/22, NetworkingTests 105/108 — the 3 failures are the wheel-event tests, positive control included, run while the screen was locked; raw-ID and policy guards PASS. **Not run:** captures (V48), manual M1–M4, CI on the Phase 9 head.
+**Gate (VALIDATION §4).** Build + `lipo` PASS (`x86_64 arm64`); logic 41897/41897 after review fixes (41885 before); API lists 19/19; mirror unit EvidenceTests 22/22, NetworkingTests 105/108 — the 3 failures are the wheel-event tests, positive control included, run while the screen was locked; raw-ID and policy guards PASS. CI on `40b5d6d`: run 49720439213 attempt 1 had one timeout in `testCrawlRowsGoByTheCrawlsPage` (code untouched by Phase 9), attempt 2 all green, NetworkingTests 108/108 incl. the wheel tests. **Not run:** captures (V48), manual M1–M4.
 
 **Recorded, not fixed.** R2 #1 shared preview loader may re-fetch opted-in crawl thumbnails after a new response; R2 #5 SSH test result lost on page switch; R2 #6 pop-out during an open environment editor loses its unsaved edits (pre-existing); R3 F3 icon-only Image Previews below 480 pt (labelled); R3 F4 Set-Cookie copy has no concealed marker (click-only, A38); R4 F6, F9, F10.
 
-**Owner actions before approval.** Unlock the screen; go-ahead for `capture.sh`; rerun the three wheel tests; M1–M4.
+**Owner actions before approval.** Unlock the screen and give a go-ahead for `capture.sh`; M1–M4. Open for Phase 11: the crawl stop-right-after-start timeout seen once in CI.
 
 ## Phase 8 report — Adaptive layout (2026-12-15)
 
