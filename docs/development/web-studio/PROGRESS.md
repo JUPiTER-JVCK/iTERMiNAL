@@ -859,7 +859,9 @@ Design and security review: [O2_AUTH_PLAN.md](O2_AUTH_PLAN.md). Written in plan 
 
 **Reviewer** (`web-studio-reviewer` on `806dfd7..5432ebf`): no credential-leak path, all replacement routes reset auth, no key or rawValue change. Findings: (2) transient invalid header name set `leftOut` in the draft: **fixed**; (3) wrong save note for an incomplete Bearer/API key: **fixed**; (4) redirect compared host only: **fixed** (same scheme and port, `HTTPAuth.redirectAllowed(…from:)`); (6) overstated comment: **fixed**; thin A29 route coverage: **extended** (cURL and collection routes); (5) conflict UI offers "Use No Auth" but not "Open the row": **open** (the row is in Headers directly above; send is refused); `holdsUnsentWork` ignores an auth-only builder: **open, trivial**; missing narrow-width verification: **open, see below**; docs and scenes: this commit.
 
-**Not done / not verified.** `ui-qa/capture.sh` and `check_frames.py` NOT RUN (needs the owner's go-ahead; the new scenes are uncompiled); 360 pt layout of the pickers therefore unverified; keyboard-only and VoiceOver NOT RUN (no automated check; labels are set in code); manual check with a real Keychain secret and endpoint NOT RUN; arm64 CI NOT RUN; no push, PR or merge.
+**Capture (owner: "Run capture", 2026-12-16).** `ui-qa/capture.sh … /tmp/ws-o2-png-184413` → 9 tests, 0 failures; `check_frames.py` → `654 captures, 13224 controls, 0 problems`; new auth scenes viewed at 360 pt (no clipping). Details in VALIDATION §4 O2 evidence.
+
+**Not done / not verified.** Keyboard-only and VoiceOver NOT RUN (no automated check; labels are set in code); manual check with a real Keychain secret and endpoint NOT RUN; arm64 CI NOT RUN; no push, PR or merge.
 
 **Known issues / rollback.** Rollback = revert the O2 commits; the draft's `auth` key is ignored by older builds. Residual: a server that echoes a credential in its own response is out of scope; query-string API keys are deferred (O2b); manual secret rows keep today's redirect behavior.
 
