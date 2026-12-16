@@ -865,7 +865,9 @@ Design and security review: [O2_AUTH_PLAN.md](O2_AUTH_PLAN.md). Written in plan 
 
 **Known issues / rollback.** Rollback = revert the O2 commits; the draft's `auth` key is ignored by older builds. Residual: a server that echoes a credential in its own response is out of scope; query-string API keys are deferred (O2b); manual secret rows keep today's redirect behavior.
 
-**Next.** Owner approval of O2 (and a decision on running `ui-qa/capture.sh`). Push needs separate authorization.
+**Owner approval.** O2 approved as finished by the owner in this session's chat, 2026-12-16: "Approve O2". That reply answered a question that also mentioned a draft PR, so a push is **not** treated as authorized until the owner says so in a separate, explicit message; no push or PR has been made.
+
+**Next.** Owner decision on pushing `feature/web-studio-auth` and opening a draft PR.
 
 ## Phase completion report template (copy per phase)
 
