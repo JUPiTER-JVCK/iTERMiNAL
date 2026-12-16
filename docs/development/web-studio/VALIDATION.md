@@ -52,7 +52,7 @@ For each row implement/extend automated coverage where feasible, plus manual vis
 | V42 | Review final diff, dependencies, migrations, docs, rollback and old fixture restoration after rollback. | No unrelated scope, accidental raw ID/key changes, credential leakage or destructive migration. | 11 |
 | V43 | Optional Params: duplicates, absent vs empty, percent encoding, fragment, variables, raw edit, import/export. | Equivalent prepared request and stable URL; no unintended normalization or send. | O1 if approved |
 | V44 | Optional Auth: all approved schemes, conflict with user-authored headers, redirects/hosts, draft/archive/copy/redaction. | No silent override or secret persistence; existing host restrictions; no send on editor change. | O2 if approved |
-| V45 | Optional Site Map: console/tree synchronization, unknown paths, root/origin change, Load vs explicit action. | Same discovered path data, no server-filesystem claim, no implicit network operation. | O3 if approved |
+| V45 | Optional Site Map: console/tree synchronization, unknown paths, root/origin change, Load vs explicit action. | Same discovered path data, no server-filesystem claim, no implicit network operation. | O3: see §4 "O3 evidence" |
 | V46 | Optional Network Overview: no observations, stale data, active tunnel, offline state. | Only existing observations, explicit links, no new polling/scanning. | O4 if approved |
 | V47 | Builder holds unsent edits; load from History, Collection, Browser Visit, `.http` file open, Browser network entry, Import cURL, console Load into Builder, extraction Load — from every primary mode and with the panel hidden. | Each route asks per A19 before replacing; Cancel leaves URL, note and `collectionID` unchanged; confirm loads exactly once; zero sends except confirmed "Replace and Fetch" (exactly one). Dialog appears in the owning pane, never a different one. | P,2,4,9 |
 | V48 | `ui-qa/capture.sh` on the branch mirror at the Phase 8 size grid, light/dark, all three hosts. | `check_frames.py`: 0 clipped, overlapping or unnamed controls; `testResizeKeepsState`, `testKeyboardAndShortPane`, `testRequestIntent` pass; PNGs stored with SHA and size. | 3–8,11 |
@@ -223,6 +223,12 @@ Intel (local) and Apple Silicon (CI) are recorded separately; neither stands in 
 | Screenshots regeneration (`screenshots.yml`, `publish.py`) | — | **NOT RUN** (owner chose "Push only"); README pictures are the Phase 8 state and still show some old labels (Phase 7 L8, Phase 5 R6) |
 | Manual M1 Full Keyboard Access | Owner | **PASS** (owner report 2026-12-16: "keyboard works") |
 | Manual M2 VoiceOver, M3 Increase Contrast, M4 scroll bars "Always" | Owner | **NOT RUN** — owner does not use these settings; accepted as open, not as passed. Icon-only controls have accessibility names by source/test (Phase 8–9) only |
+
+### O3 evidence (2026-12-16, start SHA `806dfd7`)
+
+| ID | Result | Evidence |
+|---|---|---|
+| V45 | PARTIAL: automated PASS, manual and UI gate NOT RUN | `WebStudioSiteMapTests` (9, mirror, 0 failures): navigation, hosted view, resize, expand, keys, restore and Load all leave the fetcher count unchanged; Console `cd`, Show in Console, new site; Load asks before replacing unsent work and a yes loads once. `checkSiteMap()`: rows, caps, 60-deep path, keyboard, `%20`/`%25`/`%2F`/newline/bidi names, query variants never in an address, IPv6 root. No server-filesystem claim: the page footer says so. Not run: owner manual check, `ui-qa/capture.sh` |
 
 ## 5. Release gate
 

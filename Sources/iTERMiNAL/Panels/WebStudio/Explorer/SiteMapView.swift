@@ -25,6 +25,7 @@ struct SiteMapView: View {
     @State private var selected: String?
     @State private var listing = SiteMapListing(rows: [], truncated: false)
     @State private var shownOrigin: SiteOrigin?
+    @State private var counts: (sitemap: Int, robots: Int, discovered: Int) = (0, 0, 0)
     @State private var status: String?
 
     var body: some View {
@@ -69,7 +70,7 @@ struct SiteMapView: View {
     private func followConsole() {
         let cwd = explorer.cwd
         expanded.formUnion(SiteMap.expansionToReveal(cwd))
-        if let row = SiteMap.selection(forConsole: cwd) { selected = row }
+        selected = SiteMap.selection(forConsole: cwd)
     }
 
     /// The rows again, from what the Console knows now. A different site starts
@@ -86,8 +87,11 @@ struct SiteMapView: View {
             return
         }
         listing = SiteMap.rows(tree: tree, expanded: expanded)
-        if let selected, !tree.contains(selected.split(separator: "/", omittingEmptySubsequences: true).map(String.init)) {
-            self.selected = nil
+        counts = tree.counts()
+        if let selected {
+            let path = selected.split(separator: "/", omittingEmptySubsequences: true).map(String.init)
+            // Gone from the map, or hidden by a closed folder: the folder that shows.
+            self.selected = tree.contains(path) ? SiteMap.visibleSelection(selected, in: listing.rows.map(\.id)) : nil
         }
     }
 
@@ -110,7 +114,6 @@ struct SiteMapView: View {
     // MARK: Parts
 
     private func header(origin: SiteOrigin, tree: SitePathTree, theme: Theme) -> some View {
-        let counts = tree.counts()
         return VStack(alignment: .leading, spacing: 2) {
             Text(origin.root)
                 .font(.system(size: 12, weight: .semibold, design: .monospaced))
@@ -150,6 +153,8 @@ struct SiteMapView: View {
             .focusEffectDisabled()
             .accessibilityLabel("Site map")
             .onKeyPress(keys: [.upArrow, .downArrow, .leftArrow, .rightArrow, .home, .end]) { press in
+                // ⌘, ⌥, ⇧ and ⌃ with an arrow belong to whoever else wants them.
+                guard press.modifiers.subtracting([.capsLock, .numericPad, .function]).isEmpty else { return .ignored }
                 let key: SiteMapKey
                 switch press.key {
                 case .upArrow: key = .up
@@ -227,7 +232,7 @@ struct SiteMapView: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(SiteMap.accessibilityLabel(row))
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
-        .accessibilityAction(named: "Select") { select(row.id) }
+        .accessibilityAction { select(row.id) }
         .accessibilityAction(named: row.isExpanded ? "Collapse" : "Expand") { toggle(row) }
         .accessibilityAction(named: "Load as Request") { loadAsRequest(row, tree: tree) }
         .accessibilityAction(named: "Open in Browser") { openInBrowser(row, tree: tree) }
@@ -330,10 +335,13 @@ struct SiteMapView: View {
     private func loadAsRequest(_ row: SiteMapRow, tree: SitePathTree) {
         let url = SiteMap.url(for: row, in: tree)
         select(row.id)
-        if explorer.loadIntoBuilder?(url) == false {
-            status = "The request builder holds unsent changes — asked there before replacing it with \(url). Nothing was sent."
-        } else {
+        switch explorer.loadIntoBuilder?(url) {
+        case .some(true):
             status = "Loaded \(url) into the request builder. Nothing was sent."
+        case .some(false):
+            status = "The request builder holds unsent changes — asked there before replacing it with \(url). Nothing was sent."
+        case .none:
+            status = "Couldn't load \(url): the request builder isn't available."
         }
     }
 

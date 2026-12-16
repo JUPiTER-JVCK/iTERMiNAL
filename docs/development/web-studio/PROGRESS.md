@@ -20,7 +20,7 @@
 | 8 | Adaptive layout | 7 | APPROVED 2026-12-15 | `96ad0de` on `refactor/web-studio` after `5e28592`; draft PR #222 | Phase 8 report below; owner approved 2026-12-15 ("Phase 8 is approved"); CI on `96ad0de` ([run 49682758024](https://github.com/JUPiTER-JVCK/iTERMiNAL/actions/runs/49682758024)) success; check_frames 0 problems |
 | 9 | Integration/security gate | 8 | APPROVED 2026-12-16 | `e13fbb2`..`40b5d6d`, approval `0053bd7` | Phase 9 report below; owner approved 2026-12-16 ("Approve Phase 9"); CI on `40b5d6d` run 49720439213 attempt 2 success; captures 634, 0 problems; M1–M4 carried to Phase 11 |
 | 11 | Core release validation | 9 | APPROVED 2026-12-16 | `a6a960b`..`5bbe8fc` + docs commit, on `refactor/web-studio` after `0053bd7`; draft PR #222 | Phase 11 report below |
-| O1–O4 | Optional: Params, Auth, Site Map, Network Overview (formerly Phase 10) | 11 + explicit approval | DEFERRED | — | — |
+| O1–O4 | Optional: Params, Auth, Site Map, Network Overview (formerly Phase 10) | 11 + explicit approval | O1 draft PR 224 (separate branch). **O3 Site Map: IN REVIEW** on `feature/web-studio-sitemap`. O2, O4 DEFERRED | O3: `86f2133` + review-fix commit, from `main@806dfd7` | O3 report below; awaiting owner approval |
 | 9/11 repeat | Optional-feature validation | Each approved O-item | DEFERRED | — | — |
 
 A phase is complete only when its acceptance criteria (CLAUDE_CODE_PLAN.md §5.3) pass; otherwise mark BLOCKED or IN REVIEW with exact missing evidence. Stop for owner approval between phases. Do not mistake commit creation for approval or merge. Intermediate review does not authorize public release.
@@ -688,6 +688,39 @@ Generated, not committed: `Resources/Info.plist`, `iTERMiNAL.xcodeproj`.
 **Recorded, not fixed.** R2 #1 shared preview loader may re-fetch opted-in crawl thumbnails after a new response; R2 #5 SSH test result lost on page switch; R2 #6 pop-out during an open environment editor loses its unsaved edits (pre-existing); R3 F3 icon-only Image Previews below 480 pt (labelled); R3 F4 Set-Cookie copy has no concealed marker (click-only, A38); R4 F6, F9, F10.
 
 **Approval.** Approved by the owner 2026-12-16 ("Approve Phase 9"). M1–M4 (Full Keyboard Access, VoiceOver, Increase Contrast, scroll bars "Always") not run; accepted as open, to be done before release (Phase 11). Also open for Phase 11: the crawl stop-right-after-start timeout seen once in CI. Open for Phase 11: the crawl stop-right-after-start timeout seen once in CI.
+
+## O3 report — Graphical Site Map (2026-12-16, branch `feature/web-studio-sitemap`, from `main@806dfd7`)
+
+Design: [O3_SITE_MAP_PLAN.md](O3_SITE_MAP_PLAN.md), approved in plan mode before code changed. Owner decision: selecting a folder in the map does not move the Console's directory (A63).
+
+| Item | Status | Evidence |
+|---|---|---|
+| `.siteMap` page after Console and Crawl | DONE | `ExplorerDestination.siteMap`, `SiteMapView`, `SiteExplorerShell` |
+| Load as Request / Open in Browser / Copy URL / Show in Console | DONE | `SiteMapView`; Load through `loadIntoBuilder` → `.consoleLoad` gate; `testLoadAsRequest*` |
+| Navigation fetches nothing | DONE (model seam) | `testNavigatingTheMapRequestsNothing`, `testRestoreStartsOnTheConsoleAndRequestsNothing`: fetcher count unchanged |
+| Console ↔ map in sync | DONE | `testConsoleCdIsWhatTheMapFollows`, `testShowInConsole…`, `testANewSiteReplacesTheMap` |
+| Keyboard, encoding, caps | DONE | `checkSiteMap()` in `scripts/input-logic-check` |
+| Reviewer | DONE | `web-studio-reviewer` on `806dfd7...86f2133`: no critical/high. M1 hidden selection, L1 `cd /`, L2 nil closure, L3 modifiers, L4 default VoiceOver action, L5 counts per render fixed in the review-fix commit. Open: R1 narrow layout and VoiceOver unverified; test of the hosted view proves the model seam, not that `onAppear` fired |
+| `ui-qa/capture.sh` + `check_frames.py` | **NOT RUN** | Needs the owner's go-ahead (takes the mouse and keyboard) |
+| Manual check (V45 with real site, Network Activity Log) | **NOT RUN** | Owner |
+| Push / PR | NOT DONE | No authorization recorded |
+
+Commands run in this session (output read back):
+
+```sh
+# Pure checks: the exact swiftc list of build.yml "Check input logic" (extracted with awk)
+bash check.sh                 -> 41946/41946 checks passed        (after the review fixes; 41944/41944 before)
+# Real tree, build only
+xcodegen generate && xcodebuild -project iTERMiNAL.xcodeproj -scheme iTERMiNAL -configuration Debug \
+  -destination 'platform=macOS' ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO build   -> BUILD SUCCEEDED
+# Mirror
+ui-qa/mirror.sh "$PWD" /tmp/ws-o3
+cd /tmp/ws-o3 && xcodebuild -project iTERMiNAL.xcodeproj -scheme iTERMiNAL -configuration Debug \
+  -destination 'platform=macOS' ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO -skip-testing:UIQATests test
+                              -> Executed 120 tests, with 0 failures; TEST SUCCEEDED (9 are WebStudioSiteMapTests)
+```
+
+Not proven: narrow-width layout and VoiceOver (UI gate), that the hosted-view test's `onAppear`/`onChange` ran (the count asserts nothing was requested either way), IMPLEMENTATION_PLAN §7.1 still says "no Site Map until Phase 10" (left as history).
 
 ## Phase 11 report — Release validation and docs (2026-12-16)
 

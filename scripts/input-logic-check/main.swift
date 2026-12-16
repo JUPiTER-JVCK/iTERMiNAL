@@ -24667,6 +24667,14 @@ func checkSiteMap() {
     check(press([.right], from: SiteMapState(selected: "docs")).expanded.isEmpty, "Right on an empty folder opens nothing")
     check(press([.down], from: SiteMapState(selected: "gone/away")).selected == "50%25", "a selection that has gone is replaced by a row, not kept")
     check(SiteMap.apply(.down, rows: [], state: SiteMapState(selected: "x")) == SiteMapState(selected: "x"), "no rows, no change")
+    // A folder closed over the selection: the selection is that folder, and keys go on from it.
+    let hidden = SiteMapState(selected: "blog/2024/post-1", expanded: [])
+    check(press([.down], from: hidden).selected == "docs" && press([.up], from: hidden).selected == "a%2Fb"
+              && press([.left], from: hidden).selected == "blog" && press([.right], from: hidden).selected == "blog",
+          "a hidden selection stands for its nearest open folder")
+    check(SiteMap.visibleSelection("blog/2024/post-1", in: ["blog", "zeta"]) == "blog" && SiteMap.visibleSelection("x/y", in: ["blog"]) == nil
+              && SiteMap.visibleSelection(nil, in: ["blog"]) == nil && SiteMap.visibleSelection("zeta", in: ["zeta"]) == "zeta",
+          "the visible row for a selection")
     // A closed folder's children cannot be reached by the keyboard.
     check(press([.down, .down, .down, .down]).selected == "docs" && press([.down, .down, .down, .down, .down]).selected == "my%20docs",
           "closed folders are stepped over")

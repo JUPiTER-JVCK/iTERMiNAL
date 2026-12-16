@@ -127,6 +127,19 @@ enum SiteMap {
 
     // MARK: Keyboard
 
+    /// The row a selection is on when its own row is hidden: the nearest open
+    /// ancestor that is on screen (a folder was closed over it), else nil.
+    static func visibleSelection(_ selected: String?, in ids: [String]) -> String? {
+        guard var parts = selected?.split(separator: "/", omittingEmptySubsequences: true).map(String.init) else { return nil }
+        let present = Set(ids)
+        while !parts.isEmpty {
+            let id = parts.joined(separator: "/")
+            if present.contains(id) { return id }
+            parts.removeLast()
+        }
+        return nil
+    }
+
     /// One key. With no row selected, a key that moves picks the first row (the
     /// last for Up and End); a key on a selected row that has gone picks the nearest one
     /// that is left, as `ListSelection` does for every list in the app.
@@ -135,10 +148,14 @@ enum SiteMap {
         var next = state
         let ids = rows.map(\.id)
 
-        guard let selected = state.selected, ids.contains(selected) else {
+        // A selection a closed folder has hidden stands for that folder.
+        if let hidden = state.selected, !ids.contains(hidden), let shown = visibleSelection(hidden, in: ids) {
+            next.selected = shown
+        }
+        guard let selected = next.selected, ids.contains(selected) else {
             let fromTheEnd = state.selected == nil && (key == .up || key == .end)
             let start = fromTheEnd ? ids.count - 1 : 0
-            next.selected = ids[state.selected == nil ? start : ListSelection.resolve(ids: ids, selected: state.selected, last: start) ?? 0]
+            next.selected = ids[next.selected == nil ? start : ListSelection.resolve(ids: ids, selected: next.selected, last: start) ?? 0]
             return next
         }
         let index = ids.firstIndex(of: selected) ?? 0
