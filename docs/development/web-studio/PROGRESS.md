@@ -704,7 +704,7 @@ Design: [O4_NETWORK_OVERVIEW_PLAN.md](O4_NETWORK_OVERVIEW_PLAN.md), approved in 
 | Keyboard arrows in the sidebar, VoiceOver | **NOT VERIFIED** | not driven in tests; manual pass (owner) |
 | `ui-qa/capture.sh` + `check_frames.py` | RAN (owner go-ahead), then a fix after it | `ui-qa/capture.sh "$PWD" /tmp/ws-o4-ui /tmp/ws-o4-dd /tmp/ws-o4-png`: Executed 9 tests, 0 failures, TEST SUCCEEDED. `check_frames.py /tmp/ws-o4-png`: 646 captures, 13292 controls, 0 problems (24 Overview captures). Reading the 360 pt frame showed the long button names ("Open Interfaces for This Ma…") cut off on screen; the drawn name is now short and only VoiceOver gets the long one (build SUCCEEDED). **Re-captured after the fix** (`/tmp/ws-o4-png2`, owner go-ahead): 646 captures, 13292 controls, 0 problems; the 360 pt frame no longer cuts the button names |
 | Manual V46 (Activity Log, offline, active tunnel) | **NOT RUN** | Owner |
-| Push / PR | NOT DONE | no authorization recorded |
+| Push / PR | Authorized 2026-12-16 ("Push + draft PR") | draft PR against `main`; never merged |
 
 Commands run in this session (output read back):
 
