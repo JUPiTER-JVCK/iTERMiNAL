@@ -1,6 +1,6 @@
 # Web Studio — progress tracker
 
-**Status (2026-12-15):** Phase P approved 2026-12-14. Phase 0 APPROVED by the owner 2026-12-14 (CI green on draft PR #222). D55 fixed on `main` by #223 (`d858656`); `refactor/web-studio` rebased onto it. Phase 1 (display naming) APPROVED by the owner 2026-12-14 (CI green on `4fabae7`). Phase 2 (pane-scoped routing) APPROVED by the owner 2026-12-15. Phase 3 (network flattening) APPROVED by the owner 2026-12-15. Phase 4 (Requests and Library) APPROVED by the owner 2026-12-15. Phase 5 (Response and Headers) APPROVED by the owner 2026-12-15. Phase 6 (Extraction navigation) APPROVED by the owner 2026-12-15 (CI green on `34d9d0c`); its 4 short-pane frame problems are pre-existing (baseline `ef0bec3` shows the same 4) and deferred to Phase 8. Phase 7 (Site Explorer and crawl lifecycle) APPROVED by the owner 2026-12-15 (CI green on `fb87af4`); A10 final sign-off and A45–A48 approved. Phase 8 (Adaptive layout) IN REVIEW 2026-12-15: gate passed locally (check_frames 0 problems, UIQATests 9/9); awaiting owner approval. The Step 1 baseline (build, unit tests, logic check) passed on `a796d60`; see the Phase P report below.
+**Status (2026-12-15):** Phase P approved 2026-12-14. Phase 0 APPROVED by the owner 2026-12-14 (CI green on draft PR #222). D55 fixed on `main` by #223 (`d858656`); `refactor/web-studio` rebased onto it. Phase 1 (display naming) APPROVED by the owner 2026-12-14 (CI green on `4fabae7`). Phase 2 (pane-scoped routing) APPROVED by the owner 2026-12-15. Phase 3 (network flattening) APPROVED by the owner 2026-12-15. Phase 4 (Requests and Library) APPROVED by the owner 2026-12-15. Phase 5 (Response and Headers) APPROVED by the owner 2026-12-15. Phase 6 (Extraction navigation) APPROVED by the owner 2026-12-15 (CI green on `34d9d0c`); its 4 short-pane frame problems are pre-existing (baseline `ef0bec3` shows the same 4) and deferred to Phase 8. Phase 7 (Site Explorer and crawl lifecycle) APPROVED by the owner 2026-12-15 (CI green on `fb87af4`); A10 final sign-off and A45–A48 approved. Phase 8 (Adaptive layout) APPROVED by the owner 2026-12-15 (CI green on `96ad0de`); A50, A51 approved. Next: Phase 9 (Integration and security gate), in a new session. The Step 1 baseline (build, unit tests, logic check) passed on `a796d60`; see the Phase P report below.
 
 **Initial status:** planning complete and reviewed (rev 2); implementation NOT STARTED. Neither the original audit nor the rev 2 review modified repository source, executed a macOS build, or ran tests. Update this file only with actual evidence. See [CLAUDE_CODE_PLAN.md](CLAUDE_CODE_PLAN.md) (runbook), [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) (design spec), [DEPENDENCIES.md](DEPENDENCIES.md), [DECISIONS.md](DECISIONS.md) and [VALIDATION.md](VALIDATION.md).
 
@@ -17,7 +17,7 @@
 | 5 | Response and Headers | 4 | APPROVED 2026-12-15 | Phase 5 commits on `refactor/web-studio` after `ed24456` (`a1e7718`..`b6b64c5`); draft PR #222 | Phase 5 report below; owner approved 2026-12-15 ("Approve Phase 5"); CI on `b6b64c5` ([run 49595013399](https://github.com/JUPiTER-JVCK/iTERMiNAL/actions/runs/49595013399)) success (read 2026-12-15 in the Phase 6 session: status completed, conclusion success, head `b6b64c5e6a7c`; it was still running at approval) |
 | 6 | Extraction navigation | 5 | APPROVED 2026-12-15 | Phase 6 commits on `refactor/web-studio` after `ef0bec3` (`60af849`..`3c46e9b`, then the docs commit); draft PR #222 | Phase 6 report below; owner approved 2026-12-15 ("Phase 6 is approved"); CI on `34d9d0c` ([run 49610960547](https://github.com/JUPiTER-JVCK/iTERMiNAL/actions/runs/49610960547)) success; check_frames 4 problems, identical at `ef0bec3` (pre-existing, deferred to Phase 8) |
 | 7 | Site Explorer and crawl lifecycle | 6 | APPROVED 2026-12-15 | Phase 7 commits on `refactor/web-studio` after `5a20204` (`4116d5c` code, `fb87af4` docs); draft PR #222 | Phase 7 report below; owner approved 2026-12-15 ("Phase 7 is approved"); CI on `fb87af4` ([run 49630895301](https://github.com/JUPiTER-JVCK/iTERMiNAL/actions/runs/49630895301)) success; A10 final sign-off and A45–A48 approved |
-| 8 | Adaptive layout | 7 | IN REVIEW | Phase 8 commit on `refactor/web-studio` after `5e28592`; draft PR #222 | Phase 8 report below; awaiting owner approval |
+| 8 | Adaptive layout | 7 | APPROVED 2026-12-15 | `96ad0de` on `refactor/web-studio` after `5e28592`; draft PR #222 | Phase 8 report below; owner approved 2026-12-15 ("Phase 8 is approved"); CI on `96ad0de` ([run 49682758024](https://github.com/JUPiTER-JVCK/iTERMiNAL/actions/runs/49682758024)) success; check_frames 0 problems |
 | 9 | Integration/security gate | 8 | NOT STARTED | — | — |
 | 11 | Core release validation | 9 | NOT STARTED | — | — |
 | O1–O4 | Optional: Params, Auth, Site Map, Network Overview (formerly Phase 10) | 11 + explicit approval | DEFERRED | — | — |
@@ -27,7 +27,7 @@ A phase is complete only when its acceptance criteria (CLAUDE_CODE_PLAN.md §5.3
 
 ## Current work cursor
 
-- Current phase: **Phase 8 — Adaptive layout IN REVIEW** 2026-12-15 (start SHA `5e28592`). Opened with "Phase 7 is approved. Start Phase 8"; plan shown in plan mode and approved before code changed; owner deferred spec 8.3 (A49) and chose the pop-out floor (A52). Single driver; `web-studio-reviewer` twice (full diff, then the delta). Next: owner approval, then Phase 9 in a new session.
+- Current phase: **Phase 8 — Adaptive layout APPROVED** 2026-12-15 (start SHA `5e28592`, code commit `96ad0de`; approval commit = the one that adds this line). Next: Phase 9 — Integration and security gate, in a new session. Opened with "Phase 7 is approved. Start Phase 8"; plan shown in plan mode and approved before code changed; owner deferred spec 8.3 (A49) and chose the pop-out floor (A52). Single driver; `web-studio-reviewer` twice (full diff, then the delta).
 - Phase 7 — Site Explorer and crawl lifecycle APPROVED 2026-12-15 (start SHA `5a20204`, the Phase 6 approval commit; approval commit = the one that adds this line). Next: Phase 8 — Adaptive layout, in a new session. Opened with "Phase 6 is approved. Start Phase 7"; plan shown in plan mode and approved before code changed. Single worker (runbook §4); one Explore scout on every crawler reference first. Owner tested the crawl in the mirror app before approving.
 - Current phase: **Phase 6 — Extraction navigation APPROVED** 2026-12-15 (start SHA `ef0bec3`, the Phase 5 approval commit; approval commit = the one that adds this line). Next: Phase 7 in a new session. Opened with "Phase 5 is approved. Record it in PROGRESS.md, then start Phase 6"; the approval was already recorded in `ef0bec3`. One worktree implementer built `ExtractionNavigator.swift` (runbook §4); the driver did the model edits. Phase 7 (Site Explorer and crawl lifecycle) is next, in a new session. The three older agent worktrees from earlier phases were removed 2026-12-15 (each: no tracked changes, no commits outside this branch; only derived data and the generated `Info.plist` untracked).
 
@@ -671,8 +671,8 @@ Generated, not committed: `Resources/Info.plist`, `iTERMiNAL.xcodeproj`.
 
 ## Phase 8 report — Adaptive layout (2026-12-15)
 
-- Status: IN REVIEW (§5.3 row 8 gate passed locally; awaiting owner approval)
-- Branch `refactor/web-studio`; start SHA `5e28592`; one code-and-docs commit after it. Draft PR #222.
+- Status: APPROVED by the owner 2026-12-15 ("Phase 8 is approved"); CI on `96ad0de` ([run 49682758024](https://github.com/JUPiTER-JVCK/iTERMiNAL/actions/runs/49682758024)) success; A50 and A51 approved
+- Branch `refactor/web-studio`; start SHA `5e28592`; code-and-docs commit `96ad0de`, then the approval commit. Draft PR #222.
 - Environment: macOS 26.7.3, Xcode 26.5, XcodeGen 2.49.0, Intel `x86_64`.
 - Prerequisites: Phase 7 approved ("Phase 7 is approved. Start Phase 8"). Plan shown in plan mode and approved before code changed. Owner choices: "Defer 8.3" (A49), "Raise its minimum" (A52). UI runs: owner warned before each and answered "Run captures now", "Run captures again" (×2), "Run the diagnosis", "Run both now", "Run captures now".
 - Parallel workers: none (runbook: driver plus ui-qa).
@@ -732,7 +732,7 @@ Generated, not committed: `Resources/Info.plist`, `iTERMiNAL.xcodeproj`.
 | UIQATests via `ui-qa/capture.sh` | Mirror `/tmp/ws-p8-ui5` | **9/9** |
 | `check_frames.py` | `/tmp/ws-p8-out/shots5` | **634 captures, 13124 controls, 0 problems** (A43 resolved) |
 | Raw-ID guard | Real tree | PASS |
-| CI arm64 | Draft PR #222 | Pending this push |
+| CI arm64 | Draft PR #222 | **success** on `96ad0de` ([run 49682758024](https://github.com/JUPiTER-JVCK/iTERMiNAL/actions/runs/49682758024)) |
 
 Five capture runs: 38 → 18 → 0 problems, then 190 when the review added the pop-out's old 200 pt floor (→ A52), then 0. The Files UI test failed in runs 1–3 and was diagnosed with the owner's go-ahead: the listing arrived 0.21 s when run alone, 4.08 s after the capture test, so it was a backlog, not a stall. The test now waits for the listing.
 
@@ -765,7 +765,25 @@ Five capture runs: 38 → 18 → 0 problems, then 190 when the review added the 
 
 **Known issues / rollback.** Rollback = revert the Phase 8 commit; no persisted state. A52 can be reverted alone (remove `contentMinimum`). Open: the items above, the 8.4 realistic-content legs in the hosts, and L3.
 
-**Next phase.** Phase 9 — Integration and security gate, on owner approval (A50, A51 Proposed).
+**Open items handed to Phase 9** (owner decision 2026-12-15):
+- **R4 (keyboard and accessibility)**
+  1. V34: keyboard and drawers (Tab, Escape, return to the opener) inside the docked and pop-out hosts.
+  2. VoiceOver by hand over the new icon-only footer controls, the note icon and the redirect mark.
+  3. Increased contrast and reduced motion.
+  4. Scroll bars inside Extract with "Show scroll bars: Always" (the untested indicator half of review C1).
+- **R2 / integration**
+  5. Spec 8.4 realistic content in the three hosts: an error, a pending request, huge headers or URLs, a dirty collection or environment, a running crawl, a running tunnel.
+  6. Captures shown to land the Extract tab below 110 and 170 pt and the response below 230 pt; Phase 8's height sweep is of the whole pane.
+  7. The redirect mark at a short height (only `http-redirect` at 680 pt is captured).
+  8. A Web Studio pop-out restored from an older build below 360×384 growing to the new minimum (consider `.windowResizability(.contentMinSize)` on both pop-out scenes).
+  9. Review L3: the compact Download menu shows its selected count only in help and VoiceOver.
+  10. A crawl-seed assertion in `testResizeKeepsState` beyond "crawler idle, no proposal".
+
+Phase 6's open items 3 (Images footer at 360–560 pt) and 5 (short-pane Export overflow) are closed by the Phase 8 captures (`http-images-footer`, `http-extract-nav-page` at 301 pt: 0 problems); Phase 9 only re-checks them.
+
+**Next phase.** Phase 9 — Integration and security gate (approved to start; one phase per session).
+
+**Owner approval.** Phase 8 approved by the owner 2026-12-15 ("Phase 8 is approved"), with CI green on `96ad0de`; A50 and A51 approved.
 
 ## Phase completion report template (copy per phase)
 
@@ -808,7 +826,7 @@ Five capture runs: 38 → 18 → 0 problems, then 190 when the review added the 
 
 - [x] Phase P complete (2026-12-14).
 - [x] Phase 0 inventory and baseline reviewed (owner approved 2026-12-14).
-- [ ] Phases 1–8 individually verified and approved. (Phase 1 approved 2026-12-14; Phases 2–7 approved 2026-12-15.)
+- [x] Phases 1–8 individually verified and approved. (Phase 1 approved 2026-12-14; Phases 2–8 approved 2026-12-15.)
 - [ ] Phase 9 integration/security gate passed.
 - [ ] Phase 11 required tests, macOS verification (Intel local, arm64 CI), docs and screenshots complete.
 - [ ] Owner approved core release; optional scope (O1–O4) separated.
