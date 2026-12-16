@@ -60,7 +60,7 @@ final class HTTPClientModel: ObservableObject, Identifiable {
 
     /// The response read into lists, tables and queries (the Extract tab).
     /// Like the explorer, it is rebuilt by asking and is not saved with a layout.
-    let extraction = PageExtractionModel()
+    let extraction: PageExtractionModel
 
     /// This pane's one crawl and the one question that starts it (Phase 7, A10).
     /// Rebuilt by asking, like the explorer; nothing of it is saved.
@@ -172,8 +172,12 @@ final class HTTPClientModel: ObservableObject, Identifiable {
     /// The file the last "Open in #HEX" wrote, removed when the next one is.
     private var bytesFile: URL?
 
-    init(id: UUID = UUID()) {
+    /// `assistantService` is where AI Extraction's provider comes from; only a
+    /// test passes one (to count its requests), fixed when the pane is made.
+    init(id: UUID = UUID(),
+         assistantService: (@MainActor (UUID?) -> OpenAICompatibleAssistant)? = nil) {
         self.id = id
+        extraction = assistantService.map { PageExtractionModel(assistantService: $0) } ?? PageExtractionModel()
         history = HTTPHistoryStore.loadAll(scope: id)
         // A `get` typed at the explorer's prompt is a request this pane sent,
         // so it goes through the same history and event as any other.

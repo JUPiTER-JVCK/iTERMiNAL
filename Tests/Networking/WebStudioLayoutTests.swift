@@ -252,4 +252,68 @@ final class WebStudioLayoutTests: XCTestCase {
         let after = list.contentView.bounds.origin.y
         XCTAssertNotEqual(after, before, "a wheel event over Extract's Links list did not scroll it (review C1)\n\(report)")
     }
+
+    // MARK: Phase 9 — short panes, names and scroll bars (Phase 8 open items 2, 4, 6, 7)
+
+    @MainActor
+    private func hostPane(_ model: HTTPClientModel, width: CGFloat, height: CGFloat) -> (NSWindow, NSView) {
+        let host = NSHostingView(rootView: HTTPClientPaneView(model: model)
+            .environmentObject(settings)
+            .environmentObject(WorkspaceStore.shared)
+            .frame(maxWidth: .infinity, maxHeight: .infinity))
+        host.sizingOptions = []
+        let window = NSWindow(contentRect: NSRect(x: -4000, y: -4000, width: width, height: height),
+                              styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.alphaValue = 0
+        window.ignoresMouseEvents = true
+        window.contentView = host
+        window.orderFrontRegardless()
+        settle(1)
+        return (window, host)
+    }
+
+    private func close(_ window: NSWindow) {
+        window.orderOut(nil)
+        window.contentView = nil
+        window.close()
+    }
+
+    /// Item 6: below 110 pt for Extract the tab scrolls as a whole; at an
+    /// ordinary height only the list scrolls, and the list keeps its scroll bar
+    /// (the indicator half of review C1, item 4).
+    @MainActor
+    func testExtractScrollsAsAWholeOnlyWhenShort() async throws {
+        let server = try HTTPFixture()
+        defer { server.stop() }
+        let base = "http://127.0.0.1:\(try await server.port())"
+        let model = HTTPClientModel(id: UUID())
+        defer { model.clearHistory() }
+        model.method = .get
+        model.urlText = base + "/crawl/start"
+        model.send(settings: settings)
+        try await waitUntil("a response") { !model.isBusy && model.lastResponse != nil }
+        model.responseTab = .extract
+        model.extraction.ensureExtracted()
+        try await waitUntil("the page read") { model.extraction.extraction?.page != nil }
+        model.extraction.select(.links)
+
+        func overflowing(_ host: NSView) -> [NSScrollView] {
+            scrollViews(in: host).filter {
+                $0.frame.height > 20 && ($0.documentView?.frame.height ?? 0) > $0.contentView.bounds.height + 10
+            }
+        }
+        let (tall, tallHost) = hostPane(model, width: 420, height: 460)
+        let tallLists = overflowing(tallHost)
+        XCTAssertEqual(tallLists.count, 1, "only the Links list scrolls at an ordinary height")
+        XCTAssertTrue(tallLists.first?.hasVerticalScroller == true, "the list's scroll bar was taken away")
+        close(tall)
+
+        // 420 × 220: the Extract tab is under 110 pt, so it scrolls as a whole.
+        let (short, shortHost) = hostPane(model, width: 420, height: 220)
+        let shortScroll = overflowing(shortHost)
+        let report = scrollViews(in: shortHost).map { "\($0.frame.integral) doc \(Int($0.documentView?.frame.height ?? -1))" }
+        close(short)
+        XCTAssertGreaterThanOrEqual(shortScroll.count, 1, "nothing scrolls in a 220 pt pane: \(report)")
+    }
 }

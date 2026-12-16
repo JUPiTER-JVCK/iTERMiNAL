@@ -115,6 +115,29 @@ final class HTTPFixture {
         case "/binary":
             headers += "Content-Type: application/octet-stream\r\n"
             body = Data(repeating: 0xff, count: 65_537)
+        // Phase 9: more formats and states for Extract and the hosts (V08, V29, 8.4).
+        case "/csv":
+            headers += "Content-Type: text/csv\r\n"
+            body = Data("name,address\nalpha,/crawl/p1\nbeta,/crawl/p2\ngamma,/crawl/p3\n".utf8)
+        case "/empty":
+            headers += "Content-Type: text/html; charset=utf-8\r\n"
+            body = Data("<html><head><title>Empty</title></head><body></body></html>".utf8)
+        case "/slow":
+            headers += "Content-Type: text/plain\r\n"
+            body = Data("slow".utf8)
+            headers += "Content-Length: \(body.count)\r\nConnection: close\r\n\r\n"
+            let reply = Data(headers.utf8) + body
+            queue.asyncAfter(deadline: .now() + 1.5) {
+                connection.send(content: reply, completion: .contentProcessed { _ in connection.cancel() })
+            }
+            return
+        case "/error":
+            headers = "HTTP/1.1 500 Internal Server Error\r\nContent-Type: text/plain\r\n"
+            body = Data("synthetic failure".utf8)
+        case "/big-headers":
+            headers += "Content-Type: text/plain\r\n"
+            for index in 0..<60 { headers += "X-Big-\(index): \(String(repeating: "h", count: 400))\r\n" }
+            body = Data("big".utf8)
         // Phase 7: a small site for the crawler. robots.txt rules out /crawl/private,
         // which the start page links to and /crawl/hop redirects to.
         case "/robots.txt":
