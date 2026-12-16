@@ -20,7 +20,7 @@
 | 8 | Adaptive layout | 7 | APPROVED 2026-12-15 | `96ad0de` on `refactor/web-studio` after `5e28592`; draft PR #222 | Phase 8 report below; owner approved 2026-12-15 ("Phase 8 is approved"); CI on `96ad0de` ([run 49682758024](https://github.com/JUPiTER-JVCK/iTERMiNAL/actions/runs/49682758024)) success; check_frames 0 problems |
 | 9 | Integration/security gate | 8 | APPROVED 2026-12-16 | `e13fbb2`..`40b5d6d`, approval `0053bd7` | Phase 9 report below; owner approved 2026-12-16 ("Approve Phase 9"); CI on `40b5d6d` run 49720439213 attempt 2 success; captures 634, 0 problems; M1–M4 carried to Phase 11 |
 | 11 | Core release validation | 9 | APPROVED 2026-12-16 | `a6a960b`..`5bbe8fc` + docs commit, on `refactor/web-studio` after `0053bd7`; draft PR #222 | Phase 11 report below |
-| O1–O4 | Optional: Params, Auth, Site Map, Network Overview (formerly Phase 10) | 11 + explicit approval | O1 draft PR 224 (separate branch). **O3 Site Map: IN REVIEW** on `feature/web-studio-sitemap`. O2, O4 DEFERRED | O3: `86f2133` + review-fix commit, from `main@806dfd7` | O3 report below; awaiting owner approval |
+| O1–O4 | Optional: Params, Auth, Site Map, Network Overview (formerly Phase 10) | 11 + explicit approval | O1 draft PR 224 (separate branch). **O3 Site Map: APPROVED 2026-12-16** ("Approve, run capture") on `feature/web-studio-sitemap`. O2, O4 DEFERRED | O3: `86f2133` + review-fix commit, from `main@806dfd7` | O3 report below; owner approved 2026-12-16; push and PR need separate authorization |
 | 9/11 repeat | Optional-feature validation | Each approved O-item | DEFERRED | — | — |
 
 A phase is complete only when its acceptance criteria (CLAUDE_CODE_PLAN.md §5.3) pass; otherwise mark BLOCKED or IN REVIEW with exact missing evidence. Stop for owner approval between phases. Do not mistake commit creation for approval or merge. Intermediate review does not authorize public release.
@@ -701,7 +701,7 @@ Design: [O3_SITE_MAP_PLAN.md](O3_SITE_MAP_PLAN.md), approved in plan mode before
 | Console ↔ map in sync | DONE | `testConsoleCdIsWhatTheMapFollows`, `testShowInConsole…`, `testANewSiteReplacesTheMap` |
 | Keyboard, encoding, caps | DONE | `checkSiteMap()` in `scripts/input-logic-check` |
 | Reviewer | DONE | `web-studio-reviewer` on `806dfd7...86f2133`: no critical/high. M1 hidden selection, L1 `cd /`, L2 nil closure, L3 modifiers, L4 default VoiceOver action, L5 counts per render fixed in the review-fix commit. Open: R1 narrow layout and VoiceOver unverified; test of the hosted view proves the model seam, not that `onAppear` fired |
-| `ui-qa/capture.sh` + `check_frames.py` | **NOT RUN** | Needs the owner's go-ahead (takes the mouse and keyboard) |
+| `ui-qa/capture.sh` + `check_frames.py` | RAN, with a gap | Owner gave the go-ahead. `ui-qa/capture.sh "$PWD" /tmp/ws-o3-ui /tmp/ws-o3-dd /tmp/ws-o3-png`: Executed 9 tests, 0 failures, TEST SUCCEEDED. `check_frames.py /tmp/ws-o3-png`: 634 captures, 13254 controls, 0 problems. **Gap:** the harness (`ui-qa/Snapshots.swift`) has no Site Map scene, so the new page itself was not captured; the 3-segment picker is in the existing Console and Crawl scenes |
 | Manual check (V45 with real site, Network Activity Log) | **NOT RUN** | Owner |
 | Push / PR | NOT DONE | No authorization recorded |
 
