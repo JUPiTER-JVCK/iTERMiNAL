@@ -107,6 +107,10 @@ final class HTTPFixture {
         case "/redirect":
             headers = "HTTP/1.1 302 Found\r\nLocation: /text\r\n"
             body = Data()
+        case "/redirect-localhost":
+            // O2: the same server under another host name, so a redirect leaves the host.
+            headers = "HTTP/1.1 302 Found\r\nLocation: http://localhost:\(listener.port?.rawValue ?? 0)/text\r\n"
+            body = Data()
         case "/headers":
             // Phase 5 (V17): repeats, a long value and an empty one, in this order.
             headers += "Content-Type: text/plain\r\nSet-Cookie: a=1; Path=/\r\nX-Long: \(String(repeating: "v", count: 2_000))\r\n"

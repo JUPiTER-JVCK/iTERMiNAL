@@ -24560,8 +24560,134 @@ func checkWebStudioCrawlSeed() {
           "the download rule still refuses plain http off this Mac")
 }
 
+// O2 (IMPLEMENTATION_PLAN 10.2, V44): authorization is a scheme plus the names of secret variables. It is
+// generated only when a request is prepared, through HTTPTemplate (so the host list, the missing-value
+// refusal and the masked copy are the existing ones), and never overwrites or duplicates a row of the
+// person's own. The synthetic value below must appear in what is sent and nowhere that is kept.
+func checkHTTPAuth() {
+    let value = "S3CR3T-9f2a41"
+    func context(_ extra: [String: HTTPTemplate.Value] = [:]) -> HTTPTemplate.Context {
+        var context = HTTPTemplate.Context()
+        context.environment["token"] = HTTPTemplate.Value(value, secretHosts: ["api.example"])
+        context.environment["pass"] = HTTPTemplate.Value(value, secretHosts: ["api.example"])
+        context.environment["user"] = HTTPTemplate.Value("alice")
+        context.environment["plain"] = HTTPTemplate.Value(value)
+        for (name, item) in extra { context.environment[name] = item }
+        return context
+    }
+    func request(_ url: String = "https://api.example/v1/items", headers: [HTTPHeaderField] = []) -> HTTPRequestSpec {
+        HTTPRequestSpec(method: .get, url: url, headers: headers, body: nil)
+    }
+    func header(_ name: String, in spec: HTTPRequestSpec) -> String? {
+        spec.headers.first { $0.name.lowercased() == name.lowercased() }?.value
+    }
+    func prepared(_ auth: HTTPAuth, _ spec: HTTPRequestSpec, _ context: HTTPTemplate.Context) -> HTTPAuth.Prepared? {
+        if case .success(let value) = auth.prepare(spec, context: context) { return value }
+        return nil
+    }
+    func failure(_ auth: HTTPAuth, _ spec: HTTPRequestSpec, _ context: HTTPTemplate.Context) -> String? {
+        if case .failure(let failure) = auth.prepare(spec, context: context) { return failure.message }
+        return nil
+    }
+
+    // Names only.
+    check(["token", "API_KEY", "_x", "a-b", "k1"].allSatisfy(HTTPAuth.isVariableName), "plain variable names are accepted")
+    check(!["", "1abc", "a b", "{{token}}", "a.b", "a:b", "tok/en", String(repeating: "a", count: 65), "é"].contains(where: HTTPAuth.isVariableName),
+          "anything that is not a clean name is refused, so a pasted value cannot be stored")
+    check(HTTPAuth.isHeaderName("X-API-Key") && HTTPAuth.isHeaderName("Api-Key"), "a token is a header name")
+    check(!["", "bad name", "Authorization", "authorization", "Cookie", "Host", "Content-Length", "Proxy-Authorization", "a:b"].contains(where: HTTPAuth.isHeaderName),
+          "the key header cannot be Authorization, Cookie or a framing header")
+
+    // Stored form.
+    let bearer = HTTPAuth(kind: .bearer, secret: "token")
+    let decoded = try? JSONDecoder().decode(HTTPAuth.self, from: JSONEncoder().encode(bearer))
+    check(decoded == bearer, "an authorization round-trips as JSON")
+    check((try? JSONDecoder().decode(HTTPAuth.self, from: Data("{}".utf8))) == HTTPAuth(), "an empty record is No Auth")
+    check((try? JSONDecoder().decode(HTTPAuth.self, from: Data(#"{"kind":"oauth","secret":"t"}"#.utf8)))?.kind == HTTPAuth.Kind.none,
+          "a kind this build doesn't know is No Auth, not a failure to read the draft")
+    let json = String(data: (try? JSONEncoder().encode(HTTPAuth(kind: .basic, username: "user", secret: "pass"))) ?? Data(), encoding: .utf8) ?? ""
+    check(!json.contains(value), "the stored form holds names, never a value")
+    let dirty = HTTPAuth(kind: .bearer, username: "a b", secret: "{{x}} y", headerName: "bad name").sanitized()
+    check(dirty.changed && dirty.auth.secret.isEmpty && dirty.auth.username.isEmpty && dirty.auth.headerName == HTTPAuth.defaultKeyHeader,
+          "a draft's bad names are cleared")
+    check(!HTTPAuth(kind: .bearer, secret: "token").sanitized().changed, "a clean one is left alone")
+
+    // As written.
+    check(bearer.templateRow?.name == "Authorization" && bearer.templateRow?.value == "Bearer {{token}}", "Bearer as written")
+    check(HTTPAuth(kind: .apiKey, secret: "token", headerName: "X-Key").templateRow?.value == "{{token}}", "an API key as written")
+    check(HTTPAuth(kind: .basic, username: "user", secret: "pass").templateRow?.value == "Basic {{user}}:{{pass}}", "Basic as written")
+    check(HTTPAuth(kind: .basic, username: "user", secret: "pass").fileRow == nil && bearer.fileRow != nil,
+          "a .http file gets Bearer and API key rows, not Basic")
+    check(HTTPAuth(kind: .bearer).incompleteReason != nil && HTTPAuth(kind: .bearer).templateRow == nil
+              && HTTPAuth().incompleteReason == nil && HTTPAuth().templateRow == nil,
+          "an unfinished scheme generates nothing, and says what is missing")
+    if case .success(let written) = bearer.asWritten(request()) {
+        check(header("Authorization", in: written) == "Bearer {{token}}" && !"\(written)".contains(value), "as written holds the name, not the value")
+    } else { check(false, "as written builds") }
+
+    // Prepared.
+    if let ready = prepared(bearer, request(headers: [HTTPHeaderField(name: "Accept", value: "*/*")]), context()) {
+        check(header("Authorization", in: ready.resolved.spec) == "Bearer \(value)", "Bearer is sent with the value")
+        check(header("Authorization", in: ready.resolved.masked) == "Bearer {{token}}", "what is kept holds the name")
+        check(!"\(ready.resolved.masked)".contains(value), "nothing kept holds the value")
+        check(ready.redirectHosts == ["api.example"] && ready.resolved.spec.headers.count == 2, "the hosts it may go to; the person's own row stays")
+    } else { check(false, "Bearer prepares") }
+    if let ready = prepared(HTTPAuth(kind: .apiKey, secret: "token", headerName: "X-Api-Key"), request(), context()) {
+        check(header("X-Api-Key", in: ready.resolved.spec) == value && header("X-Api-Key", in: ready.resolved.masked) == "{{token}}",
+              "an API key is sent in its header and kept as its name")
+    } else { check(false, "an API key prepares") }
+    if let ready = prepared(HTTPAuth(kind: .basic, username: "user", secret: "pass"), request(), context()) {
+        check(header("Authorization", in: ready.resolved.spec) == "Basic " + Data("alice:\(value)".utf8).base64EncodedString(),
+              "Basic is the base64 of user:password")
+        check(header("Authorization", in: ready.resolved.masked) == "Basic alice:{{pass}}" && !"\(ready.resolved.masked)".contains(value),
+              "Basic is kept with the password as its name")
+        check(ready.resolved.spec.headers.count == 1 && ready.resolved.masked.headers.count == 1, "Basic leaves no helper rows")
+    } else { check(false, "Basic prepares") }
+
+    // Refusals: nothing is sent.
+    check(failure(bearer, request("https://evil.example/x"), context())?.contains("secret sent only to") == true,
+          "a secret goes only to its hosts")
+    check(failure(bearer, request(), context(["token": HTTPTemplate.Value(value)]))?.contains("isn't a secret variable") == true,
+          "a plain variable can't stand in for a secret, or it would have no host list")
+    check(failure(HTTPAuth(kind: .bearer, secret: "nothing"), request(), context())?.contains("no value") == true, "a missing value is refused")
+    check(failure(HTTPAuth(kind: .bearer), request(), context()) != nil, "an unfinished scheme is refused")
+    check(failure(HTTPAuth(kind: .basic, username: "user", secret: "pass"), request(),
+                  context(["user": HTTPTemplate.Value("a:b")]))?.contains("no colon") == true, "a user name with a colon is refused")
+
+    // Duplicates: never two, never an overwrite.
+    let mine = HTTPHeaderField(name: "authorization", value: "Bearer mine")
+    check(bearer.conflicts(headers: [mine], url: "https://api.example/").count == 1
+              && failure(bearer, request(headers: [mine]), context())?.hasPrefix("Not sent.") == true,
+          "an enabled Authorization row of the person's own is a conflict, whatever its case")
+    var off = mine
+    off.isEnabled = false
+    check(bearer.conflicts(headers: [off], url: "https://api.example/").isEmpty && prepared(bearer, request(headers: [off]), context()) != nil,
+          "a switched-off row is not sent, so it is not one")
+    check(bearer.conflicts(headers: [], url: "https://me:pw@api.example/") == [.addressCredentials]
+              && HTTPAuth(kind: .apiKey, secret: "token").conflicts(headers: [], url: "https://me:pw@api.example/").isEmpty,
+          "a user name in the address would be sent as Basic, so it conflicts with Basic and Bearer only")
+    check(HTTPAuth(kind: .apiKey, secret: "token", headerName: "X-Key").conflicts(headers: [HTTPHeaderField(name: "X-KEY", value: "1")], url: "").count == 1,
+          "an API key's own header is checked, not Authorization")
+    check(failure(bearer, request(headers: [HTTPHeaderField(name: "{{h}}", value: "x")]), context(["h": HTTPTemplate.Value("Authorization")])) != nil,
+          "a row that fills in to Authorization is a conflict too")
+    if case .failure = bearer.asWritten(request(headers: [mine])) {} else { check(false, "copying as written refuses a conflict") }
+    check(failure(bearer, request("https://me:pw@api.example/x"), context()) != nil, "credentials in the address are refused with Bearer")
+
+    // Two secrets: the narrower list is where a redirect may go.
+    let two = context(["key": HTTPTemplate.Value("k", secretHosts: ["api.example", "other.example"])])
+    let withTwo = request(headers: [HTTPHeaderField(name: "X-Other", value: "{{key}}")])
+    check(prepared(bearer, withTwo, two)?.redirectHosts == ["api.example"], "redirects stay within every secret's hosts")
+    check(HTTPAuth.redirectAllowed(to: URL(string: "https://API.example/next")!, hosts: ["api.example"])
+              && !HTTPAuth.redirectAllowed(to: URL(string: "https://evil.example/")!, hosts: ["api.example"])
+              && !HTTPAuth.redirectAllowed(to: URL(string: "https://api.example.evil.example/")!, hosts: ["api.example"]),
+          "a redirect is followed only to a listed host")
+    check(!bearer.summary.contains(value) && !HTTPAuth(kind: .basic, username: "user", secret: "pass").summary.contains(value),
+          "the summary for the screen never has a value")
+}
+
 checkWebStudioNavigation()
 checkWebStudioCrawlSeed()
+checkHTTPAuth()
 
 // Web Studio's library (Phase 4): the stored values it has always used, read back
 // safely, and shown in the spec's order.

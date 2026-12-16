@@ -20,6 +20,8 @@ struct HTTPRequestBuilderView: View {
             VStack(alignment: .leading, spacing: 0) {
                 requestHeading(theme: theme)
                 headersSection(theme: theme)
+                FadedDivider()
+                HTTPAuthEditorView(model: model, theme: theme)
                 if !HTTPMethod.bodylessByConvention.contains(model.method) {
                     FadedDivider()
                     bodySection(theme: theme)
