@@ -1,4 +1,4 @@
-# Design: TLS and DNS in the HTTP client
+# Design: TLS and DNS in Web Studio
 
 Status: **implemented**. Kept as the design record; see *What shipped
 differently* at the end.
@@ -6,7 +6,7 @@ differently* at the end.
 ## Goal
 
 Answer the questions that come up when a request behaves oddly, without leaving
-the HTTP client:
+Web Studio:
 
 - **Connection:** for a request just sent — which protocol (HTTP/1.1, h2, h3),
   which TLS version and cipher, which address was reached, and where the time
@@ -60,7 +60,7 @@ continues or fails exactly as it does today. In particular:
   `URLSession` gives when there is no delegate, so behaviour doesn't change.
   This is tested by sending to a host with a bad certificate before and after
   the change.
-- Proxmox pins are not involved: the HTTP client never consults them.
+- Proxmox pins are not involved: Web Studio never consults them.
 
 ### 2. Connection tab
 
@@ -213,3 +213,12 @@ the one chosen is shown.
 - The connection details live on `HTTPResponseSummary.connection`, an optional
   plain-Foundation value, so the summary stays in the logic check.
 
+## Web Studio naming (Phase 11)
+
+The workspace this document calls "the HTTP client" is now **Web Studio**. What
+this record describes lives in two places: a sent request's **Connection** and
+**Certificate** details are Requests › Response › **Connection**; a name or
+address lookup, DNS records, certificate check and DNS baseline are Network ›
+Diagnostics › **Host Lookup**. The "Endpoint" toggle is gone; **View Last HTTP
+Connection** goes to Response › Connection. Nothing about what is sent or kept
+changed.

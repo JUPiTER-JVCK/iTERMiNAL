@@ -105,10 +105,10 @@ A tour of the app in thirty-four pictures, in five groups.
 ### Panels and tools
 
 <p align="center">
-  <img src="docs/images/http-client.png" width="880" alt="The HTTP client panel after a GET request: the method and address, two headers, and the 200 response with its timing, size and pretty-printed JSON body.">
+  <img src="docs/images/http-client.png" width="880" alt="Web Studio, Requests, after a GET request: the method and address, two headers, and the 200 response with its timing, size and pretty-printed JSON body.">
 </p>
 
-**HTTP client** — build a request, send it, and read the status, timing and formatted body.
+**Web Studio** — build a request, send it, and read the status, timing and formatted body.
 
 <p align="center">
   <img src="docs/images/site-explorer.png" width="880" alt="The site explorer in the HTTP panel: a command-line session that opens a local site, lists its top-level paths with where each was declared, and prints a tree of /docs.">
@@ -430,7 +430,7 @@ A tour of the app in thirty-four pictures, in five groups.
 - **Framed window with an icon rail** — one top bar and an icon rail down the
   left edge frame the content, which sits in a rounded card. The rail always
   holds Home and Workspaces, and by default a button for each of Tasks, the
-  Browser, Files, Notes, the HTTP client and #HEX. A `···` menu lists every
+  Browser, Files, Notes, Web Studio and #HEX. A `···` menu lists every
   panel that can be pinned — those six, Automations, Skills, Command Studio,
   superfile, btop, Bytes, Environment, Data and Containers — each with a
   pin that puts its icon on the rail or takes it off. Every panel is also in
@@ -687,7 +687,7 @@ A tour of the app in thirty-four pictures, in five groups.
 - **Containers panel** — the containers Docker, Podman or nerdctl knows about,
   grouped by Compose project, with a state dot, the image, the tool's own status
   line and a chip per published port (it opens `http://localhost:<port>` in the
-  browser panel, or in the HTTP client from its menu). It finds the tool on
+  browser panel, or in Web Studio from its menu). It finds the tool on
   PATH, in the usual folders, and where OrbStack, Docker Desktop and Rancher
   Desktop keep theirs, offers a picker when there is more than one, and names
   the tool and Docker context in use in its footer. While the panel is on
@@ -703,7 +703,7 @@ A tour of the app in thirty-four pictures, in five groups.
   Design: [`docs/design/containers-panel.md`](docs/design/containers-panel.md).
 - **Notes panel** — a scratchpad beside the terminal (⌥⌘N), saved as you type
   and kept out of exported snapshots.
-- **HTTP client** — a request builder and response viewer, as a split pane or
+- **Web Studio** — a request builder and response viewer, as a split pane or
   a right-hand panel (⌥⌘R): method, URL, headers, body; pretty-printed JSON;
   ⌘Return sends from anywhere in the pane; "Copy as cURL"; per-pane history.
   Requests only ever go out over HTTPS, or plain HTTP to this Mac itself —
@@ -711,6 +711,16 @@ A tour of the app in thirty-four pictures, in five groups.
   through this app's best-effort secret masking (values that look like
   credentials, not a guarantee) before it touches disk, and stays out of
   exported snapshots.
+
+  *Pages and sizes.* Web Studio has three modes — **Requests**, **Site Explorer**
+  and **Network** — and the same pane keeps its request, history and crawl when
+  you move between them, resize it, dock it or pop it out. It fits a split pane
+  from 280 pt wide, a docked panel from 360 × 340 pt, and a pop-out window is
+  never smaller than 360 × 384 pt. When it is narrow or short, the Network and Extract page lists become a menu
+  above the page, and a results footer's buttons become icons with the same
+  names for VoiceOver. ⌘Return sends from the
+  pane that has focus, not from another one. Closing a pane stops its crawl;
+  hiding, docking or popping it out does not.
 
   *Connection.* Beside Body, Headers and Extract, the **Connection** tab says how the
   response came: each hop's protocol (HTTP/1.1, h2, h3), TLS version and cipher,
@@ -734,12 +744,12 @@ A tour of the app in thirty-four pictures, in five groups.
   beside the status (`TLS 1.3 · 61 days`) opens the tab. All of it is held in
   memory with the response and never written down.
 
-  *Collections.* The column beside the builder switches between **Request History**
-  and **Collections**: folders of `.http` files — the format JetBrains' HTTP
+  *Collections.* The column beside the builder switches between **Collections**,
+  **Request History** and **Browser Visits**. Collections are folders of `.http` files — the format JetBrains' HTTP
   Client and VS Code's REST Client share — chosen with **Add Folder…**, or
   **Open in Web Studio** on a `.http` file in the file browser, plus *Saved
   Requests*, the app's own. A click loads a request into the builder and sends
-  nothing. **Save** — or **⌘S** while the HTTP client has focus — writes it back into its file, changing only that request's
+  nothing. **Save** — or **⌘S** while Web Studio has focus — writes it back into its file, changing only that request's
   lines: comments, spacing and anything not understood — a JetBrains response
   script, which is kept and never run — come back exactly as they were, and a
   request saved unchanged leaves the file byte for byte the same. **Save to
@@ -1849,7 +1859,15 @@ restarted if the connection drops, and the list says so.
 
 ### Network (in Web Studio)
 
-In **Network → Endpoint**, look up what this Mac's resolver says about
+Network is one list of twelve pages in three groups — **Diagnostics** (Host
+Lookup, IP Calculator, Port Reference), **Local Network** (Interfaces, Routing
+Table, Neighbors, Sockets, Activity Log) and **Infrastructure** (Assets, SSH,
+Tunnels, Proxmox) — beside the page on a wide pane, and a **Group › Page** menu
+above it on a narrow one (under 520 pt). Opening a page, resizing the pane or
+switching away starts nothing: a lookup, a refresh, an SSH test or a tunnel
+begins only when you press its own button.
+
+In **Network → Host Lookup**, look up what this Mac's resolver says about
 a name or an address: the addresses behind a name, the name behind an address,
 and what kind each is (public, private, loopback, link-local, shared
 address space). For a *public* address it can also say where it is — but that
@@ -1858,9 +1876,10 @@ sends the address to a third-party service, so it is off until you turn on
 the button, which names the service (default `ipwho.is`; any https service
 that takes the address in its URL can be put in its place). Only the address
 is sent — never the name you typed — and a private, loopback or reserved
-address is never sent at all.
+address (including an IPv4 address written inside an IPv6 one) is never sent at
+all.
 
-For a name, the inspector also lists its **DNS records** — A, AAAA, CNAME, NS, MX,
+For a name, Host Lookup also lists its **DNS records** — A, AAAA, CNAME, NS, MX,
 TXT, SOA, SRV, CAA and HTTPS/SVCB, with an HTTPS record's ALPN, port, address
 hints and whether it offers Encrypted Client Hello — asked of the same resolver
 in the same way. **Check Certificate** makes a TLS handshake with the name, on
@@ -1870,18 +1889,24 @@ handshake ends there; nothing is ever accepted that the system would not accept,
 so an expired or self-signed certificate can be looked at, never used.
 
 Use **Save DNS Baseline** to compare a lookup with a later one for the same
-name. The inspector keeps one baseline in memory and shows additions and
-removals once both lookups are complete. **Show last HTTP connection** reuses
-the request’s recorded timings and certificates. **IP / CIDR** opens the
-existing IPv4 and IPv6 calculator, with shortcuts from lookup and HTTP
-connection addresses.
+name. Host Lookup keeps one baseline in memory and shows additions and
+removals once both lookups are complete. **View Last HTTP Connection** opens
+Requests › Response › Connection, which holds the request's recorded timings
+and certificates (it does nothing until a request has been sent). **Open in IP
+Calculator**, from a lookup or a connection's address, fills the IPv4 and IPv6
+calculator's input and nothing else.
 
-**This Mac** shows the current macOS network path and timestamped snapshots of
-interfaces, routes, neighbor caches, and the connections visible to this
-account. Refresh reads OS state without probing endpoints or resolving names.
-**History** can retain up to 100 observations in memory for this pane, including
-macOS path updates and results from requests you make in its HTTP client.
+The **Local Network** pages show the current macOS network path and timestamped
+snapshots of interfaces, routes, neighbor caches (ARP for IPv4, NDP for IPv6) and
+the connections visible to this account. Refresh reads OS state without probing
+endpoints or resolving names. The **Activity Log** can retain up to 100
+observations in memory for this pane, including macOS path updates and results
+from requests you make in Web Studio; **Clear Activity Log** empties it.
 Recording is off by default.
+
+**Network Alerts** — macOS banners for network loss and recovery, tunnel
+failures and SSH reconnect attempts — is one switch, in **Settings →
+Connections**.
 
 ### Remote ports
 
@@ -2098,8 +2123,8 @@ to `ssh`, never to iTERMiNAL. **Try Again** afterwards.
   which is why sending the screen stays off until you say otherwise.
 - **App Transport Security stays on**, with two narrow exemptions: web-view
   content, so the browser pane can preview a plain-http dev server, and local
-  networking, so the assistant and the HTTP client panel can reach a server on
-  loopback. Anything routable still has to be HTTPS — the HTTP client refuses
+  networking, so the assistant and Web Studio can reach a server on
+  loopback. Anything routable still has to be HTTPS — Web Studio refuses
   a plain `http://` request to any other host outright, rather than letting it
   fail as a confusing network error.
 - **Downloads wait for a yes, and a page can't aim them at your network.**
@@ -2185,7 +2210,7 @@ their defaults. The table shows the default menu bindings.
 | Minimise / expand composer | ⇧⌘M |
 | Explain the last output / suggest a fix | ⌥⌘E / ⌥⌘X |
 | Task manager | ⌥⌘T |
-| Send the request (HTTP client) | ⌘↩ |
+| Send the request (Web Studio) | ⌘↩ |
 | Settings | ⌘, |
 
 The composer and the site explorer's prompt have keys of their own — ↑ ↓ for
@@ -2230,7 +2255,7 @@ Sources/
 │   │                order a dragged tab lands in, and the arrangement of the
 │   │                right-hand panels (DockLayout, DockGeometry — Foundation
 │   │                only — and the views that draw it and take a drag)
-│   ├── Panels/      scriptable browser pane, file pane, notes, HTTP client pane
+│   ├── Panels/      scriptable browser pane, file pane, notes, Web Studio pane
 │   │                with the site explorer and the Extract tab (previews, crawler,
 │   │                assistant), the #HEX panel and its hex grid, and the
 │   │                Environment, Data and Containers panels' views
@@ -2466,7 +2491,7 @@ followed a few levels, a few at a time), and the page you entered. `ls`,
   both over https on the same port, `open` maps that host and says so —
   `google.com` sends you to `www.google.com`, and that is where the map is.
 - **Bounded.** Four sitemaps at a time, at most 40 files, three levels deep,
-  25,000 paths per `open`; responses stop at the HTTP client's size limit.
+  25,000 paths per `open`; responses stop at Web Studio's size limit.
   `.gz` sitemaps are not read.
 - **Lossy where it says so.** Links come from `href`/`src` in HTML, from
   URL-shaped strings in JSON, and from the addresses written out in a script or a
@@ -2580,7 +2605,7 @@ Download.
   address inside one by that), not by how it begins. Names are judged as
   written, not looked up, so a public name that someone has pointed at a
   private address is not caught. Plain `http://` is used only for this Mac
-  itself, as everywhere in the HTTP client, and a redirect is judged by the
+  itself, as everywhere in Web Studio, and a redirect is judged by the
   same rules as the first address.
 
 **Previews.** The Images list can show a small picture beside each address —
@@ -2887,10 +2912,10 @@ tab when you are done.
 - [x] Pane attention notifications (OSC 9/777) via the event bus
 - [x] Editable app shortcuts
 - [x] Workspace snapshots: export/import with no account required
-- [x] HTTP client pane: request builder, response viewer, history
-- [x] HTTP client: declared-site explorer (`robots.txt` / `sitemap.xml` / links in fetched pages), command-line navigation
-- [x] HTTP client: Extract tab — parsers, queries, downloads, image previews, a bounded same-site crawl, assistant-read rows
-- [x] HTTP client: saved `.http` collections and environments
+- [x] Web Studio pane: request builder, response viewer, history
+- [x] Web Studio: declared-site explorer (`robots.txt` / `sitemap.xml` / links in fetched pages), command-line navigation
+- [x] Web Studio: Extract tab — parsers, queries, downloads, image previews, a bounded same-site crawl, assistant-read rows
+- [x] Web Studio: saved `.http` collections and environments
 - [ ] Optional libghostty engine
 - [ ] Developer ID signed and notarized releases (builds are ad-hoc signed today)
 
@@ -2921,7 +2946,7 @@ decision and not as an oversight.
   50 MB on top of the download, for programs `brew install` puts on the `PATH`
   in a minute. Helix and Neovim are what *Edit in Terminal* opens when they are
   installed; macOS ships Vim, Nano and a curl, upstream Vim publishes no macOS
-  binary, and the HTTP client panel is its own client, built on the system's URL
+  binary, and Web Studio is its own HTTP client, built on the system's URL
   loading — which uses HTTP/2 wherever a server offers it — with *Copy as cURL*.
 - **bsdtar and unzip.** Both ship with macOS (`tar` is libarchive's `bsdtar`).
   Which archive formats they open depends on the macOS release, and this has not
