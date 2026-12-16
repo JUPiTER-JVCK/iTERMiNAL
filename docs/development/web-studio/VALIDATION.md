@@ -228,7 +228,7 @@ Intel (local) and Apple Silicon (CI) are recorded separately; neither stands in 
 
 | ID | Result | Evidence |
 |---|---|---|
-| V45 | PARTIAL: automated PASS; UI gate 0 problems but Site Map page not in the capture set; manual NOT RUN | `WebStudioSiteMapTests` (9, mirror, 0 failures): navigation, hosted view, resize, expand, keys, restore and Load all leave the fetcher count unchanged; Console `cd`, Show in Console, new site; Load asks before replacing unsent work and a yes loads once. `checkSiteMap()`: rows, caps, 60-deep path, keyboard, `%20`/`%25`/`%2F`/newline/bidi names, query variants never in an address, IPv6 root. No server-filesystem claim: the page footer says so. `ui-qa/capture.sh` + `check_frames.py`: 634 captures, 0 problems (no Site Map scene). Not run: owner manual check |
+| V45 | PARTIAL: automated PASS; UI gate 0 problems including the Site Map scenes; manual NOT RUN | `WebStudioSiteMapTests` (9, mirror, 0 failures): navigation, hosted view, resize, expand, keys, restore and Load all leave the fetcher count unchanged; Console `cd`, Show in Console, new site; Load asks before replacing unsent work and a yes loads once. `checkSiteMap()`: rows, caps, 60-deep path, keyboard, `%20`/`%25`/`%2F`/newline/bidi names, query variants never in an address, IPv6 root. No server-filesystem claim: the page footer says so. `ui-qa/capture.sh` + `check_frames.py`: 664 captures, 0 problems (with Site Map scenes). Not run: owner manual check |
 
 ## 5. Release gate
 

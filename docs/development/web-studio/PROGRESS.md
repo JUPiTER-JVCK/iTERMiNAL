@@ -701,7 +701,7 @@ Design: [O3_SITE_MAP_PLAN.md](O3_SITE_MAP_PLAN.md), approved in plan mode before
 | Console ↔ map in sync | DONE | `testConsoleCdIsWhatTheMapFollows`, `testShowInConsole…`, `testANewSiteReplacesTheMap` |
 | Keyboard, encoding, caps | DONE | `checkSiteMap()` in `scripts/input-logic-check` |
 | Reviewer | DONE | `web-studio-reviewer` on `806dfd7...86f2133`: no critical/high. M1 hidden selection, L1 `cd /`, L2 nil closure, L3 modifiers, L4 default VoiceOver action, L5 counts per render fixed in the review-fix commit. Open: R1 narrow layout and VoiceOver unverified; test of the hosted view proves the model seam, not that `onAppear` fired |
-| `ui-qa/capture.sh` + `check_frames.py` | RAN, with a gap | Owner gave the go-ahead. `ui-qa/capture.sh "$PWD" /tmp/ws-o3-ui /tmp/ws-o3-dd /tmp/ws-o3-png`: Executed 9 tests, 0 failures, TEST SUCCEEDED. `check_frames.py /tmp/ws-o3-png`: 634 captures, 13254 controls, 0 problems. **Gap:** the harness (`ui-qa/Snapshots.swift`) has no Site Map scene, so the new page itself was not captured; the 3-segment picker is in the existing Console and Crawl scenes |
+| `ui-qa/capture.sh` + `check_frames.py` | RAN, with a gap | Owner gave the go-ahead. `ui-qa/capture.sh "$PWD" /tmp/ws-o3-ui /tmp/ws-o3-dd /tmp/ws-o3-png`: Executed 9 tests, 0 failures, TEST SUCCEEDED. `check_frames.py /tmp/ws-o3-png`: 634 captures, 13254 controls, 0 problems, but with no Site Map scene. **Then** scenes `explorer-map-empty`, `explorer-map-root`, `explorer-map-deep` (360–900 wide, 301 and 680 high, light and dark; synthetic site via the Console's fetcher) were added to `ui-qa/Snapshots.swift` and the capture re-run: 9 tests, 0 failures; `check_frames.py`: **664 captures, 13682 controls, 0 problems**. Two captures read by eye (360×680 light, 420×301 dark): tree, icon-only action bar, address line and footer all show, nothing clipped |
 | Manual check (V45 with real site, Network Activity Log) | **NOT RUN** | Owner |
 | Push / PR | NOT DONE | No authorization recorded |
 
@@ -720,7 +720,7 @@ cd /tmp/ws-o3 && xcodebuild -project iTERMiNAL.xcodeproj -scheme iTERMiNAL -conf
                               -> Executed 120 tests, with 0 failures; TEST SUCCEEDED (9 are WebStudioSiteMapTests)
 ```
 
-Not proven: narrow-width layout and VoiceOver (UI gate), that the hosted-view test's `onAppear`/`onChange` ran (the count asserts nothing was requested either way), IMPLEMENTATION_PLAN §7.1 still says "no Site Map until Phase 10" (left as history).
+Not proven: VoiceOver, that the hosted-view test's `onAppear`/`onChange` ran (the count asserts nothing was requested either way), IMPLEMENTATION_PLAN §7.1 still says "no Site Map until Phase 10" (left as history).
 
 ## Phase 11 report — Release validation and docs (2026-12-16)
 
