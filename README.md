@@ -1563,7 +1563,7 @@ iterminalctl --client CLIENT_UUID subscribe events=session.exited,tab.created
 | `composer.session.created` | the composer started a shell of its own |
 | `dock.session.moved` | a running shell was moved from a pane into the dock |
 | `tool.started` / `tool.stopped` | a bundled tool's panel starts its program, or the panel leaves the layout and the program is ended — `tool` (`btop` or `superfile`), and `session` when it starts. Hiding the panel region leaves the tool running and sends neither |
-| `http.sent` | an HTTP client pane's request finished — status on success, error on failure |
+| `http.sent` | a Web Studio pane's request finished — status on success, error on failure. The shared Web Studio panel's requests go to the Space that was selected when it sent |
 | `host.exec` | a scripted command on a host finished — `host`, and `exit` if it ran (never the command) |
 | `remote.service.opened` | a VNC or RDP service was opened: the built-in viewer started connecting (`viewer` is `built-in`), or its URL was handed to the app registered for it — `kind` and `host`. Handed to another app through a tunnel, `host` is `localhost`. Not sent for SSH, SFTP or web services |
 

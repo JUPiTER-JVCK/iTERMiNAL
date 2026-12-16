@@ -97,10 +97,16 @@ final class WebStudioFixtureTests: XCTestCase {
         let entry = try Self.historyDecoder.decode(HTTPHistoryEntry.self, from: fixture("ws-history-entry", "json"))
         XCTAssertFalse(entry.isPinned)
         XCTAssertEqual(HTTPHistoryStore.redacted(entry), entry, "fixture is already redacted")
-        // Records D64 as it stands at a796d60: history masks a credential header's
-        // value but leaves it enabled (drafts switch it off). Change on purpose only.
+        // D64: the stored entry is unchanged — history masks a credential header's
+        // value and leaves the row enabled on disk. Since Phase 9 (A57) the builder
+        // switches a masked row off when the entry is loaded, as a draft's is.
         XCTAssertEqual(entry.headers.first { $0.name == "Authorization" }?.isEnabled, true)
         XCTAssertEqual(HTTPHistoryStore.redacted(entry).headers.first { $0.name == "Authorization" }?.value, "[redacted]")
+        let model = HTTPClientModel(id: UUID())
+        model.loadFromHistory(entry)
+        XCTAssertEqual(model.headerFields.first { $0.name == "Authorization" }?.isEnabled, false,
+                       "a masked header loaded from history must be switched off (A57)")
+        XCTAssertNotNil(model.builderNote)
 
         let draft = try JSONDecoder().decode(HTTPDraft.self, from: fixture("ws-draft", "json"))
         XCTAssertTrue(draft.leftOut)

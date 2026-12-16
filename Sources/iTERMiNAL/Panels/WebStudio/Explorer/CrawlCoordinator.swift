@@ -79,9 +79,16 @@ final class CrawlCoordinator: ObservableObject {
     /// crawl that runs or ran is not touched (A10).
     @discardableResult
     func responseArrived() -> Bool {
+        dropQuestion(because: "The response changed")
+    }
+
+    /// Drops an open question for `reason` ("The response changed", "Web Studio
+    /// moved to another window"), saying so; returns whether one was open.
+    @discardableResult
+    func dropQuestion(because reason: String) -> Bool {
         guard gate.invalidate() else { return false }
         proposal = nil
-        notice = "The response changed, so " + Self.droppedByResponse + "."
+        notice = reason + ", so " + Self.droppedByResponse + "."
         return true
     }
 

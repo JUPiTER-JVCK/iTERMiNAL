@@ -342,17 +342,59 @@ struct CertificateChainView: View {
         let panel = NSSavePanel()
         panel.nameFieldStringValue = name
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        try? data.write(to: url, options: .atomic)
+        if let problem = CertificateFiles.write(data, to: url) {
+            CertificateFiles.tell("The certificate wasn't saved", problem)
+        }
     }
 
     /// The certificate's DER in the #HEX panel, whose structure view reads ASN.1.
     private func openInBytes(_ certificate: X509Certificate) {
-        let file = FileManager.default.temporaryDirectory.appendingPathComponent("iTERMiNAL-certificate-\(UUID().uuidString).der")
         do {
-            try Data(certificate.der).write(to: file, options: .atomic)
-            try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+            let file = try CertificateFiles.bytesFile(for: Data(certificate.der))
             WorkspaceStore.shared.openInBytes(path: file.path)
-        } catch {}
+        } catch {
+            CertificateFiles.tell("The certificate couldn't be opened in #HEX", error.localizedDescription)
+        }
+    }
+}
+
+/// Writing certificates out (A56, D59): a failed export says so instead of
+/// failing silently, and the #HEX panel's copy is one private temporary file
+/// at a time — the previous one is removed when the next is written, as the
+/// response's own copy is.
+enum CertificateFiles {
+    /// The one certificate file written for #HEX, if any.
+    private(set) static var lastBytesFile: URL?
+
+    /// Writes `data` to `url`; nil when it worked, else what went wrong.
+    static func write(_ data: Data, to url: URL) -> String? {
+        do {
+            try data.write(to: url, options: .atomic)
+            return nil
+        } catch {
+            return error.localizedDescription
+        }
+    }
+
+    /// A private (0600) temporary copy of `der`, replacing the previous one.
+    static func bytesFile(for der: Data, in folder: URL = FileManager.default.temporaryDirectory) throws -> URL {
+        if let old = lastBytesFile {
+            try? FileManager.default.removeItem(at: old)
+            lastBytesFile = nil
+        }
+        let file = folder.appendingPathComponent("iTERMiNAL-certificate-\(UUID().uuidString).der")
+        try der.write(to: file, options: .atomic)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+        lastBytesFile = file
+        return file
+    }
+
+    static func tell(_ title: String, _ detail: String) {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = title
+        alert.informativeText = detail
+        alert.runModal()
     }
 }
 

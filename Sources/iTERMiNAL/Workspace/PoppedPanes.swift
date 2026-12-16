@@ -43,6 +43,7 @@ final class PoppedPanes: ObservableObject {
     /// can go: a split is the arrangement of the panes inside it.
     func popOut(_ node: PaneNode) {
         guard node.isLeaf, !ids.contains(node.id) else { return }
+        if case .http(let model) = node.content { model.hostChanged() }
         ids.insert(node.id)
         NotificationCenter.default.post(name: .popOutPane, object: nil, userInfo: ["id": node.id])
     }
@@ -51,6 +52,7 @@ final class PoppedPanes: ObservableObject {
     /// anything and closes; one already closing arrives here from its own close.
     func bringBack(_ id: UUID) {
         guard ids.contains(id) else { return }
+        if case .http(let model)? = WorkspaceStore.shared.paneNode(withID: id)?.content { model.hostChanged() }
         ids.remove(id)
         WorkspaceStore.shared.reveal(paneNodeID: id)
     }

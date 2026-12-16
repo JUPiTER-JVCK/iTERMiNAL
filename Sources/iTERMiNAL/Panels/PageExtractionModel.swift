@@ -181,23 +181,32 @@ final class PageExtractionModel: ObservableObject {
         // A request or download waiting for a yes was about the previous
         // response: a yes must never send or fetch for a page that is not the one
         // that was shown (D54; the crawl's part is `CrawlCoordinator.responseArrived`).
-        var cancelled: [String] = alsoCancelled
-        if askProposal != nil { cancelled.append("the AI Extraction request was cancelled and nothing was sent") }
-        if pendingDownload != nil { cancelled.append("the download was cancelled and nothing was fetched") }
-        askProposal = nil
-        pendingDownload = nil
-        if cancelled.isEmpty {
+        if !cancelWaiting(because: "The response changed", alsoCancelled: alsoCancelled) {
             cancelledNotice = nil
-        } else {
-            let text = "The response changed, so " + cancelled.joined(separator: "; ") + "."
-            cancelledNotice = text
-            AccessibilityNotification.Announcement(text).post()
         }
         selection = []
         filter = ""
         tableIndex = 0
         queryResult = nil
         queryError = nil
+    }
+
+    /// Drops a waiting AI Extraction request and download confirmation (and
+    /// whatever else the caller dropped, `alsoCancelled`) for `reason`, saying
+    /// so once, also to VoiceOver. Returns whether anything was dropped; when
+    /// nothing was, the notice already shown is left alone.
+    @discardableResult
+    func cancelWaiting(because reason: String, alsoCancelled: [String] = []) -> Bool {
+        var cancelled: [String] = alsoCancelled
+        if askProposal != nil { cancelled.append("the AI Extraction request was cancelled and nothing was sent") }
+        if pendingDownload != nil { cancelled.append("the download was cancelled and nothing was fetched") }
+        askProposal = nil
+        pendingDownload = nil
+        guard !cancelled.isEmpty else { return false }
+        let text = reason + ", so " + cancelled.joined(separator: "; ") + "."
+        cancelledNotice = text
+        AccessibilityNotification.Announcement(text).post()
+        return true
     }
 
     func ensureExtracted() {

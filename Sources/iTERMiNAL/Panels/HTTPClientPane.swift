@@ -586,6 +586,26 @@ final class HTTPClientModel: ObservableObject, Identifiable {
     /// A new response is in hand: Extract reads it when someone looks, and a
     /// crawl question open about the page before it is dropped (D54). A crawl
     /// that runs or ran is left as it is (A10). The one way a response reaches them.
+    /// A58: the pane moved to another host (into or out of a window of its own).
+    /// Every question waiting for a yes — crawl, AI Extraction, download, and a
+    /// builder replacement — goes, with one notice (also to VoiceOver), so a yes
+    /// is never given in a window that is not the one that asked. A request, a
+    /// crawl, a download or a tunnel that is running carries on.
+    func hostChanged() {
+        let reason = "Web Studio moved to another window"
+        let crawlDropped = crawl.dropQuestion(because: reason)
+        let replacing = replacementGate.pending != nil
+        if replacing {
+            replacementGate.cancel()
+            builderNote = reason + ", so the request in the builder was not replaced."
+        }
+        let dropped = extraction.cancelWaiting(
+            because: reason, alsoCancelled: crawlDropped ? [CrawlCoordinator.droppedByResponse] : [])
+        if replacing && !dropped {
+            AccessibilityNotification.Announcement(builderNote ?? reason).post()
+        }
+    }
+
     func receiveForAnalysis(_ response: HTTPResponseSummary) {
         responseSerial += 1
         let crawlDropped = crawl.responseArrived()
@@ -795,11 +815,27 @@ final class HTTPClientModel: ObservableObject, Identifiable {
         opened = nil
         method = HTTPMethod(entry.method)
         urlText = entry.url
-        headerFields = entry.headers.isEmpty ? [HTTPHeaderField(name: "", value: "")] : entry.headers
+        // A57 (D64): history keeps a secret-looking value only as the mask. A row
+        // that carries the mask is switched off, as a restored draft's is, so
+        // Send never transmits "[redacted]" as if it were the value.
+        var masked = 0
+        var headers = entry.headers
+        for index in headers.indices where headers[index].isEnabled && headers[index].value.contains(HTTPRedaction.mask) {
+            headers[index].isEnabled = false
+            masked += 1
+        }
+        headerFields = headers.isEmpty ? [HTTPHeaderField(name: "", value: "")] : headers
         bodyText = entry.body ?? ""
         kept = builderState
-        // It was about the request that was here before.
-        builderNote = nil
+        let maskedElsewhere = entry.url.contains(HTTPRedaction.mask) || (entry.body ?? "").contains(HTTPRedaction.mask)
+        if masked > 0 || maskedElsewhere {
+            builderNote = "History keeps secret-looking values only as \(HTTPRedaction.mask). "
+                + (masked > 0 ? "Header rows holding one are switched off — fill them in and switch them on. " : "")
+                + (maskedElsewhere ? "Replace it in the address or body before sending." : "")
+        } else {
+            // It was about the request that was here before.
+            builderNote = nil
+        }
     }
 
     /// Clears what is not pinned: a pin is how a request is kept.
@@ -958,7 +994,13 @@ final class HTTPClientModel: ObservableObject, Identifiable {
         ]
         if let statusCode { eventData["status"] = statusCode }
         if let errorDescription { eventData["error"] = errorDescription }
-        EventBus.shared.publish(APIEvent("http.sent", eventData))
+        // A split pane belongs to the Space whose tab holds it, which the API
+        // finds by the pane's ID. The shared side panel belongs to none, so it
+        // is attributed to the Space selected when it sent (A55, D44): a
+        // client scoped to that Space receives it, one scoped to another never
+        // does, and an unscoped client receives every event as before.
+        let workspace = id == Self.sidePanelHistoryID ? WorkspaceStore.shared.currentWorkspace?.id : nil
+        EventBus.shared.publish(APIEvent("http.sent", eventData, workspaceID: workspace))
     }
 }
 
