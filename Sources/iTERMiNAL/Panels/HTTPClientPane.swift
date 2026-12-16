@@ -1078,6 +1078,16 @@ struct HTTPClientPaneView: View {
                 }
             }
         }
+        // ⌘Return sends from anywhere in this pane, not only the URL field —
+        // and only while focus is inside it (A53), like ⌘S. A window-wide key
+        // equivalent sent this draft from a terminal or another pane of the
+        // same window, and with two Web Studio panes either one could send.
+        // Not while the library drawer is open (the toolbar is disabled then).
+        .onKeyPress(keys: [.return]) { press in
+            guard press.modifiers == .command, drawer == nil else { return .ignored }
+            send()
+            return .handled
+        }
         .onAppear { revealLibraryIfAsked(width: width) }
         .onChange(of: model.libraryRevealPending) { _, _ in revealLibraryIfAsked(width: width) }
         // Room to set it beside again: the drawer has nothing left to do.
@@ -1225,17 +1235,6 @@ struct HTTPClientPaneView: View {
         .foregroundStyle(theme.textSecondary)
         .padding(.horizontal, PanelMetrics.inset)
         .padding(.vertical, PanelMetrics.compact)
-        .background(
-            // ⌘Return sends from anywhere in the pane, not only the URL
-            // field — an invisible button carrying only the shortcut.
-            // `allowsHitTesting(false)` keeps it from swallowing a stray
-            // click that lands in a gap between the real toolbar controls.
-            Button(action: send) { EmptyView() }
-                .keyboardShortcut(.return, modifiers: .command)
-                .opacity(0)
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-        )
     }
 
     /// The host, when `field` points of the address end before it does.

@@ -547,8 +547,8 @@ enum ShortcutCatalog {
         ShortcutEntry("suggestions.close", "Close a suggestion list", [ShortcutChord(.escape)], in: .composer, .view),
 
         // MARK: Web Studio
-        ShortcutEntry("http.send", "Send the request", [ShortcutChord(.return, cmd)], in: .http,
-                      detail: "From anywhere in Web Studio"),
+        ShortcutEntry("http.send", "Send the request", [ShortcutChord(.return, cmd)], in: .http, .view,
+                      detail: "From anywhere in Web Studio, while it has focus"),
         ShortcutEntry("http.sendField", "Send from the address field", [ShortcutChord(.return)], in: .http, .view),
         ShortcutEntry("http.save", "Save the request to its collection", [ShortcutChord("s", cmd)], in: .http, .view,
                       detail: "While Web Studio has focus. A request opened from a collection is saved to its .http file; any other asks where to save it"),
