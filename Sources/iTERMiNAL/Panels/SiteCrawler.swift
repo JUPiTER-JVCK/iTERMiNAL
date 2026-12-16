@@ -23,20 +23,6 @@ enum CrawlList: String, CaseIterable, Identifiable {
     }
 }
 
-/// What a crawl is about to do, shown for a yes before it does any of it.
-struct CrawlProposal: Identifiable {
-    let id = UUID()
-    var startURL: String
-    var host: String
-    var limits: CrawlLimits
-    /// The start page's folder, for "stay in this section".
-    var directory: String
-    /// Links on the page that are on this site and would join the queue.
-    var candidates: Int
-    /// Why this site cannot be crawled, when it cannot.
-    var refusal: String?
-}
-
 /// A crawl of one site: the page in hand, the pages it links to on the same
 /// site, and so on, up to limits a person chose and saw first.
 ///

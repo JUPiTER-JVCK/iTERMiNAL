@@ -1,0 +1,20 @@
+{
+  "method": "PUT",
+  "url": "http://127.0.0.1:8799/draft",
+  "headers": [
+    {
+      "id": "0B5E0000-0000-4000-8000-0000000000F3",
+      "name": "X-Fixture",
+      "value": "1",
+      "isEnabled": true
+    },
+    {
+      "id": "0B5E0000-0000-4000-8000-0000000000F4",
+      "name": "Authorization",
+      "value": "",
+      "isEnabled": false
+    }
+  ],
+  "body": "draft body",
+  "leftOut": true
+}

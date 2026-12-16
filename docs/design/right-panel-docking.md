@@ -7,7 +7,7 @@ the design record; see *What shipped differently* at the end.
 ## Goal
 
 The region down the right showed one panel at a time, behind a strip of tabs.
-Browser, Files, Notes, the HTTP client and the two bundled tools should instead
+Browser, Files, Notes, Web Studio and the two bundled tools should instead
 be arrangeable the way a code editor's panes are: beside or below one another,
 moved to any edge, and made to fill the region or the whole window — without
 losing what they hold, and remembered across launches.
@@ -164,7 +164,7 @@ The Move menu stays as the way to arrange without a pointer.
 A panel opened next goes beside the one in front, and a panel's header is brighter
 when it is. The first version set it from a header's tap, from opening a panel and
 from a tool's terminal taking focus, and left a click inside the browser, Files,
-Notes or the HTTP client doing nothing. SwiftUI gestures cannot hear a click inside
+Notes or Web Studio doing nothing. SwiftUI gestures cannot hear a click inside
 the browser's web view or a terminal, which take the mouse themselves, so
 `DockClickFocus` does it the other way: each panel carries an invisible AppKit view
 behind it, filling its rectangle (`DockLeafMarker`), and one local monitor on the
@@ -179,9 +179,18 @@ on to what it was aimed at, and it exists only while the region is on screen.
   the store instead releases focus from a tool when a fill hides it, and
   `closeFocusedPane` is unchanged.
 - Which panel is in front: PR 1 documented the gap as "a click inside the browser's
-  web view", which understated it; a click in Files, Notes or the HTTP client did
+  web view", which understated it; a click in Files, Notes or Web Studio did
   nothing either. Fixed in a later change (see above).
 - PR 2: the plan had the drag in the region's named coordinate space. It reads the
   pointer in the window's coordinates instead and subtracts the region's origin,
   since nothing in the codebase had used a named space with `DragGesture` and a
   compile cost a cycle to find out.
+
+## Web Studio sizes (Phase 11)
+
+Web Studio is the former "HTTP client". As a docked panel it is laid out from
+360 × 340 pt (its dock minimum); a pop-out window of it is never smaller than
+360 × 384 pt (the 44 pt bar plus that content), while other pop-outs keep
+320 × 200. A split pane takes it from 280 pt wide. The same model moves between
+the three hosts, so a crawl, a request in progress and the builder survive docking
+and popping out; closing the pane ends its crawl.

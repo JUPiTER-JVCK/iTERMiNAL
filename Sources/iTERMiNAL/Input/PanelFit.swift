@@ -12,6 +12,91 @@ enum PanelFit {
     static let responseMinimum: Double = 360
     static let divider: Double = 1
 
+    // MARK: The Extract tab's section list (Phase 6)
+
+    static let extractionSidebarMinimumWidth: Double = 520
+    static let extractionSidebarMinimumHeight: Double = 340
+
+    /// Whether the Extract tab's grouped list sits beside the section (true) or is
+    /// one menu above it (false). Short panes take the menu, which costs one row
+    /// instead of a column the height cannot show.
+    static func extractionSidebar(width: Double, height: Double) -> Bool {
+        width >= extractionSidebarMinimumWidth && height >= extractionSidebarMinimumHeight
+    }
+
+    /// Below this the Extract tab is too short for the section menu to have a row
+    /// of its own as well as the header, a few rows and the footer, so the menu
+    /// moves into the header's row (Phase 8, A43). Header 34 + menu row 30 + the
+    /// footer 31 + three rows of 22.
+    static let extractionMenuRowMinimumHeight: Double = 170
+
+    /// Whether the section menu (when it is a menu) keeps a row of its own under
+    /// the header (true) or joins the header's row (false).
+    static func extractionMenuRow(height: Double) -> Bool {
+        height >= extractionMenuRowMinimumHeight
+    }
+
+    /// The least the Extract tab is drawn at: its header, two rows and the
+    /// footer. Shorter than this — a 301 pt pop-out under its bar — the tab
+    /// scrolls as a whole, so the footer stays reachable instead of falling out
+    /// of the pane.
+    static let extractionMinimumHeight: Double = 110
+
+    static func extractionScrolls(height: Double) -> Bool {
+        height < extractionMinimumHeight
+    }
+
+    // MARK: The response's detail line (Phase 8)
+
+    /// Below this a response gives up the line under its tabs (content type,
+    /// header count, connection), each of which is also a tab away, so a
+    /// short pane — a pop-out under its bar, a 301 pt split — keeps its list
+    /// and footer. Status row 26 + tabs 30 + detail 30 + Extract's header 34,
+    /// three rows of 22 and its footer 31.
+    static let responseDetailMinimumHeight: Double = 230
+
+    static func responseDetailLine(height: Double) -> Bool {
+        height >= responseDetailMinimumHeight
+    }
+
+    // MARK: Result lists' note and footer (Phase 8)
+
+    /// A list's explanatory note is shown only where it leaves room for the
+    /// footer and about three rows; below, it is the count's help instead.
+    static let resultNoteMinimumHeight: Double = 120
+
+    static func resultNote(height: Double) -> Bool {
+        height >= resultNoteMinimumHeight
+    }
+
+    /// The width the full footer needs: Filter at its narrowest, the count,
+    /// All, Download and Export with their words; Images also has "Image Previews".
+    static let resultFooterFullWidth: Double = 360
+    static let resultFooterFullWidthWithPreviews: Double = 480
+
+    enum ResultFooter: Equatable {
+        /// Every control with its words.
+        case full
+        /// Image Previews, Download and Export as icons (their names stay for
+        /// VoiceOver and in help); All moves into the Download menu.
+        case compact
+    }
+
+    static func resultFooter(width: Double, previewsToggle: Bool) -> ResultFooter {
+        width >= (previewsToggle ? resultFooterFullWidthWithPreviews : resultFooterFullWidth) ? .full : .compact
+    }
+
+    // MARK: Network's tool list (Phase 3, A35; moved here in Phase 8)
+
+    /// Below this the page beside the list would get under the ~320 its fields need.
+    static let networkListMinimumWidth: Double = 520
+
+    /// Whether Network shows its tools as a menu above the page (true) rather
+    /// than as a list beside it.
+    static func networkMenu(width: Double) -> Bool {
+        width < networkListMinimumWidth
+    }
+
     enum Library: Equatable {
         case beside(width: Double)
         /// Left out. `available` says whether a drawer may still be opened.

@@ -86,7 +86,7 @@ parse, save unchanged, and compare the bytes.
 A **collection is a folder** of `.http` files, and the folders shown in the pane
 are **bookmarks** to folders the person chose:
 
-- **Open Folder…** in the pane, or **Open in HTTP client** on a `.http` file or
+- **Add Folder…** in the pane, or **Open in Web Studio** on a `.http` file or
   folder in the file browser (this Mac only: SFTP files are out of v1).
 - A default collection, `Application Support/iTERMiNAL/HTTPCollections/`, for
   requests saved before any folder was chosen.
@@ -211,7 +211,7 @@ which `api-lists-check.py` checks.
    sheet and the picker.
 5. History and draft templating (§4), and *Copy as cURL* in both forms.
 6. Request chaining.
-7. File browser **Open in HTTP client**; API commands; README (feature
+7. File browser **Open in Web Studio**; API commands; README (feature
    paragraph, the roadmap item ticked, API table).
 
 ## Out of scope for v1
@@ -253,7 +253,7 @@ which `api-lists-check.py` checks.
 - **A chained value is a secret when it looks like one** — a header
   `HTTPRedaction` masks whole, or a value `SecretRedactor` would mask — and may
   then go back only to the host it came from.
-- **⌘S works only while the HTTP client has focus**, not window-wide as
+- **⌘S works only while Web Studio has focus**, not window-wide as
   ⌘Return does: the #HEX panel saves with ⌘S too, and a window-wide key would
   take it from #HEX whenever an HTTP pane was on screen (the logic check's
   shortcut list caught this). **Save** is also in the toolbar, beside the open
@@ -269,3 +269,12 @@ which `api-lists-check.py` checks.
   credential the collection held as plain text is never written to the file: it
   becomes a `{{placeholder}}` with a note. Each request is written, read back with
   `HTTPFile`, and kept only if it reads back the same.
+
+## Web Studio naming (Phase 11)
+
+The pane is **Web Studio** and its library lists **Collections**, **Request
+History** and **Browser Visits** (the stored values `collections`, `history` and
+`cache` are unchanged). Every route that would replace the builder — a Browser
+visit, a network entry, a cURL paste, Extract's Load and Fetch, the file browser's
+**Open in Web Studio** — asks first when the builder holds unsent work, and a load
+never sends.

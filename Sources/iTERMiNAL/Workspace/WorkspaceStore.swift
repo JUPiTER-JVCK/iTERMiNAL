@@ -97,6 +97,14 @@ enum SidePanel: String, CaseIterable, Identifiable {
         isTool ? 640 : nil
     }
 
+    /// The least a popped-out panel's content may be, under its window's bar, or
+    /// nil for the shared pop-out minimum. Only Web Studio sets one: its dock
+    /// minimum, below which its toolbar and response overlap (Phase 8, A52).
+    var popOutMinimum: CGSize? {
+        guard self == .http else { return nil }
+        return CGSize(width: dockMinimum.width, height: dockMinimum.height)
+    }
+
     /// The least this panel is given as one tile among several, header
     /// included. The heights are a first guess at what each can be used in and
     /// are meant to be tuned by eye; the widths for the tools are the floor
@@ -1484,25 +1492,14 @@ final class WorkspaceStore: ObservableObject {
         panelData.open(file: URL(fileURLWithPath: path))
     }
 
-    /// Opens a `.http` file's first request in the HTTP client panel, its folder
-    /// added as a collection when it is not in one already. Nothing is sent.
+    /// Opens a `.http` file's first request in the shared Web Studio panel (D43), its
+    /// folder added as a collection when it is not in one already. Nothing is sent.
+    /// Asks first when the builder holds unsent work, and writes nothing until it is
+    /// answered: not the collection, not the library's settings (D45).
     func openHTTPFile(at path: String) {
         let url = URL(fileURLWithPath: path).standardizedFileURL
-        let collections = HTTPCollections.shared
-        collections.reload()
-        let id = collections.collection(containing: url)?.id ?? collections.add(folder: url.deletingLastPathComponent())
-        UserDefaults.standard.set("collections", forKey: "httpSidebarContent")
-        UserDefaults.standard.set("shown", forKey: "httpHistoryPlacement")
         openPanel(.http)
-        let model = panelHTTPClient
-        model.libraryRevealPending = true
-        if let file = collections.collection(id)?.files.first(where: { $0.url.standardizedFileURL == url }),
-           let first = file.content?.requests.first {
-            // Sets the collection too, once nothing unsent would be lost.
-            model.askToOpen(first, index: 0, file: file.url, collection: id)
-        } else {
-            model.collectionID = id
-        }
+        panelHTTPClient.askToOpenFile(url, first: HTTPCollections.firstRequest(in: url))
     }
 
     func analyzeLog(at path: String) {

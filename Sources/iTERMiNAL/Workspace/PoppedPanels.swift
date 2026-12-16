@@ -34,6 +34,7 @@ final class PoppedPanels: ObservableObject {
 
     func popOut(_ panel: SidePanel) {
         guard !panels.contains(panel) else { return }
+        if panel == .http { WorkspaceStore.shared.panelHTTPClient.hostChanged() }
         panels.insert(panel)
         NotificationCenter.default.post(
             name: .popOutPanel, object: nil, userInfo: ["panel": panel.rawValue]
@@ -44,6 +45,7 @@ final class PoppedPanels: ObservableObject {
     /// closes; one already closing arrives here from its own close.
     func bringBack(_ panel: SidePanel) {
         guard panels.contains(panel) else { return }
+        if panel == .http { WorkspaceStore.shared.panelHTTPClient.hostChanged() }
         panels.remove(panel)
         WorkspaceStore.shared.focusPanel(panel)
     }
@@ -150,7 +152,8 @@ private struct PoppedPanelContent: View {
         PopOutFrame(
             title: panel.title,
             icon: panel.icon,
-            bringBack: { PoppedPanels.shared.bringBack(panel) }
+            bringBack: { PoppedPanels.shared.bringBack(panel) },
+            contentMinimum: panel.popOutMinimum
         ) {
             SidePanelContent(panel: panel)
         }

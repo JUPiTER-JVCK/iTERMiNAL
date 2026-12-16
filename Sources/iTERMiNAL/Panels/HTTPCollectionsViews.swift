@@ -1,28 +1,29 @@
 import SwiftUI
 import AppKit
 
-/// The HTTP pane's left column: the requests sent from this pane, or the
-/// collections of saved ones.
+/// The Requests library: Collections of saved requests, the Request History
+/// of this pane, and Browser Visits. One list at a time.
 struct HTTPSidebarView: View {
     @ObservedObject var model: HTTPClientModel
-    /// Shared by every pane, and kept across launches.
+    /// Shared by every pane, and kept across launches. Written only when a
+    /// section is chosen; an unknown value is shown as a safe one, not rewritten.
     @AppStorage("httpSidebarContent") private var content = "history"
+
+    private var section: Binding<HTTPLibrarySection> {
+        Binding(get: { HTTPLibrarySection(stored: content) }, set: { content = $0.rawValue })
+    }
 
     var body: some View {
         VStack(spacing: 0) {
-            PanelChoice(title: "Library section", options: [
-                PanelChoiceOption(value: "history", label: "History"),
-                PanelChoiceOption(value: "collections", label: "Collections"),
-                PanelChoiceOption(value: "cache", label: "Browser visits", short: "Visits"),
-            ], selection: $content)
+            PanelChoice(title: "Library section", options: HTTPLibrarySection.allCases.map {
+                PanelChoiceOption(value: $0, label: $0.title, short: $0.short)
+            }, selection: section)
             .padding(PanelMetrics.compact)
             FadedDivider()
-            if content == "collections" {
-                HTTPCollectionsListView(model: model)
-            } else if content == "cache" {
-                HTTPCacheListView(model: model)
-            } else {
-                HTTPHistoryListView(model: model)
+            switch section.wrappedValue {
+            case .collections: HTTPCollectionsListView(model: model)
+            case .history: HTTPHistoryListView(model: model)
+            case .cache: HTTPCacheListView(model: model)
             }
         }
     }
@@ -73,7 +74,11 @@ struct HTTPCollectionsListView: View {
             .focusEffectDisabled()
             .onKeyPress(.upArrow) { moveSelection(-1, in: reader) }
             .onKeyPress(.downArrow) { moveSelection(1, in: reader) }
-            .onKeyPress(.return) { loadSelected() ? .handled : .ignored }
+            .onKeyPress(keys: [.return]) { press in
+                // ⌘Return is Send (A53); only a plain Return loads the row.
+                guard !press.modifiers.contains(.command) else { return .ignored }
+                return loadSelected() ? .handled : .ignored
+            }
             }
             FadedDivider()
             HStack {

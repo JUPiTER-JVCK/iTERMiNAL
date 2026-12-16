@@ -163,6 +163,11 @@ private final class SizeLimitingRedirectRunner: NSObject, URLSessionDataDelegate
     private var exceededLimit = false
     private var stoppedAtHeaders = false
     private var continuation: CheckedContinuation<(Data, HTTPURLResponse), Error>?
+    /// Guards `cancelRequested` and `transferStarted`: which of "cancel" and
+    /// "start" came first (see `run`).
+    private let gate = NSLock()
+    private var cancelRequested = false
+    private var transferStarted = false
     /// What the connection was, recorded as it happened: read once `run` returns.
     private(set) var connection = ConnectionDetails()
 
@@ -197,13 +202,37 @@ private final class SizeLimitingRedirectRunner: NSObject, URLSessionDataDelegate
         // completion in the background. `withTaskCancellationHandler` wires
         // real cancellation through to the data task that is actually doing
         // the work.
+        //
+        // The handler and the body can run in either order, and on different
+        // threads: a Task that is cancelled before it gets here runs `onCancel`
+        // first. Cancelling a data task that was never resumed is not a promise
+        // of a completion callback, and the callback may in any case come before
+        // the continuation exists — either way nothing would ever resume it and
+        // the request would hang (Stop pressed right after a crawl's Start).
+        // So one lock decides which came first: a cancel that came first means
+        // the transfer is never started and the request ends as cancelled; one
+        // that comes after has a started task to cancel and a continuation to
+        // be completed through the delegate.
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
+                gate.lock()
+                if cancelRequested {
+                    gate.unlock()
+                    session.invalidateAndCancel()
+                    continuation.resume(throwing: HTTPClientError.cancelled)
+                    return
+                }
                 self.continuation = continuation
                 task.resume()
+                transferStarted = true
+                gate.unlock()
             }
         } onCancel: {
-            task.cancel()
+            gate.lock()
+            cancelRequested = true
+            let running = transferStarted
+            gate.unlock()
+            if running { task.cancel() }
         }
     }
 

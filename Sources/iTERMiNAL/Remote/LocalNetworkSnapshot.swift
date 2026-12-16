@@ -11,6 +11,29 @@ enum LocalNetworkSnapshot: String, CaseIterable, Identifiable {
 
     var id: Self { self }
 
+    /// What Web Studio shows. The raw values stay as they were (A23): they are what
+    /// earlier versions showed, and tests and announcements may still name them.
+    var title: String {
+        switch self {
+        case .interfaces: return "Interfaces"
+        case .routes: return "Routing Table"
+        case .ipv4Neighbors: return NeighborTable.arp.title
+        case .ipv6Neighbors: return NeighborTable.ndp.title
+        case .connections: return "Sockets"
+        }
+    }
+
+    /// The listing a Network page reads, if it reads one.
+    init?(_ destination: NetworkDestination, neighbors: NeighborTable) {
+        switch destination {
+        case .interfaces: self = .interfaces
+        case .routingTable: self = .routes
+        case .neighbors: self = neighbors == .arp ? .ipv4Neighbors : .ipv6Neighbors
+        case .sockets: self = .connections
+        default: return nil
+        }
+    }
+
     var source: String {
         switch self {
         case .interfaces: return "ifconfig · Link and network layers"

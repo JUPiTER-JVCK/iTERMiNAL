@@ -395,10 +395,10 @@ struct ContainersPanelView: View {
                         .background(Capsule().fill(theme.surface))
                         .help("Open http://localhost:\(hostPort) in the browser panel")
                         .contextMenu {
-                            Button("Open in HTTP Client") {
+                            Button("Open in \(RailItem.http.title)") {
                                 let store = WorkspaceStore.shared
                                 store.openPanel(.http)
-                                store.panelHTTPClient.loadURL("http://localhost:\(hostPort)")
+                                store.panelHTTPClient.askToLoadURL("http://localhost:\(hostPort)")
                             }
                             Button("Copy Address") {
                                 NSPasteboard.general.clearContents()

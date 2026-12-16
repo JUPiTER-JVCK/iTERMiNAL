@@ -26,6 +26,7 @@ final class Snapshots: XCTestCase {
     func testCapture() throws {
         for dark in [false, true] {
             http(dark: dark)
+            hosts(dark: dark)
             inspector(dark: dark)
             studio(dark: dark)
             panels(dark: dark)
@@ -60,6 +61,10 @@ final class Snapshots: XCTestCase {
         http.responseTab = .extract
         http.urlText = site + "/unsent-draft"
         let bench = WorkbenchModel(text: "ls -lth | head -3")
+        // The docked panel's response, before the preferences are read (Phase 8).
+        let panelWasOpen = store.openPanels.contains(.http)
+        store.openPanel(.http)
+        send(store.panelHTTPClient, "/guides")
         let saved = UserDefaults.standard.dictionaryRepresentation().filter {
             $0.key.hasPrefix("http") || $0.key.hasPrefix("cheatsheet")
         } as NSDictionary
@@ -82,16 +87,89 @@ final class Snapshots: XCTestCase {
             }
             window.orderOut(nil)
             window.contentView = nil
+            window.close()
         }
         sweep(HTTPClientPaneView(model: http), [900, 720, 640, 601, 600, 560, 559, 520, 420, 360], [680, 301])
+        XCTAssertEqual(http.responseTab, .extract)
+        http.responseTab = .headers
+        sweep(HTTPClientPaneView(model: http), [900, 560, 420, 360], [680, 301])
+        XCTAssertEqual(http.responseTab, .headers, "resizing keeps the Headers tab")
+        http.responseTab = .extract
         sweep(CommandCenterView(workbench: bench), [1112, 1111, 880, 879, 720, 719, 560, 531, 530, 360], [650, 328])
         XCTAssertEqual(http.urlText, site + "/unsent-draft")
         XCTAssertEqual(http.responseTab, .extract)
         XCTAssertEqual(bench.draft.text, "ls -lth | head -3")
+
+        // Phase 8: the same pane in each of its hosts, across every breakpoint
+        // both ways, keeps its models, its state and sends nothing.
+        func hits() -> Int {
+            (try? String(contentsOf: URL(string: site + "/hits")!, encoding: .utf8)).flatMap { Int($0) } ?? -1
+        }
+        func keeps(_ model: HTTPClientModel, in host: some View, _ label: String) {
+            model.show(.network(.hostLookup))
+            model.lookup.query = "example.invalid"
+            model.show(.siteExplorer(.crawl))
+            model.show(.requests)
+            model.responseTab = .extract
+            model.extraction.ensureExtracted()
+            let read = Date().addingTimeInterval(10)
+            while model.extraction.extraction?.page == nil && Date() < read { settle(0.1) }
+            model.extraction.select(.links)
+            model.extraction.filter = "guide"
+            // Phase 9 (P8 #10): an open crawl question and its seed survive the sweep.
+            XCTAssertTrue(model.proposeCrawl(settings: AppSettings.shared), "\(label): no crawl question to keep")
+            let proposal = model.crawl.proposal?.id
+            let seed = (model.crawl.seed?.pageURL, model.crawl.proposal?.seed.pageURL)
+            model.urlText = site + "/unsent-\(label)"
+            let ids = [ObjectIdentifier(model.extraction), ObjectIdentifier(model.crawl), ObjectIdentifier(model.crawl.crawler),
+                       ObjectIdentifier(model.networkInspector), ObjectIdentifier(model.library),
+                       ObjectIdentifier(model.lookup), ObjectIdentifier(model.explorer)]
+            let before = hits()
+            XCTAssertGreaterThanOrEqual(before, 0, "\(label): the fixture's request count could not be read")
+            // Each host's own range: the dock is 360–1200 wide and 340 tall at least,
+            // a Web Studio pop-out window 360×384 at least (A52), a split leaf down to
+            // 280×301.
+            let widths = label == "dock" ? [1200, 900, 601, 600, 520, 519, 360]
+                : label == "popout" ? [1400, 1200, 900, 601, 600, 520, 519, 360]
+                : [1400, 1200, 900, 601, 600, 520, 519, 360, 280]
+            sweep(host, widths, label == "dock" ? [680, 340] : label == "popout" ? [680, 384] : [680, 301])
+            model.show(.network(.hostLookup))
+            sweep(host, [521, 520, 519], [680])
+            model.show(.requests)
+            XCTAssertEqual([ObjectIdentifier(model.extraction), ObjectIdentifier(model.crawl), ObjectIdentifier(model.crawl.crawler),
+                            ObjectIdentifier(model.networkInspector), ObjectIdentifier(model.library),
+                            ObjectIdentifier(model.lookup), ObjectIdentifier(model.explorer)], ids, "\(label): a model was re-created")
+            XCTAssertEqual(model.urlText, site + "/unsent-\(label)", "\(label): the draft changed")
+            XCTAssertEqual(model.responseTab, .extract, "\(label): the response tab changed")
+            XCTAssertEqual(model.extraction.section, .links, "\(label): the Extract section changed")
+            XCTAssertEqual(model.extraction.filter, "guide", "\(label): the Extract filter changed")
+            XCTAssertEqual(model.lookup.query, "example.invalid", "\(label): the lookup query changed")
+            XCTAssertEqual(model.networkDestination, .hostLookup, "\(label): the Network page changed")
+            XCTAssertEqual(model.explorerDestination, .crawl, "\(label): the Site Explorer page changed")
+            XCTAssertEqual(hits(), before, "\(label): resizing sent a request")
+            // What /hits cannot see: a lookup, a crawl or a snapshot read (review M2).
+            XCTAssertTrue(!model.lookup.isWorking && model.lookup.entries.isEmpty, "\(label): resizing started a lookup")
+            XCTAssertTrue(model.crawl.crawler.isIdle, "\(label): resizing started a crawl")
+            XCTAssertEqual(model.crawl.proposal?.id, proposal, "\(label): resizing dropped or replaced the crawl question")
+            // No crawl has run here, so the coordinator's seed is nil before and
+            // after: this says only that resizing started none. The question's
+            // own page is the one that must hold (review L4).
+            XCTAssertEqual(model.crawl.seed?.pageURL, seed.0, "\(label): resizing set a crawl seed")
+            XCTAssertEqual(model.crawl.proposal?.seed.pageURL, seed.1, "\(label): resizing changed the question's page")
+            if let proposal { model.crawl.cancel(proposal) }
+            XCTAssertTrue(model.networkInspector.refreshing.isEmpty, "\(label): resizing read a snapshot")
+        }
+        keeps(http, in: PaneTreeView(node: PaneNode(content: .http(http))), "split")
+        keeps(http, in: PopOutFrame(title: SidePanel.http.title, icon: SidePanel.http.icon, bringBack: {},
+                                    contentMinimum: SidePanel.http.popOutMinimum) {
+            HTTPClientPaneView(model: http)
+        }, "popout")
+        keeps(store.panelHTTPClient, in: DockRegionView(), "dock")
         let now = UserDefaults.standard.dictionaryRepresentation().filter {
             $0.key.hasPrefix("http") || $0.key.hasPrefix("cheatsheet")
         } as NSDictionary
         XCTAssertEqual(now, saved, "resizing wrote a preference")
+        if !panelWasOpen { store.closePanel(.http) }
     }
 
     /// Item 21 with real keys: Return runs the row the keyboard is on.
@@ -232,12 +310,17 @@ final class Snapshots: XCTestCase {
         window.isReleasedWhenClosed = false
         window.contentView = host
         window.orderFrontRegardless()
+        // Wait for the listing rather than a fixed second: after the long capture
+        // test it arrived 4.08 s after opening (0.21 s alone), work queued by the
+        // earlier windows, not a stall (Phase 8 diagnosis).
+        let opened = Date()
+        while files.isLoading && Date().timeIntervalSince(opened) < 15 { settle(0.05) }
         settle(1)
         func top() -> CGFloat? {
             func table(_ view: NSView) -> NSTableView? { (view as? NSTableView) ?? view.subviews.lazy.compactMap(table).first }
             return table(host).map { $0.convert($0.bounds, to: nil).maxY }
         }
-        let rest = try XCTUnwrap(top(), "no list")
+        let rest = try XCTUnwrap(top(), "no list (items \(files.items.count), loading \(files.isLoading), error \(files.errorMessage ?? "none"))")
         for name in ["file.txt", "Folder", "file.txt"] {
             files.selection = files.items.first { $0.name == name }?.path
             settle(0.5)
@@ -443,6 +526,158 @@ final class Snapshots: XCTestCase {
         for width in [360, 560] { shoot(view, "http-redirect", width, 680, dark: dark) }
         send(model, "/json")
         for width in [360, 420, 520] { shoot(view, "http-json", width, 680, dark: dark) }
+        // Response > Headers (Phase 5): repeats, a long value, an empty one.
+        send(model, "/headers")
+        model.responseTab = .headers
+        for width in [360, 420, 520, 560, 720, 900] { shoot(view, "http-headers", width, 680, dark: dark) }
+        for width in [420, 560] { shoot(view, "http-headers", width, 301, dark: dark) }
+        // Response > Extraction (Phase 6): the grouped navigator beside a list and as a
+        // menu, for a page and for data. Selection only; nothing is sent by it.
+        send(model, "/guides")
+        model.responseTab = .extract
+        shoot(view, "http-extract-nav-warm", 560, 680, dark: dark)   // lets the reading finish first
+        settle(0.5)
+        model.extraction.select(.links)
+        for width in [360, 420, 520, 560, 720, 900] { shoot(view, "http-extract-nav-page", width, 680, dark: dark) }
+        for width in [420, 560] { shoot(view, "http-extract-nav-page", width, 301, dark: dark) }
+        send(model, "/json")
+        for width in [360, 560, 900] { shoot(view, "http-extract-nav-data", width, 680, dark: dark) }
+        // Site Explorer › Crawl (Phase 7): with no crawl, then a finished crawl of the
+        // fixture started by the pane's own question and yes. fixture.py serves the
+        // same page at every path, so the crawl is robots.txt and two pages.
+        model.show(.siteExplorer(.crawl))
+        for width in [360, 560, 900] { shoot(view, "explorer-crawl-empty", width, 680, dark: dark) }
+        send(model, "/guides")
+        model.extraction.ensureExtracted()
+        let read = Date().addingTimeInterval(10)
+        while model.extraction.extraction?.page == nil && Date() < read { settle(0.1) }
+        XCTAssertTrue(model.proposeCrawl(settings: settings), "the crawl sheet could be opened")
+        if let proposal = model.crawl.proposal {
+            XCTAssertTrue(model.confirmCrawl(proposal.id, limits: CrawlLimits(maxPages: 10, maxDepth: 1, delay: 0.5), settings: settings))
+        }
+        let crawled = Date().addingTimeInterval(20)
+        while (model.crawl.isActive || model.crawl.crawler.isIdle) && Date() < crawled { settle(0.2) }
+        XCTAssertFalse(model.crawl.isActive, "the fixture crawl finished")
+        XCTAssertFalse(model.crawl.crawler.isIdle, "a crawl was started and is shown")
+        for width in [360, 420, 560, 900] { shoot(view, "explorer-crawl-results", width, 680, dark: dark) }
+        for width in [420, 560] { shoot(view, "explorer-crawl-results", width, 301, dark: dark) }
+        model.crawl.clear()
+        model.show(.requests)
+        model.responseTab = .body
+    }
+
+    // MARK: Web Studio in its three hosts (Phase 8)
+
+    /// The pane as the app hosts it: a split-pane leaf, the docked side panel and
+    /// a pop-out window. Sizes a host cannot take are not drawn: the dock's
+    /// floor for Web Studio is 360×340 (`SidePanel.dockMinimum`) and its widest
+    /// is 1200 (the panel width range); a Web Studio pop-out window is at least
+    /// that plus its 44 pt bar, 360×384 (`SidePanel.popOutMinimum`, A52).
+    private enum Host: String, CaseIterable {
+        case split, dock, popout
+
+        var widths: [Int] {
+            switch self {
+            case .split: return [280, 360, 600, 601, 900, 1200, 1400]
+            case .dock: return [360, 600, 601, 900, 1200]
+            case .popout: return [360, 600, 601, 900, 1200, 1400]
+            }
+        }
+
+        /// Short and tall: each host's own floor and 680 (review M3).
+        var heights: [Int] {
+            switch self {
+            case .dock: return [340, 680]
+            case .popout: return [384, 680]
+            case .split: return [301, 680]
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func hosted(_ host: Host, _ model: HTTPClientModel, node: PaneNode) -> some View {
+        switch host {
+        case .split:
+            PaneTreeView(node: node)
+        case .dock:
+            DockRegionView()
+        case .popout:
+            PopOutFrame(title: SidePanel.http.title, icon: SidePanel.http.icon, bringBack: {},
+                        contentMinimum: SidePanel.http.popOutMinimum) {
+                HTTPClientPaneView(model: model)
+            }
+        }
+    }
+
+    /// Sends, then waits for Extract to have read the page.
+    private func sendAndRead(_ model: HTTPClientModel, _ path: String) {
+        send(model, path)
+        model.extraction.ensureExtracted()
+        let read = Date().addingTimeInterval(10)
+        while model.extraction.extraction?.page == nil && Date() < read { settle(0.1) }
+    }
+
+    private func hosts(dark: Bool) {
+        UserDefaults.standard.set("auto", forKey: "httpHistoryPlacement")
+        let previews = settings.httpImagePreviews
+        defer { settings.httpImagePreviews = previews }
+        settings.httpImagePreviews = false
+        closeAllPanels()
+        store.openPanel(.http)
+        for host in Host.allCases {
+            // The dock shows the shared side panel's model; the others a pane's own.
+            let model = host == .dock ? store.panelHTTPClient : HTTPClientModel(id: UUID())
+            let node = PaneNode(content: .http(model))
+            let view = hosted(host, model, node: node)
+            let name = "host-\(host.rawValue)"
+            sendAndRead(model, "/images")
+            for state in ["requests", "images", "network", "crawl"] {
+                switch state {
+                case "requests": model.show(.requests); model.responseTab = .body
+                case "images": model.show(.requests); model.responseTab = .extract; model.extraction.select(.images)
+                case "network": model.show(.network(.hostLookup))
+                default: model.show(.siteExplorer(.crawl))
+                }
+                for width in host.widths {
+                    for height in host.heights { shoot(view, "\(name)-\(state)", width, height, dark: dark) }
+                }
+            }
+            // A35 and A40 at the real hosts: one point either side of 520.
+            model.show(.network(.hostLookup))
+            for width in [519, 520] { shoot(view, "\(name)-network-edge", width, 680, dark: dark) }
+            model.show(.requests)
+            model.responseTab = .extract
+            for width in [519, 520] { shoot(view, "\(name)-images-edge", width, 680, dark: dark) }
+            model.responseTab = .body
+        }
+        // Two Web Studio panes side by side, with the shared panel docked beside them.
+        let left = HTTPClientModel(id: UUID()), right = HTTPClientModel(id: UUID())
+        send(left, "/guides")
+        sendAndRead(right, "/images")
+        right.responseTab = .extract
+        right.extraction.select(.images)
+        let split = PaneNode(content: .split(.horizontal, [PaneNode(content: .http(left)), PaneNode(content: .http(right))]))
+        let both = HStack(spacing: 0) {
+            PaneTreeView(node: split)
+            DockRegionView().frame(width: 420)
+        }
+        for width in [1200, 1400] { shoot(both, "host-two-panes", width, 680, dark: dark) }
+        right.responseTab = .body
+        // Phase 9 open item 3: the Images footer with "Image Previews".
+        let images = HTTPClientModel(id: UUID())
+        sendAndRead(images, "/images")
+        images.responseTab = .extract
+        images.extraction.select(.images)
+        let pane = HTTPClientPaneView(model: images)
+        for width in [360, 420, 480, 520, 560] {
+            for height in [301, 680] { shoot(pane, "http-images-footer", width, height, dark: dark) }
+        }
+        // Through the Extract tab's own breakpoints (110 scroll, 170 menu row) and
+        // the response's detail line (230), in steps small enough to cross each.
+        for height in stride(from: 240, through: 480, by: 20) {
+            shoot(pane, "http-images-height", 420, height, dark: dark)
+        }
+        closeAllPanels()
     }
 
     /// Rows that used to read alike: one path on two hosts, a long path, a
@@ -468,10 +703,19 @@ final class Snapshots: XCTestCase {
         model.mode = .lookup
         let view = HTTPClientPaneView(model: model)
         for width in [360, 420, 560] {
-            shoot(view, "inspector-thismac", width, 420, dark: dark, press: "This Mac", pressedAt: 560)
+            // Phase 3 (D50): "This Mac" is now the Local Network group. Its first page,
+            // Interfaces, is a list row, not a button, so the pane is put there directly.
+            model.networkDestination = .interfaces
+            shoot(view, "inspector-thismac", width, 420, dark: dark)
+            model.networkDestination = .hostLookup
             shoot(view, "inspector-endpoint", width, 350, dark: dark)
             shoot(view, "inspector-endpoint", width, 680, dark: dark)
+            model.networkDestination = .tunnels
+            shoot(view, "network-tunnels", width, 520, dark: dark)
+            model.networkDestination = .neighbors
+            shoot(view, "network-neighbors", width, 420, dark: dark)
         }
+        model.networkDestination = .hostLookup
         settings.uiFontDesign = .monospaced
         for width in [360, 420, 560] { shoot(view, "inspector-mono", width, 350, dark: dark) }
         settings.uiFontDesign = .system
@@ -722,6 +966,9 @@ final class Snapshots: XCTestCase {
                                                  atomically: true, encoding: .utf8)
         window.orderOut(nil)
         window.contentView = nil
+        // Closed, not only hidden, so hundreds of captures leave no windows
+        // behind for later tests to wait on (Phase 8).
+        window.close()
     }
 
     /// SwiftUI's accessibility nodes answer these without declaring the

@@ -103,14 +103,12 @@ struct SettingsRootView: View {
         .background(theme.background)
     }
 
-    /// Filters the rail as you type, matching a section's title or subtitle.
+    /// Filters the rail as you type, matching a section's title or subtitle,
+    /// or a name it used to go by.
     private func matching(_ sections: [SettingsSection]) -> [SettingsSection] {
         let trimmed = query.trimmingCharacters(in: .whitespaces)
         guard !trimmed.isEmpty else { return sections }
-        return sections.filter {
-            $0.title.localizedCaseInsensitiveContains(trimmed)
-                || $0.subtitle.localizedCaseInsensitiveContains(trimmed)
-        }
+        return sections.filter { $0.matches(trimmed) }
     }
 
     // MARK: Content

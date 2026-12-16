@@ -5260,6 +5260,16 @@ func checkKeyboardShortcuts() {
     check(found("⌘d") == ["split.right", "split.down"] && found("⇧⌘d") == ["split.down"], "printed keys find the chords they are in")
     check(found("zzz").isEmpty, "nothing matches nonsense")
     check(found("term").contains("tab.new") && found("term").contains("font.bigger"), "a word finds the section it is in")
+    // Web Studio was the HTTP client: the old names still find its shortcuts, and its new one does.
+    for query in ["http", "http client", "network inspector", "web studio"] {
+        check(["http.send", "http.history", "explorer.run"].allSatisfy(found(query).contains),
+              "\"\(query)\" finds Web Studio's shortcuts: \(found(query))")
+    }
+    check(["web studio", "http", "http client", "network inspector"].allSatisfy { found($0).contains("panel.http") },
+          "the panel's own shortcut is found by the new name and the old ones")
+    let overridden = ShortcutCatalog.groups(matching: "http client", overrides: ["panel.http": Chord("r", [.option, .command, .shift]).overrideValue!])
+    check(overridden.flatMap(\.entries).first { $0.id == "panel.http" }?.chords == [Chord("r", [.option, .command, .shift])],
+          "a customized panel.http shortcut is still found by an old name, with its custom keys")
     check(found("enter").contains("composer.run") && found("enter").contains("http.send"), "enter finds Return")
     check(found("alt") == all.filter { $0.chords.contains { $0.modifiers.contains(.option) } }.map(\.id), "alt finds exactly the ⌥ shortcuts")
     check(found("ctrl") == all.filter { $0.chords.contains { $0.modifiers.contains(.control) } }.map(\.id), "ctrl finds exactly the ⌃ shortcuts")
@@ -5375,8 +5385,30 @@ func checkKeyboardShortcuts() {
         // The command palette is said to find every action, so every command in the menus has a
         // row in it, and the keys a row prints are the ones the shortcut list has for it.
         let paletteFile = root.appendingPathComponent("Sources/iTERMiNAL/Chrome/CommandPalette.swift")
-        if let paletteSource = try? String(contentsOf: paletteFile, encoding: .utf8),
-           let menuSource = try? String(contentsOf: root.appendingPathComponent(marker), encoding: .utf8) {
+        if let paletteRaw = try? String(contentsOf: paletteFile, encoding: .utf8),
+           let menuRaw = try? String(contentsOf: root.appendingPathComponent(marker), encoding: .utf8) {
+            // A title built from a rail item's name (`"Toggle \(RailItem.http.title) Panel"`) is
+            // read as the words it prints, so those rows and buttons are compared like the rest
+            // instead of dropping out of both lists unseen. Matched by case name: a raw value
+            // can differ (`commandCenter` is stored as "cheatsheet").
+            func expandingRailTitles(_ text: String) -> String {
+                let pattern = try! NSRegularExpression(pattern: #"\\\(RailItem\.([A-Za-z]+)\.title\)"#)
+                var result = text
+                for match in pattern.matches(in: text, range: NSRange(location: 0, length: (text as NSString).length)).reversed() {
+                    let name = (text as NSString).substring(with: match.range(at: 1))
+                    guard let item = RailItem.allCases.first(where: { String(describing: $0) == name }),
+                          let range = Range(match.range, in: result) else { continue }
+                    result.replaceSubrange(range, with: item.title)
+                }
+                return result
+            }
+            let paletteSource = expandingRailTitles(paletteRaw)
+            let menuSource = expandingRailTitles(menuRaw)
+            check(!paletteSource.contains("\\(RailItem.") && !menuSource.contains("\\(RailItem."),
+                  "every rail-item title in the menus and the palette is read as the words it prints")
+            check(paletteSource.contains("\"Toggle \(RailItem.http.title) Panel\"")
+                  && menuSource.contains("\"Toggle \(RailItem.http.title) Panel\""),
+                  "the Web Studio toggle reads the same in the menu and the palette")
             func literals(in text: String) -> [String] {
                 let quoted = try! NSRegularExpression(pattern: #""([^"\\]*)""#)
                 let ns = text as NSString
@@ -5435,6 +5467,9 @@ func checkKeyboardShortcuts() {
             let missing = menuTitles.subtracting(spelledElsewhere).subtracting(rowTitles)
             check(missing.isEmpty, "in a menu but not in the command palette: \(missing.sorted())")
             check(rowTitles.contains("Toggle Sidebar"), "the palette has the row the sidebar's two menu titles stand for")
+            let webStudio: Set<String> = ["Split with \(RailItem.http.title)", "Toggle \(RailItem.http.title) Panel"]
+            check(webStudio.isSubset(of: menuTitles) && webStudio.isSubset(of: rowTitles),
+                  "Web Studio's split and toggle are compared, in the menus and in the palette: \(webStudio.subtracting(menuTitles.intersection(rowTitles)).sorted())")
         } else {
             check(false, "the palette's source can be read to check it against the menus")
         }
@@ -7811,6 +7846,36 @@ func checkHostLookup() {
     check(kind("100.64.0.1") == .carrierGradeNAT, "shared address space")
     check(kind("224.0.0.1") == .multicast && kind("ff02::1") == .multicast, "multicast")
     check(kind("0.0.0.0") == .unspecified && kind("::") == .unspecified, "the unspecified address")
+    // A54: reserved ranges and IPv4 carried in IPv6 are never public.
+    for address in ["192.0.2.1", "198.51.100.7", "203.0.113.9", "198.18.0.1", "198.19.255.1",
+                    "240.0.0.1", "255.255.255.255", "0.1.2.3", "2001:db8::1",
+                    "192.0.0.8", "64:ff9b:1::a00:1", "3fff::1", "3fff:fff::1", "2001:2::1", "2001:2:0:ffff::1"] {
+        check(kind(address) == .reserved, "\(address) is reserved")
+    }
+    check(kind("::ffff:192.168.1.5") == .privateNetwork && kind("::ffff:127.0.0.1") == .loopback
+            && kind("::ffff:10.0.0.1") == .privateNetwork && kind("::ffff:192.0.2.1") == .reserved,
+          "an IPv4-mapped address is its IPv4 address")
+    check(kind("64:ff9b::a00:1") == .privateNetwork && kind("64:ff9b::7f00:1") == .loopback,
+          "a NAT64 address is its IPv4 address")
+    check(kind("::c0a8:105") == .privateNetwork && kind("::808:808") == .publicInternet,
+          "an IPv4-compatible address is its IPv4 address")
+    check(kind("2002:c0a8:105::") == .privateNetwork && kind("2002:a00:1::1") == .privateNetwork
+            && kind("2002:808:808::1") == .publicInternet, "a 6to4 address with a private IPv4 is private")
+    check(kind("3ffe::1") == .publicInternet && kind("3fff:1000::1") == .publicInternet && kind("4000::1") == .publicInternet && kind("2001:3::1") == .publicInternet
+            && kind("2001:2:1::1") == .publicInternet && kind("192.0.1.1") == .publicInternet
+            && kind("64:ff9b:2::1") == .publicInternet, "the new ranges end where they should")
+    check(kind("::ffff:8.8.8.8") == .publicInternet && kind("64:ff9b::808:808") == .publicInternet
+            && kind("198.20.0.1") == .publicInternet && kind("192.0.3.1") == .publicInternet
+            && kind("2001:db9::1") == .publicInternet, "the ranges end where they should")
+    check(!HostLookup.Kind.reserved.isRoutableFromInternet, "a reserved address is not routable")
+    // ...so no provider is ever asked about one: the provider URL is refused.
+    for address in ["192.0.2.1", "::ffff:192.168.1.5", "64:ff9b::a00:1", "2001:db8::1", "255.255.255.255",
+                    "2002:c0a8:105::", "::c0a8:105", "3fff::1"] {
+        check(HostLookup.classify(address).flatMap { GeoLookup.url(template: "https://ip.example/{ip}", address: $0) } == nil,
+              "no provider URL for \(address)")
+    }
+    check(HostLookup.classify("8.8.8.8").flatMap { GeoLookup.url(template: "https://ip.example/{ip}", address: $0) } != nil,
+          "a public address still has a provider URL")
     check(HostLookup.classify("example.com") == nil && HostLookup.classify("999.1.1.1") == nil && HostLookup.classify("") == nil,
           "a name is not an address")
     check(HostLookup.classify("::1")?.family == .v6 && HostLookup.classify("10.0.0.1")?.family == .v4, "families")
@@ -9129,7 +9194,7 @@ func checkPanelOrder() {
     let menu = RailItem.pinnableByTitle
     check(menu.count == RailItem.pinnable.count && Set(menu) == Set(RailItem.pinnable),
           "the menu lists every item that can be pinned, once each")
-    check(menu.map(\.title) == ["#HEX", "Automations", "Browser", "btop", "Bytes", "Command Studio", "Containers", "Data", "Environment", "Files", "HTTP Client", "Notes", "Skills", "superfile", "Tasks"],
+    check(menu.map(\.title) == ["#HEX", "Automations", "Browser", "btop", "Bytes", "Command Studio", "Containers", "Data", "Environment", "Files", "Notes", "Skills", "superfile", "Tasks", "Web Studio"],
           "the \"···\" menu lists the panels by name")
     check(RailPins.decode(["tasks", "browser", "automations"]) == [.tasks, .browser, .automations],
           "pinned buttons keep the order they were pinned in, not the menu's")
@@ -24298,6 +24363,27 @@ checkVisualDesignMetrics()
 
 // The HTTP client's fit rules: pure arithmetic, so the boundaries are pinned here.
 func checkPanelFit() {
+    check(!PanelFit.extractionSidebar(width: 519, height: 680) && PanelFit.extractionSidebar(width: 520, height: 680),
+          "the Extract section list sits beside the section from 520 pt wide")
+    check(!PanelFit.extractionSidebar(width: 900, height: 339) && PanelFit.extractionSidebar(width: 900, height: 340),
+          "a short pane takes the one-row menu, not a column it cannot show")
+    // Phase 8: every new boundary, from both sides.
+    check(!PanelFit.extractionMenuRow(height: 169) && PanelFit.extractionMenuRow(height: 170),
+          "a short Extract tab puts its section menu in the header's row")
+    check(PanelFit.extractionScrolls(height: 109) && !PanelFit.extractionScrolls(height: 110),
+          "an Extract tab shorter than header, two rows and footer scrolls instead of losing its footer")
+    check(!PanelFit.responseDetailLine(height: 229) && PanelFit.responseDetailLine(height: 230),
+          "a short response gives up its detail line before its tab's rows")
+    check(!PanelFit.resultNote(height: 119) && PanelFit.resultNote(height: 120),
+          "a short list drops its note before its rows or footer")
+    check(PanelFit.resultFooter(width: 359, previewsToggle: false) == .compact
+              && PanelFit.resultFooter(width: 360, previewsToggle: false) == .full,
+          "a list footer keeps its words from 360 pt")
+    check(PanelFit.resultFooter(width: 479, previewsToggle: true) == .compact
+              && PanelFit.resultFooter(width: 480, previewsToggle: true) == .full,
+          "the Images footer, with Image Previews, keeps its words from 480 pt")
+    check(PanelFit.networkMenu(width: 519) && !PanelFit.networkMenu(width: 520),
+          "Network's tools are a list beside the page from 520 pt (A35)")
     check(!PanelFit.splits(width: 600) && PanelFit.splits(width: 601),
           "the library splits only with room for itself and the response")
     check(PanelFit.library(width: 601, placement: "auto", drawerOpen: false, preferred: 320) == .beside(width: 240),
@@ -24338,6 +24424,168 @@ func checkPanelFit() {
           "the Blueprint takes a column only from 1112")
 }
 checkPanelFit()
+
+// Web Studio's routing (Phase 2): where a destination lands, and the one gate every
+// replacement of the request builder goes through.
+func checkWebStudioNavigation() {
+    for mode in HTTPPaneMode.allCases {
+        check(WebStudioDestination(mode: mode).mode == mode, "\(mode) reads back as itself")
+    }
+    check(WebStudioDestination.response(.connection).mode == .request
+              && WebStudioDestination.response(.connection).responseTab == .connection,
+          "the response is shown inside Requests, on the tab asked for")
+    check(WebStudioDestination.requests.responseTab == nil, "Requests leaves the response tab as it is")
+
+    // Phase 3: Network is one grouped list of twelve pages, with no picker inside a page.
+    let pages = NetworkDestination.allCases
+    check(pages.count == 12 && Set(pages.map(\.title)).count == 12, "twelve Network pages, each named once")
+    check(NetworkDestination.Group.allCases.flatMap(NetworkDestination.destinations(in:)) == pages,
+          "the groups list every page once, in order")
+    check(NetworkDestination.destinations(in: .diagnostics).map(\.title) == ["Host Lookup", "IP Calculator", "Port Reference"]
+              && NetworkDestination.destinations(in: .localNetwork).map(\.title)
+                == ["Interfaces", "Routing Table", "Neighbors", "Sockets", "Activity Log"]
+              && NetworkDestination.destinations(in: .infrastructure).map(\.title) == ["Assets", "SSH", "Tunnels", "Proxmox"],
+          "the Network groups and names are the spec's")
+    check(WebStudioDestination.network(.ipCalculator).mode == .lookup
+              && WebStudioDestination.network(.ipCalculator).networkDestination == .ipCalculator
+              && WebStudioDestination(mode: .lookup).networkDestination == nil,
+          "a Network page is shown in Network; the mode alone keeps the last page")
+    check(NeighborTable.allCases.map(\.title) == ["ARP (IPv4)", "NDP (IPv6)"], "Neighbors has its two tables")
+    check(HTTPPaneMode.allCases.map(\.rawValue) == ["request", "explore", "lookup"]
+              && HTTPResponseTab.allCases.map(\.rawValue) == ["body", "headers", "extract", "connection"],
+          "stored mode and tab values are unchanged; Headers is added after Body")
+    check(HTTPResponseTab(rawValue: "body") == .body && HTTPResponseTab(rawValue: "extract") == .extract
+              && HTTPResponseTab(rawValue: "connection") == .connection
+              && WebStudioDestination.response(.headers).responseTab == .headers
+              && WebStudioDestination.response(.headers).mode == .request,
+          "the old response tabs keep their values; Headers is a response destination in Requests")
+    let headerLines = [HTTPHeaderField(name: "Set-Cookie", value: "a=1"), HTTPHeaderField(name: "Content-Type", value: "text/html"),
+                       HTTPHeaderField(name: "Set-Cookie", value: "b=2"), HTTPHeaderField(name: "X-Empty", value: "")]
+    check(ResponseHeaderFilter.filter(headerLines, query: " ") == headerLines
+              && ResponseHeaderFilter.filter(headerLines, query: "SET-cookie").map(\.value) == ["a=1", "b=2"]
+              && ResponseHeaderFilter.filter(headerLines, query: "content-type: text").count == 1
+              && ResponseHeaderFilter.filter(headerLines, query: "x-empty").map(\.value) == [""]
+              && ResponseHeaderFilter.filter(headerLines, query: "zzz").isEmpty,
+          "header search keeps order and repeats, ignores case, and a miss shows nothing")
+    check(ResponseHeaderFilter.filter([HTTPHeaderField(name: "X", value: "Café")], query: "cafe").count == 1,
+          "header search ignores accents")
+    check(ResponseHeaderFilter.text(Array(headerLines.prefix(3))) == "Set-Cookie: a=1\nContent-Type: text/html\nSet-Cookie: b=2"
+              && ResponseHeaderFilter.countLabel(shown: 2, total: 4) == "2 of 4 headers"
+              && ResponseHeaderFilter.countLabel(shown: 1, total: 1) == "1 header",
+          "Copy All is the shown lines in order; the count says how many of how many")
+
+    let sending = BuilderReplacementSource.allCases.filter(\.sendsAfterReplacing)
+    check(sending == [.browserVisit, .extractionFetch], "only the two Fetch routes send after replacing")
+    check(BuilderReplacementSource.allCases.count == 11, "every builder-replacing route has a source")
+    check(BuilderReplacementSource.extractionFetch.confirmTitle == "Replace and Fetch"
+              && BuilderReplacementSource.curlPaste.confirmTitle == "Replace", "the yes says whether it sends")
+
+    for source in BuilderReplacementSource.allCases {
+        var gate = BuilderReplacementGate<String>()
+        check(gate.request(source, "clean", holdsUnsentWork: false) == "clean" && gate.pending == nil,
+              "\(source): nothing unsent is replaced at once")
+        check(gate.request(source, "dirty", holdsUnsentWork: true) == nil && gate.pending?.source == source,
+              "\(source): unsent work is asked about first")
+        let id = gate.pending?.id ?? -1
+        check(gate.confirm(id)?.payload == "dirty" && gate.pending == nil, "\(source): a yes hands it over")
+        check(gate.confirm(id) == nil, "\(source): a second yes finds nothing")
+    }
+
+    var gate = BuilderReplacementGate<Int>()
+    _ = gate.request(.history, 1, holdsUnsentWork: true)
+    let first = gate.pending?.id ?? -1
+    _ = gate.request(.curlImport, 2, holdsUnsentWork: true)
+    check(gate.confirm(first) == nil && gate.pending?.payload == 2, "a newer question replaces an older one")
+    gate.cancel()
+    check(gate.pending == nil, "no replaces nothing")
+    _ = gate.request(.history, 3, holdsUnsentWork: true)
+    check(gate.request(.collection, 4, holdsUnsentWork: false) == 4 && gate.pending == nil,
+          "a replacement made at once drops an older question")
+    _ = gate.request(.history, 5, holdsUnsentWork: true)
+    let older = gate.pending?.id ?? -1
+    _ = gate.request(.history, 6, holdsUnsentWork: true)
+    gate.cancel(older)
+    check(gate.pending?.payload == 6, "a no to an older question leaves the newer one")
+    let newer = gate.pending?.id ?? -1
+    check(gate.confirm(newer)?.payload == 6, "the newer question is still answered")
+    gate.cancel(newer)
+    check(gate.pending == nil && gate.confirm(newer) == nil, "a no after the yes changes nothing")
+}
+// Phase 7 (D54, A10): a crawl is of the page its sheet was opened on, built from a
+// captured seed only, and a yes is taken once. A dropped question starts nothing.
+func checkWebStudioCrawlSeed() {
+    check(ExplorerDestination.allCases.map(\.title) == ["Console", "Crawl"], "Site Explorer has a Console and a Crawl page")
+    check(WebStudioDestination.siteExplorer(.crawl).mode == .explore
+              && WebStudioDestination.siteExplorer(.crawl).explorerDestination == .crawl
+              && WebStudioDestination(mode: .explore).explorerDestination == nil
+              && WebStudioDestination.requests.explorerDestination == nil,
+          "a Site Explorer page is shown in Site Explorer; the mode alone keeps the last page")
+
+    let address = "https://site.example/docs/start"
+    let html = "<html><body><a href=\"/docs/a\">a</a><a href=\"/docs/b\">b</a><a href=\"https://other.example/x\">x</a></body></html>"
+    let seed = CrawlSeed(
+        id: UUID(), responseSerial: 3, paneID: UUID(), pageURL: address,
+        page: PageExtractor.extract(html: html, pageURL: address), status: 200, bytes: html.utf8.count, milliseconds: 12
+    )
+    var gate = CrawlConfirmationGate()
+    let first = gate.open(seed: seed, limits: CrawlLimits(maxPages: 9_999, maxDepth: 99, delay: 0), replacing: nil)
+    check(first.seed == seed && first.startURL == address && first.host == "site.example", "the proposal is of its seed")
+    check(first.directory == "/docs/" && first.candidates == 2 && first.refusal == nil,
+          "the seed's own links on its own site are what would be queued")
+    check(first.limits == CrawlLimits(maxPages: 9_999, maxDepth: 99, delay: 0).clamped(), "the proposal's limits are clamped as before")
+
+    let second = gate.open(seed: seed, limits: CrawlLimits(), replacing: CrawlReplacement(site: "site.example", pages: 4))
+    check(second.id != first.id && second.replacing == CrawlReplacement(site: "site.example", pages: 4),
+          "a newer question replaces the older one and says what it would clear")
+    check(gate.confirm(first.id) == nil, "a yes to a replaced question starts nothing")
+    check(gate.confirm(second.id)?.seed == seed, "the yes hands over the seed it was asked about")
+    check(gate.confirm(second.id) == nil, "a second yes starts nothing")
+
+    let third = gate.open(seed: seed, limits: CrawlLimits(), replacing: nil)
+    check(gate.invalidate() && gate.pending == nil, "a new response drops the open question")
+    check(gate.confirm(third.id) == nil, "a late yes after a new response starts nothing")
+    check(!gate.invalidate(), "with nothing open, a new response has nothing to drop")
+
+    let fourth = gate.open(seed: seed, limits: CrawlLimits(), replacing: nil)
+    gate.cancel(fourth.id - 1)
+    check(gate.pending?.id == fourth.id, "cancelling an older question leaves the open one")
+    gate.cancel(fourth.id)
+    check(gate.pending == nil && gate.confirm(fourth.id) == nil, "Cancel drops the question")
+
+    let local = CrawlSeed(
+        id: UUID(), responseSerial: 1, paneID: UUID(), pageURL: "http://192.168.1.10/",
+        page: PageExtractor.extract(html: "", pageURL: "http://192.168.1.10/"), status: 200, bytes: 0, milliseconds: 1
+    )
+    check(CrawlProposal.make(id: 1, seed: local, limits: CrawlLimits(), replacing: nil).refusal != nil,
+          "the download rule still refuses plain http off this Mac")
+}
+
+checkWebStudioNavigation()
+checkWebStudioCrawlSeed()
+
+// Web Studio's library (Phase 4): the stored values it has always used, read back
+// safely, and shown in the spec's order.
+func checkWebStudioLibrary() {
+    check(HTTPLibrarySection.allCases.map(\.title) == ["Collections", "Request History", "Browser Visits"],
+          "the library lists Collections, Request History, Browser Visits")
+    check(HTTPLibrarySection.allCases.map(\.rawValue) == ["collections", "history", "cache"]
+              && HTTPLibraryPlacement.allCases.map(\.rawValue) == ["auto", "shown", "hidden"],
+          "stored library values are unchanged")
+    for section in HTTPLibrarySection.allCases {
+        check(HTTPLibrarySection(stored: section.rawValue) == section, "\(section) reads back as itself")
+    }
+    for placement in HTTPLibraryPlacement.allCases {
+        check(HTTPLibraryPlacement(stored: placement.rawValue) == placement, "\(placement) reads back as itself")
+    }
+    for odd in [nil, "", "History", "sidebar", "collections "] as [String?] {
+        check(HTTPLibrarySection(stored: odd) == .history, "\(odd ?? "nil") falls back to Request History")
+        check(HTTPLibraryPlacement(stored: odd) == .auto, "\(odd ?? "nil") falls back to Automatic")
+    }
+    check(PanelFit.library(width: 900, placement: "bogus", drawerOpen: false, preferred: 260)
+              == PanelFit.library(width: 900, placement: "auto", drawerOpen: false, preferred: 260),
+          "an unknown placement lays out as Automatic")
+}
+checkWebStudioLibrary()
 
 // The palette's keyboard row is held by identity while the list changes under it.
 do {

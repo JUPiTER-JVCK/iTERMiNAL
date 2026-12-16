@@ -2,19 +2,8 @@ import SwiftUI
 import AppKit
 import Combine
 
-/// Which half of the pane is showing: composing a request, or walking a
-/// site's published paths from a command line.
-enum HTTPPaneMode: String, CaseIterable {
-    case request, explore, lookup
-}
-
-/// What the response area is showing: the body as it came, or the response read
-/// into lists and tables.
-enum HTTPResponseTab: String, CaseIterable {
-    case body, extract
-    /// How it came: protocol, TLS, timing, certificates, security headers.
-    case connection
-}
+// `HTTPPaneMode` and `HTTPResponseTab` live in WebStudio/WebStudioNavigation.swift,
+// beside the routing that reads them.
 
 /// One request/response pane: the fields that make up a request, what came
 /// back, and history of what was sent before. Used both as a split-pane
@@ -51,6 +40,12 @@ final class HTTPClientModel: ObservableObject, Identifiable {
     @Published var bodyText: String = ""
     @Published var mode: HTTPPaneMode = .request
     @Published var responseTab: HTTPResponseTab = .body
+    /// The Network page and Neighbors table on show. Kept while the pane is open,
+    /// so coming back to Network finds them; never saved.
+    @Published var networkDestination: NetworkDestination = .hostLookup
+    /// The Site Explorer page on show (Phase 7). Kept while the pane is open; never saved.
+    @Published var explorerDestination: ExplorerDestination = .console
+    @Published var neighborTable: NeighborTable = .arp
 
     /// The command-line site explorer. Not part of what is saved with a
     /// layout: a map is rebuilt by asking, never by reopening the app.
@@ -65,7 +60,13 @@ final class HTTPClientModel: ObservableObject, Identifiable {
 
     /// The response read into lists, tables and queries (the Extract tab).
     /// Like the explorer, it is rebuilt by asking and is not saved with a layout.
-    let extraction = PageExtractionModel()
+    let extraction: PageExtractionModel
+
+    /// This pane's one crawl and the one question that starts it (Phase 7, A10).
+    /// Rebuilt by asking, like the explorer; nothing of it is saved.
+    let crawl = CrawlCoordinator()
+    /// Which response of this pane is the latest, for a crawl's seed.
+    private(set) var responseSerial = 0
 
     @Published private(set) var isSending = false
     /// The request height a person dragged to; nil while the pane decides.
@@ -171,20 +172,21 @@ final class HTTPClientModel: ObservableObject, Identifiable {
     /// The file the last "Open in #HEX" wrote, removed when the next one is.
     private var bytesFile: URL?
 
-    init(id: UUID = UUID()) {
+    /// `assistantService` is where AI Extraction's provider comes from; only a
+    /// test passes one (to count its requests), fixed when the pane is made.
+    init(id: UUID = UUID(),
+         assistantService: (@MainActor (UUID?) -> OpenAICompatibleAssistant)? = nil) {
         self.id = id
+        extraction = assistantService.map { PageExtractionModel(assistantService: $0) } ?? PageExtractionModel()
         history = HTTPHistoryStore.loadAll(scope: id)
         // A `get` typed at the explorer's prompt is a request this pane sent,
         // so it goes through the same history and event as any other.
-        explorer.recordRequest = { [weak self] spec, statusCode, errorDescription in
-            self?.recordHistory(spec: spec, statusCode: statusCode, errorDescription: errorDescription)
+        explorer.recordRequest = { [weak self] spec, statusCode, errorDescription, space in
+            self?.recordHistory(spec: spec, statusCode: statusCode, errorDescription: errorDescription, space: space)
         }
+        explorer.sendContext = { [weak self] in self?.eventSpace() }
         explorer.loadIntoBuilder = { [weak self] url in
-            guard let self else { return }
-            self.opened = nil
-            self.method = .get
-            self.urlText = url
-            self.mode = .request
+            self?.askToLoadAddress(url, from: .consoleLoad) ?? false
         }
         extraction.openInBrowser = { address in
             WorkspaceStore.shared.openLinkFromTerminal(address)
@@ -192,12 +194,7 @@ final class HTTPClientModel: ObservableObject, Identifiable {
         // A row's Load as Request / Fetch: the one way from a page's links to the
         // next page, and a person's click each time.
         extraction.loadRequest = { [weak self] address, send in
-            guard let self else { return }
-            self.opened = nil
-            self.method = .get
-            self.urlText = address
-            self.mode = .request
-            if send { self.send(settings: AppSettings.shared) }
+            self?.askToLoadAddress(address, from: send ? .extractionFetch : .extractionLoad)
         }
         restoreDraft()
         startSavingDraft()
@@ -251,6 +248,8 @@ final class HTTPClientModel: ObservableObject, Identifiable {
         let responseKey = opened.flatMap { opened in opened.name.map { Self.chainKey(opened.file, $0) } }
         isSending = true
         lastError = nil
+        // The Space is read now, as it sends, not when the answer comes (A55).
+        let space = eventSpace()
         sendTask = Task { @MainActor [weak self] in
             guard let self else { return }
             do {
@@ -271,7 +270,7 @@ final class HTTPClientModel: ObservableObject, Identifiable {
                 self.lastResponse = response
                 self.networkInspector.recordHTTP(response)
                 self.lastFormatted = formatted
-                self.extraction.attach(response)
+                self.receiveForAnalysis(response)
                 // A page fetched here counts as one the person fetched: if it
                 // is on the site being explored, its links join the map.
                 self.explorer.recordDiscovered(from: response, settings: settings)
@@ -282,7 +281,7 @@ final class HTTPClientModel: ObservableObject, Identifiable {
                         body: response.body
                     )
                 }
-                self.recordHistory(spec: recorded, statusCode: response.statusCode, errorDescription: nil)
+                self.recordHistory(spec: recorded, statusCode: response.statusCode, errorDescription: nil, space: space)
             } catch is CancellationError {
                 return
             } catch {
@@ -290,7 +289,7 @@ final class HTTPClientModel: ObservableObject, Identifiable {
                 let clientError = (error as? HTTPClientError) ?? .transport(error.localizedDescription)
                 self.lastError = clientError
                 self.networkInspector.recordHTTPFailure()
-                self.recordHistory(spec: recorded, statusCode: nil, errorDescription: clientError.errorDescription)
+                self.recordHistory(spec: recorded, statusCode: nil, errorDescription: clientError.errorDescription, space: space)
             }
             self.isSending = false
         }
@@ -424,36 +423,278 @@ final class HTTPClientModel: ObservableObject, Identifiable {
         return !now.isEmpty && now != kept
     }
 
-    /// A load waiting on a yes, because it would replace unsent work.
+    // MARK: Replacing the builder
+
+    /// What a route puts in the builder: values only. What is done with them is
+    /// decided in one place, `apply(_:from:)`.
+    enum BuilderLoad {
+        case history(HTTPHistoryEntry)
+        case collection(HTTPFile.Request, index: Int, file: URL, collection: UUID)
+        /// A `.http` file opened from outside the pane: its first request, if it has one.
+        case httpFile(HTTPFile.Request?, file: URL)
+        case browserVisit(BrowserVisit, settings: AppSettings, sendCookies: Bool)
+        /// A request from somewhere else, written into a cleared builder.
+        case request(method: HTTPMethod, url: String, headers: [HTTPHeaderField], body: String,
+                     responseTab: HTTPResponseTab?, note: String?)
+    }
+
+    /// The one waiting replacement, if any (D33, D41, A19). Every route that fills
+    /// the builder goes through it; nothing else stores a pending load.
+    @Published private(set) var replacementGate = BuilderReplacementGate<BuilderLoad>()
+
+    /// The waiting replacement as the dialog shows it. Read from the gate, never
+    /// stored apart from it; setting it to nil is the no.
     struct PendingReplacement {
+        let id: Int
         let confirm: String
         let perform: () -> Void
     }
 
-    @Published var pendingReplacement: PendingReplacement?
+    var pendingReplacement: PendingReplacement? {
+        get {
+            guard let pending = replacementGate.pending else { return nil }
+            return PendingReplacement(id: pending.id, confirm: pending.source.confirmTitle) { [weak self] in
+                self?.confirmReplacement(pending.id)
+            }
+        }
+        set {
+            if newValue == nil { replacementGate.cancel() }
+        }
+    }
 
-    /// Loads at once when nothing would be lost, and asks first when it would.
-    /// Every list that fills the builder comes through here.
-    private func replaceBuilder(confirm: String = "Replace", _ load: @escaping (HTTPClientModel) -> Void) {
-        guard holdsUnsentWork else { return load(self) }
-        pendingReplacement = PendingReplacement(confirm: confirm) { [weak self] in
-            if let self { load(self) }
+    /// The yes. It applies the replacement it was asked about, once; a second yes,
+    /// or one to a question a newer route replaced, does nothing.
+    func confirmReplacement(_ id: Int) {
+        guard let pending = replacementGate.confirm(id) else { return }
+        apply(pending.payload, from: pending.source)
+    }
+
+    /// The dialog went away. SwiftUI may reset its binding before or after it runs
+    /// the chosen button, so the no waits a turn and is only for this question:
+    /// after a yes there is nothing left to cancel, and a newer question stays.
+    func dismissReplacement(_ id: Int) {
+        DispatchQueue.main.async { [weak self] in self?.replacementGate.cancel(id) }
+    }
+
+    /// Replaces at once when nothing would be lost, and asks first when it would.
+    private func replaceBuilder(_ source: BuilderReplacementSource, _ load: BuilderLoad) {
+        if let now = replacementGate.request(source, load, holdsUnsentWork: holdsUnsentWork) {
+            apply(now, from: source)
+        }
+    }
+
+    /// Every replacement ends here. Each one starts from a cleared builder: no
+    /// header or body of the request before it is carried to the next address
+    /// (D42). Only the two Fetch routes send, and each sends once.
+    private func apply(_ load: BuilderLoad, from source: BuilderReplacementSource) {
+        // A Browser visit still reading cookies was about the builder before this one.
+        if case .browserVisit = load {} else { endVisitFetch() }
+        switch load {
+        case .history(let entry):
+            loadFromHistory(entry)
+            show(.requests)
+        case .collection(let request, let index, let file, let collection):
+            open(request, index: index, file: file, collection: collection)
+        case .httpFile(let request, let file):
+            openFile(request, file: file)
+        case .browserVisit(let visit, let settings, let sendCookies):
+            guard !isBusy else {
+                builderNote = "A request was already being sent, so the Browser visit wasn't fetched. Fetch it again when it is done."
+                return
+            }
+            loadBrowserVisit(visit, settings: settings, sendCookies: sendCookies)
+        case .request(let method, let url, let headers, let body, let responseTab, let note):
+            // A Fetch while another request is on its way would cancel that one:
+            // refuse it the way a Browser visit is refused (review R2 #2).
+            if source.sendsAfterReplacing && isBusy {
+                builderNote = "A request was already being sent, so \(url) wasn't fetched. Fetch it again when it is done."
+                return
+            }
+            opened = nil
+            self.method = method
+            urlText = url
+            headerFields = headers.isEmpty ? [HTTPHeaderField(name: "", value: "")] : headers
+            bodyText = body
+            show(responseTab.map { .response($0) } ?? .requests)
+            kept = builderState
+            builderNote = note
+            if source.sendsAfterReplacing { send(settings: AppSettings.shared) }
         }
     }
 
     func askToLoad(_ entry: HTTPHistoryEntry) {
-        replaceBuilder { $0.loadFromHistory(entry) }
+        replaceBuilder(.history, .history(entry))
     }
 
     func askToOpen(_ request: HTTPFile.Request, index: Int, file: URL, collection: UUID) {
-        replaceBuilder { $0.open(request, index: index, file: file, collection: collection) }
+        replaceBuilder(.collection, .collection(request, index: index, file: file, collection: collection))
     }
 
     func askToFetch(_ visit: BrowserVisit, settings: AppSettings, sendCookies: Bool) {
         guard !isBusy else { return }
-        replaceBuilder(confirm: "Replace and Fetch") {
-            $0.loadBrowserVisit(visit, settings: settings, sendCookies: sendCookies)
+        replaceBuilder(.browserVisit, .browserVisit(visit, settings: settings, sendCookies: sendCookies))
+    }
+
+    /// A `.http` file opened from Files. With a request in it, that request is put
+    /// in the builder, asking first like any other load. Nothing is written — not
+    /// the collection, not the library's settings — until it is (D45). With none,
+    /// nothing is replaced, so nothing is asked.
+    func askToOpenFile(_ file: URL, first request: HTTPFile.Request?) {
+        guard let request else { return apply(.httpFile(nil, file: file), from: .httpFile) }
+        replaceBuilder(.httpFile, .httpFile(request, file: file))
+    }
+
+    /// A request the Browser's page made, put in the builder. Nothing is sent.
+    func askToLoadNetworkEntry(_ entry: NetworkEntry) {
+        let spec = entry.requestSpec
+        var note = "Loaded from the Browser's Network list. Nothing was sent."
+        if entry.source == .navigation {
+            note += " WebKit does not tell the app what it sent for a page, so no request headers were available."
         }
+        replaceBuilder(.networkEntry, .request(method: spec.method, url: spec.url, headers: spec.headers,
+                                               body: spec.body ?? "", responseTab: .body, note: note))
+    }
+
+    /// A plain GET of an address, ready to send. Nothing is sent.
+    func askToLoadURL(_ url: String) {
+        replaceBuilder(.containerURL, .request(method: .get, url: url, headers: [], body: "",
+                                               responseTab: nil, note: nil))
+    }
+
+    /// A GET of an address from the explorer's `req`, or from a page's list of
+    /// links. `send` is that list's Fetch: it sends once, after any yes.
+    /// True when it was put in the builder now, false when it waits for a yes.
+    @discardableResult
+    private func askToLoadAddress(_ address: String, from source: BuilderReplacementSource) -> Bool {
+        replaceBuilder(source, .request(method: .get, url: address, headers: [], body: "",
+                                        responseTab: nil, note: nil))
+        return replacementGate.pending == nil
+    }
+
+    private func openFile(_ request: HTTPFile.Request?, file: URL) {
+        let collections = HTTPCollections.shared
+        collections.reload()
+        let id = collections.collection(containing: file)?.id
+            ?? collections.add(folder: file.deletingLastPathComponent())
+        // The file as the library lists it, when it does, so its own variables are
+        // found by the same address. One deeper than the library reads is opened
+        // from where it is, without them.
+        let listed = collections.collection(id)?.files
+            .first { $0.url.standardizedFileURL.resolvingSymlinksInPath() == file.resolvingSymlinksInPath() }?.url
+        if let request {
+            open(request, index: 0, file: listed ?? file, collection: id)
+        } else {
+            collectionID = id
+            show(.requests)
+            builderNote = "No request could be read from \(file.lastPathComponent). Its collection is in the library."
+        }
+        // The same two settings as before, written only now.
+        UserDefaults.standard.set("collections", forKey: "httpSidebarContent")
+        UserDefaults.standard.set("shown", forKey: "httpHistoryPlacement")
+        revealLibrary()
+    }
+
+    // MARK: Reading a response
+
+    /// A new response is in hand: Extract reads it when someone looks, and a
+    /// crawl question open about the page before it is dropped (D54). A crawl
+    /// that runs or ran is left as it is (A10). The one way a response reaches them.
+    /// A58: the pane moved to another host (into or out of a window of its own).
+    /// Every question waiting for a yes — crawl, AI Extraction, download, and a
+    /// builder replacement — goes, with one notice (also to VoiceOver), so a yes
+    /// is never given in a window that is not the one that asked. A request, a
+    /// crawl, a download or a tunnel that is running carries on.
+    func hostChanged() {
+        let reason = "Web Studio moved to another window"
+        let crawlDropped = crawl.dropQuestion(because: reason)
+        let replacing = replacementGate.pending != nil
+        if replacing {
+            replacementGate.cancel()
+            builderNote = reason + ", so the request in the builder was not replaced."
+        }
+        var also: [String] = crawlDropped ? [CrawlCoordinator.droppedByResponse] : []
+        if replacing { also.append("the request in the builder was not replaced") }
+        let dropped = extraction.cancelWaiting(because: reason, alsoCancelled: also)
+        if replacing && !dropped {
+            AccessibilityNotification.Announcement(builderNote ?? reason).post()
+        }
+    }
+
+    func receiveForAnalysis(_ response: HTTPResponseSummary) {
+        responseSerial += 1
+        let crawlDropped = crawl.responseArrived()
+        extraction.attach(response, alsoCancelled: crawlDropped ? [CrawlCoordinator.droppedByResponse] : [])
+    }
+
+    // MARK: Crawling
+
+    /// Where a crawl would start now: the current response, when it is a web
+    /// page Extract has read. Nil when there is none.
+    var crawlSeedAddress: String? {
+        guard extraction.extraction?.page != nil, let response = extraction.attachedResponse else { return nil }
+        return response.finalURL
+    }
+
+    /// Opens the crawl sheet for the page on show, capturing it as the seed now:
+    /// whatever arrives later, a yes starts from this page or not at all.
+    /// Requests nothing.
+    @discardableResult
+    func proposeCrawl(settings: AppSettings) -> Bool {
+        guard let page = extraction.extraction?.page, let response = extraction.attachedResponse else { return false }
+        let seed = CrawlSeed(
+            id: UUID(), responseSerial: responseSerial, paneID: id, pageURL: response.finalURL, page: page,
+            status: response.statusCode, bytes: response.body.count, milliseconds: Int(response.duration * 1_000)
+        )
+        let limits = CrawlLimits(maxPages: settings.httpCrawlPages, maxDepth: settings.httpCrawlDepth, delay: settings.httpCrawlDelay)
+        return crawl.propose(seed, limits: limits)
+    }
+
+    /// The crawl sheet's Start: one crawl, from the question's seed, then Site
+    /// Explorer › Crawl. A stale or repeated yes does nothing.
+    @discardableResult
+    func confirmCrawl(_ id: Int, limits: CrawlLimits, settings: AppSettings) -> Bool {
+        guard crawl.confirm(id, limits: limits, settings: settings) else { return false }
+        show(.siteExplorer(.crawl))
+        return true
+    }
+
+    // MARK: Where the pane shows
+
+    /// Changes only what is shown: nothing is loaded, sent or looked up.
+    func show(_ destination: WebStudioDestination) {
+        mode = destination.mode
+        if let tab = destination.responseTab { responseTab = tab }
+        if let page = destination.networkDestination { networkDestination = page }
+        if let page = destination.explorerDestination { explorerDestination = page }
+    }
+
+    /// Network → Host Lookup's way to the last response's connection, which is shown
+    /// in one place only: Requests → Response → Connection. Without a response
+    /// there is nothing to show, and it stays where it is.
+    func showLastConnection() {
+        guard canShowLastConnection else { return }
+        show(.response(.connection))
+    }
+
+    /// Whether Response would show the last response's connection now: not while
+    /// a request is sending, and not when the latest one failed — Response then
+    /// shows that instead.
+    var canShowLastConnection: Bool {
+        lastResponse != nil && lastError == nil && !isSending
+    }
+
+    /// Puts an address in the IP Calculator and shows it. The calculator works
+    /// on what it is given: nothing is looked up.
+    func openInIPCalculator(_ address: String) {
+        networkInspector.address.set(.ipAddress, "input", to: address)
+        show(.network(.ipCalculator))
+    }
+
+    /// Requests, with the library brought into view once — by the pane when it is
+    /// next on screen, if it is not now.
+    func revealLibrary() {
+        show(.requests)
+        libraryRevealPending = true
     }
 
     /// Whether the builder no longer says what the open request's file says.
@@ -564,7 +805,7 @@ final class HTTPClientModel: ObservableObject, Identifiable {
     /// site that address is on, the same as typing `open <address>` there.
     /// Nothing is sent until this is pressed — Send still sends one request.
     func mapSite(settings: AppSettings) {
-        mode = .explore
+        show(.siteExplorer(.console))
         explorer.mapSite(urlText, settings: settings)
     }
 
@@ -588,11 +829,27 @@ final class HTTPClientModel: ObservableObject, Identifiable {
         opened = nil
         method = HTTPMethod(entry.method)
         urlText = entry.url
-        headerFields = entry.headers.isEmpty ? [HTTPHeaderField(name: "", value: "")] : entry.headers
+        // A57 (D64): history keeps a secret-looking value only as the mask. A row
+        // that carries the mask is switched off, as a restored draft's is, so
+        // Send never transmits "[redacted]" as if it were the value.
+        var masked = 0
+        var headers = entry.headers
+        for index in headers.indices where headers[index].isEnabled && headers[index].value.contains(HTTPRedaction.mask) {
+            headers[index].isEnabled = false
+            masked += 1
+        }
+        headerFields = headers.isEmpty ? [HTTPHeaderField(name: "", value: "")] : headers
         bodyText = entry.body ?? ""
         kept = builderState
-        // It was about the request that was here before.
-        builderNote = nil
+        let maskedElsewhere = entry.url.contains(HTTPRedaction.mask) || (entry.body ?? "").contains(HTTPRedaction.mask)
+        if masked > 0 || maskedElsewhere {
+            builderNote = "History keeps secret-looking values only as \(HTTPRedaction.mask). "
+                + (masked > 0 ? "Header rows holding one are switched off — fill them in and switch them on. " : "")
+                + (maskedElsewhere ? "Replace it in the address or body before sending." : "")
+        } else {
+            // It was about the request that was here before.
+            builderNote = nil
+        }
     }
 
     /// Clears what is not pinned: a pin is how a request is kept.
@@ -622,27 +879,34 @@ final class HTTPClientModel: ObservableObject, Identifiable {
     /// Every change to the address field comes through here. Several characters
     /// arriving at once is a paste, and a paste that starts as a curl command is
     /// loaded as one — typing `curl` a letter at a time never is.
+    ///
+    /// By then the field already holds the command, so the address goes back to what
+    /// it was, and the question is whether *that* builder held unsent work. A no
+    /// leaves it as it was before the paste.
     func noteAddressEdit(from old: String, to new: String) {
         guard new.count - old.count > 8, CurlImport.looksLikeCurl(new) else { return }
-        loadCurl(new)
+        guard let load = curlLoad(new) else { return }
+        urlText = old
+        replaceBuilder(.curlPaste, load)
     }
 
-    /// Fills the builder from a curl command. Nothing is sent: the person looks at
-    /// what was read, and sends it.
+    /// Fills the builder from a curl command, asking first like any other load.
+    /// Nothing is sent: the person looks at what was read, and sends it.
     func loadCurl(_ text: String) {
+        guard let load = curlLoad(text) else { return }
+        replaceBuilder(.curlImport, load)
+    }
+
+    /// A curl command read into a request, or nil with a note saying why not.
+    private func curlLoad(_ text: String) -> BuilderLoad? {
         guard let imported = CurlImport.parse(text) else {
             builderNote = "That looks like a cURL command, but no address could be read from it."
-            return
+            return nil
         }
-        opened = nil
-        method = imported.spec.method
-        urlText = imported.spec.url
-        headerFields = imported.spec.headers.isEmpty ? [HTTPHeaderField(name: "", value: "")] : imported.spec.headers
-        bodyText = imported.spec.body ?? ""
-        mode = .request
         var note = "Loaded from a cURL command. Nothing was sent."
         if !imported.notApplied.isEmpty { note += " Not applied: " + imported.notApplied.joined(separator: "; ") + "." }
-        builderNote = note
+        return .request(method: imported.spec.method, url: imported.spec.url, headers: imported.spec.headers,
+                        body: imported.spec.body ?? "", responseTab: nil, note: note)
     }
 
     /// A page the Browser loaded, fetched again and shown: a GET of its address with the user
@@ -681,35 +945,6 @@ final class HTTPClientModel: ObservableObject, Identifiable {
         }
     }
 
-    /// A request the Browser's page made, loaded into the builder. Nothing is sent.
-    func loadNetworkEntry(_ entry: NetworkEntry) {
-        let spec = entry.requestSpec
-        opened = nil
-        method = spec.method
-        urlText = spec.url
-        headerFields = spec.headers.isEmpty ? [HTTPHeaderField(name: "", value: "")] : spec.headers
-        bodyText = spec.body ?? ""
-        mode = .request
-        responseTab = .body
-        var note = "Loaded from the Browser's Network list. Nothing was sent."
-        if entry.source == .navigation {
-            note += " WebKit does not tell the app what it sent for a page, so no request headers were available."
-        }
-        builderNote = note
-    }
-
-    /// A plain GET of an address, ready to send. Nothing is sent.
-    func loadURL(_ url: String) {
-        opened = nil
-        method = .get
-        urlText = url
-        headerFields = [HTTPHeaderField(name: "", value: "")]
-        bodyText = ""
-        mode = .request
-        kept = builderState
-        builderNote = nil
-    }
-
     /// "Paste cURL" in the menu: the clipboard, read as a command.
     func pasteCurl() {
         guard let text = NSPasteboard.general.string(forType: .string), CurlImport.looksLikeCurl(text) else {
@@ -739,7 +974,14 @@ final class HTTPClientModel: ObservableObject, Identifiable {
         WorkspaceStore.shared.openInBytes(path: file.path)
     }
 
-    private func recordHistory(spec: HTTPRequestSpec, statusCode: Int?, errorDescription: String?) {
+    /// The Space a request of this pane's is attributed to in `http.sent`: the
+    /// selected one for the shared side panel, none for a split pane (the API
+    /// finds a split pane's Space from its tab). Read when the request starts.
+    private func eventSpace() -> UUID? {
+        id == Self.sidePanelHistoryID ? WorkspaceStore.shared.currentWorkspace?.id : nil
+    }
+
+    private func recordHistory(spec: HTTPRequestSpec, statusCode: Int?, errorDescription: String?, space: UUID?) {
         let entry = HTTPHistoryEntry(
             id: UUID(),
             sentAt: Date(),
@@ -773,7 +1015,13 @@ final class HTTPClientModel: ObservableObject, Identifiable {
         ]
         if let statusCode { eventData["status"] = statusCode }
         if let errorDescription { eventData["error"] = errorDescription }
-        EventBus.shared.publish(APIEvent("http.sent", eventData))
+        // A split pane belongs to the Space whose tab holds it, which the API
+        // finds by the pane's ID. The shared side panel belongs to none, so it
+        // is attributed to the Space selected when it sent (A55, D44), read by
+        // `eventSpace()` as the request started: a client scoped to that Space
+        // receives it, one scoped to another never does, and an unscoped client
+        // receives every event as before.
+        EventBus.shared.publish(APIEvent("http.sent", eventData, workspaceID: space))
     }
 }
 
@@ -818,12 +1066,15 @@ struct HTTPClientPaneView: View {
                         .frame(width: proxy.size.width, height: proxy.size.height)
                 }
             case .explore:
-                SiteExplorerView(explorer: model.explorer)
+                SiteExplorerShell(pane: model)
             case .lookup:
-                NetworkInspectorView(model: model.networkInspector, lookup: model.lookup, response: model.lastResponse)
+                NetworkShellView(pane: model)
             }
         }
         .background(theme.background)
+        // The crawl and download questions belong to the pane, not to the view
+        // that asked: they stay up across Requests, Extract and Site Explorer.
+        .webStudioPaneSheets(model)
         .sheet(isPresented: $comparingResponses) {
             HTTPResponseComparisonView(model: model)
         }
@@ -839,7 +1090,7 @@ struct HTTPClientPaneView: View {
         // saves with ⌘S too, so a window-wide key here would take it from Bytes.
         // Save is also in the toolbar and the … menu, for wherever focus is.
         .onKeyPress(keys: ["s"]) { press in
-            guard press.modifiers == .command, model.mode == .request else { return .ignored }
+            guard press.modifiers.subtracting([.capsLock, .numericPad]) == .command, model.mode == .request else { return .ignored }
             save()
             return .handled
         }
@@ -849,7 +1100,7 @@ struct HTTPClientPaneView: View {
         .onChange(of: model.id) { _, _ in drawerOpen = false }
         .confirmationDialog("Replace the request in the builder?",
                             isPresented: Binding(get: { model.pendingReplacement != nil },
-                                                 set: { if !$0 { model.pendingReplacement = nil } }),
+                                                 set: { if !$0, let id = model.pendingReplacement?.id { model.dismissReplacement(id) } }),
                             presenting: model.pendingReplacement) { pending in
             Button(pending.confirm, role: .destructive, action: pending.perform)
             Button("Cancel", role: .cancel) {}
@@ -862,7 +1113,7 @@ struct HTTPClientPaneView: View {
     }
 
     private func requestMode(theme: Theme, width: CGFloat) -> some View {
-        let library = PanelFit.library(width: Double(width), placement: historyPlacement,
+        let library = PanelFit.library(width: Double(width), placement: HTTPLibraryPlacement(stored: historyPlacement).rawValue,
                                        drawerOpen: drawerOpen, preferred: libraryWidth)
         let drawer: CGFloat? = { if case .drawer(let w) = library { return CGFloat(w) }; return nil }()
         return VStack(spacing: 0) {
@@ -880,7 +1131,7 @@ struct HTTPClientPaneView: View {
                         .frame(width: CGFloat(beside))
                     libraryDivider(current: beside, width: Double(width), theme: theme)
                 }
-                HTTPRequestStack(model: model)
+                HTTPRequestStack(model: model) { comparingResponses = true }
                     .frame(maxWidth: .infinity)
                     .disabled(drawer != nil)
             }
@@ -889,6 +1140,16 @@ struct HTTPClientPaneView: View {
                     HTTPLibraryDrawer(model: model, width: drawer, close: closeDrawer)
                 }
             }
+        }
+        // ⌘Return sends from anywhere in this pane, not only the URL field —
+        // and only while focus is inside it (A53), like ⌘S. A window-wide key
+        // equivalent sent this draft from a terminal or another pane of the
+        // same window, and with two Web Studio panes either one could send.
+        // Not while the library drawer is open (the toolbar is disabled then).
+        .onKeyPress(keys: [.return]) { press in
+            guard press.modifiers.subtracting([.capsLock, .numericPad]) == .command, drawer == nil else { return .ignored }
+            send()
+            return .handled
         }
         .onAppear { revealLibraryIfAsked(width: width) }
         .onChange(of: model.libraryRevealPending) { _, _ in revealLibraryIfAsked(width: width) }
@@ -944,19 +1205,19 @@ struct HTTPClientPaneView: View {
     private func toggleLibrary(_ library: PanelFit.Library, width: CGFloat) {
         switch library {
         case .beside, .drawer:
-            historyPlacement = "hidden"
+            historyPlacement = HTTPLibraryPlacement.hidden.rawValue
             drawerOpen = false
         case .away:
-            historyPlacement = "shown"
+            historyPlacement = HTTPLibraryPlacement.shown.rawValue
             if !PanelFit.splits(width: Double(width)) { openDrawer() }
         }
     }
 
-    /// Request or Explore. A segmented control rather than a menu item: the
+    /// Requests, Site Explorer or Network. A segmented control rather than a menu item: the
     /// explorer is half of what this pane is for, and should be visible.
     private func modeBar(theme: Theme) -> some View {
         let modes: [(value: HTTPPaneMode, title: String)] = [
-            (.request, "Request"), (.explore, "Explore"), (.lookup, "Network Inspector")
+            (.request, "Requests"), (.explore, "Site Explorer"), (.lookup, "Network")
         ]
         return HStack {
             // At large text sizes the three no longer fit: a named menu then.
@@ -967,7 +1228,7 @@ struct HTTPClientPaneView: View {
                 }
                 .fixedSize()
             }
-            .help("Request: build and send one request · Explore: walk the paths a site publishes, like a directory · Network Inspector: endpoint and local network details")
+            .help("Requests: build and send one request · Site Explorer: walk the paths a site publishes, like a directory · Network: endpoint and local network details")
             Spacer(minLength: 0)
             PopOutButton()
                 .foregroundStyle(.secondary)
@@ -1037,17 +1298,6 @@ struct HTTPClientPaneView: View {
         .foregroundStyle(theme.textSecondary)
         .padding(.horizontal, PanelMetrics.inset)
         .padding(.vertical, PanelMetrics.compact)
-        .background(
-            // ⌘Return sends from anywhere in the pane, not only the URL
-            // field — an invisible button carrying only the shortcut.
-            // `allowsHitTesting(false)` keeps it from swallowing a stray
-            // click that lands in a gap between the real toolbar controls.
-            Button(action: send) { EmptyView() }
-                .keyboardShortcut(.return, modifiers: .command)
-                .opacity(0)
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-        )
     }
 
     /// The host, when `field` points of the address end before it does.
@@ -1065,12 +1315,12 @@ struct HTTPClientPaneView: View {
 
     private func libraryToggle(_ library: PanelFit.Library, width: CGFloat) -> some View {
         let showing = library != .away
-        let label = showing ? "Hide history and collections" : "Show history and collections"
+        let label = showing ? "Hide Library" : "Show Library"
         return Button { toggleLibrary(library, width: width) } label: {
             Image(systemName: "sidebar.left")
                 // Kept shown, with no room beside: the mark says it is one press away.
                 .overlay(alignment: .topTrailing) {
-                    if !showing && historyPlacement == "shown" {
+                    if !showing && HTTPLibraryPlacement(stored: historyPlacement) == .shown {
                         Circle().fill(settings.accentColor).frame(width: 5, height: 5).offset(x: 3, y: -3)
                     }
                 }
@@ -1081,12 +1331,15 @@ struct HTTPClientPaneView: View {
         .help(label)
         .accessibilityLabel(label)
         .contextMenu {
-            Picker("History Placement", selection: $historyPlacement) {
-                Text("Automatic").tag("auto")
-                Text("Shown").tag("shown")
-                Text("Hidden").tag("hidden")
-            }
-            .pickerStyle(.inline)
+            libraryPlacementPicker
+                .pickerStyle(.inline)
+        }
+    }
+
+    /// Where the library sits. The tags are `httpHistoryPlacement`'s stored values.
+    private var libraryPlacementPicker: some View {
+        Picker("Library Placement", selection: $historyPlacement) {
+            ForEach(HTTPLibraryPlacement.allCases, id: \.self) { Text($0.title).tag($0.rawValue) }
         }
     }
 
@@ -1192,34 +1445,38 @@ struct HTTPClientPaneView: View {
 
     private var moreMenu: some View {
             Menu {
-                if model.opened != nil {
-                    Button("Save", action: save)
-                }
-                Button("Save to Collection…") { savingToCollection = true }
-                Picker("History Placement", selection: $historyPlacement) {
-                    Text("Automatic").tag("auto")
-                    Text("Shown").tag("shown")
-                    Text("Hidden").tag("hidden")
-                }
-                if model.collectionID != nil {
-                    Button("Edit Environments…") { editingEnvironments = true }
-                }
-                Divider()
-                Button("Compare Responses…") { comparingResponses = true }
-                Button("Map This Site", action: mapSite)
-                Button("Copy as cURL") { copyAsCURL(filledIn: false) }
-                Button("Copy as cURL, Variables Filled In") { copyAsCURL(filledIn: true) }
-                Menu("Copy as Code") {
-                    ForEach(HTTPCodeExport.Language.allCases) { language in
-                        Button(language.title) { copyAsCode(language, filledIn: false) }
+                // The same actions as before, grouped by what they act on.
+                Section("Request") {
+                    if model.opened != nil {
+                        Button("Save", action: save)
                     }
-                    Section("Variables Filled In") {
+                    Button("Save to Collection…") { savingToCollection = true }
+                    if model.collectionID != nil {
+                        Button("Edit Environments…") { editingEnvironments = true }
+                    }
+                    Button("Paste cURL", action: model.pasteCurl)
+                }
+                Section("Copy") {
+                    Button("Copy as cURL") { copyAsCURL(filledIn: false) }
+                    Button("Copy as cURL, Variables Filled In") { copyAsCURL(filledIn: true) }
+                    Menu("Copy as Code") {
                         ForEach(HTTPCodeExport.Language.allCases) { language in
-                            Button(language.title) { copyAsCode(language, filledIn: true) }
+                            Button(language.title) { copyAsCode(language, filledIn: false) }
+                        }
+                        Section("Variables Filled In") {
+                            ForEach(HTTPCodeExport.Language.allCases) { language in
+                                Button(language.title) { copyAsCode(language, filledIn: true) }
+                            }
                         }
                     }
                 }
-                Button("Paste cURL", action: model.pasteCurl)
+                Section("Compare and Explore") {
+                    Button("Compare Responses…") { comparingResponses = true }
+                    Button("Map This Site", action: mapSite)
+                }
+                Section("Library") {
+                    libraryPlacementPicker
+                }
             } label: {
                 Image(systemName: "ellipsis.circle")
                     .frame(width: PanelMetrics.iconTarget, height: PanelMetrics.iconTarget)

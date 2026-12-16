@@ -1,0 +1,21 @@
+{
+  "_comment": "Library preference values at a796d60 (DEPENDENCIES \u00a72), plus unknown values for fallback tests. Synthetic. Not written to any real defaults domain; only these keys exist in the app.",
+  "httpSidebarContent": [
+    "history",
+    "collections",
+    "cache",
+    "unknown-future-value"
+  ],
+  "httpHistoryPlacement": [
+    "auto",
+    "shown",
+    "hidden",
+    "unknown-future-value"
+  ],
+  "httpLibraryWidth": 260.0,
+  "httpCacheSendCookies": false,
+  "appShortcutOverrides": {
+    "panel.http": "14:j"
+  },
+  "sidePanelHistoryID": "6F0C5A0E-8B1D-4E55-9C47-3D2A1B7E9F10"
+}

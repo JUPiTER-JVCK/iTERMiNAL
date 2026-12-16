@@ -146,6 +146,14 @@ final class HTTPCollections: ObservableObject {
         return File(url: url, title: title, content: HTTPFile(text: text))
     }
 
+    /// A file's first request, read the way `readFile` reads one — the same size
+    /// limit and text check — without adding anything to the list.
+    static func firstRequest(in url: URL) -> HTTPFile.Request? {
+        guard let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize, size <= HTTPFile.maxBytes,
+              let data = try? Data(contentsOf: url), let text = String(data: data, encoding: .utf8) else { return nil }
+        return HTTPFile(text: text).requests.first
+    }
+
     private func readEnvironment(_ url: URL) -> HTTPEnvironmentFile? {
         guard let data = try? Data(contentsOf: url) else { return nil }
         return HTTPEnvironmentFile(data: data)

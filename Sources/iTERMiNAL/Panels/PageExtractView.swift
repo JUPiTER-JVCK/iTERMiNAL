@@ -10,17 +10,53 @@ import AppKit
 /// — Fetch on a row, or Download after seeing what and from where.
 struct PageExtractView: View {
     @ObservedObject var extraction: PageExtractionModel
+    /// The pane's crawl: Crawl… here opens its sheet, and the crawl is shown in
+    /// Site Explorer › Crawl (Phase 7).
+    @ObservedObject var crawl: CrawlCoordinator
     let response: HTTPResponseSummary
+    /// Opens the crawl sheet for the page on show, captured as its seed.
+    let proposeCrawl: () -> Void
 
     @EnvironmentObject private var settings: AppSettings
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.appThemeID) private var appThemeID
+    /// The size of this tab, read only to choose between the side list and the menu.
+    @State private var size = CGSize.zero
 
     var body: some View {
         let theme = Theme.current(for: colorScheme, themeID: appThemeID)
+        // One scroll view at every height, so crossing the minimum re-creates
+        // nothing. Its content is exactly its own height until the tab is
+        // shorter than the least it is drawn at (Phase 8); only then is there
+        // anything to scroll, and the footer is a scroll away. Nothing here
+        // sets scrolling or indicators: those reach every list inside
+        // (review C1), and the lists must scroll as before.
+        ScrollView(.vertical) {
+            tabContent(theme: theme)
+                .frame(maxWidth: .infinity)
+                .frame(height: PanelFit.extractionScrolls(height: Double(size.height))
+                       ? CGFloat(PanelFit.extractionMinimumHeight) : size.height, alignment: .topLeading)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
+        .onAppear { extraction.ensureExtracted() }
+        // A new response while this tab is open — a link fetched from a row.
+        .onChange(of: extraction.isIdle) { _, idle in
+            if idle { extraction.ensureExtracted() }
+        }
+        // Download and crawl questions are on the pane (`webStudioPaneSheets`),
+        // so they survive leaving this tab.
+        .sheet(item: $extraction.askProposal) { proposal in
+            AskAssistantSheet(extraction: extraction, proposal: proposal)
+        }
+    }
+
+    @ViewBuilder
+    private func tabContent(theme: Theme) -> some View {
         VStack(spacing: 0) {
             switch extraction.phase {
             case .idle, .working:
+                if let notice = extraction.cancelledNotice { noticeRow(notice, theme: theme) }
                 HStack(spacing: 6) {
                     ProgressView().controlSize(.small)
                     Text("Reading the response…")
@@ -30,63 +66,56 @@ struct PageExtractView: View {
                 .padding(10)
                 .frame(maxWidth: .infinity, alignment: .leading)
             case .ready(let result):
-                header(result, theme: theme)
-                chipRow(result, theme: theme)
-                FadedDivider()
-                sectionBody(result, theme: theme)
+                // A short tab gives the section menu no row of its own: it joins
+                // the header's (Phase 8, A43), so the list keeps rows and its footer.
+                // Not measured yet (the first frame) counts as tall (review L2).
+                let menuInHeader = size != .zero
+                    && !PanelFit.extractionSidebar(width: size.width, height: size.height)
+                    && !PanelFit.extractionMenuRow(height: size.height)
+                header(result, menuInHeader: menuInHeader, theme: theme)
+                if let notice = extraction.cancelledNotice { noticeRow(notice, theme: theme) }
+                navigation(result, menuInHeader: menuInHeader, theme: theme)
             }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .onAppear { extraction.ensureExtracted() }
-        // A new response while this tab is open — a link fetched from a row.
-        .onChange(of: extraction.isIdle) { _, idle in
-            if idle { extraction.ensureExtracted() }
-        }
-        .sheet(item: $extraction.pendingDownload) { pending in
-            DownloadConfirmSheet(extraction: extraction, pending: pending)
-        }
-        .sheet(isPresented: $extraction.showingDownloadProgress) {
-            DownloadProgressSheet(downloader: extraction.downloader, extraction: extraction)
-        }
-        .sheet(item: $extraction.crawlProposal) { proposal in
-            CrawlConfirmSheet(extraction: extraction, proposal: proposal)
-        }
-        .sheet(item: $extraction.askProposal) { proposal in
-            AskAssistantSheet(extraction: extraction, proposal: proposal)
         }
     }
 
-    // MARK: Header and chips
+    // MARK: Header and navigation
 
     /// The kind, its size and the two sheet-opening actions (item 03). The size
     /// goes first, then the pair moves down together, then stacks; no label is
-    /// ever cut.
-    private func header(_ result: ResponseExtraction, theme: Theme) -> some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: PanelMetrics.compact) {
-                kind(result, theme: theme)
-                size(result, theme: theme)
-                Spacer(minLength: 0)
-                pageActions(result, stacked: false)
-            }
-            HStack(spacing: PanelMetrics.compact) {
-                kind(result, theme: theme)
-                Spacer(minLength: 0)
-                pageActions(result, stacked: false)
-            }
-            VStack(alignment: .leading, spacing: PanelMetrics.iconGap) {
+    /// ever cut. With `menuInHeader` the section menu leads the row, and the
+    /// kind and size give way to it first.
+    private func header(_ result: ResponseExtraction, menuInHeader: Bool, theme: Theme) -> some View {
+        // The section menu is built once, ahead of the choices, so a short tab
+        // has one menu, not one in each candidate layout (review L1).
+        HStack(alignment: .top, spacing: PanelMetrics.compact) {
+            if menuInHeader { sectionMenu(result, theme: theme) }
+            ViewThatFits(in: .horizontal) {
                 HStack(spacing: PanelMetrics.compact) {
                     kind(result, theme: theme)
                     size(result, theme: theme)
+                    Spacer(minLength: 0)
+                    pageActions(result, stacked: false)
                 }
-                pageActions(result, stacked: false)
+                HStack(spacing: PanelMetrics.compact) {
+                    if !menuInHeader { kind(result, theme: theme) }
+                    Spacer(minLength: 0)
+                    pageActions(result, stacked: false)
+                }
+                VStack(alignment: .leading, spacing: PanelMetrics.iconGap) {
+                    HStack(spacing: PanelMetrics.compact) {
+                        kind(result, theme: theme)
+                        size(result, theme: theme)
+                    }
+                    pageActions(result, stacked: false)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                VStack(alignment: .leading, spacing: PanelMetrics.iconGap) {
+                    if !menuInHeader { kind(result, theme: theme) }
+                    pageActions(result, stacked: true)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            VStack(alignment: .leading, spacing: PanelMetrics.iconGap) {
-                kind(result, theme: theme)
-                pageActions(result, stacked: true)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.horizontal, PanelMetrics.inset)
         .padding(.top, PanelMetrics.compact)
@@ -120,25 +149,74 @@ struct PageExtractView: View {
                 Button {
                     extraction.proposeAsk()
                 } label: {
-                    Label("Ask…", systemImage: "sparkles")
+                    Label("AI Extraction…", systemImage: "sparkles")
                 }
                 .disabled(extraction.assistant.phase == .asking)
-                .help("Ask the AI assistant to pull something out of this page's text, after showing you what would be sent and where")
+                .help("AI Extraction: ask the AI assistant to pull something out of this page's text, after showing you what would be sent and where")
                 Button {
-                    extraction.proposeCrawl(settings: settings)
+                    proposeCrawl()
                 } label: {
                     Label("Crawl…", systemImage: "arrow.triangle.branch")
                 }
-                .disabled(extraction.crawler.isActive)
-                .help("Follow this page's links to the other pages of the site, a few at a time, after showing you what it will do")
+                .disabled(crawl.isActive)
+                .help(crawl.isActive
+                      ? "A crawl is running: see Site Explorer › Crawl. Stop it there to start another."
+                      : "Follow this page's links to the other pages of the site, a few at a time, after showing you what it will do. The crawl is shown in Site Explorer › Crawl.")
             }
             .buttonStyle(PanelActionStyle(height: PanelMetrics.iconTarget, horizontalPadding: 8, fontSize: 11))
             .fixedSize()
         }
     }
 
-    private func chipRow(_ result: ResponseExtraction, theme: Theme) -> some View {
-        ExtractChipRow(extraction: extraction, chips: extraction.chips(for: result), theme: theme)
+    /// Grouped sections: a list beside the section when there is room, one menu
+    /// above it when there is not. Either way the same model and the same
+    /// `select(_:)`: nothing is read again or requested by moving between them.
+    @ViewBuilder
+    private func navigation(_ result: ResponseExtraction, menuInHeader: Bool, theme: Theme) -> some View {
+        let groups = extraction.navGroups(for: result)
+        let hasOverview = extraction.chips(for: result).contains { $0.section == .overview }
+        let sidebar = PanelFit.extractionSidebar(width: size.width, height: size.height)
+        // One tree for both layouts: the section keeps its place when the pane is
+        // resized across the breakpoint, so nothing in it is re-created (and
+        // nothing that runs on appear runs again).
+        VStack(spacing: 0) {
+            if !sidebar && !menuInHeader {
+                HStack {
+                    sectionMenu(result, theme: theme)
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, PanelMetrics.inset)
+                .padding(.vertical, 4)
+                FadedDivider()
+            } else if menuInHeader {
+                FadedDivider()
+            }
+            HStack(spacing: 0) {
+                if sidebar {
+                    ExtractionNavigator(extraction: extraction, groups: groups, hasOverview: hasOverview, theme: theme, layout: .sidebar)
+                    Divider()
+                }
+                sectionBody(result, theme: theme)
+            }
+        }
+        // An answer or a crawl that was cleared leaves nothing to show: pick a valid section.
+        .onChange(of: groups.flatMap { $0.entries.map(\.id) }) { _, _ in extraction.ensureValidSelection() }
+    }
+
+    private func sectionMenu(_ result: ResponseExtraction, theme: Theme) -> some View {
+        ExtractionNavigator(extraction: extraction, groups: extraction.navGroups(for: result),
+                            hasOverview: extraction.chips(for: result).contains { $0.section == .overview },
+                            theme: theme, layout: .menu)
+    }
+
+    private func noticeRow(_ text: String, theme: Theme) -> some View {
+        Label(text, systemImage: "info.circle")
+            .font(.system(size: 11))
+            .foregroundStyle(theme.textSecondary)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, PanelMetrics.inset)
+            .padding(.vertical, 4)
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     // MARK: Body of a section
@@ -152,8 +230,6 @@ struct PageExtractView: View {
             ExtractText(extraction: extraction, result: result, theme: theme)
         case .query:
             ExtractQuery(extraction: extraction, theme: theme)
-        case .crawl:
-            CrawlView(extraction: extraction, crawler: extraction.crawler, theme: theme)
         case .ask:
             AskResultView(extraction: extraction, assistant: extraction.assistant, theme: theme)
         case .tables:
@@ -259,7 +335,7 @@ private struct ExtractOverview: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 } else {
-                    Text("Pick a list above, or ask a question in Query.")
+                    Text("Pick a list from the section list, or ask a question in Query.")
                         .font(.system(size: 12))
                         .foregroundStyle(theme.textSecondary)
                 }
@@ -369,123 +445,5 @@ private struct ExtractText: View {
                 }
             }
         }
-    }
-}
-
-// MARK: Chips
-
-/// The sections as a scrolling strip, with a menu of all of them that never
-/// scrolls away (item 15).
-private struct ExtractChipRow: View {
-    @ObservedObject var extraction: PageExtractionModel
-    let chips: [PageExtractionModel.Chip]
-    let theme: Theme
-
-    @ObservedObject private var settings = AppSettings.shared
-    @State private var strip = CGRect.zero
-    @State private var viewport: CGFloat = 0
-    // From both, so a narrower pane marks what it has just cut off.
-    private var hiddenBefore: Bool { strip.minX < -1 }
-    private var hiddenAfter: Bool { strip.maxX > viewport + 1 }
-    /// An answer or a crawl that arrived while something else was being read.
-    @State private var arrived: ExtractSection?
-
-    private static let space = "extract-chips"
-
-    var body: some View {
-        HStack(spacing: PanelMetrics.iconGap) {
-            ScrollViewReader { reader in
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 5) {
-                        ForEach(chips) { chip in
-                            chipButton(chip).id(chip.id)
-                        }
-                    }
-                    .padding(.leading, PanelMetrics.inset)
-                    .padding(.vertical, 6)
-                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.space)) } action: { strip = $0 }
-                }
-                .coordinateSpace(name: Self.space)
-                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
-                    viewport = width
-                    reader.scrollTo(extraction.section.id)
-                }
-                .onChange(of: extraction.section) { _, section in
-                    reader.scrollTo(section.id)
-                    if section == arrived { arrived = nil }
-                }
-                .overlay(alignment: .leading) { fade(.leading, shown: hiddenBefore) }
-                .overlay(alignment: .trailing) { fade(.trailing, shown: hiddenAfter) }
-            }
-            allSections
-                .padding(.trailing, PanelMetrics.inset)
-        }
-        .onChange(of: chips.map(\.id)) { old, new in
-            for chip in chips where !old.contains(chip.id) && (chip.section == .ask || chip.section == .crawl) {
-                guard extraction.section != chip.section else { continue }
-                arrived = chip.section
-                AccessibilityNotification.Announcement("\(chip.title) is available").post()
-            }
-        }
-    }
-
-    private func chipButton(_ chip: PageExtractionModel.Chip) -> some View {
-        let selected = extraction.section == chip.section
-        return Button {
-            extraction.select(chip.section)
-        } label: {
-            HStack(spacing: PanelMetrics.iconGap) {
-                Text(chip.title)
-                if let count = chip.count {
-                    Text("\(count)")
-                        .foregroundStyle(theme.textSecondary)
-                        .monospacedDigit()
-                }
-            }
-            .font(.system(size: 11, weight: selected ? .semibold : .regular))
-            .foregroundStyle(theme.textPrimary)
-            .lineLimit(1)
-            .padding(.horizontal, 9)
-            .frame(minHeight: PanelMetrics.denseTarget)
-            .background(Capsule().fill(selected ? settings.accentColor.opacity(0.24) : theme.surface))
-            .contentShape(Capsule())
-        }
-        .buttonStyle(PanelPressStyle())
-        .accessibilityAddTraits(selected ? .isSelected : [])
-    }
-
-    private func fade(_ edge: HorizontalAlignment, shown: Bool) -> some View {
-        LinearGradient(colors: [theme.background, theme.background.opacity(0)],
-                       startPoint: edge == .leading ? .leading : .trailing,
-                       endPoint: edge == .leading ? .trailing : .leading)
-            .frame(width: 20)
-            .opacity(shown ? 1 : 0)
-            .allowsHitTesting(false)
-    }
-
-    private var allSections: some View {
-        Menu {
-            ForEach(chips) { chip in
-                Toggle(chip.count.map { "\(chip.title) (\($0))" } ?? chip.title,
-                       isOn: Binding(get: { extraction.section == chip.section },
-                                     set: { _ in extraction.select(chip.section) }))
-            }
-        } label: {
-            Image(systemName: "list.bullet")
-                .font(.system(size: 11, weight: .medium))
-                .frame(width: PanelMetrics.iconTarget, height: PanelMetrics.iconTarget)
-                .overlay(alignment: .topTrailing) {
-                    if arrived != nil {
-                        Circle().fill(settings.accentColor).frame(width: 6, height: 6)
-                    }
-                }
-                .contentShape(Rectangle())
-        }
-        .menuStyle(.button)
-        .buttonStyle(PanelPressStyle())
-        .menuIndicator(.hidden)
-        .fixedSize()
-        .help("All sections")
-        .accessibilityLabel("All sections")
     }
 }

@@ -231,7 +231,7 @@ final class AppSettings: ObservableObject {
             }
         }
     }
-    /// Which service, if any, the Network Inspector's Endpoint section asks about a public
+    /// Which service, if any, Web Studio's Network › Host Lookup page asks about a public
     /// address (`GeoProvider`'s raw value). Disabled until one is chosen: the
     /// choice is the person's consent to send addresses to that service.
     @Published var ipLookupProviderTag: String { didSet { defaults.set(ipLookupProviderTag, forKey: "ipLookupProviderTag") } }
@@ -469,7 +469,7 @@ final class AppSettings: ObservableObject {
     @Published var assistantOfferErrorHelp: Bool { didSet { defaults.set(assistantOfferErrorHelp, forKey: "assistantOfferErrorHelp") } }
 
     // MARK: HTTP client
-    /// Seconds before a request gives up. Applies to the HTTP client panel's
+    /// Seconds before a request gives up. Applies to Web Studio's
     /// own requests only — unrelated to the assistant's or Proxmox's clients.
     @Published var httpRequestTimeout: Double { didSet { defaults.set(httpRequestTimeout, forKey: "httpRequestTimeout") } }
     @Published var httpFollowRedirects: Bool { didSet { defaults.set(httpFollowRedirects, forKey: "httpFollowRedirects") } }

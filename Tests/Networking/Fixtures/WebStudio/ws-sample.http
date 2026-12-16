@@ -1,0 +1,11 @@
+@host = {{baseUrl}}
+
+### Fixture get
+GET {{host}}/ok
+Accept: application/json
+
+### Fixture post
+POST {{host}}/echo
+Content-Type: application/json
+
+{"fixture": true}

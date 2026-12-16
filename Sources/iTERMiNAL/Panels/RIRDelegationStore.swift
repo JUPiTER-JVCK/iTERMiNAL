@@ -6,7 +6,7 @@ import Foundation
 ///
 /// The download asks each registry for its whole published file — nothing
 /// about any address the Endpoint section is used for — and is made only when the
-/// person presses Download in Settings → HTTP Client.
+/// person presses Download in Settings → Web Studio.
 ///
 /// Not `@MainActor`, like the other models here: the work is done off the main
 /// thread and what it found is published on it.

@@ -1,0 +1,89 @@
+{
+  "exportedAt": "2026-01-02T03:04:05Z",
+  "preferences": {
+    "accentID": "blue",
+    "backgroundOpacity": 1.0,
+    "browserHomepage": "about:blank",
+    "composerEnabled": true,
+    "connections": [],
+    "cursorStyleTag": "block",
+    "defaultDirectory": "~",
+    "followTerminalDirectory": true,
+    "httpCrawlDelay": 1.0,
+    "httpCrawlDepth": 2,
+    "httpCrawlPages": 50,
+    "httpFollowRedirects": true,
+    "httpImagePreviews": false,
+    "httpMaxDownloadMB": 100,
+    "httpMaxResponseBytes": 10485760,
+    "httpRecordDiscoveredLinks": true,
+    "httpRequestTimeout": 30.0,
+    "loginShell": true,
+    "scrollbackLines": 10000,
+    "shellPath": "/bin/zsh",
+    "shortcutOverrides": {
+      "panel.http": "14:j"
+    },
+    "showHiddenFiles": false,
+    "terminalFontName": "SF Mono",
+    "terminalFontSize": 13.0,
+    "terminalThemeID": "default",
+    "theme": "system",
+    "useGPURendering": true
+  },
+  "state": {
+    "panels": {
+      "bottomDockOpen": false,
+      "dockDirectories": [],
+      "frontPanel": "http",
+      "openPanels": [
+        "http",
+        "browser"
+      ],
+      "rightRegionOpen": true
+    },
+    "schemaVersion": 1,
+    "selectedTabID": "0B5E0000-0000-4000-8000-000000000010",
+    "workspaces": [
+      {
+        "id": "0B5E0000-0000-4000-8000-000000000001",
+        "name": "Web Studio fixture",
+        "tabs": [
+          {
+            "customName": "Two HTTP panes",
+            "id": "0B5E0000-0000-4000-8000-000000000010",
+            "isPinned": true,
+            "root": {
+              "split": {
+                "children": [
+                  {
+                    "http": {
+                      "historyID": "0B5E0000-0000-4000-8000-0000000000A1",
+                      "url": "http://127.0.0.1:8799/a"
+                    }
+                  },
+                  {
+                    "http": {
+                      "historyID": "0B5E0000-0000-4000-8000-0000000000B2",
+                      "url": "http://127.0.0.1:8799/b"
+                    }
+                  }
+                ],
+                "direction": "horizontal"
+              }
+            }
+          },
+          {
+            "id": "0B5E0000-0000-4000-8000-000000000020",
+            "root": {
+              "http": {
+                "url": "http://127.0.0.1:8799/legacy"
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "version": 2
+}

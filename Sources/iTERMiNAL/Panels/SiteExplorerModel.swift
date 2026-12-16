@@ -42,9 +42,15 @@ final class SiteExplorerModel: ObservableObject {
     /// and on the API's `http.sent` event like any other. Not called for the
     /// requests `open` makes on its own — there are too many, and they are
     /// listed in the transcript instead.
-    var recordRequest: ((HTTPRequestSpec, Int?, String?) -> Void)?
+    /// Records a finished `get`. The last value is what `sendContext` gave when
+    /// the request started (the shared panel's Space at send time, A55).
+    var recordRequest: ((HTTPRequestSpec, Int?, String?, UUID?) -> Void)?
+    /// Read once as a `get` starts.
+    var sendContext: (() -> UUID?)?
     /// Set by the owner: put this address in the request builder.
-    var loadIntoBuilder: ((String) -> Void)?
+    /// Puts an address in the request builder. False when the builder asked first
+    /// and the answer is still to come.
+    var loadIntoBuilder: ((String) -> Bool)?
 
     /// How a request is sent. The real one is `HTTPRequestExecutor`, with
     /// redirects that leave the origin not followed; a different one can be
@@ -215,8 +221,11 @@ final class SiteExplorerModel: ObservableObject {
             case .error(let message):
                 append(.error, "req: \(message)")
             case .url(let url):
-                loadIntoBuilder?(url)
-                append(.note, "loaded \(url) into the request builder — nothing was sent")
+                if loadIntoBuilder?(url) == false {
+                    append(.note, "the request builder holds unsent changes — asked there before replacing it with \(url); nothing was sent")
+                } else {
+                    append(.note, "loaded \(url) into the request builder — nothing was sent")
+                }
             }
         }
     }
@@ -526,6 +535,7 @@ final class SiteExplorerModel: ObservableObject {
         isWorking = true
         let spec = HTTPRequestSpec(method: .get, url: url, headers: [], body: nil)
         append(.note, "GET \(url)")
+        let context = sendContext?()
         task = Task { @MainActor [weak self] in
             guard let self else { return }
             switch await self.fetch(url, settings: settings) {
@@ -533,9 +543,9 @@ final class SiteExplorerModel: ObservableObject {
                 return
             case .failure(let message):
                 self.append(.error, message)
-                self.recordRequest?(spec, nil, message)
+                self.recordRequest?(spec, nil, message, context)
             case .response(let response):
-                self.recordRequest?(spec, response.statusCode, nil)
+                self.recordRequest?(spec, response.statusCode, nil, context)
                 await self.show(response, settings: settings)
             }
             if !Task.isCancelled { self.isWorking = false }
@@ -642,7 +652,7 @@ final class SiteExplorerModel: ObservableObject {
         if let origin, let requested, let location,
            let base = URL(string: requested), let url = URL(string: location, relativeTo: base)?.absoluteURL,
            origin.contains(url) {
-            note("\(what)  \(response.statusCode)  redirects\(target) — not followed (Settings → HTTP Client → Follow redirects is off)")
+            note("\(what)  \(response.statusCode)  redirects\(target) — not followed (Settings → Web Studio → Follow redirects is off)")
             return
         }
         note("\(what)  \(response.statusCode)  redirects\(target) — not followed off this site. `open` that address to map it instead.")

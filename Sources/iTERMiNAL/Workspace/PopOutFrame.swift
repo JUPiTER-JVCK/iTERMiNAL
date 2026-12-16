@@ -23,6 +23,10 @@ struct PopOutFrame<Content: View>: View {
     /// Puts the content back where it came from. Called by the bar's return
     /// button and when the window closes — the red button, ⌘W.
     let bringBack: () -> Void
+    /// The least the content itself needs, under the bar. The window never goes
+    /// below this plus the bar, nor below `popOutMinimumSize`. Web Studio passes
+    /// its dock minimum, so it is never smaller popped out than docked (Phase 8, A52).
+    let contentMinimum: CGSize?
     let content: Content
 
     /// Remembered between pop-outs: someone who keeps one in front wants the
@@ -37,11 +41,13 @@ struct PopOutFrame<Content: View>: View {
         title: String,
         icon: String,
         bringBack: @escaping () -> Void,
+        contentMinimum: CGSize? = nil,
         @ViewBuilder content: () -> Content
     ) {
         self.title = title
         self.icon = icon
         self.bringBack = bringBack
+        self.contentMinimum = contentMinimum
         self.content = content()
     }
 
@@ -71,7 +77,7 @@ struct PopOutFrame<Content: View>: View {
                 .overlay(alignment: .top) { content }
                 .clipped()
         }
-        .frame(minWidth: popOutMinimumSize.width, minHeight: popOutMinimumSize.height)
+        .frame(minWidth: minimum.width, minHeight: minimum.height)
         .background(theme.background)
         // Frameless, and the window itself the same colour as the content: any
         // sliver the content does not reach — a live resize, the corners — is
@@ -83,7 +89,10 @@ struct PopOutFrame<Content: View>: View {
         // though the bar draws its own.
         .navigationTitle(title)
         .onChange(of: keepInFront) { _, _ in applyLevel() }
-        .onChange(of: window) { _, _ in applyLevel() }
+        .onChange(of: window) { _, _ in
+            applyLevel()
+            if let window { PopOutWindowMinimum.enforce(minimum, on: window) }
+        }
         // Closing the window puts what it holds back.
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) { note in
             if let closing = note.object as? NSWindow, closing === window { bringBack() }
@@ -96,6 +105,12 @@ struct PopOutFrame<Content: View>: View {
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didExitFullScreenNotification)) { note in
             if let left = note.object as? NSWindow, left === window { isFullScreen = false }
         }
+    }
+
+    private var minimum: CGSize {
+        guard let contentMinimum else { return popOutMinimumSize }
+        return CGSize(width: max(popOutMinimumSize.width, contentMinimum.width),
+                      height: max(popOutMinimumSize.height, contentMinimum.height + WindowChrome.topBarHeight))
     }
 
     /// Above ordinary windows while it is on; the same as any other when off.
@@ -192,5 +207,19 @@ struct PopOutWindowReader: NSViewRepresentable {
             // Not now: this is mid-layout, and the callback sets view state.
             DispatchQueue.main.async { [onWindow] in onWindow(found) }
         }
+    }
+}
+
+/// The window, not only the SwiftUI frame, keeps a pop-out's minimum (review R1
+/// F1): the panes' and panels' windows are shared scenes, so a new window may be
+/// handed a smaller remembered size. The minimum is set on the window, and a
+/// window already smaller grows to it.
+enum PopOutWindowMinimum {
+    static func enforce(_ minimum: CGSize, on window: NSWindow) {
+        window.contentMinSize = NSSize(width: minimum.width, height: minimum.height)
+        let content = window.contentRect(forFrameRect: window.frame).size
+        guard content.width < minimum.width || content.height < minimum.height else { return }
+        window.setContentSize(NSSize(width: max(content.width, minimum.width),
+                                     height: max(content.height, minimum.height)))
     }
 }

@@ -776,7 +776,7 @@ struct FilePaneView: View {
                         // would have to come down first.
                         if !item.isDirectory && !model.isRemote,
                            HTTPCollections.fileExtensions.contains((item.name as NSString).pathExtension.lowercased()) {
-                            Button("Open in HTTP Client") { store.openHTTPFile(at: item.path) }
+                            Button("Open in \(RailItem.http.title)") { store.openHTTPFile(at: item.path) }
                         }
                         if !item.isDirectory && !model.isRemote,
                            DataFormat.fileExtensions.contains((item.name as NSString).pathExtension.lowercased()) {

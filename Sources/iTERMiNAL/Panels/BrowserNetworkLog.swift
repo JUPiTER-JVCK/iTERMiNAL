@@ -71,9 +71,11 @@ extension BrowserModel {
 /// runs a command: it is typed without Return, to be read and run by the person.
 enum NetworkEntryActions {
     static func sendToHTTPClient(_ entry: NetworkEntry) {
+        // Always the shared side panel (D43), never a split pane, asking first there
+        // when its builder holds unsent work.
         let store = WorkspaceStore.shared
-        store.panelHTTPClient.loadNetworkEntry(entry)
         store.openPanel(.http)
+        store.panelHTTPClient.askToLoadNetworkEntry(entry)
     }
 
     static func copy(_ text: String) {

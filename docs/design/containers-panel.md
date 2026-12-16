@@ -91,7 +91,7 @@ setups, and they report errors in the engine's own words.
   in the error colour), the name, the image (its tag dimmed), uptime or "exited
   2h ago", and published ports as chips.
 - **A port chip** opens `http://localhost:<port>` in the browser panel, with
-  **Open in HTTP client** in its context menu.
+  **Open in Web Studio** in its context menu.
 - A filter field that matches name, image and project as plain text, like the
   Task manager's filter, and an **All / Running** switch.
 

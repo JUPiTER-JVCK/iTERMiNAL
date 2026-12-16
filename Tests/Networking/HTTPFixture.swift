@@ -54,6 +54,23 @@ final class HTTPFixture {
     }
 
     func stop() { listener.cancel() }
+
+    /// The pages of the crawl site: the start page links to eight pages, a
+    /// redirect, a page robots.txt rules out and another site; `/crawl/p1` links
+    /// one level deeper. Every other page links nowhere.
+    static func crawlPage(_ path: String) -> String {
+        var links: [String] = []
+        switch path {
+        case "/crawl/start":
+            links = (1...8).map { "/crawl/p\($0)" } + ["/crawl/hop", "/crawl/private/x", "https://other.example/elsewhere"]
+        case "/crawl/p1":
+            links = ["/crawl/deep"]
+        default:
+            break
+        }
+        let anchors = links.map { "<a href=\"\($0)\">\($0)</a>" }.joined(separator: " ")
+        return "<html><head><title>\(path)</title></head><body><h1>\(path)</h1>\(anchors)</body></html>"
+    }
     deinit { listener.cancel() }
 
     private func setReady(_ result: Result<UInt16, Error>) {
@@ -90,9 +107,48 @@ final class HTTPFixture {
         case "/redirect":
             headers = "HTTP/1.1 302 Found\r\nLocation: /text\r\n"
             body = Data()
+        case "/headers":
+            // Phase 5 (V17): repeats, a long value and an empty one, in this order.
+            headers += "Content-Type: text/plain\r\nSet-Cookie: a=1; Path=/\r\nX-Long: \(String(repeating: "v", count: 2_000))\r\n"
+                + "Set-Cookie: b=2; Path=/\r\nX-Empty:\r\n"
+            body = Data("hello".utf8)
         case "/binary":
             headers += "Content-Type: application/octet-stream\r\n"
             body = Data(repeating: 0xff, count: 65_537)
+        // Phase 9: more formats and states for Extract and the hosts (V08, V29, 8.4).
+        case "/csv":
+            headers += "Content-Type: text/csv\r\n"
+            body = Data("name,address\nalpha,/crawl/p1\nbeta,/crawl/p2\ngamma,/crawl/p3\n".utf8)
+        case "/empty":
+            headers += "Content-Type: text/html; charset=utf-8\r\n"
+            body = Data("<html><head><title>Empty</title></head><body></body></html>".utf8)
+        case "/slow":
+            headers += "Content-Type: text/plain\r\n"
+            body = Data("slow".utf8)
+            headers += "Content-Length: \(body.count)\r\nConnection: close\r\n\r\n"
+            let reply = Data(headers.utf8) + body
+            queue.asyncAfter(deadline: .now() + 1.5) {
+                connection.send(content: reply, completion: .contentProcessed { _ in connection.cancel() })
+            }
+            return
+        case "/error":
+            headers = "HTTP/1.1 500 Internal Server Error\r\nContent-Type: text/plain\r\n"
+            body = Data("synthetic failure".utf8)
+        case "/big-headers":
+            headers += "Content-Type: text/plain\r\n"
+            for index in 0..<60 { headers += "X-Big-\(index): \(String(repeating: "h", count: 400))\r\n" }
+            body = Data("big".utf8)
+        // Phase 7: a small site for the crawler. robots.txt rules out /crawl/private,
+        // which the start page links to and /crawl/hop redirects to.
+        case "/robots.txt":
+            headers += "Content-Type: text/plain\r\n"
+            body = Data("User-agent: *\nDisallow: /crawl/private\n".utf8)
+        case "/crawl/hop":
+            headers = "HTTP/1.1 302 Found\r\nLocation: /crawl/private/y\r\n"
+            body = Data()
+        case let page where page.hasPrefix("/crawl/"):
+            headers += "Content-Type: text/html; charset=utf-8\r\n"
+            body = Data(Self.crawlPage(page).utf8)
         default:
             headers += "Content-Type: text/plain\r\nX-Repeat: one\r\nX-Repeat: two\r\n"
             body = Data("hello".utf8)

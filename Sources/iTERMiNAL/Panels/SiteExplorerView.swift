@@ -67,6 +67,9 @@ struct SiteExplorerView: View {
         // focus before (the terminal beside this panel), not to the prompt.
         .task {
             try? await Task.sleep(nanoseconds: 200_000_000)
+            // Cancelled when the Console is left (another Site Explorer page, another
+            // mode, the pane closing): then it must not take focus from where it went.
+            guard !Task.isCancelled else { return }
             promptFocused = true
         }
         // A finished command, or a click on Cancel, leaves focus elsewhere.
@@ -124,6 +127,9 @@ struct SiteExplorerView: View {
                     return .handled
                 }
                 .onKeyPress(.tab) {
+                    // With nothing typed there is nothing to complete: Tab moves
+                    // focus on, so the keyboard can leave the prompt (review R4 F5).
+                    guard !explorer.input.isEmpty else { return .ignored }
                     explorer.complete()
                     return .handled
                 }

@@ -358,6 +358,10 @@ jobs:
             Sources/iTERMiNAL/ByteTools/FileMode.swift \
             Sources/iTERMiNAL/ByteTools/IPTools.swift \
             Sources/iTERMiNAL/ByteTools/ByteToolRegistry.swift \
+            Sources/iTERMiNAL/Panels/WebStudio/WebStudioNavigation.swift \
+            Sources/iTERMiNAL/Panels/WebStudio/Explorer/CrawlSeed.swift \
+            Sources/iTERMiNAL/Panels/WebStudio/Response/ResponseHeaderFilter.swift \
+            Sources/iTERMiNAL/Panels/WebStudio/Requests/HTTPLibraryPrefs.swift \
             scripts/input-logic-check/CommandExampleAudit.swift \
             scripts/input-logic-check/main.swift
           "$RUNNER_TEMP/input-logic-check"

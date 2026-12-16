@@ -293,3 +293,21 @@ struct HostLookupSection: View {
         }
     }
 }
+
+/// Network Alerts: the one place this preference is set (A25). Web Studio's
+/// Network section links here rather than showing a second switch.
+struct NetworkAlertsSection: View {
+    @ObservedObject private var health = NetworkHealth.shared
+
+    var body: some View {
+        Section("Network Alerts") {
+            Toggle("Network health notifications",
+                   isOn: Binding(get: { health.enabled }, set: health.setEnabled))
+                // The scroll target is the section's first row: an id on a Section
+                // in a grouped Form goes to its rows, or nowhere (A36, review R1 F2).
+                .id(SettingsAnchor.networkAlerts)
+            Text("Receive macOS banners for network loss and recovery, tunnel failures, and SSH reconnect attempts.")
+                .font(.callout).foregroundStyle(.secondary)
+        }
+    }
+}

@@ -105,10 +105,10 @@ A tour of the app in thirty-four pictures, in five groups.
 ### Panels and tools
 
 <p align="center">
-  <img src="docs/images/http-client.png" width="880" alt="The HTTP client panel after a GET request: the method and address, two headers, and the 200 response with its timing, size and pretty-printed JSON body.">
+  <img src="docs/images/http-client.png" width="880" alt="Web Studio, Requests, after a GET request: the method and address, two headers, and the 200 response with its timing, size and pretty-printed JSON body.">
 </p>
 
-**HTTP client** — build a request, send it, and read the status, timing and formatted body.
+**Web Studio** — build a request, send it, and read the status, timing and formatted body.
 
 <p align="center">
   <img src="docs/images/site-explorer.png" width="880" alt="The site explorer in the HTTP panel: a command-line session that opens a local site, lists its top-level paths with where each was declared, and prints a tree of /docs.">
@@ -132,13 +132,13 @@ A tour of the app in thirty-four pictures, in five groups.
   <img src="docs/images/extract-crawl-confirm.png" width="572" alt="The crawl sheet: the site, up to 25 pages, 2 links deep, a second between requests, an option to stay under the page's folder, and four lines on what it will and won't do.">
 </p>
 
-**Crawl** — follow a page's own links to the rest of its site, after a sheet that says how far, how fast, and what it will and won't do.
+**Crawl** — from a fetched page's Extract tab, follow its own links to the rest of its site, after a sheet that says how far, how fast, and what it will and won't do. The crawl is shown in Site Explorer › Crawl.
 
 <p align="center">
-  <img src="docs/images/extract-crawl.png" width="880" alt="The crawl's pages: each address reached with its status, title and depth, and the one robots.txt rules out listed as left alone.">
+  <img src="docs/images/extract-crawl.png" width="880" alt="Site Explorer's Crawl page: what the crawl is of, and each address it reached with its status, title and depth, the one robots.txt rules out listed as left alone.">
 </p>
 
-**What a crawl reached** — one page at a time, `robots.txt` first and obeyed: the page it rules out is listed, not fetched. See [Extract](#extract).
+**What a crawl reached** — in Site Explorer › Crawl, one page at a time, `robots.txt` first and obeyed: the page it rules out is listed, not fetched. See [Extract](#extract).
 
 <p align="center">
   <img src="docs/images/extract-ask-confirm.png" width="592" alt="The Ask sheet: a request, the question that would be sent and where, and a disclosure for every character of it.">
@@ -159,10 +159,10 @@ A tour of the app in thirty-four pictures, in five groups.
 **Download** — says which sites, which folder, and what will not be fetched (and why) before anything is requested.
 
 <p align="center">
-  <img src="docs/images/extract-crawl-links.png" width="880" alt="The links found on the crawled pages, each once with how often it came up and the first page it was found on.">
+  <img src="docs/images/extract-crawl-links.png" width="880" alt="Site Explorer's Crawl page listing the links found on the crawled pages, each once with how often it came up and the first page it was found on.">
 </p>
 
-**What a crawl found** — every link, image, video and file on the pages it reached, each once, with the page it was first found on, in the same lists as above.
+**What a crawl found** — every link, image, video and file on the pages it reached, each once, with the page it was first found on, in the same lists as Extract's.
 
 <p align="center">
   <img src="docs/images/browser.png" width="880" alt="The browser panel beside a terminal: three tabs with the pages' titles, an address bar, and the sample site's home page.">
@@ -430,7 +430,7 @@ A tour of the app in thirty-four pictures, in five groups.
 - **Framed window with an icon rail** — one top bar and an icon rail down the
   left edge frame the content, which sits in a rounded card. The rail always
   holds Home and Workspaces, and by default a button for each of Tasks, the
-  Browser, Files, Notes, the HTTP client and #HEX. A `···` menu lists every
+  Browser, Files, Notes, Web Studio and #HEX. A `···` menu lists every
   panel that can be pinned — those six, Automations, Skills, Command Studio,
   superfile, btop, Bytes, Environment, Data and Containers — each with a
   pin that puts its icon on the rail or takes it off. Every panel is also in
@@ -666,8 +666,8 @@ A tour of the app in thirty-four pictures, in five groups.
   never shown. A remote tab's environment is on another machine and is not read.
   Design: [`docs/design/environment-inspector.md`](docs/design/environment-inspector.md).
 - **Data panel** — JSON (and JSON Lines), YAML and TOML as a tree: paste it,
-  drop a file on it, or choose **Open in Data** on an HTTP response, a terminal
-  selection that is an object or a list, or a file in the file browser
+  drop a file on it, choose **Inspect Data** on an HTTP response, or choose
+  **Open in Data** on a terminal selection that is an object or a list, or a file in the file browser
   (`iterminalctl data.open path=…` too). The tree opens a page of a level at a
   time, so an array of a hundred thousand items opens at once; ⌥-click opens or
   closes everything below. **Source** shows the text with the selected value
@@ -687,7 +687,7 @@ A tour of the app in thirty-four pictures, in five groups.
 - **Containers panel** — the containers Docker, Podman or nerdctl knows about,
   grouped by Compose project, with a state dot, the image, the tool's own status
   line and a chip per published port (it opens `http://localhost:<port>` in the
-  browser panel, or in the HTTP client from its menu). It finds the tool on
+  browser panel, or in Web Studio from its menu). It finds the tool on
   PATH, in the usual folders, and where OrbStack, Docker Desktop and Rancher
   Desktop keep theirs, offers a picker when there is more than one, and names
   the tool and Docker context in use in its footer. While the panel is on
@@ -703,7 +703,7 @@ A tour of the app in thirty-four pictures, in five groups.
   Design: [`docs/design/containers-panel.md`](docs/design/containers-panel.md).
 - **Notes panel** — a scratchpad beside the terminal (⌥⌘N), saved as you type
   and kept out of exported snapshots.
-- **HTTP client** — a request builder and response viewer, as a split pane or
+- **Web Studio** — a request builder and response viewer, as a split pane or
   a right-hand panel (⌥⌘R): method, URL, headers, body; pretty-printed JSON;
   ⌘Return sends from anywhere in the pane; "Copy as cURL"; per-pane history.
   Requests only ever go out over HTTPS, or plain HTTP to this Mac itself —
@@ -712,7 +712,17 @@ A tour of the app in thirty-four pictures, in five groups.
   credentials, not a guarantee) before it touches disk, and stays out of
   exported snapshots.
 
-  *Connection.* Beside Body and Extract, the **Connection** tab says how the
+  *Pages and sizes.* Web Studio has three modes — **Requests**, **Site Explorer**
+  and **Network** — and the same pane keeps its request, history and crawl when
+  you move between them, resize it, dock it or pop it out. It fits a split pane
+  from 280 pt wide, a docked panel from 360 × 340 pt, and a pop-out window is
+  never smaller than 360 × 384 pt. When it is narrow or short, the Network and Extract page lists become a menu
+  above the page, and a results footer's buttons become icons with the same
+  names for VoiceOver. ⌘Return sends from the
+  pane that has focus, not from another one. Closing a pane stops its crawl;
+  hiding, docking or popping it out does not.
+
+  *Connection.* Beside Body, Headers and Extract, the **Connection** tab says how the
   response came: each hop's protocol (HTTP/1.1, h2, h3), TLS version and cipher,
   the address reached and what kind it is, and a bar of where the time went —
   DNS, connect, TLS, request, waiting, download, a part that did not happen
@@ -734,12 +744,12 @@ A tour of the app in thirty-four pictures, in five groups.
   beside the status (`TLS 1.3 · 61 days`) opens the tab. All of it is held in
   memory with the response and never written down.
 
-  *Collections.* The column beside the builder switches between **History**
-  and **Collections**: folders of `.http` files — the format JetBrains' HTTP
+  *Collections.* The column beside the builder switches between **Collections**,
+  **Request History** and **Browser Visits**. Collections are folders of `.http` files — the format JetBrains' HTTP
   Client and VS Code's REST Client share — chosen with **Add Folder…**, or
-  **Open in HTTP Client** on a `.http` file in the file browser, plus *Saved
+  **Open in Web Studio** on a `.http` file in the file browser, plus *Saved
   Requests*, the app's own. A click loads a request into the builder and sends
-  nothing. **Save** — or **⌘S** while the HTTP client has focus — writes it back into its file, changing only that request's
+  nothing. **Save** — or **⌘S** while Web Studio has focus — writes it back into its file, changing only that request's
   lines: comments, spacing and anything not understood — a JetBrains response
   script, which is kept and never run — come back exactly as they were, and a
   request saved unchanged leaves the file byte for byte the same. **Save to
@@ -822,14 +832,14 @@ A tour of the app in thirty-four pictures, in five groups.
   address and walk what the site publishes like a directory, with `ls`, `cd`,
   `tree`, `find`, `get` and Tab completion. See
   [Site explorer](#site-explorer) for what it reads and what it won't.
-- **Extract** — the response area's second tab reads the response in hand into
+- **Extract** — the response area's third tab reads the response in hand into
   lists you can filter, copy, save and open: a page's links, images, video and
   audio, files, headings, tables, metadata, structured data and readable text
   (plain or Markdown), and the rows of JSON, CSV and feeds — with a query box
   that speaks CSS selectors, XPath, JSONPath and regular expressions. Images,
   media and files can be downloaded, after a sheet that says from where, into
   which folder, and what will not be fetched. Image previews (off until you turn
-  them on), a same-site crawl that obeys `robots.txt`, and **Ask…**, which has your
+  them on), a same-site crawl that obeys `robots.txt`, and **AI Extraction…**, which has your
   AI assistant read the page into rows, are each one click, after a sheet that says
   what they will do. See [Extract](#extract).
 - **#HEX panel** — drop any file on it (⌥⌘Y), or choose one, and see every byte:
@@ -1092,7 +1102,7 @@ A tour of the app in thirty-four pictures, in five groups.
 - **Settings for everything** — grouped as Workspace (General, Appearance,
   Terminal — theme, font, cursor, scrollback, GPU — and Composer), Panels (a
   page for each panel with settings of its own: Browser, Command Studio,
-  Files, and HTTP Client), and System (Connections, Security, AI, Backup, Shortcuts, and
+  Files, and Web Studio), and System (Connections, Security, AI, Backup, Shortcuts, and
   Advanced), all applying live.
 - **AI assistant** — type `@ai …` in the composer to ask an OpenAI-compatible
   endpoint (OpenAI, Claude, Ollama, or any `/v1` proxy). Keys stay in the keychain;
@@ -1563,7 +1573,7 @@ iterminalctl --client CLIENT_UUID subscribe events=session.exited,tab.created
 | `composer.session.created` | the composer started a shell of its own |
 | `dock.session.moved` | a running shell was moved from a pane into the dock |
 | `tool.started` / `tool.stopped` | a bundled tool's panel starts its program, or the panel leaves the layout and the program is ended — `tool` (`btop` or `superfile`), and `session` when it starts. Hiding the panel region leaves the tool running and sends neither |
-| `http.sent` | an HTTP client pane's request finished — status on success, error on failure |
+| `http.sent` | a Web Studio pane's request finished — status on success, error on failure. The shared Web Studio panel's requests go to the Space that was selected when it sent |
 | `host.exec` | a scripted command on a host finished — `host`, and `exit` if it ran (never the command) |
 | `remote.service.opened` | a VNC or RDP service was opened: the built-in viewer started connecting (`viewer` is `built-in`), or its URL was handed to the app registered for it — `kind` and `host`. Handed to another app through a tunnel, `host` is `localhost`. Not sent for SSH, SFTP or web services |
 
@@ -1847,20 +1857,29 @@ It listens on this Mac's loopback only, fails rather than reusing a port that
 is already in use, and ends when you stop it or quit the app; it is not
 restarted if the connection drops, and the list says so.
 
-### Network Inspector (in the HTTP client)
+### Network (in Web Studio)
 
-In **Network Inspector → Endpoint**, look up what this Mac's resolver says about
+Network is one list of twelve pages in three groups — **Diagnostics** (Host
+Lookup, IP Calculator, Port Reference), **Local Network** (Interfaces, Routing
+Table, Neighbors, Sockets, Activity Log) and **Infrastructure** (Assets, SSH,
+Tunnels, Proxmox) — beside the page on a wide pane, and a **Group › Page** menu
+above it on a narrow one (under 520 pt). Opening a page, resizing the pane or
+switching away starts nothing: a lookup, a refresh, an SSH test or a tunnel
+begins only when you press its own button.
+
+In **Network → Host Lookup**, look up what this Mac's resolver says about
 a name or an address: the addresses behind a name, the name behind an address,
 and what kind each is (public, private, loopback, link-local, shared
 address space). For a *public* address it can also say where it is — but that
 sends the address to a third-party service, so it is off until you turn on
-**Settings → HTTP Client → IP lookup**, and then happens only when you press
+**Settings → Web Studio → IP lookup**, and then happens only when you press
 the button, which names the service (default `ipwho.is`; any https service
 that takes the address in its URL can be put in its place). Only the address
 is sent — never the name you typed — and a private, loopback or reserved
-address is never sent at all.
+address (including an IPv4 address written inside an IPv6 one) is never sent at
+all.
 
-For a name, the inspector also lists its **DNS records** — A, AAAA, CNAME, NS, MX,
+For a name, Host Lookup also lists its **DNS records** — A, AAAA, CNAME, NS, MX,
 TXT, SOA, SRV, CAA and HTTPS/SVCB, with an HTTPS record's ALPN, port, address
 hints and whether it offers Encrypted Client Hello — asked of the same resolver
 in the same way. **Check Certificate** makes a TLS handshake with the name, on
@@ -1870,18 +1889,24 @@ handshake ends there; nothing is ever accepted that the system would not accept,
 so an expired or self-signed certificate can be looked at, never used.
 
 Use **Save DNS Baseline** to compare a lookup with a later one for the same
-name. The inspector keeps one baseline in memory and shows additions and
-removals once both lookups are complete. **Show last HTTP connection** reuses
-the request’s recorded timings and certificates. **IP / CIDR** opens the
-existing IPv4 and IPv6 calculator, with shortcuts from lookup and HTTP
-connection addresses.
+name. Host Lookup keeps one baseline in memory and shows additions and
+removals once both lookups are complete. **View Last HTTP Connection** opens
+Requests › Response › Connection, which holds the request's recorded timings
+and certificates (it does nothing until a request has been sent). **Open in IP
+Calculator**, from a lookup or a connection's address, fills the IPv4 and IPv6
+calculator's input and nothing else.
 
-**This Mac** shows the current macOS network path and timestamped snapshots of
-interfaces, routes, neighbor caches, and the connections visible to this
-account. Refresh reads OS state without probing endpoints or resolving names.
-**History** can retain up to 100 observations in memory for this pane, including
-macOS path updates and results from requests you make in its HTTP client.
+The **Local Network** pages show the current macOS network path and timestamped
+snapshots of interfaces, routes, neighbor caches (ARP for IPv4, NDP for IPv6) and
+the connections visible to this account. Refresh reads OS state without probing
+endpoints or resolving names. The **Activity Log** can retain up to 100
+observations in memory for this pane, including macOS path updates and results
+from requests you make in Web Studio; **Clear Activity Log** empties it.
 Recording is off by default.
+
+**Network Alerts** — macOS banners for network loss and recovery, tunnel
+failures and SSH reconnect attempts — is one switch, in **Settings →
+Connections**.
 
 ### Remote ports
 
@@ -2098,8 +2123,8 @@ to `ssh`, never to iTERMiNAL. **Try Again** afterwards.
   which is why sending the screen stays off until you say otherwise.
 - **App Transport Security stays on**, with two narrow exemptions: web-view
   content, so the browser pane can preview a plain-http dev server, and local
-  networking, so the assistant and the HTTP client panel can reach a server on
-  loopback. Anything routable still has to be HTTPS — the HTTP client refuses
+  networking, so the assistant and Web Studio can reach a server on
+  loopback. Anything routable still has to be HTTPS — Web Studio refuses
   a plain `http://` request to any other host outright, rather than letting it
   fail as a confusing network error.
 - **Downloads wait for a yes, and a page can't aim them at your network.**
@@ -2112,7 +2137,7 @@ to `ssh`, never to iTERMiNAL. **Try Again** afterwards.
   them on, and go by the same rules as downloads. A crawl stays on the one site,
   reads `robots.txt` before anything else and obeys it (a redirect into a page it
   rules out is not followed either), goes one page at a time, and starts only
-  after a sheet that says so. **Ask…** sends a page's text to your assistant only
+  after a sheet that says so. **AI Extraction…** sends a page's text to your assistant only
   after a sheet that names the destination and can show every character, with
   anything that looks like a key or a password masked first (best effort, not a
   promise); what comes back is shown as text and never run, opened or fetched.
@@ -2175,7 +2200,7 @@ their defaults. The table shows the default menu bindings.
 | Terminal dock | ⌘J |
 | Show / hide sidebar | ⌃⌘S |
 | Browser / Files / Notes panel | ⌥⌘B / ⌥⌘F / ⌥⌘N |
-| HTTP Client panel | ⌥⌘R |
+| Web Studio panel | ⌥⌘R |
 | #HEX panel | ⌥⌘Y |
 | Bytes panel | ⌥⌘K |
 | superfile / btop | ⌥⌘S / ⌥⌘P |
@@ -2185,7 +2210,7 @@ their defaults. The table shows the default menu bindings.
 | Minimise / expand composer | ⇧⌘M |
 | Explain the last output / suggest a fix | ⌥⌘E / ⌥⌘X |
 | Task manager | ⌥⌘T |
-| Send the request (HTTP client) | ⌘↩ |
+| Send the request (Web Studio) | ⌘↩ |
 | Settings | ⌘, |
 
 The composer and the site explorer's prompt have keys of their own — ↑ ↓ for
@@ -2198,7 +2223,7 @@ the versions the app bundles, with superfile's own descriptions. They work while
 that tool's panel is in front; the app's ⌘ shortcuts still work there too.
 btop's keys are built in. superfile's can be changed in a `hotkeys.toml` of your
 own, which the list does not read. Some actions (Split with Files, Split
-with HTTP Client) have no shortcut; the command palette finds every action.
+with Web Studio) have no shortcut; the command palette finds every action.
 
 After the app's own keys come those of programs you run in a terminal — Vim,
 Helix, nano, Emacs, micro, less, man, tmux, screen, top, htop, the Python, Node
@@ -2230,7 +2255,7 @@ Sources/
 │   │                order a dragged tab lands in, and the arrangement of the
 │   │                right-hand panels (DockLayout, DockGeometry — Foundation
 │   │                only — and the views that draw it and take a drag)
-│   ├── Panels/      scriptable browser pane, file pane, notes, HTTP client pane
+│   ├── Panels/      scriptable browser pane, file pane, notes, Web Studio pane
 │   │                with the site explorer and the Extract tab (previews, crawler,
 │   │                assistant), the #HEX panel and its hex grid, and the
 │   │                Environment, Data and Containers panels' views
@@ -2363,7 +2388,7 @@ This is an API key, not a Claude.ai account sign-in: iTERMiNAL does not log in
 to a Claude subscription. It talks to Anthropic's OpenAI-compatible endpoint,
 which Anthropic describes as meant for testing and comparing models rather than
 long-term use. That endpoint refuses a `temperature` below 1 on current models,
-so for `api.anthropic.com` the page reader's **Ask…** leaves the field out
+so for `api.anthropic.com` the page reader's **AI Extraction…** leaves the field out
 instead of sending 0, and no longer asks for repeatable answers there.
 A key that is not scoped to a workspace also needs an `anthropic-workspace-id`
 header, which iTERMiNAL cannot send; use a key scoped to a workspace.
@@ -2403,7 +2428,9 @@ on this Mac.
 
 ## Site explorer
 
-Switch an HTTP pane from **Request** to **Explore** and it becomes a command
+Switch an HTTP pane from **Requests** to **Site Explorer** and it has two pages:
+**Console**, described here, and **Crawl**, the pane's one crawl (see
+[Crawling](#extract)). The Console is a command
 line over one website's published paths. Type an address (`example.com`, or
 `http://localhost:3000` for a local server) and press Return — or, from
 Request, press the list icon beside Send to map the address in the URL field.
@@ -2464,14 +2491,14 @@ followed a few levels, a few at a time), and the page you entered. `ls`,
   both over https on the same port, `open` maps that host and says so —
   `google.com` sends you to `www.google.com`, and that is where the map is.
 - **Bounded.** Four sitemaps at a time, at most 40 files, three levels deep,
-  25,000 paths per `open`; responses stop at the HTTP client's size limit.
+  25,000 paths per `open`; responses stop at Web Studio's size limit.
   `.gz` sitemaps are not read.
 - **Lossy where it says so.** Links come from `href`/`src` in HTML, from
   URL-shaped strings in JSON, and from the addresses written out in a script or a
   stylesheet ([Extract](#extract) says how) — read, never run — and `<base>` is
   ignored. A
   server with directory listings on shows up as ordinary links. Settings →
-  HTTP Client can switch link-reading off, leaving only what is declared.
+  Web Studio can switch link-reading off, leaving only what is declared.
 - **robots.txt rules are prefixes**, shown as the site wrote them;
   patterns containing `*` or `$` name nothing and are left out.
 
@@ -2482,11 +2509,16 @@ in the transcript instead.
 
 ## Extract
 
-The HTTP pane's response area has two tabs: **Body**, the response as it came,
-and **Extract**, which reads that one response into lists and tables. It works
+The HTTP pane's response area has four tabs: **Body**, the response as it came;
+**Headers**, every response header with a search, **Copy** per line and
+**Copy All** (sorted by name; a header sent more than once arrives as one line,
+its values joined by commas, as macOS hands it over); **Extract**; and
+**Connection**. **Inspect Data**, **Save Response…** and **Compare…** sit
+beside the tabs whichever one is showing, and none of them sends anything.
+**Extract** reads that one response into lists and tables. It works
 on what is already in hand: opening the tab requests nothing, and nothing in it
 follows a link by itself. What does reach out is something you ask for by name —
-**Fetch** on a row, **Download**, **Previews**, **Crawl…**, **Ask…** — and each of
+**Fetch** on a row, **Download**, **Image Previews**, **Crawl…**, **AI Extraction…** — and each of
 them says what it will ask of whom before it does, or, for a preview, is off
 until you turn it on.
 
@@ -2539,8 +2571,8 @@ run as a formula — one that starts with `=`, `@`, or a `+`/`-` that isn't a
 number — gets a leading apostrophe, since a page can put anything in a link's
 text); and each row has a menu: **Copy Address**, **Open in Browser Panel**,
 **Load as Request**, **Fetch (GET)**, **Download…**. Load and Fetch are how you
-get from one page to the next, one click each. **Save…** beside the tabs saves
-the response body itself.
+get from one page to the next, one click each. **Save Response…** beside the tabs
+saves the response body itself, whole, even when only the start is shown.
 
 **Downloading.** Tick the rows you want (or use *All*) and choose Download. A
 sheet shows how many files, the sites they come from, the folder, the size
@@ -2548,7 +2580,7 @@ limit, each file's name and address, and — under *will not be fetched* — eve
 address the rules below left out and why. Nothing is requested until you press
 Download.
 
-- Files go in `~/Downloads/iTERMiNAL/<site>/` unless Settings → HTTP Client
+- Files go in `~/Downloads/iTERMiNAL/<site>/` unless Settings → Web Studio
   names another folder, each under the name its address gives it (a name with
   no ending gets one from the type the server declared), numbered if that name
   is taken — **nothing is ever overwritten** — and marked as downloaded from
@@ -2573,11 +2605,11 @@ Download.
   address inside one by that), not by how it begins. Names are judged as
   written, not looked up, so a public name that someone has pointed at a
   private address is not caught. Plain `http://` is used only for this Mac
-  itself, as everywhere in the HTTP client, and a redirect is judged by the
+  itself, as everywhere in Web Studio, and a redirect is judged by the
   same rules as the first address.
 
 **Previews.** The Images list can show a small picture beside each address —
-the **Previews** button beside the filter, or Settings → HTTP Client. They start
+the **Image Previews** button beside the filter, or Settings → Web Studio. They start
 off: a picture is a request to the site that hosts it, which you didn't type,
 and it is decoded by the system's image code, as Quick Look would. Turned on, a
 picture is fetched as you scroll to its row, three at a time, for at most 60
@@ -2586,10 +2618,13 @@ downloads' rules — no cookies or credentials, a `Referer` like a browser's,
 nothing aimed at your network, a redirect judged again — and a row that isn't
 fetched says why when you point at its frame.
 
-**Crawling.** **Crawl…**, at the top right of the Extract tab for a web page,
+**Crawling.** **Crawl…**, at the top right of the Extract tab for a web page
+(or **Crawl from This Page…** in Site Explorer › Crawl),
 follows the page's links to the other pages of the same site and gathers what
-they hold into the lists above. A sheet comes first, and nothing is requested
-until you press Start: the site; how many pages (10 to 200, the one in hand
+they hold into lists like the ones above. A sheet comes first, and nothing is requested
+until you press Start — and then only from the page the sheet was opened on. If a
+new response arrives while the sheet is open, the sheet closes and says so, and
+nothing is requested. The sheet shows the site; how many pages (10 to 200, the one in hand
 counted); how deep (1 to 4 links from here); how long to wait between requests
 (half a second to five); and, if you like, to stay under the page's own folder.
 
@@ -2622,16 +2657,20 @@ counted); how deep (1 to 4 links from here); how long to wait between requests
   (+https://github.com/JUPiTER-JVCK/iTERMiNAL)`. Each request stands alone — no
   cookies, no credentials, nothing carried from one to the next — and the
   headers the page was first fetched with are not sent.
-- **What it found** is the crawl's own tab: the pages (address, status, title,
+- **What it found** is in **Site Explorer › Crawl**, beside the Console: what the
+  crawl is of (its site and start page), how far it has got, and the pages (address, status, title,
   depth, how many links and images, size, and the page that linked to it), and
   the links, images, video and audio, and files found on any of them, each once
-  with the first page it was found on, in the same lists as above — so Filter,
-  Export and Download work on them. **Stop** ends it after the request in flight,
-  and what was found stays. A crawl is kept while you look at other pages of the
-  same site and dropped when you fetch a page of another, and it is not saved
-  with a layout or in a snapshot.
+  with the first page it was found on, in the same lists as Extract's — so Filter,
+  Export and Download work on them, by the crawl's own start page. **Stop** ends it after the request in flight,
+  and what was found stays. One crawl per pane: it keeps running, and its results
+  stay, whatever you fetch next and wherever in the pane you go, until **New Crawl…**
+  (which asks first and says it replaces them) or **Clear**. Closing a split pane, or
+  the tab it is in, ends its crawl; hiding the side panel, docking or popping out a pane
+  does not, and the side panel keeps its crawl while hidden. It is not saved with a layout or in a snapshot,
+  and never restarts by itself.
 
-**Asking the assistant.** **Ask…**, beside Crawl…, has the AI assistant you set up
+**Asking the assistant.** **AI Extraction…**, beside Crawl…, has the AI assistant you set up
 in Settings → AI read the page's text into rows. Say what you want — "every
 product with its price" — and a sheet shows where it would go (the assistant on
 this Mac, which stays there, or the named host) and, one click away, every
@@ -2873,10 +2912,10 @@ tab when you are done.
 - [x] Pane attention notifications (OSC 9/777) via the event bus
 - [x] Editable app shortcuts
 - [x] Workspace snapshots: export/import with no account required
-- [x] HTTP client pane: request builder, response viewer, history
-- [x] HTTP client: declared-site explorer (`robots.txt` / `sitemap.xml` / links in fetched pages), command-line navigation
-- [x] HTTP client: Extract tab — parsers, queries, downloads, image previews, a bounded same-site crawl, assistant-read rows
-- [x] HTTP client: saved `.http` collections and environments
+- [x] Web Studio pane: request builder, response viewer, history
+- [x] Web Studio: declared-site explorer (`robots.txt` / `sitemap.xml` / links in fetched pages), command-line navigation
+- [x] Web Studio: Extract tab — parsers, queries, downloads, image previews, a bounded same-site crawl, assistant-read rows
+- [x] Web Studio: saved `.http` collections and environments
 - [ ] Optional libghostty engine
 - [ ] Developer ID signed and notarized releases (builds are ad-hoc signed today)
 
@@ -2907,7 +2946,7 @@ decision and not as an oversight.
   50 MB on top of the download, for programs `brew install` puts on the `PATH`
   in a minute. Helix and Neovim are what *Edit in Terminal* opens when they are
   installed; macOS ships Vim, Nano and a curl, upstream Vim publishes no macOS
-  binary, and the HTTP client panel is its own client, built on the system's URL
+  binary, and Web Studio is its own HTTP client, built on the system's URL
   loading — which uses HTTP/2 wherever a server offers it — with *Copy as cURL*.
 - **bsdtar and unzip.** Both ship with macOS (`tar` is libarchive's `bsdtar`).
   Which archive formats they open depends on the macOS release, and this has not

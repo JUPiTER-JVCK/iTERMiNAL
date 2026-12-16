@@ -22,14 +22,19 @@ extension HTTPStatusClass {
 /// content that was never going anywhere.
 struct HTTPResponseView: View {
     @ObservedObject var model: HTTPClientModel
+    /// Opens the pane's Compare Responses sheet. Compares responses the pane
+    /// already holds; never sends.
+    let compareResponses: () -> Void
     @EnvironmentObject private var settings: AppSettings
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.appThemeID) private var appThemeID
     @Environment(\.openSettings) private var openSettings
     @AppStorage("httpResponseWrap") private var wrapLines = true
     @StateObject private var textController = ResponseTextController()
-    @State private var headersExpanded = false
     @State private var copied = false
+
+    /// This view's height, read only to choose whether the detail line shows.
+    @State private var height: CGFloat = 0
 
     var body: some View {
         let theme = Theme.current(for: colorScheme, themeID: appThemeID)
@@ -45,8 +50,14 @@ struct HTTPResponseView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
         .background(theme.background)
     }
+
+    /// The content type, header count and connection line under the tabs. A short
+    /// response gives it up first (Phase 8): Extract says the kind, and the Headers
+    /// and Connection tabs hold the rest.
+    private var showsDetail: Bool { PanelFit.responseDetailLine(height: Double(height)) }
 
     private func sendingView(theme: Theme) -> some View {
         HStack(spacing: 6) {
@@ -144,12 +155,18 @@ struct HTTPResponseView: View {
             switch model.responseTab {
             case .body:
                 bodyTab(response, formatted: formatted, theme: theme)
+            case .headers:
+                FadedDivider()
+                ResponseHeadersView(headers: response.headers, theme: theme)
             case .extract:
                 FadedDivider()
-                PageExtractView(extraction: model.extraction, response: response)
+                PageExtractView(
+                    extraction: model.extraction, crawl: model.crawl, response: response,
+                    proposeCrawl: { [model, settings] in model.proposeCrawl(settings: settings) }
+                )
             case .connection:
                 FadedDivider()
-                ConnectionTabView(response: response)
+                ConnectionTabView(response: response, inspectAddress: model.openInIPCalculator)
             }
         }
     }
@@ -179,42 +196,46 @@ struct HTTPResponseView: View {
             VStack(spacing: 0) {
                 HStack(spacing: PanelMetrics.compact) {
                     statusCode(response)
+                    if !showsDetail { redirectMark(response) }
                     metrics(response, theme: theme)
                     connectionLink(response, theme: theme)
                     Spacer(minLength: 0)
                     tabChoice.fixedSize()
                     actions(response)
                 }
-                detailLine(response, theme: theme, connection: false)
+                if showsDetail { detailLine(response, theme: theme, connection: false) }
             }
             // Values and actions, then the tabs.
             VStack(spacing: 0) {
                 HStack(spacing: PanelMetrics.compact) {
                     statusCode(response)
+                    if !showsDetail { redirectMark(response) }
                     trustWarning(response)
                     metrics(response, theme: theme)
                     Spacer(minLength: 0)
                     actions(response)
                 }
                 tabRow
-                detailLine(response, theme: theme, connection: true)
+                if showsDetail { detailLine(response, theme: theme, connection: true) }
             }
             // The actions in a menu.
             VStack(spacing: 0) {
                 HStack(spacing: PanelMetrics.compact) {
                     statusCode(response)
+                    if !showsDetail { redirectMark(response) }
                     trustWarning(response)
                     metrics(response, theme: theme)
                     Spacer(minLength: 0)
                     actionsMenu(response)
                 }
                 tabRow
-                detailLine(response, theme: theme, connection: true)
+                if showsDetail { detailLine(response, theme: theme, connection: true) }
             }
             // Timing and size on their own line.
             VStack(spacing: 0) {
                 HStack(spacing: PanelMetrics.compact) {
                     statusCode(response)
+                    if !showsDetail { redirectMark(response) }
                     trustWarning(response)
                     Spacer(minLength: 0)
                     actionsMenu(response)
@@ -225,7 +246,7 @@ struct HTTPResponseView: View {
                 }
                 .padding(.top, PanelMetrics.iconGap)
                 tabRow
-                detailLine(response, theme: theme, connection: true)
+                if showsDetail { detailLine(response, theme: theme, connection: true) }
             }
         }
         .padding(.horizontal, PanelMetrics.inset)
@@ -236,10 +257,11 @@ struct HTTPResponseView: View {
     private var tabChoice: some View {
         PanelChoice(title: "Show",
                     options: [PanelChoiceOption(value: HTTPResponseTab.body, label: "Body"),
+                              PanelChoiceOption(value: HTTPResponseTab.headers, label: "Headers"),
                               PanelChoiceOption(value: HTTPResponseTab.extract, label: "Extract"),
                               PanelChoiceOption(value: HTTPResponseTab.connection, label: "Connection")],
                     selection: $model.responseTab)
-        .help("Body: the response as it came · Extract: links, images, media, files, tables, text, and a query box · Connection: protocol, TLS, timing, certificates and security headers")
+        .help("Body: the response as it came · Headers: every header line, in order, with search and copy · Extract: links, images, media, files, tables, text, and a query box · Connection: protocol, TLS, timing, certificates and security headers")
     }
 
     private var tabRow: some View {
@@ -248,6 +270,20 @@ struct HTTPResponseView: View {
             Spacer(minLength: 0)
         }
         .padding(.top, 6)
+    }
+
+    /// Where the detail line is left out, the one thing in it that is not a tab
+    /// away: that the response came from another address (review H1).
+    @ViewBuilder
+    private func redirectMark(_ response: HTTPResponseSummary) -> some View {
+        if let redirect = HTTPAddress.redirectTarget(requested: model.lastRequestedURL ?? "", final: response.finalURL) {
+            Image(systemName: "arrow.turn.down.right")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(Color.ink(.caution))
+                .help("Redirected: this response came from \(redirect)")
+                .accessibilityElement()
+                .accessibilityLabel("Redirected: the response came from \(redirect)")
+        }
     }
 
     private func statusCode(_ response: HTTPResponseSummary) -> some View {
@@ -274,18 +310,26 @@ struct HTTPResponseView: View {
     @ViewBuilder
     private func connectionLink(_ response: HTTPResponseSummary, theme: Theme) -> some View {
         if let summary = response.connection?.summary() {
+            // A refused certificate differs from an unknown one by icon and
+            // colour here, and by name for VoiceOver (review R4 F3): a label's
+            // icon is not spoken, and the summary text holds no trust word.
+            let trust = response.connection?.trust
+            let refused: Bool = { if case .refused? = trust { return true }; return false }()
+            let spoken = trust == .trusted ? "trusted" : refused ? "not trusted" : "trust not known"
             Button {
                 model.responseTab = .connection
             } label: {
-                Label(summary, systemImage: response.connection?.trust == .trusted ? "lock" : "lock.open")
+                Label(summary, systemImage: trust == .trusted ? "lock" : refused ? "lock.slash" : "lock.open")
                     .font(.system(size: 11, design: .monospaced))
                     .lineLimit(1)
                     .fixedSize()
                     .frame(minHeight: PanelMetrics.iconTarget)
             }
             .buttonStyle(.plain)
-            .foregroundStyle(theme.textSecondary)
-            .help("The connection: protocol, TLS, timing and certificates")
+            .foregroundStyle(refused ? Color.ink(.caution) : theme.textSecondary)
+            .help(refused ? "Not trusted. The connection: protocol, TLS, timing and certificates"
+                          : "The connection: protocol, TLS, timing and certificates")
+            .accessibilityLabel("Connection \(summary), \(spoken)")
         }
     }
 
@@ -317,14 +361,19 @@ struct HTTPResponseView: View {
         )
     }
 
+    /// The same actions in every tab (spec 5.5): none of them depends on what
+    /// the response area is showing, and none sends anything.
     private func actions(_ response: HTTPResponseSummary) -> some View {
         HStack(spacing: PanelMetrics.compact) {
             if let format = Self.dataFormat(of: response) {
-                Button("Open in Data") { openInData(response, format: format) }
+                Button("Inspect Data") { openInData(response, format: format) }
                     .help("Read the body as a tree in the Data panel")
             }
-            Button("Save…") { model.extraction.saveBody(response) }
-                .help("Save the response body to a file")
+            Button("Save Response…") { model.extraction.saveBody(response) }
+                .help("Save the whole response body to a file, not only what is shown")
+            Button("Compare…", action: compareResponses)
+                .help("Compare Responses: two responses this pane already has, side by side. Nothing is sent.")
+                .accessibilityLabel("Compare Responses")
         }
         .buttonStyle(PanelActionStyle(height: PanelMetrics.iconTarget, horizontalPadding: 8, fontSize: 11))
         .fixedSize()
@@ -333,21 +382,24 @@ struct HTTPResponseView: View {
     private func actionsMenu(_ response: HTTPResponseSummary) -> some View {
         Menu("Actions") {
             if let format = Self.dataFormat(of: response) {
-                Button("Open in Data") { openInData(response, format: format) }
+                Button("Inspect Data") { openInData(response, format: format) }
             }
-            Button("Save…") { model.extraction.saveBody(response) }
+            Button("Save Response…") { model.extraction.saveBody(response) }
+            Button("Compare Responses…", action: compareResponses)
         }
         .font(.system(size: 11, weight: .medium))
         .fixedSize()
     }
 
-    /// Under the status: what kind of thing came back, where it really came from
-    /// after a redirect, and the connection when the row above has no room for it.
+    /// Under the status: what kind of thing came back, how many headers (a way
+    /// to the Headers tab, where Body used to show them), where it really came
+    /// from after a redirect, and the connection when the row above has no room.
     @ViewBuilder
     private func detailLine(_ response: HTTPResponseSummary, theme: Theme, connection: Bool) -> some View {
         let mediaType = HTTPAddress.mediaType(fromContentType: contentType(of: response))
         let redirect = HTTPAddress.redirectTarget(requested: model.lastRequestedURL ?? "", final: response.finalURL)
-        if mediaType != nil || redirect != nil || (connection && response.connection?.summary() != nil) {
+        if mediaType != nil || redirect != nil || !response.headers.isEmpty
+            || (connection && response.connection?.summary() != nil) {
             HStack(spacing: PanelMetrics.compact) {
                 if let mediaType {
                     Text(mediaType)
@@ -358,6 +410,17 @@ struct HTTPResponseView: View {
                         .background(Capsule().fill(theme.surface))
                         .lineLimit(1)
                         .help("The Content-Type the server sent")
+                }
+                if !response.headers.isEmpty && model.responseTab != .headers {
+                    Button(ResponseHeaderFilter.countLabel(shown: response.headers.count, total: response.headers.count)) {
+                        model.responseTab = .headers
+                    }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 10, design: .monospaced))
+                    .foregroundStyle(theme.textSecondary)
+                    .lineLimit(1)
+                    .fixedSize()
+                    .help("Show the response headers")
                 }
                 if connection, let summary = response.connection?.summary() {
                     Button(summary) { model.responseTab = .connection }
@@ -395,9 +458,6 @@ struct HTTPResponseView: View {
         theme: Theme
     ) -> some View {
         VStack(spacing: 0) {
-            if !response.headers.isEmpty {
-                headersSection(response, theme: theme)
-            }
             if formatted.kind == .binary {
                 // Its own view, so what it has chosen to show goes with the response.
                 BinaryResponseView(model: model, response: response, contentType: contentType(of: response), theme: theme)
@@ -406,30 +466,6 @@ struct HTTPResponseView: View {
                 textBody(formatted, theme: theme)
             }
         }
-    }
-
-    private func headersSection(_ response: HTTPResponseSummary, theme: Theme) -> some View {
-        DisclosureGroup("Headers (\(response.headers.count))", isExpanded: $headersExpanded) {
-            // Its own scroll, with a ceiling: a long list of headers is not allowed
-            // to push the body out of the pane.
-            ScrollView {
-                VStack(alignment: .leading, spacing: 2) {
-                    ForEach(response.headers) { header in
-                        Text("\(header.name): \(header.value)")
-                            .font(.system(size: 11, design: .monospaced))
-                            .foregroundStyle(theme.textSecondary)
-                            .textSelection(.enabled)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                }
-            }
-            .frame(maxHeight: 160)
-            .padding(.top, 4)
-        }
-        .font(.system(size: 11, weight: .medium))
-        .foregroundStyle(theme.textSecondary)
-        .padding(.horizontal, PanelMetrics.inset)
-        .padding(.bottom, 6)
     }
 
     private func textBody(_ formatted: HTTPResponseFormatter.FormattedBody, theme: Theme) -> some View {
@@ -450,7 +486,7 @@ struct HTTPResponseView: View {
                     Text("Only the start is shown")
                         .font(.system(size: 11))
                         .foregroundStyle(Color.ink(.caution))
-                        .help("Rendering stops at \(HTTPClientModel.maxRenderedCharacters) characters. Save… keeps the whole response.")
+                        .help("Rendering stops at \(HTTPClientModel.maxRenderedCharacters) characters. Save Response… keeps the whole response.")
                 }
             }
 
@@ -558,7 +594,7 @@ private struct BinaryResponseView: View {
                 }
                 button("Open in #HEX") { model.openResponseInBytes() }
                     .help("See the bytes in the #HEX panel")
-                button("Save…") { model.extraction.saveBody(response) }
+                button("Save Response…") { model.extraction.saveBody(response) }
             }
             .padding(.bottom, 4)
         }

@@ -3,10 +3,14 @@ import AppKit
 
 /// Shown before a crawl asks anything of anyone: which site, how far, how
 /// fast, and what the crawl will and will not do. Nothing is requested until
-/// the person presses Start.
+/// the person presses Start, and then only from the page this sheet was opened
+/// on (`proposal.seed`), whatever the pane has received since. Presented by the
+/// pane, so moving between Requests and Site Explorer does not close it.
 struct CrawlConfirmSheet: View {
-    @ObservedObject var extraction: PageExtractionModel
+    @ObservedObject var crawl: CrawlCoordinator
     let proposal: CrawlProposal
+    /// Starts the crawl with these limits; the pane then shows Site Explorer › Crawl.
+    let start: (CrawlLimits) -> Void
 
     @EnvironmentObject private var settings: AppSettings
     @Environment(\.colorScheme) private var colorScheme
@@ -16,9 +20,10 @@ struct CrawlConfirmSheet: View {
     @State private var delay: Double
     @State private var sectionOnly = false
 
-    init(extraction: PageExtractionModel, proposal: CrawlProposal) {
-        self.extraction = extraction
+    init(crawl: CrawlCoordinator, proposal: CrawlProposal, start: @escaping (CrawlLimits) -> Void) {
+        self.crawl = crawl
         self.proposal = proposal
+        self.start = start
         // A saved value that is not one the pickers offer is shown as the
         // nearest one that is, so the pickers never show nothing.
         func nearest<T: BinaryFloatingPoint>(_ choices: [T], to value: T) -> T {
@@ -89,6 +94,13 @@ struct CrawlConfirmSheet: View {
                     }
                 }
 
+                if let replacing = proposal.replacing {
+                    Text("Starting replaces the crawl of \(replacing.site) (\(replacing.pages) page\(replacing.pages == 1 ? "" : "s")). Its results are cleared.")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(theme.textPrimary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
                 Text("\(proposal.candidates) link\(proposal.candidates == 1 ? "" : "s") on this page lead to pages on this site. At most \(pages) pages at one request every \(Self.delayLabel(delay)) is about \(Self.duration(Double(pages - 1) * delay)), plus the time the site takes to answer.")
                     .font(.system(size: 11))
                     .foregroundStyle(theme.textSecondary)
@@ -104,10 +116,10 @@ struct CrawlConfirmSheet: View {
 
             HStack {
                 Spacer()
-                Button("Cancel") { extraction.crawlProposal = nil }
+                Button("Cancel") { crawl.cancel(proposal.id) }
                     .keyboardShortcut(.cancelAction)
                 if proposal.refusal == nil {
-                    Button("Start Crawl") { extraction.confirmCrawl(limits: limits, settings: settings) }
+                    Button(proposal.replacing == nil ? "Start Crawl" : "Replace and Start") { start(limits) }
                         .buttonStyle(.borderedProminent)
                         .keyboardShortcut(.defaultAction)
                 }
@@ -117,6 +129,9 @@ struct CrawlConfirmSheet: View {
         .frame(width: 500)
         .background(theme.background)
         .tint(settings.accentColor)
+        // However it went away — Cancel, Esc, the pane closing — this question
+        // is over. After Start it is already gone, so this does nothing.
+        .onDisappear { crawl.cancel(proposal.id) }
     }
 
     private func label(_ text: String, theme: Theme) -> some View {
@@ -157,10 +172,20 @@ struct CrawlConfirmSheet: View {
     }
 }
 
-/// What a crawl is doing and has found: where it is, the lists, and Stop.
+/// What a crawl is doing and has found: what it is of, where it is, the lists,
+/// and Stop, New Crawl… and Clear. Lives in Site Explorer › Crawl (Phase 7).
+///
+/// Row actions go through the pane's extraction model, as they always did, so
+/// Fetch, Load, Open and Download still reach this pane's builder and browser;
+/// what they fetch and where it lands go by the crawl's start page (A46).
 struct CrawlView: View {
-    @ObservedObject var extraction: PageExtractionModel
+    @ObservedObject var crawl: CrawlCoordinator
     @ObservedObject var crawler: SiteCrawler
+    @ObservedObject var extraction: PageExtractionModel
+    /// Where a new crawl would start: the pane's current response, when it is a
+    /// web page that has been read. Nil leaves New Crawl… disabled.
+    let newCrawlFrom: String?
+    let newCrawl: () -> Void
     let theme: Theme
 
     @EnvironmentObject private var settings: AppSettings
@@ -172,16 +197,31 @@ struct CrawlView: View {
             listRow
             ExtractResults(
                 extraction: extraction, table: crawler.table(for: crawler.list), section: crawler.list.section, theme: theme,
-                noteOverride: note(for: crawler.list)
+                noteOverride: note(for: crawler.list), pageURLOverride: crawl.seed?.pageURL,
+                listFilter: $crawl.filter, listSelection: $crawl.selection
             )
             .id(crawler.list)
         }
+    }
+
+    /// What this crawl is of, in a line: never "this response" — it is of the
+    /// page it started from, whatever the pane has fetched since.
+    static func sourceLine(_ seed: CrawlSeed) -> String {
+        "Crawl of \(seed.host) · from \(seed.pageURL)"
     }
 
     // MARK: Where it is
 
     private var status: some View {
         VStack(alignment: .leading, spacing: 4) {
+            if let seed = crawl.seed {
+                Text(Self.sourceLine(seed))
+                    .font(.system(size: 11))
+                    .foregroundStyle(theme.textSecondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .textSelection(.enabled)
+            }
             HStack(spacing: 8) {
                 switch crawler.phase {
                 case .idle:
@@ -204,14 +244,17 @@ struct CrawlView: View {
                 }
                 Spacer(minLength: 6)
                 if crawler.isActive {
-                    Button("Stop") { crawler.stop() }
+                    Button("Stop") { crawl.stop() }
                         .buttonStyle(.plain)
                         .font(.system(size: 11, weight: .medium))
                 } else {
-                    Button("New Crawl…") { extraction.proposeCrawl(settings: settings) }
+                    Button("New Crawl…") { newCrawl() }
                         .buttonStyle(.plain)
                         .font(.system(size: 11, weight: .medium))
-                    Button("Clear") { crawler.reset(keepingSite: nil) }
+                        .disabled(newCrawlFrom == nil)
+                        .help(newCrawlFrom.map { "Crawl again, from \($0) — after showing you what it will do and that it replaces these results" }
+                              ?? "Fetch a web page in Requests to crawl from it")
+                    Button("Clear") { crawl.clear() }
                         .buttonStyle(.plain)
                         .font(.system(size: 11, weight: .medium))
                 }
@@ -262,8 +305,8 @@ struct CrawlView: View {
                     Button {
                         guard crawler.list != list else { return }
                         crawler.list = list
-                        extraction.selection = []
-                        extraction.filter = ""
+                        crawl.selection = []
+                        crawl.filter = ""
                     } label: {
                         HStack(spacing: 4) {
                             Text(list.rawValue)
@@ -278,6 +321,9 @@ struct CrawlView: View {
                         .background(Capsule().fill(selected ? settings.accentColor.opacity(0.24) : theme.surface))
                     }
                     .buttonStyle(.plain)
+                    // Selection is shown by fill and weight; VoiceOver hears it.
+                    .accessibilityLabel("\(list.rawValue), \(crawler.count(for: list))")
+                    .accessibilityAddTraits(selected ? .isSelected : [])
                 }
             }
             .padding(.horizontal, 10)

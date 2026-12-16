@@ -1,0 +1,22 @@
+{
+  "_comment": "Local API HTTP contract at a796d60 (DEPENDENCIES D30). Synthetic IDs; documents shapes, sends nothing.",
+  "describePane": {
+    "kind": "http",
+    "id": "0B5E0000-0000-4000-8000-0000000000A1",
+    "url": "http://127.0.0.1:8799/a",
+    "method": "GET"
+  },
+  "splitRequest": {
+    "command": "pane.split",
+    "kind": "http"
+  },
+  "event": {
+    "name": "http.sent",
+    "data": {
+      "pane": "0B5E0000-0000-4000-8000-0000000000A1",
+      "method": "GET",
+      "url": "http://127.0.0.1:8799/echo?token=[redacted]",
+      "status": 200
+    }
+  }
+}

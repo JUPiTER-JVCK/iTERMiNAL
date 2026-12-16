@@ -41,7 +41,7 @@ struct AskAssistantSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Ask the assistant about this page")
+            Text("AI Extraction from this page")
                 .font(.headline)
 
             Text("It reads the text of the page you have in hand and answers as a list of rows. Nothing is sent until you press \(sendLabel), and pressing it sends straight away.")
