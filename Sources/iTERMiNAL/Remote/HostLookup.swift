@@ -20,6 +20,9 @@ enum HostLookup {
         case linkLocal
         case carrierGradeNAT
         case multicast
+        /// Documentation, benchmarking, future-use and broadcast ranges: never
+        /// a real host on the internet, so never sent to a provider (A54).
+        case reserved
         case publicInternet
 
         var label: String {
@@ -30,6 +33,7 @@ enum HostLookup {
             case .linkLocal: return "Link-local"
             case .carrierGradeNAT: return "Shared address space (carrier-grade NAT)"
             case .multicast: return "Multicast"
+            case .reserved: return "Reserved — documentation, testing or future use"
             case .publicInternet: return "Public internet"
             }
         }
@@ -78,6 +82,14 @@ enum HostLookup {
         if b[0] == 169 && b[1] == 254 { return .linkLocal }
         if b[0] == 100 && (64...127).contains(b[1]) { return .carrierGradeNAT }
         if (224...239).contains(b[0]) { return .multicast }
+        // A54: documentation (TEST-NET-1/2/3), benchmarking, future use and the
+        // limited broadcast address are not hosts a provider could know.
+        if b[0] == 192 && b[1] == 0 && b[2] == 2 { return .reserved }
+        if b[0] == 198 && b[1] == 51 && b[2] == 100 { return .reserved }
+        if b[0] == 203 && b[1] == 0 && b[2] == 113 { return .reserved }
+        if b[0] == 198 && (b[1] == 18 || b[1] == 19) { return .reserved }
+        if b[0] >= 240 { return .reserved }
+        if b[0] == 0 { return .reserved }
         return .publicInternet
     }
 
@@ -88,6 +100,16 @@ enum HostLookup {
         if b[0] == 0xFF { return .multicast }
         if b[0] == 0xFE && (b[1] & 0xC0) == 0x80 { return .linkLocal }
         if (b[0] & 0xFE) == 0xFC { return .privateNetwork }
+        // A54: an IPv4-mapped (::ffff:a.b.c.d) or NAT64 (64:ff9b::a.b.c.d)
+        // address is the IPv4 address it carries, private or not.
+        if b[0..<10].allSatisfy({ $0 == 0 }) && b[10] == 0xFF && b[11] == 0xFF {
+            return kind(ofIPv4: Array(b[12..<16]))
+        }
+        if b[0] == 0x00 && b[1] == 0x64 && b[2] == 0xFF && b[3] == 0x9B && b[4..<12].allSatisfy({ $0 == 0 }) {
+            return kind(ofIPv4: Array(b[12..<16]))
+        }
+        // Documentation range 2001:db8::/32.
+        if b[0] == 0x20 && b[1] == 0x01 && b[2] == 0x0D && b[3] == 0xB8 { return .reserved }
         return .publicInternet
     }
 
