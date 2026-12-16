@@ -12,8 +12,9 @@ final class WebStudioExtractionTests: XCTestCase {
                             body: Data(body.utf8), finalURL: url, startedAt: Date(), duration: 0)
     }
 
-    private func ready(_ response: HTTPResponseSummary) async throws -> PageExtractionModel {
-        let model = PageExtractionModel()
+    private func ready(_ response: HTTPResponseSummary,
+                       service: (@MainActor (UUID?) -> OpenAICompatibleAssistant)? = nil) async throws -> PageExtractionModel {
+        let model = service.map { PageExtractionModel(assistantService: $0) } ?? PageExtractionModel()
         model.attach(response)
         model.ensureExtracted()
         for _ in 0..<100 {
@@ -182,8 +183,7 @@ final class WebStudioExtractionTests: XCTestCase {
     @MainActor
     func testAIExtractionSendsNothingUntilConfirmedAndExactlyOnceAfter() async throws {
         CountingProvider.reset()
-        let model = try await ready(response("text/html", Self.page))
-        model.assistantService = { _ in CountingProvider.service() }
+        let model = try await ready(response("text/html", Self.page), service: { _ in CountingProvider.service() })
         let page = try XCTUnwrap(model.extraction?.page)
 
         model.proposeAsk(question: "List the links")
@@ -199,8 +199,7 @@ final class WebStudioExtractionTests: XCTestCase {
         XCTAssertEqual(CountingProvider.requests, 0, "a new response cancels the confirmation; a late yes sends nothing")
         XCTAssertEqual(model.assistant.phase, .idle)
 
-        let fresh = try await ready(response("text/html", Self.page))
-        fresh.assistantService = { _ in CountingProvider.service() }
+        let fresh = try await ready(response("text/html", Self.page), service: { _ in CountingProvider.service() })
         fresh.askProposal = AskProposal(page: try XCTUnwrap(fresh.extraction?.page), known: [], question: "List the links", workspaceID: nil)
         fresh.confirmAsk(question: "List the links")
         fresh.confirmAsk(question: "List the links")   // a double click

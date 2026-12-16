@@ -497,6 +497,12 @@ final class HTTPClientModel: ObservableObject, Identifiable {
             }
             loadBrowserVisit(visit, settings: settings, sendCookies: sendCookies)
         case .request(let method, let url, let headers, let body, let responseTab, let note):
+            // A Fetch while another request is on its way would cancel that one:
+            // refuse it the way a Browser visit is refused (review R2 #2).
+            if source.sendsAfterReplacing && isBusy {
+                builderNote = "A request was already being sent, so \(url) wasn't fetched. Fetch it again when it is done."
+                return
+            }
             opened = nil
             self.method = method
             urlText = url

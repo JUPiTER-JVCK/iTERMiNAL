@@ -111,6 +111,9 @@ struct ResponseHeadersView: View {
     private func copy(_ header: HTTPHeaderField) {
         put(ResponseHeaderFilter.line(header))
         copiedID = header.id
+        // "Copied" replaces the button's text, which VoiceOver does not read
+        // under its own label (review R4 F7).
+        AccessibilityNotification.Announcement("Copied \(header.name)").post()
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
             if copiedID == header.id { copiedID = nil }
         }
@@ -119,6 +122,7 @@ struct ResponseHeadersView: View {
     private func copyAll(_ shown: [HTTPHeaderField]) {
         put(ResponseHeaderFilter.text(shown))
         copiedAll = true
+        AccessibilityNotification.Announcement("Copied \(shown.count) headers").post()
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { copiedAll = false }
     }
 

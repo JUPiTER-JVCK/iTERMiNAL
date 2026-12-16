@@ -321,6 +321,9 @@ struct CrawlView: View {
                         .background(Capsule().fill(selected ? settings.accentColor.opacity(0.24) : theme.surface))
                     }
                     .buttonStyle(.plain)
+                    // Selection is shown by fill and weight; VoiceOver hears it.
+                    .accessibilityLabel("\(list.rawValue), \(crawler.count(for: list))")
+                    .accessibilityAddTraits(selected ? .isSelected : [])
                 }
             }
             .padding(.horizontal, 10)

@@ -123,7 +123,6 @@ struct ConnectionsSettingsView: View {
             BackgroundTunnelsSection()
 
             NetworkAlertsSection()
-                .id(SettingsAnchor.networkAlerts)
 
             HostLookupSection()
 

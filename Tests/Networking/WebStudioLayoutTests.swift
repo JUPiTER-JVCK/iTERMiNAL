@@ -84,6 +84,37 @@ final class WebStudioLayoutTests: XCTestCase {
         }
     }
 
+    /// Review R1 F1: the window itself keeps the pop-out minimum. A window handed
+    /// a smaller remembered size grows to it; a larger one is left alone; another
+    /// panel's 320×200 floor is unchanged.
+    @MainActor
+    func testAPopOutWindowGrowsToItsMinimum() {
+        let webStudio = CGSize(width: SidePanel.http.dockMinimum.width,
+                               height: SidePanel.http.dockMinimum.height + WindowChrome.topBarHeight)
+        XCTAssertEqual(webStudio, CGSize(width: 360, height: 384))
+        func window(_ width: CGFloat, _ height: CGFloat) -> NSWindow {
+            let window = NSWindow(contentRect: NSRect(x: -4000, y: -4000, width: width, height: height),
+                                  styleMask: [.titled, .resizable], backing: .buffered, defer: true)
+            window.isReleasedWhenClosed = false
+            return window
+        }
+        let small = window(320, 200)
+        PopOutWindowMinimum.enforce(webStudio, on: small)
+        let grown = small.contentRect(forFrameRect: small.frame).size
+        XCTAssertGreaterThanOrEqual(grown.width, 360)
+        XCTAssertGreaterThanOrEqual(grown.height, 384)
+        XCTAssertEqual(small.contentMinSize, NSSize(width: 360, height: 384))
+
+        let large = window(800, 600)
+        PopOutWindowMinimum.enforce(webStudio, on: large)
+        XCTAssertEqual(large.contentRect(forFrameRect: large.frame).size, NSSize(width: 800, height: 600))
+
+        let other = window(320, 200)
+        PopOutWindowMinimum.enforce(CGSize(width: 320, height: 200), on: other)
+        XCTAssertEqual(other.contentRect(forFrameRect: other.frame).size, NSSize(width: 320, height: 200))
+        for each in [small, large, other] { each.close() }
+    }
+
     /// Control: the same wheel event moves a plain SwiftUI scroll view, so a
     /// failure below is about Extract, not about how the event is sent.
     @MainActor

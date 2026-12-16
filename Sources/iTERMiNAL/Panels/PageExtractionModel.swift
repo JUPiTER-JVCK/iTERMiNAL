@@ -126,14 +126,19 @@ final class PageExtractionModel: ObservableObject {
     // Asking the assistant about the page.
     let assistant = PageAssistant()
     @Published var askProposal: AskProposal?
-    /// Where the assistant for a workspace comes from. Tests replace it with one
-    /// whose traffic they can count; nothing else does.
-    var assistantService: @MainActor (UUID?) -> OpenAICompatibleAssistant = { AssistantServiceProvider.service(for: $0) }
+    /// Where the assistant for a workspace comes from: the same provider the
+    /// sheet names. Fixed when the model is made (review R3 F2), so nothing can
+    /// point a model that exists at another service; tests pass one whose
+    /// traffic they can count.
+    let assistantService: @MainActor (UUID?) -> OpenAICompatibleAssistant
     /// Why a confirmation sheet went away on its own; cleared by the next section pick or proposal.
     @Published private(set) var cancelledNotice: String?
     private var assistantWatch: AnyCancellable?
 
-    init() {
+    init(assistantService: @escaping @MainActor (UUID?) -> OpenAICompatibleAssistant = {
+        AssistantServiceProvider.service(for: $0)
+    }) {
+        self.assistantService = assistantService
         // The crawl is not here: it is the pane's (`CrawlCoordinator`, Phase 7).
         assistantWatch = assistant.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }
     }

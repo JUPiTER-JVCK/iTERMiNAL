@@ -89,7 +89,10 @@ struct PopOutFrame<Content: View>: View {
         // though the bar draws its own.
         .navigationTitle(title)
         .onChange(of: keepInFront) { _, _ in applyLevel() }
-        .onChange(of: window) { _, _ in applyLevel() }
+        .onChange(of: window) { _, _ in
+            applyLevel()
+            if let window { PopOutWindowMinimum.enforce(minimum, on: window) }
+        }
         // Closing the window puts what it holds back.
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) { note in
             if let closing = note.object as? NSWindow, closing === window { bringBack() }
@@ -204,5 +207,19 @@ struct PopOutWindowReader: NSViewRepresentable {
             // Not now: this is mid-layout, and the callback sets view state.
             DispatchQueue.main.async { [onWindow] in onWindow(found) }
         }
+    }
+}
+
+/// The window, not only the SwiftUI frame, keeps a pop-out's minimum (review R1
+/// F1): the panes' and panels' windows are shared scenes, so a new window may be
+/// handed a smaller remembered size. The minimum is set on the window, and a
+/// window already smaller grows to it.
+enum PopOutWindowMinimum {
+    static func enforce(_ minimum: CGSize, on window: NSWindow) {
+        window.contentMinSize = NSSize(width: minimum.width, height: minimum.height)
+        let content = window.contentRect(forFrameRect: window.frame).size
+        guard content.width < minimum.width || content.height < minimum.height else { return }
+        window.setContentSize(NSSize(width: max(content.width, minimum.width),
+                                     height: max(content.height, minimum.height)))
     }
 }

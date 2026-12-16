@@ -282,7 +282,7 @@ struct HTTPResponseView: View {
                 .foregroundStyle(Color.ink(.caution))
                 .help("Redirected: this response came from \(redirect)")
                 .accessibilityElement()
-                .accessibilityLabel("Redirected from \(redirect)")
+                .accessibilityLabel("Redirected: the response came from \(redirect)")
         }
     }
 
@@ -310,18 +310,26 @@ struct HTTPResponseView: View {
     @ViewBuilder
     private func connectionLink(_ response: HTTPResponseSummary, theme: Theme) -> some View {
         if let summary = response.connection?.summary() {
+            // A refused certificate differs from an unknown one by icon and
+            // colour here, and by name for VoiceOver (review R4 F3): a label's
+            // icon is not spoken, and the summary text holds no trust word.
+            let trust = response.connection?.trust
+            let refused: Bool = { if case .refused? = trust { return true }; return false }()
+            let spoken = trust == .trusted ? "trusted" : refused ? "not trusted" : "trust not known"
             Button {
                 model.responseTab = .connection
             } label: {
-                Label(summary, systemImage: response.connection?.trust == .trusted ? "lock" : "lock.open")
+                Label(summary, systemImage: trust == .trusted ? "lock" : refused ? "lock.slash" : "lock.open")
                     .font(.system(size: 11, design: .monospaced))
                     .lineLimit(1)
                     .fixedSize()
                     .frame(minHeight: PanelMetrics.iconTarget)
             }
             .buttonStyle(.plain)
-            .foregroundStyle(theme.textSecondary)
-            .help("The connection: protocol, TLS, timing and certificates")
+            .foregroundStyle(refused ? Color.ink(.caution) : theme.textSecondary)
+            .help(refused ? "Not trusted. The connection: protocol, TLS, timing and certificates"
+                          : "The connection: protocol, TLS, timing and certificates")
+            .accessibilityLabel("Connection \(summary), \(spoken)")
         }
     }
 

@@ -100,7 +100,8 @@ struct ExtractionNavigator: View {
             .contentShape(RoundedRectangle(cornerRadius: 6))
         }
         .buttonStyle(PanelPressStyle())
-        .accessibilityLabel(count.map { "\(title), \($0)" } ?? title)
+        // The dot for a newly arrived answer is colour only; say it (review R4 F8).
+        .accessibilityLabel((count.map { "\(title), \($0)" } ?? title) + (arrived == section ? ", new" : ""))
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 

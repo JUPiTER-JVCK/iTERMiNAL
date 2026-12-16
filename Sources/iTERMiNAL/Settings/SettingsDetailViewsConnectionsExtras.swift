@@ -303,6 +303,9 @@ struct NetworkAlertsSection: View {
         Section("Network Alerts") {
             Toggle("Network health notifications",
                    isOn: Binding(get: { health.enabled }, set: health.setEnabled))
+                // The scroll target is the section's first row: an id on a Section
+                // in a grouped Form goes to its rows, or nowhere (A36, review R1 F2).
+                .id(SettingsAnchor.networkAlerts)
             Text("Receive macOS banners for network loss and recovery, tunnel failures, and SSH reconnect attempts.")
                 .font(.callout).foregroundStyle(.secondary)
         }

@@ -127,6 +127,9 @@ struct SiteExplorerView: View {
                     return .handled
                 }
                 .onKeyPress(.tab) {
+                    // With nothing typed there is nothing to complete: Tab moves
+                    // focus on, so the keyboard can leave the prompt (review R4 F5).
+                    guard !explorer.input.isEmpty else { return .ignored }
                     explorer.complete()
                     return .handled
                 }
