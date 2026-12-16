@@ -703,7 +703,7 @@ Design: [O3_SITE_MAP_PLAN.md](O3_SITE_MAP_PLAN.md), approved in plan mode before
 | Reviewer | DONE | `web-studio-reviewer` on `806dfd7...86f2133`: no critical/high. M1 hidden selection, L1 `cd /`, L2 nil closure, L3 modifiers, L4 default VoiceOver action, L5 counts per render fixed in the review-fix commit. Open: R1 narrow layout and VoiceOver unverified; test of the hosted view proves the model seam, not that `onAppear` fired |
 | `ui-qa/capture.sh` + `check_frames.py` | RAN, with a gap | Owner gave the go-ahead. `ui-qa/capture.sh "$PWD" /tmp/ws-o3-ui /tmp/ws-o3-dd /tmp/ws-o3-png`: Executed 9 tests, 0 failures, TEST SUCCEEDED. `check_frames.py /tmp/ws-o3-png`: 634 captures, 13254 controls, 0 problems, but with no Site Map scene. **Then** scenes `explorer-map-empty`, `explorer-map-root`, `explorer-map-deep` (360–900 wide, 301 and 680 high, light and dark; synthetic site via the Console's fetcher) were added to `ui-qa/Snapshots.swift` and the capture re-run: 9 tests, 0 failures; `check_frames.py`: **664 captures, 13682 controls, 0 problems**. Two captures read by eye (360×680 light, 420×301 dark): tree, icon-only action bar, address line and footer all show, nothing clipped |
 | Manual check (V45 with real site, Network Activity Log) | **NOT RUN** | Owner |
-| Push / PR | NOT DONE | No authorization recorded |
+| Push / PR | AUTHORIZED 2026-12-16 (owner: "Push", answering "Push and open draft PR / Not yet") | Push `feature/web-studio-sitemap` and open a draft PR only; never merge |
 
 Commands run in this session (output read back):
 
