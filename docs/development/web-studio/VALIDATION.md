@@ -162,7 +162,8 @@ Capture evidence for each core destination in compact and expanded presentations
 | 2026-12-15 / review fixes | 9 | Unit: mirror `/tmp/ws-phase9g`, `-skip-testing:UIQATests -skip-testing:NetworkingTests/WebStudioLayoutTests` (`p9-g1.xcresult`) | Mirror, Intel, screen locked | PASS | EvidenceTests 22/22, NetworkingTests 101/101 (layout class left out: its wheel tests need an unlocked session). The later 3fff::/20 mask fix touched only `HostLookup.swift`, covered by the logic check |
 | 2026-12-15 / review fixes | 9 | Logic check (same block) and `api-lists-check.py` | Real tree | PASS | First run 41896/41897: "the new ranges end where they should" — the 3fff::/20 mask also matched 3ffe::; fixed (`b[1] == 0xFF && b[2] & 0xF0 == 0`), rerun **41897/41897**; API lists 19/19 |
 | 2026-12-16 / `40b5d6d` | 9 | CI arm64, draft PR #222, [run 49720439213](https://github.com/JUPiTER-JVCK/iTERMiNAL/actions/runs/49720439213) | GitHub Actions, Apple Silicon | PASS (attempt 2) | Attempt 1: Build (macOS) failed — NetworkingTests 107/108, `WebStudioLifecycleTests.testCrawlRowsGoByTheCrawlsPage` "Timed out waiting for the crawl to end" (30 s; start then immediate Stop). Phase 9 did not touch `SiteCrawler` or `CrawlCoordinator.stop`; the test passed in every local run and on `96ad0de`. Failed job rerun unchanged (`gh run rerun --failed`): **all jobs success, NetworkingTests 108/108**, including the three `WebStudioLayoutTests` wheel tests that failed locally with the screen locked. Recorded as a flaky stop-right-after-start race, open for Phase 11 |
-| — | 9 | Not run in Phase 9 | — | NOT RUN | V48 captures (`capture.sh`, owner go-ahead needed, screen must be unlocked) incl. the new `testResizeKeepsState` crawl-question asserts (P8 #10); manual M1–M4 below |
+| 2026-12-16 / `a168fd9` | 9 | V48 (owner warned, "Run captures now", screen unlocked): `ui-qa/capture.sh "$PWD" /tmp/ws-p9-ui /tmp/ws-p9-out/ui-build /tmp/ws-p9-out/shots /tmp/ws-p9-out/capture.log`, then `python3 -I ui-qa/check_frames.py /tmp/ws-p9-out/shots` | Mirror, Intel | PASS | UIQATests 9/9 `** TEST SUCCEEDED **` (incl. `testResizeKeepsState` with the open crawl question held through every host's sweep — P8 #10 — and `testKeyboardAndShortPane`); **634 captures, 13124 controls, 0 problems** |
+| — | 9 | Not run in Phase 9 | — | NOT RUN | manual M1–M4 below (owner) |
 
 ### Phase 9 manual checks (owner; record PASS/FAIL and what you saw)
 
@@ -199,7 +200,7 @@ Capture evidence for each core destination in compact and expanded presentations
 | V39, V41, V42 | Phase 11 | Screenshots, Apple Silicon runtime, final diff review belong to release validation |
 | V40 | PARTIAL | Build, logic (41897), API lists PASS; unit 22/22 + 101/101 without the layout class; the layout class's three wheel tests passed in CI (108/108, unlocked runner) |
 | V47 | PASS (earlier) | Phase 2 rows |
-| V48 | NOT RUN | Needs owner go-ahead and an unlocked screen |
+| V48 | PASS | 634 captures, 0 problems; UIQATests 9/9 |
 
 For each manual test record setup, inputs, steps, expected and actual, screenshots and outcome. For request-count tests use local fixture counters, not assumptions about view code. For security tests inspect test output/storage with synthetic secrets; record sanitized outcomes only. For failures record whether reproduced on baseline, fix commit and rerun. For unexecuted tests record blocker and owner decision. Distinguish `BUILD PASS` from `RUNTIME PASS` and universal binary from testing on both hardware architectures.
 
