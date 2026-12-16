@@ -12,14 +12,39 @@ struct HTTPRequestBuilderView: View {
     /// What is wrong with a JSON body, once it has been still for a moment.
     @State private var jsonProblem: JSONBodyTools.Problem?
 
+    /// Which of the two row editors is on show. Kept only while the pane is open.
+    private enum RowSection: String, CaseIterable, Identifiable {
+        case headers = "Headers"
+        case params = "Params"
+        var id: String { rawValue }
+    }
+    @State private var section: RowSection = .headers
+
     private var bodyKind: HTTPBodyKind? { HTTPBodyKind.detect(in: model.headerFields) }
+
+    /// Switching only changes which rows are drawn; nothing is sent.
+    private var sectionPicker: some View {
+        Picker("Request section", selection: $section) {
+            ForEach(RowSection.allCases) { Text($0.rawValue).tag($0) }
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .fixedSize()
+        .accessibilityLabel("Request section")
+        .padding(.horizontal, PanelMetrics.inset)
+        .padding(.top, 6)
+    }
 
     var body: some View {
         let theme = Theme.current(for: colorScheme, themeID: appThemeID)
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 requestHeading(theme: theme)
-                headersSection(theme: theme)
+                sectionPicker
+                switch section {
+                case .headers: headersSection(theme: theme)
+                case .params: HTTPParamsEditorView(model: model, theme: theme)
+                }
                 if !HTTPMethod.bodylessByConvention.contains(model.method) {
                     FadedDivider()
                     bodySection(theme: theme)

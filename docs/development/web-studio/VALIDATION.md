@@ -224,6 +224,18 @@ Intel (local) and Apple Silicon (CI) are recorded separately; neither stands in 
 | Manual M1 Full Keyboard Access | Owner | **PASS** (owner report 2026-12-16: "keyboard works") |
 | Manual M2 VoiceOver, M3 Increase Contrast, M4 scroll bars "Always" | Owner | **NOT RUN** — owner does not use these settings; accepted as open, not as passed. Icon-only controls have accessibility names by source/test (Phase 8–9) only |
 
+### O1 Params evidence (2026-12-16, branch `feature/web-studio-params`, from `origin/main`)
+
+| Check | Environment | Result |
+|---|---|---|
+| `xcodegen generate && xcodebuild -project iTERMiNAL.xcodeproj -scheme iTERMiNAL -configuration Debug -destination 'platform=macOS' ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO build` | Intel, local | `** BUILD SUCCEEDED **` (after reviewer fixes) |
+| Logic check: exact `swiftc` list from `build.yml` ("Check input logic") plus `checkQueryItems()` | Intel, local | `41968/41968 checks passed` |
+| `xcodebuild … -skip-testing:UIQATests -only-testing:NetworkingTests/WebStudioParamsTests test` in `/tmp/ws-o1` (`ui-qa/mirror.sh`) | Mirror, Intel | 4 run / 0 failed (after reviewer fixes) |
+| `web-studio-reviewer` on the O1 diff | read-only | 1 high, 3 medium, 2 low. Fixed: blank Add Parameter, switched-off row bytes, variables holding `& # = %`, cleared value, row labels. Documented: editing a field re-encodes it; rows are dropped on leaving the tab. Open: index-keyed rows and focus on removal, narrow-width picker, off-row anchors shift on a hand edit of the URL |
+| `ui-qa/capture.sh` and `check_frames.py` | — | **NOT RUN** (needs the owner's go-ahead; takes the mouse and keyboard) |
+| CI on arm64 | — | **NOT RUN** (nothing pushed) |
+| V43 | — | Partial: parser, prepared URL, `.http` round trip and zero sends covered; import/export of a collection and the on-screen UI not exercised |
+
 ## 5. Release gate
 
 - [ ] All required V01–V42 and V47–V49 accounted for; critical/high and security/data-loss checks pass.

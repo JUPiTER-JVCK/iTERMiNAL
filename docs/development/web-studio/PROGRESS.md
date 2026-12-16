@@ -888,3 +888,7 @@ Phase 6's open items 3 (Images footer at 360–560 pt) and 5 (short-pane Export 
 - [x] Phase 9 integration/security gate passed (approved 2026-12-16).
 - [x] Phase 11 tests, macOS verification (Intel local, arm64 CI) and docs complete; screenshots not regenerated and M2–M4 not run (owner-accepted open items).
 - [ ] Owner approved core release; optional scope (O1–O4) separated.
+
+## O1 — Parameters editor (in progress, 2026-12-16)
+
+Branch `feature/web-studio-params` from `origin/main`. Built: `HTTPQueryItems`, `HTTPParamsEditorView`, a Headers | Params picker in `HTTPRequestBuilderView`, logic checks, `WebStudioParamsTests`. Evidence and open items: VALIDATION.md "O1 Params evidence"; decision A61. Not committed, not pushed; captures and CI not run. Awaiting owner approval.
