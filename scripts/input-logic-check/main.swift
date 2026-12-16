@@ -7848,7 +7848,8 @@ func checkHostLookup() {
     check(kind("0.0.0.0") == .unspecified && kind("::") == .unspecified, "the unspecified address")
     // A54: reserved ranges and IPv4 carried in IPv6 are never public.
     for address in ["192.0.2.1", "198.51.100.7", "203.0.113.9", "198.18.0.1", "198.19.255.1",
-                    "240.0.0.1", "255.255.255.255", "0.1.2.3", "2001:db8::1"] {
+                    "240.0.0.1", "255.255.255.255", "0.1.2.3", "2001:db8::1",
+                    "192.0.0.8", "64:ff9b:1::a00:1", "3fff::1", "3fff:fff::1", "2001:2::1", "2001:2:0:ffff::1"] {
         check(kind(address) == .reserved, "\(address) is reserved")
     }
     check(kind("::ffff:192.168.1.5") == .privateNetwork && kind("::ffff:127.0.0.1") == .loopback
@@ -7856,12 +7857,20 @@ func checkHostLookup() {
           "an IPv4-mapped address is its IPv4 address")
     check(kind("64:ff9b::a00:1") == .privateNetwork && kind("64:ff9b::7f00:1") == .loopback,
           "a NAT64 address is its IPv4 address")
+    check(kind("::c0a8:105") == .privateNetwork && kind("::808:808") == .publicInternet,
+          "an IPv4-compatible address is its IPv4 address")
+    check(kind("2002:c0a8:105::") == .privateNetwork && kind("2002:a00:1::1") == .privateNetwork
+            && kind("2002:808:808::1") == .publicInternet, "a 6to4 address with a private IPv4 is private")
+    check(kind("3ffe::1") == .publicInternet && kind("3fff:1000::1") == .publicInternet && kind("4000::1") == .publicInternet && kind("2001:3::1") == .publicInternet
+            && kind("2001:2:1::1") == .publicInternet && kind("192.0.1.1") == .publicInternet
+            && kind("64:ff9b:2::1") == .publicInternet, "the new ranges end where they should")
     check(kind("::ffff:8.8.8.8") == .publicInternet && kind("64:ff9b::808:808") == .publicInternet
             && kind("198.20.0.1") == .publicInternet && kind("192.0.3.1") == .publicInternet
             && kind("2001:db9::1") == .publicInternet, "the ranges end where they should")
     check(!HostLookup.Kind.reserved.isRoutableFromInternet, "a reserved address is not routable")
     // ...so no provider is ever asked about one: the provider URL is refused.
-    for address in ["192.0.2.1", "::ffff:192.168.1.5", "64:ff9b::a00:1", "2001:db8::1", "255.255.255.255"] {
+    for address in ["192.0.2.1", "::ffff:192.168.1.5", "64:ff9b::a00:1", "2001:db8::1", "255.255.255.255",
+                    "2002:c0a8:105::", "::c0a8:105", "3fff::1"] {
         check(HostLookup.classify(address).flatMap { GeoLookup.url(template: "https://ip.example/{ip}", address: $0) } == nil,
               "no provider URL for \(address)")
     }

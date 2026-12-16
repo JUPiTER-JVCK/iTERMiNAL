@@ -181,9 +181,10 @@ final class HTTPClientModel: ObservableObject, Identifiable {
         history = HTTPHistoryStore.loadAll(scope: id)
         // A `get` typed at the explorer's prompt is a request this pane sent,
         // so it goes through the same history and event as any other.
-        explorer.recordRequest = { [weak self] spec, statusCode, errorDescription in
-            self?.recordHistory(spec: spec, statusCode: statusCode, errorDescription: errorDescription)
+        explorer.recordRequest = { [weak self] spec, statusCode, errorDescription, space in
+            self?.recordHistory(spec: spec, statusCode: statusCode, errorDescription: errorDescription, space: space)
         }
+        explorer.sendContext = { [weak self] in self?.eventSpace() }
         explorer.loadIntoBuilder = { [weak self] url in
             self?.askToLoadAddress(url, from: .consoleLoad) ?? false
         }
@@ -247,6 +248,8 @@ final class HTTPClientModel: ObservableObject, Identifiable {
         let responseKey = opened.flatMap { opened in opened.name.map { Self.chainKey(opened.file, $0) } }
         isSending = true
         lastError = nil
+        // The Space is read now, as it sends, not when the answer comes (A55).
+        let space = eventSpace()
         sendTask = Task { @MainActor [weak self] in
             guard let self else { return }
             do {
@@ -278,7 +281,7 @@ final class HTTPClientModel: ObservableObject, Identifiable {
                         body: response.body
                     )
                 }
-                self.recordHistory(spec: recorded, statusCode: response.statusCode, errorDescription: nil)
+                self.recordHistory(spec: recorded, statusCode: response.statusCode, errorDescription: nil, space: space)
             } catch is CancellationError {
                 return
             } catch {
@@ -286,7 +289,7 @@ final class HTTPClientModel: ObservableObject, Identifiable {
                 let clientError = (error as? HTTPClientError) ?? .transport(error.localizedDescription)
                 self.lastError = clientError
                 self.networkInspector.recordHTTPFailure()
-                self.recordHistory(spec: recorded, statusCode: nil, errorDescription: clientError.errorDescription)
+                self.recordHistory(spec: recorded, statusCode: nil, errorDescription: clientError.errorDescription, space: space)
             }
             self.isSending = false
         }
@@ -609,8 +612,9 @@ final class HTTPClientModel: ObservableObject, Identifiable {
             replacementGate.cancel()
             builderNote = reason + ", so the request in the builder was not replaced."
         }
-        let dropped = extraction.cancelWaiting(
-            because: reason, alsoCancelled: crawlDropped ? [CrawlCoordinator.droppedByResponse] : [])
+        var also: [String] = crawlDropped ? [CrawlCoordinator.droppedByResponse] : []
+        if replacing { also.append("the request in the builder was not replaced") }
+        let dropped = extraction.cancelWaiting(because: reason, alsoCancelled: also)
         if replacing && !dropped {
             AccessibilityNotification.Announcement(builderNote ?? reason).post()
         }
@@ -970,7 +974,14 @@ final class HTTPClientModel: ObservableObject, Identifiable {
         WorkspaceStore.shared.openInBytes(path: file.path)
     }
 
-    private func recordHistory(spec: HTTPRequestSpec, statusCode: Int?, errorDescription: String?) {
+    /// The Space a request of this pane's is attributed to in `http.sent`: the
+    /// selected one for the shared side panel, none for a split pane (the API
+    /// finds a split pane's Space from its tab). Read when the request starts.
+    private func eventSpace() -> UUID? {
+        id == Self.sidePanelHistoryID ? WorkspaceStore.shared.currentWorkspace?.id : nil
+    }
+
+    private func recordHistory(spec: HTTPRequestSpec, statusCode: Int?, errorDescription: String?, space: UUID?) {
         let entry = HTTPHistoryEntry(
             id: UUID(),
             sentAt: Date(),
@@ -1006,11 +1017,11 @@ final class HTTPClientModel: ObservableObject, Identifiable {
         if let errorDescription { eventData["error"] = errorDescription }
         // A split pane belongs to the Space whose tab holds it, which the API
         // finds by the pane's ID. The shared side panel belongs to none, so it
-        // is attributed to the Space selected when it sent (A55, D44): a
-        // client scoped to that Space receives it, one scoped to another never
-        // does, and an unscoped client receives every event as before.
-        let workspace = id == Self.sidePanelHistoryID ? WorkspaceStore.shared.currentWorkspace?.id : nil
-        EventBus.shared.publish(APIEvent("http.sent", eventData, workspaceID: workspace))
+        // is attributed to the Space selected when it sent (A55, D44), read by
+        // `eventSpace()` as the request started: a client scoped to that Space
+        // receives it, one scoped to another never does, and an unscoped client
+        // receives every event as before.
+        EventBus.shared.publish(APIEvent("http.sent", eventData, workspaceID: space))
     }
 }
 
@@ -1079,7 +1090,7 @@ struct HTTPClientPaneView: View {
         // saves with ⌘S too, so a window-wide key here would take it from Bytes.
         // Save is also in the toolbar and the … menu, for wherever focus is.
         .onKeyPress(keys: ["s"]) { press in
-            guard press.modifiers == .command, model.mode == .request else { return .ignored }
+            guard press.modifiers.subtracting([.capsLock, .numericPad]) == .command, model.mode == .request else { return .ignored }
             save()
             return .handled
         }
@@ -1136,7 +1147,7 @@ struct HTTPClientPaneView: View {
         // same window, and with two Web Studio panes either one could send.
         // Not while the library drawer is open (the toolbar is disabled then).
         .onKeyPress(keys: [.return]) { press in
-            guard press.modifiers == .command, drawer == nil else { return .ignored }
+            guard press.modifiers.subtracting([.capsLock, .numericPad]) == .command, drawer == nil else { return .ignored }
             send()
             return .handled
         }

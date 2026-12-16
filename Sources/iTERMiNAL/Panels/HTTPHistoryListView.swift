@@ -125,7 +125,9 @@ struct HTTPHistoryListView: View {
             // Arrow keys already move `selection` for free via the List's own
             // selection binding; Return loads the row, as a double-click does,
             // and Delete removes it.
-            .onKeyPress(.return) {
+            .onKeyPress(keys: [.return]) { press in
+                // ⌘Return is Send (A53); only a plain Return loads the row.
+                guard !press.modifiers.contains(.command) else { return .ignored }
                 guard let selection = library.history, let entry = model.history.first(where: { $0.id == selection }) else {
                     return .ignored
                 }

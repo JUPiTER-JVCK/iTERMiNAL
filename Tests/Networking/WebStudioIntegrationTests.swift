@@ -98,6 +98,26 @@ final class WebStudioIntegrationTests: XCTestCase {
         try await pause(0.5)
         XCTAssertEqual(events.count, 2, "navigation or a load published http.sent")
         XCTAssertEqual(server.requests, ["/text?token=synthetic-token", "/text"])
+
+        // Review M1: the Space is the one selected when the panel *sent*. Switch
+        // Space while a slow answer is on its way; the event keeps the first.
+        let store = WorkspaceStore.shared
+        let elsewhere = WorkspaceTab(root: PaneNode(content: .http(HTTPClientModel(id: UUID()))))
+        let other = Workspace(name: "ws-switch-test", tabs: [elsewhere])
+        let selected = store.selectedTabID
+        store.workspaces.append(other)
+        defer {
+            store.selectedTabID = selected
+            store.workspaces.removeAll { $0 === other }
+        }
+        panel.urlText = "http://\(base)/slow"
+        panel.send(settings: settings)
+        try await pause(0.2)
+        store.selectedTabID = elsewhere.id
+        XCTAssertTrue(store.currentWorkspace === other, "the test could not switch Space")
+        try await waitUntil("the slow event", timeout: 10) { events.count == 3 }
+        XCTAssertEqual(events[2].workspaceID, current.id, "the event went to the Space selected when it came back")
+        XCTAssertFalse(APIRouter.shared.permits(events[2], in: other.id))
     }
 
     // MARK: A56 / D59 — certificate files
@@ -589,6 +609,9 @@ final class WebStudioIntegrationTests: XCTestCase {
     @MainActor
     func testResetAndArchiveKeepTheirHTTPContract() throws {
         let health = NetworkHealth.shared.enabled
+        // Put back what Reset changes, so later tests keep the mirror's settings.
+        let kept = PreferencesArchive(settings: settings)
+        defer { kept.apply(to: settings) }
         settings.httpRequestTimeout = 77
         settings.httpCrawlPages = 7
         settings.httpImagePreviews = true

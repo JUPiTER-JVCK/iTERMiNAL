@@ -90,6 +90,7 @@ enum HostLookup {
         if b[0] == 198 && (b[1] == 18 || b[1] == 19) { return .reserved }
         if b[0] >= 240 { return .reserved }
         if b[0] == 0 { return .reserved }
+        if b[0] == 192 && b[1] == 0 && b[2] == 0 { return .reserved }   // IETF protocol assignments
         return .publicInternet
     }
 
@@ -108,8 +109,20 @@ enum HostLookup {
         if b[0] == 0x00 && b[1] == 0x64 && b[2] == 0xFF && b[3] == 0x9B && b[4..<12].allSatisfy({ $0 == 0 }) {
             return kind(ofIPv4: Array(b[12..<16]))
         }
-        // Documentation range 2001:db8::/32.
+        // Local-use NAT64 64:ff9b:1::/48 (RFC 8215).
+        if b[0] == 0x00 && b[1] == 0x64 && b[2] == 0xFF && b[3] == 0x9B && b[4] == 0x00 && b[5] == 0x01 { return .reserved }
+        // Deprecated IPv4-compatible ::a.b.c.d is the IPv4 address it carries.
+        if b[0..<12].allSatisfy({ $0 == 0 }) { return kind(ofIPv4: Array(b[12..<16])) }
+        // 6to4 2002:a.b.c.d::/48 names its IPv4 address in bits 16–48: a
+        // private or reserved one is not to be sent (review L2).
+        if b[0] == 0x20 && b[1] == 0x02 {
+            let carried = kind(ofIPv4: Array(b[2..<6]))
+            if carried != .publicInternet { return carried }
+        }
+        // Documentation 2001:db8::/32 and 3fff::/20 (RFC 9637); benchmarking 2001:2::/48.
         if b[0] == 0x20 && b[1] == 0x01 && b[2] == 0x0D && b[3] == 0xB8 { return .reserved }
+        if b[0] == 0x3F && b[1] == 0xFF && (b[2] & 0xF0) == 0 { return .reserved }
+        if b[0] == 0x20 && b[1] == 0x01 && b[2] == 0x00 && b[3] == 0x02 && b[4] == 0x00 && b[5] == 0x00 { return .reserved }
         return .publicInternet
     }
 

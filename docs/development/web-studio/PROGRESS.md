@@ -27,7 +27,8 @@ A phase is complete only when its acceptance criteria (CLAUDE_CODE_PLAN.md §5.3
 
 ## Current work cursor
 
-- Current phase: **Phase 8 — Adaptive layout APPROVED** 2026-12-15 (start SHA `5e28592`, code commit `96ad0de`; approval commit = the one that adds this line). Next: Phase 9 — Integration and security gate, in a new session. Opened with "Phase 7 is approved. Start Phase 8"; plan shown in plan mode and approved before code changed; owner deferred spec 8.3 (A49) and chose the pop-out floor (A52). Single driver; `web-studio-reviewer` twice (full diff, then the delta).
+- Current phase: **Phase 9 — Integration and security gate, IN REVIEW** (start SHA `e13fbb2`). Opened with "Phase 8 is approved. Start Phase 9"; four read-only reviewers (R1–R4) on `origin/main...HEAD` in plan mode; owner decisions A53–A58; plan approved before code changed. Waiting on: owner go-ahead for captures (screen must be unlocked), rerun of three wheel-scroll tests unlocked, manual M1–M4, owner approval.
+- Phase 8 — Adaptive layout APPROVED 2026-12-15 (start SHA `5e28592`, code commit `96ad0de`; approval commit = the one that adds this line). Next: Phase 9 — Integration and security gate, in a new session. Opened with "Phase 7 is approved. Start Phase 8"; plan shown in plan mode and approved before code changed; owner deferred spec 8.3 (A49) and chose the pop-out floor (A52). Single driver; `web-studio-reviewer` twice (full diff, then the delta).
 - Phase 7 — Site Explorer and crawl lifecycle APPROVED 2026-12-15 (start SHA `5a20204`, the Phase 6 approval commit; approval commit = the one that adds this line). Next: Phase 8 — Adaptive layout, in a new session. Opened with "Phase 6 is approved. Start Phase 7"; plan shown in plan mode and approved before code changed. Single worker (runbook §4); one Explore scout on every crawler reference first. Owner tested the crawl in the mirror app before approving.
 - Current phase: **Phase 6 — Extraction navigation APPROVED** 2026-12-15 (start SHA `ef0bec3`, the Phase 5 approval commit; approval commit = the one that adds this line). Next: Phase 7 in a new session. Opened with "Phase 5 is approved. Record it in PROGRESS.md, then start Phase 6"; the approval was already recorded in `ef0bec3`. One worktree implementer built `ExtractionNavigator.swift` (runbook §4); the driver did the model edits. Phase 7 (Site Explorer and crawl lifecycle) is next, in a new session. The three older agent worktrees from earlier phases were removed 2026-12-15 (each: no tracked changes, no commits outside this branch; only derived data and the generated `Info.plist` untracked).
 
@@ -668,6 +669,24 @@ Generated, not committed: `Resources/Info.plist`, `iTERMiNAL.xcodeproj`.
 **Next phase.** Phase 8 — Adaptive layout (approved to start; one phase per session). Its first item stays the A43 short-pane Export overflow.
 
 **Owner approval.** Phase 7 approved by the owner 2026-12-15 ("Phase 7 is approved"), with CI green on `fb87af4`.
+
+## Phase 9 report — Integration and security gate (2026-12-15)
+
+**Start SHA** `e13fbb2`. **Commits** `9d3b629` (A53), `33c43e2` (A54), `e6baf46` (A55–A58), `171e783` (reviewer low fixes, pop-out floor), `97c3a34` (integration tests), then the review-fix commit (docs, `Snapshots`, M1/M2/L1–L3 fixes). Single driver.
+
+**Reviewers (read-only, full diff `origin/main...HEAD`, run in plan mode).** R1 compatibility: no stored key, rawValue, file format, archive field, API payload or shortcut ID changed; F1 pop-out floor only a SwiftUI frame (fixed), F2 Settings anchor on a Section (fixed), F3 macOS App Shortcuts bound to old menu titles (documented, A28), F4 A33 wording (fixed), F5 misplaced doc comment (fixed), F6 = D44 (fixed). R2 side effects: no route, navigation, appear, restore or resize starts work; risks closed by A58 and the Fetch refusal; R2 #1, #5, #6 recorded. R3 security: F1 reserved/IPv4-in-IPv6 addresses to a provider (fixed, A54), F2 AI seam settable (fixed), F7 stale text (fixed), F6 windowless Network test (replaced by a hosted one); F3, F4 recorded; F5 kept (A59). R4 keyboard/accessibility: F1 ⌘Return window-wide (fixed, A53, shown failing on the old code first), F2, F3, F4, F5, F7, F8 fixed; F6, F9, F10 recorded.
+
+**Fixed (owner decisions).** A53 ⌘Return scoped to its pane. A54 reserved and mapped addresses never go to a provider. A55 (D44) side-panel `http.sent` to the selected Space. A56 (D59) certificate failures alert, one temp file. A57 (D64) history reload switches masked rows off. A58 a host move cancels open questions and says so.
+
+**Open items from earlier phases.** P6 #1 V29, #2 V31, #4 V16: tests in `WebStudioIntegrationTests`. P6 #3, #5: re-check in the capture run. P8 #1 V34: `WebStudioKeyboardTests` + M1. P8 #2: labels added; VoiceOver M2 (a label-walk test returned no tree with the screen locked and was dropped). P8 #3: M3 / audit. P8 #4: `testExtractScrollsAsAWholeOnlyWhenShort` checks the list keeps its scroll bar; M4. P8 #5 (8.4): A58 + slow / error / huge-header tests. P8 #6, #7: the Extract short-height test; the redirect-mark short layout is in captures. P8 #8: R1 F1, `testAPopOutWindowGrowsToItsMinimum`. P8 #9: kept (A59). P8 #10: `testResizeKeepsState` now holds an open crawl question through the sweep (runs with captures). P2 L5 / P7 L7: A58.
+
+**Phase review** (`web-studio-reviewer`, VALIDATION §4): 0 Critical/High; M1 (`http.sent` read the Space on completion) fixed and tested; M2 (⌘Return in the library lists) and L1–L3, L7 fixed; L5/L6 leftovers listed there.
+
+**Gate (VALIDATION §4).** Build + `lipo` PASS (`x86_64 arm64`); logic 41897/41897 after review fixes (41885 before); API lists 19/19; mirror unit EvidenceTests 22/22, NetworkingTests 105/108 — the 3 failures are the wheel-event tests, positive control included, run while the screen was locked; raw-ID and policy guards PASS. **Not run:** captures (V48), manual M1–M4, CI on the Phase 9 head.
+
+**Recorded, not fixed.** R2 #1 shared preview loader may re-fetch opted-in crawl thumbnails after a new response; R2 #5 SSH test result lost on page switch; R2 #6 pop-out during an open environment editor loses its unsaved edits (pre-existing); R3 F3 icon-only Image Previews below 480 pt (labelled); R3 F4 Set-Cookie copy has no concealed marker (click-only, A38); R4 F6, F9, F10.
+
+**Owner actions before approval.** Unlock the screen; go-ahead for `capture.sh`; rerun the three wheel tests; M1–M4.
 
 ## Phase 8 report — Adaptive layout (2026-12-15)
 

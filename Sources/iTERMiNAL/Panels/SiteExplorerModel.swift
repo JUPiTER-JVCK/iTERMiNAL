@@ -42,7 +42,11 @@ final class SiteExplorerModel: ObservableObject {
     /// and on the API's `http.sent` event like any other. Not called for the
     /// requests `open` makes on its own — there are too many, and they are
     /// listed in the transcript instead.
-    var recordRequest: ((HTTPRequestSpec, Int?, String?) -> Void)?
+    /// Records a finished `get`. The last value is what `sendContext` gave when
+    /// the request started (the shared panel's Space at send time, A55).
+    var recordRequest: ((HTTPRequestSpec, Int?, String?, UUID?) -> Void)?
+    /// Read once as a `get` starts.
+    var sendContext: (() -> UUID?)?
     /// Set by the owner: put this address in the request builder.
     /// Puts an address in the request builder. False when the builder asked first
     /// and the answer is still to come.
@@ -531,6 +535,7 @@ final class SiteExplorerModel: ObservableObject {
         isWorking = true
         let spec = HTTPRequestSpec(method: .get, url: url, headers: [], body: nil)
         append(.note, "GET \(url)")
+        let context = sendContext?()
         task = Task { @MainActor [weak self] in
             guard let self else { return }
             switch await self.fetch(url, settings: settings) {
@@ -538,9 +543,9 @@ final class SiteExplorerModel: ObservableObject {
                 return
             case .failure(let message):
                 self.append(.error, message)
-                self.recordRequest?(spec, nil, message)
+                self.recordRequest?(spec, nil, message, context)
             case .response(let response):
-                self.recordRequest?(spec, response.statusCode, nil)
+                self.recordRequest?(spec, response.statusCode, nil, context)
                 await self.show(response, settings: settings)
             }
             if !Task.isCancelled { self.isWorking = false }

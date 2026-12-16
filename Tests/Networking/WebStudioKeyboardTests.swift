@@ -181,8 +181,10 @@ final class WebStudioKeyboardTests: XCTestCase {
         XCTAssertFalse(body.string.contains("\n\n"), "⌘Return also typed into the body")
     }
 
-    /// Network, Site Explorer and the open library drawer: nothing sends, even
-    /// with focus inside the pane.
+    /// Network and Site Explorer (crawl, console): nothing sends, even with
+    /// focus inside the pane. A regression guard, not a proof of A53: it also
+    /// passed on the old code, whose hidden button sent only in request mode.
+    /// The library drawer and lists are covered by manual check M1.
     @MainActor
     func testCommandReturnOutsideRequestsSendsNothing() async throws {
         let server = try HTTPFixture()

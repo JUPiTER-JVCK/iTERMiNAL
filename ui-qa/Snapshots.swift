@@ -116,6 +116,10 @@ final class Snapshots: XCTestCase {
             while model.extraction.extraction?.page == nil && Date() < read { settle(0.1) }
             model.extraction.select(.links)
             model.extraction.filter = "guide"
+            // Phase 9 (P8 #10): an open crawl question and its seed survive the sweep.
+            XCTAssertTrue(model.proposeCrawl(settings: AppSettings.shared), "\(label): no crawl question to keep")
+            let proposal = model.crawl.proposal?.id
+            let seed = (model.crawl.seed?.pageURL, model.crawl.proposal?.seed.pageURL)
             model.urlText = site + "/unsent-\(label)"
             let ids = [ObjectIdentifier(model.extraction), ObjectIdentifier(model.crawl), ObjectIdentifier(model.crawl.crawler),
                        ObjectIdentifier(model.networkInspector), ObjectIdentifier(model.library),
@@ -145,7 +149,14 @@ final class Snapshots: XCTestCase {
             XCTAssertEqual(hits(), before, "\(label): resizing sent a request")
             // What /hits cannot see: a lookup, a crawl or a snapshot read (review M2).
             XCTAssertTrue(!model.lookup.isWorking && model.lookup.entries.isEmpty, "\(label): resizing started a lookup")
-            XCTAssertTrue(model.crawl.crawler.isIdle && model.crawl.proposal == nil, "\(label): resizing started a crawl")
+            XCTAssertTrue(model.crawl.crawler.isIdle, "\(label): resizing started a crawl")
+            XCTAssertEqual(model.crawl.proposal?.id, proposal, "\(label): resizing dropped or replaced the crawl question")
+            // No crawl has run here, so the coordinator's seed is nil before and
+            // after: this says only that resizing started none. The question's
+            // own page is the one that must hold (review L4).
+            XCTAssertEqual(model.crawl.seed?.pageURL, seed.0, "\(label): resizing set a crawl seed")
+            XCTAssertEqual(model.crawl.proposal?.seed.pageURL, seed.1, "\(label): resizing changed the question's page")
+            if let proposal { model.crawl.cancel(proposal) }
             XCTAssertTrue(model.networkInspector.refreshing.isEmpty, "\(label): resizing read a snapshot")
         }
         keeps(http, in: PaneTreeView(node: PaneNode(content: .http(http))), "split")

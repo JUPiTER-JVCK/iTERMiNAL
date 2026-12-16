@@ -146,6 +146,59 @@ Capture evidence for each core destination in compact and expanded presentations
 | 2026-12-15 / Phase 8 | 8 | Raw-ID guard: added/removed lines of `git diff -U0 5e28592 -- Sources` grepped for the 67 code-formatted names in DEPENDENCIES §2, `rawValue`, `case … =`, `forKey: "` | Real tree | PASS | 5 names match (`.extract`, `.http`, `SidePanel`, `SidePanel.http`, `httpImagePreviews`), each an unchanged read or a substring (`extractionScrolls`, `SidePanel.http.title`); no `rawValue`, case or key line |
 | — | 8 | Not covered by Phase 8 runs | — | NOT RUN | V34 keyboard (Tab/Esc, drawers) inside dock and pop-out hosts; V36 increased contrast, reduced motion and VoiceOver by hand; 8.4 realistic content in the hosts (error, pending, huge headers, dirty collection, running crawl/tunnel) — hosts use `/images` only; real window minimum enforced by a live pop-out window (frame minimum read by source + test of `SidePanel.popOutMinimum`); Not shown by a capture (re-review): that a captured height puts the Extract tab below 110 or 170 pt or the response below 230 pt — the height sweep is of the whole pane, so those paths are covered by `checkPanelFit` and the view code only; the redirect mark at a short height (only `http-redirect` at 680 is captured); a pop-out restored from an older build below 360×384 growing to the new minimum; scroll bars inside Extract with "Show scroll bars: Always" — all handed to Phase 9 (PROGRESS, Phase 8 report: R4 items 1–4, R2/integration items 5–10) |
 | 2026-12-15 / `96ad0de` | 8 | CI arm64, draft PR #222 | GitHub Actions, Apple Silicon | PASS | [run 49682758024](https://github.com/JUPiTER-JVCK/iTERMiNAL/actions/runs/49682758024): Build workflow, conclusion success |
+| 2026-12-15 / Phase 9, old code | 9 | V34 (A53 shown first): `WebStudioKeyboardTests` on `e13fbb2` in mirror `/tmp/ws-phase9a`, `-only-testing:NetworkingTests/WebStudioKeyboardTests` (`p9-keys-before2.xcresult`) | Mirror, Intel | FAIL (expected) | `testCommandReturnInAnotherPaneSendsNothing` failed: `/text` requested with focus in another pane's text field — the defect (R4 F1). Controls passed. |
+| 2026-12-15 / `9d3b629` | 9 | V34 A53: same 4 tests after the fix (`p9-keys-after.xcresult`) | Mirror, Intel | PASS | 4/4: another pane 0 sends; in the pane 1; in the body editor 1 (no newline added); Network, Site Explorer › Crawl and console 0. |
+| 2026-12-15 / `e6baf46` | 9 | V11, V20, V30, A58: mirror `/tmp/ws-phase9b`, `-only-testing` WebStudioIntegrationTests, WebStudioFixtureTests, WebStudioExtractionTests, WebStudioLifecycleTests (`p9-b1.xcresult`) | Mirror, Intel | PASS | 31/31 |
+| 2026-12-15 / `171e783` | 9 | Reviewer low fixes + R1 F1: mirror `/tmp/ws-phase9c`, `-only-testing` WebStudioLayoutTests, Extraction, Navigation, Keyboard, Integration (`p9-c1.xcresult`) | Mirror, Intel | PASS | 41/41, incl. `testAPopOutWindowGrowsToItsMinimum` (320×200 window grows to ≥360×384; 800×600 untouched; another panel's 320×200 unchanged) |
+| 2026-12-15 / `97c3a34` | 9 | V03, V08, V11, V13, V16, V24–V27, V29, V31, V37, V38: mirror `/tmp/ws-phase9d`, `-only-testing:NetworkingTests/WebStudioIntegrationTests` (`p9-d3.xcresult`) | Mirror, Intel | PASS | 14/14. Counts are the loopback fixture's own: download 0 until confirmed then each file once; Load 0 / Fetch 1 from Extract and crawl rows, crawl seed unchanged; slow response once, pane not moved, cancelled send delivers nothing; synthetic secrets absent from every file under the redirected roots; AI: 1 request, to Space A's provider only, 0 on navigation and on a no; archive's HTTP keys = the nine. |
+| 2026-12-15 / `97c3a34` | 9 | V40 build: `xcodegen generate && xcodebuild -project iTERMiNAL.xcodeproj -scheme iTERMiNAL -configuration Debug -destination 'platform=macOS' -derivedDataPath /tmp/ws-p9-out/real-build -skipPackagePluginValidation -skipMacroValidation ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO build`; `lipo -archs` | Real tree | PASS | exit 0; `x86_64 arm64` |
+| 2026-12-15 / `97c3a34` | 9 | V40 logic: "Check input logic" run block extracted unchanged from `.github/workflows/build.yml`, `RUNNER_TEMP=/tmp/ws-p9-out`; `python3 scripts/api-lists-check.py` | Real tree | PASS | 41866 → **41885/41885** (+19 `checkHostLookup`, A54); 19/19 API list checks (27 events, 33 commands) |
+| 2026-12-15 / `97c3a34` | 9 | V40 unit: `ui-qa/mirror.sh "$PWD" /tmp/ws-phase9`; in the mirror `xcodebuild … -resultBundlePath /tmp/ws-p9-out/p9-full1.xcresult -parallel-testing-enabled NO -skip-testing:UIQATests test` | Mirror, Intel, **screen locked** | PARTIAL | EvidenceTests 22/22. NetworkingTests 108 run, **105 passed, 3 failed**: `testTheWheelEventMovesAPlainScrollView` (the positive control), `testAnOuterScrollDisabledLeavesAnInnerScrollViewScrolling`, `testExtractListsScrollAtAnOrdinaryHeight`. All three post a synthetic wheel event; the session was locked (`ioreg … CGSSessionScreenIsLocked = true`), so the control itself moved nothing. Same three passed in Phase 8 unlocked. Rerun unlocked before approval. |
+| 2026-12-15 / Phase 9 | 9 | Raw-ID guard: added/removed lines of `git diff -U0 e13fbb2..HEAD -- Sources` grepped for the 67 code-formatted names in DEPENDENCIES §2, `rawValue`, `case … =`, `forKey: "` | Real tree | PASS | `http.send` (ID unchanged; scope list gains `.view`), `http.sent` (string unchanged); one `rawValue` read for a VoiceOver label; no `forKey` or `case … =` change |
+| 2026-12-15 / Phase 9 | 9 | Policy guard: `git diff --stat origin/main...HEAD -- Sources/iTERMiNAL/HTTP …/SiteCrawler.swift …/AssetDownloader.swift …/HTTPRequestExecutor.swift …/AppSettings.swift …/Backup …/Remote` | Real tree | PASS | 4 files: `IPIntel.swift` (help text: Settings → Web Studio, Network → Host Lookup), `SiteCrawler.swift` (recorded `CrawlProposal` move), `HostLookup.swift` (A54, tightening), `LocalNetworkSnapshot.swift` (recorded `title`) |
+| 2026-12-15 / Phase 9 review fixes | 9 | `web-studio-reviewer` on `git diff e13fbb2` (working tree) | Read-only | 0 Critical, 0 High; M1 confirmed, M2 risk; L1–L7 | M1 fixed: `eventSpace()` read as the request starts (builder and console `get`), test switches Space during `/slow`. M2, L1, L2, L3, L4 comment, L5 settings restore, L6 test comment, L7 wording fixed. Not fixed: L5 draft-debounce leftovers in the mirror folder (mirror only); L6 tests for the Fetch refusal and for PoppedPanes calling `hostChanged` |
+| 2026-12-15 / review fixes | 9 | UI test target compile: mirror `/tmp/ws-phase9e`, `xcodebuild … build-for-testing` (log `/tmp/ws-p9-out/bft.log`) | Mirror | PASS | `** TEST BUILD SUCCEEDED **` with the edited `Snapshots.testResizeKeepsState`; not run (captures) |
+| 2026-12-15 / review fixes | 9 | Real tree build (same command as above, logs `real-build3.log`, `real-build4.log`); the first rebuild (`real-build2.log`) failed: `.onKeyPress(.return) { press in }` has no press-taking overload → `.onKeyPress(keys: [.return])` | Real tree | PASS | exit 0; `x86_64 arm64` |
+| 2026-12-15 / review fixes | 9 | Unit: mirror `/tmp/ws-phase9g`, `-skip-testing:UIQATests -skip-testing:NetworkingTests/WebStudioLayoutTests` (`p9-g1.xcresult`) | Mirror, Intel, screen locked | PASS | EvidenceTests 22/22, NetworkingTests 101/101 (layout class left out: its wheel tests need an unlocked session). The later 3fff::/20 mask fix touched only `HostLookup.swift`, covered by the logic check |
+| 2026-12-15 / review fixes | 9 | Logic check (same block) and `api-lists-check.py` | Real tree | PASS | First run 41896/41897: "the new ranges end where they should" — the 3fff::/20 mask also matched 3ffe::; fixed (`b[1] == 0xFF && b[2] & 0xF0 == 0`), rerun **41897/41897**; API lists 19/19 |
+| — | 9 | Not run in Phase 9 | — | NOT RUN | V48 captures (`capture.sh`, owner go-ahead needed, screen must be unlocked) incl. the new `testResizeKeepsState` crawl-question asserts (P8 #10); manual M1–M4 below; CI on the Phase 9 head |
+
+### Phase 9 manual checks (owner; record PASS/FAIL and what you saw)
+
+- **M1 Full Keyboard Access** (System Settings › Keyboard › Keyboard navigation on). In a split pane, the dock and a pop-out: Tab to the environment drawer's opener, Space opens it, Esc closes it and focus returns to the opener; ⌘Return with focus in a terminal sends nothing; with focus in the URL field sends once.
+- **M2 VoiceOver** (⌘F5). At 300 pt wide: the Extract footer's Export and Download buttons, the note icon, the redirect mark ("Redirected: the response came from …"), the connection link ("Connection …, trusted / not trusted"), Network rows, crawl list chips ("Links, 12, selected").
+- **M3 Increase Contrast** (Accessibility › Display). Digital Color Meter on secondary text in Requests and Extract, two themes × light/dark; ≥ 4.5:1 for body text.
+- **M4 Scroll bars "Always"** (Appearance). Extract › Links at 560×680 shows the list's own scroll bar and no outer one; at 420×100 the tab scrolls as a whole.
+
+### Phase 9 accounting (V01–V42, V47–V49)
+
+| ID | Status | Evidence |
+|---|---|---|
+| V01, V49 | PASS (earlier) | Phase 1 legacy decode + rail/`PanelOrder` logic checks; unchanged since (raw-ID guard) |
+| V02, V04, V05, V06, V07, V12 | PASS (earlier) | Phases 1–4, 8 rows above; V05 also A58 host-move test |
+| V03 | PASS | `testTheStorePrunesOnlyOrphanScopes` (store-level), Phase 0 fixture prune |
+| V08 | PASS | `testASlowResponseLandsOnceWhileElsewhere` |
+| V09, V10 | PASS (earlier) | Phase 2/4 rows; no Phase 9 change to these routes |
+| V11 | PASS | `testSecretsNeitherPersistNorReloadEnabled`, A57; Keychain not touched (synthetic, stores redirected) |
+| V13 | PASS | `testANetworkEntryAsksTheSharedPanelFromEveryMode`, `testBrowserNetworkEntryGoesToTheSharedPanel` |
+| V14, V15 | PASS (earlier) | Phase 4/7 rows |
+| V16 | PASS | `testRowActionsLoadFetchAndOpenFromExtractAndCrawlRows` |
+| V17–V21 | PASS (earlier) | Phase 5 rows; V20 adds A56 test |
+| V22, V23 | PASS | Phase 3 rows; V23 adds A54 logic checks |
+| V24–V27 | PASS | `testNetworkPagesInAWindowStartNothing` (hosted in a window, both widths) + Phase 3 rows |
+| V28 | PASS (earlier) | `testNetworkAlertsKeepTheirPreference`; anchor moved to the first row (R1 F2) |
+| V29 | PASS | `testExtractOffersOnlyWhatEachFormatHas`, `testDownloadsRequestNothingUntilConfirmedThenEachFileOnce` |
+| V30 | PASS | `testHTTPSentIsRedactedOncePerSendAndScopedToItsSpace` (EventBus); socket-level `local-api-check` not run (optional) |
+| V31 | PASS | `testAIExtractionGoesToItsOwnSpacesProvider` + Phase 6 rows |
+| V32, V33 | PASS (earlier) | Phase 7 rows; V32 adds A58 |
+| V34 | PASS + manual | `WebStudioKeyboardTests`; M1 open |
+| V35 | PASS (earlier) | Phase 8; pop-out floor now on the window (R1 F1) |
+| V36 | PARTIAL | Labels added (R4 F2–F4, F7, F8); M2, M3 open; reduced motion: no animation added (audit) |
+| V37, V38 | PASS | `testResetAndArchiveKeepTheirHTTPContract` |
+| V39, V41, V42 | Phase 11 | Screenshots, Apple Silicon runtime, final diff review belong to release validation |
+| V40 | PARTIAL | Build, logic (41897), API lists PASS; unit 22/22 + 101/101 without the layout class; the layout class's three wheel tests need an unlocked rerun |
+| V47 | PASS (earlier) | Phase 2 rows |
+| V48 | NOT RUN | Needs owner go-ahead and an unlocked screen |
 
 For each manual test record setup, inputs, steps, expected and actual, screenshots and outcome. For request-count tests use local fixture counters, not assumptions about view code. For security tests inspect test output/storage with synthetic secrets; record sanitized outcomes only. For failures record whether reproduced on baseline, fix commit and rerun. For unexecuted tests record blocker and owner decision. Distinguish `BUILD PASS` from `RUNTIME PASS` and universal binary from testing on both hardware architectures.
 

@@ -74,7 +74,11 @@ struct HTTPCollectionsListView: View {
             .focusEffectDisabled()
             .onKeyPress(.upArrow) { moveSelection(-1, in: reader) }
             .onKeyPress(.downArrow) { moveSelection(1, in: reader) }
-            .onKeyPress(.return) { loadSelected() ? .handled : .ignored }
+            .onKeyPress(keys: [.return]) { press in
+                // ⌘Return is Send (A53); only a plain Return loads the row.
+                guard !press.modifiers.contains(.command) else { return .ignored }
+                return loadSelected() ? .handled : .ignored
+            }
             }
             FadedDivider()
             HStack {
