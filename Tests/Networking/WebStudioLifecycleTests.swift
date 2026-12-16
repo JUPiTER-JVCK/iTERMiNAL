@@ -46,10 +46,11 @@ final class WebStudioLifecycleTests: XCTestCase {
     private static let quick = CrawlLimits(maxPages: 25, maxDepth: 2, delay: 0.5)
 
     @MainActor
-    private func waitUntil(_ description: String, timeout: TimeInterval = 10, _ condition: () -> Bool) async throws {
+    private func waitUntil(_ description: @autoclosure () -> String, timeout: TimeInterval = 10, _ condition: () -> Bool) async throws {
         let deadline = Date().addingTimeInterval(timeout)
         while !condition() && Date() < deadline { try await Task.sleep(nanoseconds: 30_000_000) }
-        if !condition() { XCTFail("Timed out waiting for \(description)") }
+        // The description is read now, so it can say what state the wait ended in.
+        if !condition() { XCTFail("Timed out waiting for \(description())") }
     }
 
     private func pause(_ seconds: Double) async throws {
@@ -80,7 +81,7 @@ final class WebStudioLifecycleTests: XCTestCase {
     @MainActor
     private func waitForCrawlToEnd(_ model: HTTPClientModel) async throws {
         let crawler = model.crawl.crawler
-        try await waitUntil("the crawl to end", timeout: 30) { !crawler.isActive && !crawler.isIdle }
+        try await waitUntil("the crawl to end (phase: \(crawler.phase))", timeout: 30) { !crawler.isActive && !crawler.isIdle }
     }
 
     private static func otherHostResponse() -> HTTPResponseSummary {
