@@ -867,7 +867,9 @@ Design and security review: [O2_AUTH_PLAN.md](O2_AUTH_PLAN.md). Written in plan 
 
 **Owner approval.** O2 approved as finished by the owner in this session's chat, 2026-12-16: "Approve O2". That reply answered a question that also mentioned a draft PR, so a push is **not** treated as authorized until the owner says so in a separate, explicit message; no push or PR has been made.
 
-**Next.** Owner decision on pushing `feature/web-studio-auth` and opening a draft PR.
+**Push authorization.** The owner authorized pushing `feature/web-studio-auth` and opening a **draft** PR in their own reply "Push, draft PR" (2026-12-16). Not authorized: marking ready, merging.
+
+**Next.** Owner review of the draft PR; CI result to be recorded.
 
 ## Phase completion report template (copy per phase)
 
