@@ -714,7 +714,17 @@ final class Snapshots: XCTestCase {
             shoot(view, "network-tunnels", width, 520, dark: dark)
             model.networkDestination = .neighbors
             shoot(view, "network-neighbors", width, 420, dark: dark)
+            // O4: Network → Overview, with nothing recorded, then with a path report and a
+            // recording log (posted as macOS would; nothing is read or sent).
+            model.networkDestination = .overview
+            shoot(view, "network-overview-empty", width, 640, dark: dark)
         }
+        model.networkInspector.setRecording(true)
+        NotificationCenter.default.post(name: NetworkWatch.observedPath, object: NetworkWatch.Observation(
+            at: Date(), status: "Available", interfaces: ["en0", "utun3"], capabilities: "IPv4, IPv6, DNS"))
+        for width in [360, 420, 560] { shoot(view, "network-overview-recorded", width, 640, dark: dark) }
+        model.networkInspector.setRecording(false)
+        model.networkInspector.clearHistory()
         model.networkDestination = .hostLookup
         settings.uiFontDesign = .monospaced
         for width in [360, 420, 560] { shoot(view, "inspector-mono", width, 350, dark: dark) }
