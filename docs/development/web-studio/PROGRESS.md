@@ -19,7 +19,7 @@
 | 7 | Site Explorer and crawl lifecycle | 6 | APPROVED 2026-12-15 | Phase 7 commits on `refactor/web-studio` after `5a20204` (`4116d5c` code, `fb87af4` docs); draft PR #222 | Phase 7 report below; owner approved 2026-12-15 ("Phase 7 is approved"); CI on `fb87af4` ([run 49630895301](https://github.com/JUPiTER-JVCK/iTERMiNAL/actions/runs/49630895301)) success; A10 final sign-off and A45–A48 approved |
 | 8 | Adaptive layout | 7 | APPROVED 2026-12-15 | `96ad0de` on `refactor/web-studio` after `5e28592`; draft PR #222 | Phase 8 report below; owner approved 2026-12-15 ("Phase 8 is approved"); CI on `96ad0de` ([run 49682758024](https://github.com/JUPiTER-JVCK/iTERMiNAL/actions/runs/49682758024)) success; check_frames 0 problems |
 | 9 | Integration/security gate | 8 | APPROVED 2026-12-16 | `e13fbb2`..`40b5d6d`, approval `0053bd7` | Phase 9 report below; owner approved 2026-12-16 ("Approve Phase 9"); CI on `40b5d6d` run 49720439213 attempt 2 success; captures 634, 0 problems; M1–M4 carried to Phase 11 |
-| 11 | Core release validation | 9 | IN REVIEW (waiting for owner's M1–M4) | `a6a960b`..`5bbe8fc` + docs commit, on `refactor/web-studio` after `0053bd7`; draft PR #222 | Phase 11 report below |
+| 11 | Core release validation | 9 | IN REVIEW (waiting for owner approval) | `a6a960b`..`5bbe8fc` + docs commit, on `refactor/web-studio` after `0053bd7`; draft PR #222 | Phase 11 report below |
 | O1–O4 | Optional: Params, Auth, Site Map, Network Overview (formerly Phase 10) | 11 + explicit approval | DEFERRED | — | — |
 | 9/11 repeat | Optional-feature validation | Each approved O-item | DEFERRED | — | — |
 
@@ -27,7 +27,7 @@ A phase is complete only when its acceptance criteria (CLAUDE_CODE_PLAN.md §5.3
 
 ## Current work cursor
 
-- Current phase: **Phase 11 — Release validation and docs IN REVIEW** (start SHA `0053bd7`). Done: executor cancel race fixed (A60, not reproduced), README and design docs renamed, local gate, captures 0 problems, CI run 1 green. Open: owner's M1–M4 (`MANUAL_CHECKS.md`), Screenshots regeneration (owner chose push only), CI run 2. Never merge.
+- Current phase: **Phase 11 — Release validation and docs IN REVIEW** (start SHA `0053bd7`). Done: executor cancel race fixed (A60, not reproduced), README and design docs renamed, local gate, captures 0 problems, CI run 1 green. M1 passed; M2–M4 not run (owner does not use them). Open: Screenshots regeneration (owner chose push only). CI green twice (49815116976, 49823461310). Never merge.
 - Previous: **Phase 9 — Integration and security gate APPROVED** 2026-12-16 ("Approve Phase 9"; start SHA `e13fbb2`, last code commit `40b5d6d`, approval commit = the one that adds this line). Owner approved with manual checks M1–M4 not run: they stay open, accepted by the owner, for Phase 11. Next: Phase 10, in a new session. Opened with "Phase 8 is approved. Start Phase 9"; four read-only reviewers (R1–R4) on `origin/main...HEAD` in plan mode; owner decisions A53–A58; plan approved before code changed. Captures and CI done.
 - Phase 8 — Adaptive layout APPROVED 2026-12-15 (start SHA `5e28592`, code commit `96ad0de`; approval commit = the one that adds this line). Next: Phase 9 — Integration and security gate, in a new session. Opened with "Phase 7 is approved. Start Phase 8"; plan shown in plan mode and approved before code changed; owner deferred spec 8.3 (A49) and chose the pop-out floor (A52). Single driver; `web-studio-reviewer` twice (full diff, then the delta).
 - Phase 7 — Site Explorer and crawl lifecycle APPROVED 2026-12-15 (start SHA `5a20204`, the Phase 6 approval commit; approval commit = the one that adds this line). Next: Phase 8 — Adaptive layout, in a new session. Opened with "Phase 6 is approved. Start Phase 7"; plan shown in plan mode and approved before code changed. Single worker (runbook §4); one Explore scout on every crawler reference first. Owner tested the crawl in the mirror app before approving.
@@ -691,7 +691,7 @@ Generated, not committed: `Resources/Info.plist`, `iTERMiNAL.xcodeproj`.
 
 ## Phase 11 report — Release validation and docs (2026-12-16)
 
-- Status: **IN REVIEW**. Waiting for the owner's manual checks M1–M4 before the final report; screenshots not regenerated (see below). Never merged.
+- Status: **IN REVIEW**. M1 passed, M2–M4 not run (owner does not use them); screenshots not regenerated (see below). Never merged.
 - Branch `refactor/web-studio`; start SHA `0053bd7`; commits `a6a960b` (executor fix + tests), `5c455ed` (README, design docs), `de951fa` (MANUAL_CHECKS.md), `5bbe8fc` (reviewer fixes), then this docs commit. Draft PR #222.
 - Environment: macOS 26.7.3, Xcode 26.5, XcodeGen 2.49.0, Intel `x86_64` (local); `macos-26` arm64 (CI).
 - Prerequisites: Phase 9 approved 2026-12-16 ("Phase 9 is approved. Start Phase 11"). Plan shown in plan mode and approved before code changed. Owner answers: keep the executor fix (A60); "Run captures now"; "Push only".
@@ -708,7 +708,7 @@ Generated, not committed: `Resources/Info.plist`, `iTERMiNAL.xcodeproj`.
 | `input-logic-check` | 41897/41897 | Checks (macOS) success, run 49815116976 |
 | XCTest, `-skip-testing:UIQATests` | NetworkingTests 111/111, EvidenceTests 22/22 (mirror `/tmp/ws-p11`) | run 49815116976 success (XCTest in Build (macOS)) |
 | Captures: UIQATests + `check_frames.py` | 9/9; 634 captures, 13124 controls, **0 problems** | not run on CI |
-| Second CI run | — | after the docs commit, recorded below |
+| Second CI run | — | success, run 49823461310 on `6ea44e4` |
 
 **Reviewer.** `web-studio-reviewer` on `0053bd7..de951fa`: 0 critical, 0 high, 1 medium, 6 low. Fixed in `5bbe8fc`: M1 (racing test also fails on a stray `failed:` — now only a hang fails), L (new test's message was evaluated early → autoclosure), L ("Open Folder…" → "Add Folder…"), L (Settings text "Network → Endpoint" → "Host Lookup"). Checked and kept: 280 pt split minimum (A51), IPv4-in-IPv6 never sent (A54). Recorded: the new tests were not shown to fail on the old code (no mutation proof; reproduction impossible locally); a hang would leave a detached task in the test process.
 
@@ -721,11 +721,11 @@ Generated, not committed: `Resources/Info.plist`, `iTERMiNAL.xcodeproj`.
 | Screenshots regenerated, published IDs and README links valid | **NOT DONE**: owner chose "Push only". README links: 34/34 resolve (unchanged); pictures still show Phase 8-era UI in places |
 | Docs updated | PASS |
 | Final diff has no unrelated scope | PASS (reviewer; raw-ID guard clean) |
-| Owner manual checks M1–M4 | **OPEN** |
-| CI green across two runs | run 1 success; run 2 pending |
+| Owner manual checks M1–M4 | M1 PASS (owner: keyboard works); M2 VoiceOver, M3 Increase Contrast, M4 scroll bars "Always" **NOT RUN** (owner does not use them) — accepted open items, not passes |
+| CI green across two runs | PASS: runs 49815116976 (`de951fa`) and 49823461310 (`6ea44e4`) both success, arm64 |
 | Owner approves the merge | Not requested; Claude never merges |
 
-**Known issues / rollback.** Rollback = revert `a6a960b` (executor), docs commits are independent; no persisted format changed. Open: the unreproduced race (A60), screenshots, M1–M4, Phase 9 recorded-not-fixed items (R2 #1, #5, #6; R3 F3, F4; R4 F6, F9, F10). O1–O4 remain out of scope.
+**Known issues / rollback.** Rollback = revert `a6a960b` (executor), docs commits are independent; no persisted format changed. Open: the unreproduced race (A60), screenshots, M2–M4 (not run), Phase 9 recorded-not-fixed items (R2 #1, #5, #6; R3 F3, F4; R4 F6, F9, F10). O1–O4 remain out of scope.
 
 ## Phase 8 report — Adaptive layout (2026-12-15)
 

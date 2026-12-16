@@ -25,7 +25,7 @@ Do this in three places: a **split pane** (⌥⌘R then split), the **docked** p
 3. Click into a **terminal** and press **⌘Return**: Web Studio must send **nothing**.
 4. Click the **URL field** and press **⌘Return**: it sends **once** (one new row in Request History).
 
-**Pass:** all four hold in all three places. **Result:** ______
+**Pass:** all four hold in all three places. **Result:** PASS — owner, 2026-12-16 ("keyboard works"; steps not itemised)
 
 ## M2 — VoiceOver
 
@@ -40,7 +40,7 @@ Make Web Studio **300 pt wide** (drag a split's divider, or dock it at its minim
 5. **Network** rows read their page and group.
 6. Crawl list chips read like "Links, 12, selected".
 
-**Pass:** every item is announced with a sensible name. **Result:** ______
+**Pass:** every item is announced with a sensible name. **Result:** SKIPPED — owner does not use VoiceOver (2026-12-16); not run
 
 ## M3 — Increase Contrast
 
@@ -48,7 +48,7 @@ Make Web Studio **300 pt wide** (drag a split's divider, or dock it at its minim
 
 Open Requests and Extract. With **Digital Color Meter** (Utilities) read the foreground and background of **secondary text** (grey captions, the detail line under the status, footer counts). Check **both themes × light and dark**: four combinations.
 
-**Pass:** body text ≥ 4.5:1 in all four. **Result:** ______
+**Pass:** body text ≥ 4.5:1 in all four. **Result:** SKIPPED — owner does not use Increase Contrast (2026-12-16); not run
 
 ## M4 — Scroll bars "Always"
 
@@ -57,7 +57,7 @@ Open Requests and Extract. With **Digital Color Meter** (Utilities) read the for
 1. Extract › **Links** at **560 × 680**: the list shows **its own** scroll bar and there is **no second, outer** one.
 2. Make the pane **420 × 100**: the Extract tab **scrolls as a whole**.
 
-**Pass:** both hold. **Result:** ______
+**Pass:** both hold. **Result:** SKIPPED — owner does not use "Always" scroll bars (2026-12-16); not run
 
 ---
 

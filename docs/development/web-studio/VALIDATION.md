@@ -219,9 +219,10 @@ Intel (local) and Apple Silicon (CI) are recorded separately; neither stands in 
 | `python3 -I ui-qa/check_frames.py /tmp/ws-p11-png` | Capture folder | 634 captures, 13124 controls, **0 problems** |
 | Reviewer fixes re-run: Cancellation + Naming tests, `/tmp/ws-p11-c` at `5bbe8fc` | Mirror, Intel | 10 run / 0 failed |
 | CI run 1: [49815116976](https://github.com/JUPiTER-JVCK/iTERMiNAL/actions/runs/49815116976) on `de951fa` | GitHub Actions, arm64 (`macos-26`) | success: Checks (macOS), Build (macOS) incl. XCTest (WebStudioCancellationTests 3/3, `testCrawlRowsGoByTheCrawlsPage` passed), Build btop x86_64/arm64, Command variants (Linux) |
-| CI run 2 | arm64 | see PROGRESS Phase 11 report |
+| CI run 2: [49823461310](https://github.com/JUPiTER-JVCK/iTERMiNAL/actions/runs/49823461310) on `6ea44e4` | GitHub Actions, arm64 (`macos-26`) | success (all five jobs) |
 | Screenshots regeneration (`screenshots.yml`, `publish.py`) | — | **NOT RUN** (owner chose "Push only"); README pictures are the Phase 8 state and still show some old labels (Phase 7 L8, Phase 5 R6) |
-| Manual M1–M4 | Owner | **OPEN**: `MANUAL_CHECKS.md` |
+| Manual M1 Full Keyboard Access | Owner | **PASS** (owner report 2026-12-16: "keyboard works") |
+| Manual M2 VoiceOver, M3 Increase Contrast, M4 scroll bars "Always" | Owner | **NOT RUN** — owner does not use these settings; accepted as open, not as passed. Icon-only controls have accessibility names by source/test (Phase 8–9) only |
 
 ## 5. Release gate
 
