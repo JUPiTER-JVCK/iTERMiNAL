@@ -86,7 +86,7 @@ parse, save unchanged, and compare the bytes.
 A **collection is a folder** of `.http` files, and the folders shown in the pane
 are **bookmarks** to folders the person chose:
 
-- **Open Folder…** in the pane, or **Open in Web Studio** on a `.http` file or
+- **Add Folder…** in the pane, or **Open in Web Studio** on a `.http` file or
   folder in the file browser (this Mac only: SFTP files are out of v1).
 - A default collection, `Application Support/iTERMiNAL/HTTPCollections/`, for
   requests saved before any folder was chosen.
