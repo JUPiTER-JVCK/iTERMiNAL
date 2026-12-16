@@ -29,6 +29,11 @@ final class SiteExplorerModel: ObservableObject {
     @Published private(set) var lines: [Line] = []
     @Published private(set) var origin: SiteOrigin?
     @Published private(set) var cwd: [String] = []
+    /// Counts the times the map of paths changed: a site was opened, or a batch of
+    /// paths was added (one robots.txt, one sitemap, one page). Once per batch and
+    /// never per path, because one sitemap can name tens of thousands. The Site
+    /// Map page watches it; its value means nothing.
+    @Published private(set) var mapRevision = 0
     @Published private(set) var isWorking = false
     /// The text being typed at the prompt.
     @Published var input = ""
@@ -51,6 +56,9 @@ final class SiteExplorerModel: ObservableObject {
     /// Puts an address in the request builder. False when the builder asked first
     /// and the answer is still to come.
     var loadIntoBuilder: ((String) -> Bool)?
+    /// Set by the owner: show this address in the browser panel. Only the Site Map
+    /// page calls it, and only for an address a person chose there.
+    var openInBrowser: ((String) -> Void)?
 
     /// How a request is sent. The real one is `HTTPRequestExecutor`, with
     /// redirects that leave the origin not followed; a different one can be
@@ -75,6 +83,26 @@ final class SiteExplorerModel: ObservableObject {
     }
 
     var prompt: String { ExplorerFormat.prompt(origin: origin, cwd: cwd) }
+
+    /// The paths known so far, as they are now: a copy, which the Site Map reads
+    /// and cannot change. Nothing about reading it asks a server anything.
+    var pathTree: SitePathTree? { tree }
+
+    /// The Site Map's "Show in Console": make this folder the Console's current
+    /// directory, as `cd` would. Nothing is run and nothing is sent. False when it
+    /// is not a folder on the map (the map changed since it was drawn).
+    @discardableResult
+    func showInConsole(_ directory: [String]) -> Bool {
+        showGreetingIfNeeded()
+        guard let tree, tree.contains(directory), directory.isEmpty || tree.isDirectory(directory) else { return false }
+        cwd = directory
+        append(.note, "now in \(SitePathTree.display(directory)) — shown from the Site Map; nothing was requested")
+        return true
+    }
+
+    private func mapChanged() {
+        mapRevision += 1
+    }
 
     // MARK: Transcript
 
@@ -317,6 +345,7 @@ final class SiteExplorerModel: ObservableObject {
         }
         origin = newOrigin
         tree = SitePathTree(origin: newOrigin)
+        mapChanged()
         cwd = []
         entryURL = url
         discoveryLog = []
@@ -353,6 +382,7 @@ final class SiteExplorerModel: ObservableObject {
                 let robots = RobotsTxtParser.parse(text)
                 for path in robots.allowed { tree?.insert(path: path, provenance: .robotsAllow) }
                 for path in robots.disallowed { tree?.insert(path: path, provenance: .robotsDisallow) }
+                mapChanged()
                 declaredSitemaps = robots.sitemaps
                 var detail = "\(robots.allowed.count + robots.disallowed.count) paths, \(robots.sitemaps.count) sitemaps"
                 if robots.patternsSkipped > 0 { detail += ", \(robots.patternsSkipped) patterns left out" }
@@ -475,6 +505,7 @@ final class SiteExplorerModel: ObservableObject {
                         }
                         if tree?.insert(url: url, provenance: .sitemap) != nil { inserted += 1 }
                     }
+                    mapChanged()
                     nextQueue.append(contentsOf: contents.childSitemaps)
                     if contents.childSitemaps.isEmpty {
                         note("sitemap  \(shown)  \(contents.urls.count) paths\(contents.wasCapped ? " (file cut at its limit)" : "")")
@@ -611,6 +642,7 @@ final class SiteExplorerModel: ObservableObject {
         var added = 0
         if tree?.insert(url: response.finalURL, provenance: .discovered) == .added { added += 1 }
         for link in links where tree?.insert(url: link, provenance: .discovered) == .added { added += 1 }
+        mapChanged()
         return added
     }
 
@@ -671,6 +703,7 @@ final class SiteExplorerModel: ObservableObject {
         note("\(old.display) redirects to \(moved.display) — mapping \(moved.display) instead")
         origin = moved
         tree = SitePathTree(origin: moved)
+        mapChanged()
         cwd = []
         var components = URLComponents(url: entry, resolvingAgainstBaseURL: false)
         components?.host = moved.host
