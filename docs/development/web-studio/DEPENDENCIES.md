@@ -240,3 +240,8 @@ Check raw values and all persistence consumers before changing any enum. Archive
 - [x] All existing downloadable/exportable result actions after relocation.
 
 Add discovered edges rather than treating this as exhaustive. For each: ID, exact source path/symbol/line, caller and callee, ownership/scope, side effect, serialized/security contract, impacted phase, test ID and verification status. Record negative findings only after searching. Update the register after every phase.
+
+## Phase 11 updates
+
+- `HTTPRequestExecutor.execute` → `SizeLimitingRedirectRunner.run` (`Panels/HTTPRequestExecutor.swift`): cancellation now decided under `gate` (`cancelRequested`, `transferStarted`). Callers unchanged: Send, Fetch, the crawler's robots.txt and page requests, lookups. A cancel before start ends as `HTTPClientError.cancelled` without a transfer (A60).
+- No key, rawValue, file format, archive field or API payload changed (raw-ID guard over `git diff 0053bd7..HEAD`: clean). Text-only: README, five `docs/design` files, two comments and one Settings help string in `Sources/`.

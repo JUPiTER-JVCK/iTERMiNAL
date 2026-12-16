@@ -204,6 +204,25 @@ Capture evidence for each core destination in compact and expanded presentations
 
 For each manual test record setup, inputs, steps, expected and actual, screenshots and outcome. For request-count tests use local fixture counters, not assumptions about view code. For security tests inspect test output/storage with synthetic secrets; record sanitized outcomes only. For failures record whether reproduced on baseline, fix commit and rerun. For unexecuted tests record blocker and owner decision. Distinguish `BUILD PASS` from `RUNTIME PASS` and universal binary from testing on both hardware architectures.
 
+### Phase 11 evidence (2026-12-16, start SHA `0053bd7`)
+
+Intel (local) and Apple Silicon (CI) are recorded separately; neither stands in for the other.
+
+| Check | Where | Result |
+|---|---|---|
+| Flake repro, unfixed code: `-only-testing:NetworkingTests/WebStudioCancellationTests` in `/tmp/ws-p11-a` (source without the fix) | Mirror, Intel | **Did not fail**: 3/3 passed (400 racing cancels, 40 pre-cancelled, 30 Start/Stop rounds). Root cause **not reproduced** (A60) |
+| Same tests + `WebStudioLifecycleTests` with the fix, `-test-iterations 3`, `/tmp/ws-p11-b` | Mirror, Intel | 42 tests × 3, 0 failures |
+| Debug build, `xcodegen generate` + `xcodebuild … ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO build` at `5c455ed` | Real tree, Intel host | BUILD SUCCEEDED; `lipo -archs …/Debug/iTERMiNAL.app/Contents/MacOS/iTERMiNAL` → `x86_64 arm64` (build evidence for both slices; runtime evidence below) |
+| `input-logic-check` (the CI "Check input logic" block, unchanged, `RUNNER_TEMP=/tmp/ws-p11-out`) | Real tree, Intel | 41897/41897 |
+| Full XCTest, `-skip-testing:UIQATests`, `/tmp/ws-p11` at `5c455ed` (screen unlocked) | Mirror, Intel | `** TEST SUCCEEDED **`: NetworkingTests 111 run / 0 failed (108 + 3 new); EvidenceTests 22 run / 0 failed (separate bundle, same run) |
+| `ui-qa/capture.sh "$PWD" /tmp/ws-p11-ui /tmp/ws-p11-out/ui-build /tmp/ws-p11-png` (owner warned, "Run captures now") | Mirror, Intel | UIQATests 9/9, 716.9 s |
+| `python3 -I ui-qa/check_frames.py /tmp/ws-p11-png` | Capture folder | 634 captures, 13124 controls, **0 problems** |
+| Reviewer fixes re-run: Cancellation + Naming tests, `/tmp/ws-p11-c` at `5bbe8fc` | Mirror, Intel | 10 run / 0 failed |
+| CI run 1: [49815116976](https://github.com/JUPiTER-JVCK/iTERMiNAL/actions/runs/49815116976) on `de951fa` | GitHub Actions, arm64 (`macos-26`) | success: Checks (macOS), Build (macOS) incl. XCTest (WebStudioCancellationTests 3/3, `testCrawlRowsGoByTheCrawlsPage` passed), Build btop x86_64/arm64, Command variants (Linux) |
+| CI run 2 | arm64 | see PROGRESS Phase 11 report |
+| Screenshots regeneration (`screenshots.yml`, `publish.py`) | — | **NOT RUN** (owner chose "Push only"); README pictures are the Phase 8 state and still show some old labels (Phase 7 L8, Phase 5 R6) |
+| Manual M1–M4 | Owner | **OPEN**: `MANUAL_CHECKS.md` |
+
 ## 5. Release gate
 
 - [ ] All required V01–V42 and V47–V49 accounted for; critical/high and security/data-loss checks pass.
