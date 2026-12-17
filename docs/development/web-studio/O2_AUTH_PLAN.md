@@ -1,7 +1,7 @@
 # O2 — Authorization editor: security design and plan (for owner approval)
 
 ## Approval
-Design approved by the owner in their main chat, 2026-12-16: "i approve o2 design" (relayed by the top session). This approves the design only, not the code, a push, a PR or `ui-qa/capture.sh`. Earlier relayed "Approved, continue" messages were not the owner's own and are not cited. One implementation deviation from this text: redirects also require the request's own scheme and port (A71).
+Design approved by the owner in their main chat, 2026-12-16: "i approve o2 design" (relayed by the top session). This approves the design only, not the code, a push, a PR or `ui-qa/capture.sh`. Earlier relayed "Approved, continue" messages were not the owner's own and are not cited. One implementation deviation from this text: redirects also require the request's own scheme and port (A75).
 
 ## Context
 IMPLEMENTATION_PLAN item 10.2 / VALIDATION V44. Gate: "introduce Auth tab only after security review". This document is that review plus the build plan. Branch `feature/web-studio-auth` (from `origin/main` = `806dfd7`, done). No code, no placeholder UI until the design is approved. One phase; stop for approval at the end. Copy this file to `docs/development/web-studio/O2_AUTH_PLAN.md` in the docs commit.

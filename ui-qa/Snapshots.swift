@@ -606,6 +606,42 @@ final class Snapshots: XCTestCase {
         for width in [360, 420, 560, 900] { shoot(view, "explorer-crawl-results", width, 680, dark: dark) }
         for width in [420, 560] { shoot(view, "explorer-crawl-results", width, 301, dark: dark) }
         model.crawl.clear()
+
+        // Site Explorer › Site Map (O3): with no site mapped, then a synthetic site
+        // answered by the Console's own seam (no network), shown at the root and
+        // from a deep folder the Console is in, which the map opens to.
+        model.show(.siteExplorer(.siteMap))
+        for width in [360, 560, 900] { shoot(view, "explorer-map-empty", width, 680, dark: dark) }
+        model.explorer.fetcher = { spec, _ in
+            let paths = ["/blog/2024/a-rather-long-post-name-that-will-not-fit-in-a-narrow-pane-at-all", "/blog/2024/post-2",
+                         "/blog/about", "/docs/guide/install/macos/apple-silicon/notes", "/my%20docs/a%20b.txt",
+                         "/search?q=a", "/search?q=b", "/zeta"]
+            let text: String
+            var type = "text/html"
+            if spec.url.hasSuffix("/robots.txt") {
+                text = "User-agent: *\nDisallow: /admin/\nSitemap: https://map.example.test/sitemap.xml\n"
+                type = "text/plain"
+            } else if spec.url.hasSuffix("/sitemap.xml") {
+                text = "<?xml version=\"1.0\"?><urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">"
+                    + paths.map { "<url><loc>https://map.example.test\($0)</loc></url>" }.joined() + "</urlset>"
+                type = "application/xml"
+            } else {
+                text = "<html><body><a href=\"/linked\">x</a></body></html>"
+            }
+            return HTTPResponseSummary(statusCode: 200, headers: [HTTPHeaderField(name: "Content-Type", value: type)],
+                                       body: Data(text.utf8), finalURL: spec.url, startedAt: Date(), duration: 0.01)
+        }
+        model.explorer.mapSite("https://map.example.test/", settings: settings)
+        let mapped = Date().addingTimeInterval(15)
+        while (model.explorer.isWorking || model.explorer.pathTree == nil) && Date() < mapped { settle(0.1) }
+        XCTAssertNotNil(model.explorer.pathTree, "the synthetic site was mapped")
+        for width in [360, 420, 560, 900] { shoot(view, "explorer-map-root", width, 680, dark: dark) }
+        for width in [420, 560] { shoot(view, "explorer-map-root", width, 301, dark: dark) }
+        XCTAssertTrue(model.explorer.showInConsole(["blog", "2024"]))
+        model.show(.siteExplorer(.console))
+        model.show(.siteExplorer(.siteMap))
+        for width in [360, 420, 560, 900] { shoot(view, "explorer-map-deep", width, 680, dark: dark) }
+        for width in [420, 560] { shoot(view, "explorer-map-deep", width, 301, dark: dark) }
         model.show(.requests)
         model.responseTab = .body
     }

@@ -24517,7 +24517,7 @@ func checkWebStudioNavigation() {
 // Phase 7 (D54, A10): a crawl is of the page its sheet was opened on, built from a
 // captured seed only, and a yes is taken once. A dropped question starts nothing.
 func checkWebStudioCrawlSeed() {
-    check(ExplorerDestination.allCases.map(\.title) == ["Console", "Crawl"], "Site Explorer has a Console and a Crawl page")
+    check(ExplorerDestination.allCases.map(\.title) == ["Console", "Crawl", "Site Map"], "Site Explorer has a Console, a Crawl and a Site Map page")
     check(WebStudioDestination.siteExplorer(.crawl).mode == .explore
               && WebStudioDestination.siteExplorer(.crawl).explorerDestination == .crawl
               && WebStudioDestination(mode: .explore).explorerDestination == nil
@@ -24699,6 +24699,124 @@ func checkHTTPAuth() {
 checkWebStudioNavigation()
 checkWebStudioCrawlSeed()
 checkHTTPAuth()
+
+// Site Map (O3): the rows, the keyboard, and what a row means. A projection of
+// the tree; nothing here can ask a server anything.
+func checkSiteMap() {
+    check(ExplorerDestination.allCases.map(\.title) == ["Console", "Crawl", "Site Map"], "Site Explorer's pages, in order")
+
+    let origin = SiteOrigin(urlString: "https://example.com")!
+    var tree = SitePathTree(origin: origin)
+    for path in ["/blog/2024/post-1", "/blog/2024/post-2", "/blog/about", "/docs/", "/my%20docs/a%20b.txt",
+                 "/50%25/x", "/a%2Fb/y", "/bad%0Aname", "/rtl%E2%80%AEtxt.exe", "/zeta"] {
+        tree.insert(path: path, provenance: .sitemap)
+    }
+    tree.insert(url: "https://example.com/search?q=a", provenance: .discovered)
+    tree.insert(url: "https://example.com/search?q=b", provenance: .discovered)
+
+    // Rows: only open folders are walked, directories first.
+    let closed = SiteMap.rows(tree: tree, expanded: [])
+    check(closed.rows.map(\.entry.name) == ["50%", "a/b", "blog", "docs", "my docs", "bad%0Aname", "rtl%E2%80%AEtxt.exe", "search", "zeta"],
+          "a closed map lists the top level, folders first: \(closed.rows.map(\.entry.name))")
+    check(closed.rows.allSatisfy { $0.depth == 0 && !$0.isExpanded } && !closed.truncated, "nothing is open and nothing is cut")
+    let open = SiteMap.rows(tree: tree, expanded: ["blog", "blog/2024"])
+    check(open.rows.map(\.id).prefix(7) == ["50%25", "a%2Fb", "blog", "blog/2024", "blog/2024/post-1", "blog/2024/post-2", "blog/about"],
+          "an open folder's children follow it, in order: \(open.rows.map(\.id))")
+    check(open.rows.first { $0.id == "blog/2024/post-1" }?.depth == 2, "depth is the number of folders above")
+    check(SiteMap.rows(tree: tree, expanded: ["docs"]).rows.map(\.id) == closed.rows.map(\.id),
+          "a folder with nothing known inside has nothing to open")
+    check(SiteMap.rows(tree: tree, expanded: ["zeta", "nothing/here"]).rows.count == closed.rows.count,
+          "an id that is a file, or not on the map, opens nothing")
+    check(closed.rows.first { $0.id == "docs" }?.isExpandable == false && closed.rows.first { $0.id == "blog" }?.isExpandable == true,
+          "only a folder with children is expandable")
+
+    // The cap says so rather than stopping silently.
+    let capped = SiteMap.rows(tree: tree, expanded: ["blog", "blog/2024"], maxRows: 4)
+    check(capped.rows.count == 4 && capped.truncated, "the row cap holds and is reported")
+    check(!SiteMap.rows(tree: tree, expanded: [], maxRows: closed.rows.count).truncated, "exactly the cap is not truncated")
+    var wide = SitePathTree(origin: origin)
+    for index in 0..<20_000 { wide.insert(path: "/p\(index)", provenance: .sitemap) }
+    let wideRows = SiteMap.rows(tree: wide, expanded: [])
+    check(wideRows.rows.count == SiteMap.defaultMaxRows && wideRows.truncated, "20,000 paths at one level stop at the default cap")
+    var deep = SitePathTree(origin: origin)
+    deep.insert(path: String(repeating: "/d", count: 60), provenance: .sitemap)
+    var deepOpen: Set<String> = []
+    for count in 1..<60 { deepOpen.insert(SiteMap.id(Array(repeating: "d", count: count))) }
+    check(SiteMap.rows(tree: deep, expanded: deepOpen).rows.count == 60, "a 60-deep path opens to 60 rows")
+
+    // Addresses: raw segments, trailing slash for a folder, never a query.
+    func row(_ id: String, expanded: Set<String> = []) -> SiteMapRow {
+        SiteMap.rows(tree: tree, expanded: Set<String>(["blog", "blog/2024", "my%20docs", "50%25", "a%2Fb"]).union(expanded)).rows.first { $0.id == id }!
+    }
+    check(SiteMap.url(for: row("my%20docs"), in: tree) == "https://example.com/my%20docs/", "a folder's address keeps its encoding and ends in a slash")
+    check(row("my%20docs").entry.name == "my docs", "and is shown decoded")
+    check(SiteMap.url(for: row("my%20docs/a%20b.txt"), in: tree) == "https://example.com/my%20docs/a%20b.txt", "a file's address has no slash")
+    check(row("my%20docs/a%20b.txt").entry.name == "a b.txt", "a file is shown decoded")
+    check(SiteMap.url(for: row("50%25"), in: tree) == "https://example.com/50%25/" && row("50%25").entry.name == "50%", "a literal percent stays encoded in the address")
+    check(SiteMap.url(for: row("a%2Fb"), in: tree) == "https://example.com/a%2Fb/" && row("a%2Fb").entry.name == "a/b" && row("a%2Fb").depth == 0,
+          "an encoded slash stays inside one segment: shown as `ls` shows it, addressed as it was written")
+    check(SiteMap.url(for: row("bad%0Aname"), in: tree) == "https://example.com/bad%0Aname", "a newline stays encoded in the address")
+    check(row("bad%0Aname").entry.name == "bad%0Aname" && row("rtl%E2%80%AEtxt.exe").entry.name == "rtl%E2%80%AEtxt.exe",
+          "a newline or a bidirectional override is shown encoded")
+    check(SiteMap.url(for: row("search"), in: tree) == "https://example.com/search" && row("search").entry.queryVariants == 2,
+          "query variants are counted on the row and never put in its address")
+    check(SiteMap.url(for: row("blog/2024/post-1"), in: tree) == "https://example.com/blog/2024/post-1", "a nested file")
+    var local = SitePathTree(origin: SiteOrigin(urlString: "http://[::1]:8080")!)
+    local.insert(path: "/x/", provenance: .robotsAllow)
+    check(SiteMap.url(for: SiteMap.rows(tree: local, expanded: []).rows[0], in: local) == "http://[::1]:8080/x/", "a port and an IPv6 literal are kept")
+
+    // Console directory and selection.
+    check(SiteMap.consoleDirectory(for: row("blog/2024/post-1")) == ["blog", "2024"], "a file is shown in the folder it is in")
+    check(SiteMap.consoleDirectory(for: row("blog/2024")) == ["blog", "2024"], "a folder is shown as itself")
+    check(SiteMap.consoleDirectory(for: row("zeta")) == [], "a file at the top is in the root")
+    check(SiteMap.selection(forConsole: []) == nil && SiteMap.selection(forConsole: ["blog", "2024"]) == "blog/2024", "the Console's directory is a row")
+    check(SiteMap.expansionToReveal([]).isEmpty && SiteMap.expansionToReveal(["blog"]).isEmpty
+              && SiteMap.expansionToReveal(["blog", "2024", "x"]) == ["blog", "blog/2024"], "its ancestors, and not itself, are opened")
+
+    // Words.
+    check(SiteMap.provenanceText([]) == "implied by a deeper path", "an implied folder says so")
+    check(SiteMap.provenanceText([.sitemap, .discovered]) == "in a sitemap, linked from a page", "a path keeps every way it was found")
+    check(SiteMap.accessibilityLabel(row("blog")) == "blog, folder, expanded, implied by a deeper path", "a folder is spoken with its state")
+    check(SiteMap.accessibilityLabel(row("search")).hasSuffix("2 query variants"), "query variants are spoken")
+
+    // Keyboard.
+    func press(_ keys: [SiteMapKey], from state: SiteMapState = SiteMapState(selected: nil), expanded: Set<String> = []) -> SiteMapState {
+        var state = state
+        state.expanded.formUnion(expanded)
+        for key in keys {
+            state = SiteMap.apply(key, rows: SiteMap.rows(tree: tree, expanded: state.expanded).rows, state: state)
+        }
+        return state
+    }
+    check(press([.down]).selected == "50%25" && press([.up]).selected == "zeta", "Down from nothing is the first row, Up the last")
+    check(press([.down, .up]).selected == "50%25" && press([.end, .down]).selected == "zeta", "the ends hold")
+    check(press([.end, .home]).selected == "50%25", "Home and End")
+    check(press([.down, .down, .down]).selected == "blog", "Down walks the rows")
+    let atBlog = SiteMapState(selected: "blog")
+    check(press([.right], from: atBlog).expanded == ["blog"] && press([.right], from: atBlog).selected == "blog", "Right opens a closed folder")
+    check(press([.right, .right], from: atBlog).selected == "blog/2024", "Right on an open folder goes to its first child")
+    check(press([.right, .right, .left], from: atBlog).selected == "blog", "Left on a child goes to its folder")
+    check(press([.right, .left], from: atBlog).expanded.isEmpty, "Left on an open folder closes it")
+    check(press([.left], from: atBlog).selected == "blog", "Left on a closed top-level row stays")
+    let atZeta = SiteMapState(selected: "zeta")
+    check(press([.right], from: atZeta) == atZeta, "Right on a file does nothing")
+    check(press([.left], from: SiteMapState(selected: "blog/about"), expanded: ["blog"]).selected == "blog", "Left on a file goes to its folder")
+    check(press([.right], from: SiteMapState(selected: "docs")).expanded.isEmpty, "Right on an empty folder opens nothing")
+    check(press([.down], from: SiteMapState(selected: "gone/away")).selected == "50%25", "a selection that has gone is replaced by a row, not kept")
+    check(SiteMap.apply(.down, rows: [], state: SiteMapState(selected: "x")) == SiteMapState(selected: "x"), "no rows, no change")
+    // A folder closed over the selection: the selection is that folder, and keys go on from it.
+    let hidden = SiteMapState(selected: "blog/2024/post-1", expanded: [])
+    check(press([.down], from: hidden).selected == "docs" && press([.up], from: hidden).selected == "a%2Fb"
+              && press([.left], from: hidden).selected == "blog" && press([.right], from: hidden).selected == "blog",
+          "a hidden selection stands for its nearest open folder")
+    check(SiteMap.visibleSelection("blog/2024/post-1", in: ["blog", "zeta"]) == "blog" && SiteMap.visibleSelection("x/y", in: ["blog"]) == nil
+              && SiteMap.visibleSelection(nil, in: ["blog"]) == nil && SiteMap.visibleSelection("zeta", in: ["zeta"]) == "zeta",
+          "the visible row for a selection")
+    // A closed folder's children cannot be reached by the keyboard.
+    check(press([.down, .down, .down, .down]).selected == "docs" && press([.down, .down, .down, .down, .down]).selected == "my%20docs",
+          "closed folders are stepped over")
+}
+checkSiteMap()
 
 // Network → Overview (O4): wording and counts for what is already recorded.
 func checkNetworkOverview() {

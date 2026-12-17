@@ -1,9 +1,9 @@
 import SwiftUI
 
-/// Site Explorer (Phase 7): the Console — the command line it always was — and
-/// the pane's one Crawl, one page at a time, chosen above them.
+/// Site Explorer (Phase 7): the Console — the command line it always was — the
+/// pane's one Crawl, and the Site Map (O3), one page at a time, chosen above them.
 ///
-/// Showing either starts nothing. The Console's commands, history, completion
+/// Showing any of them starts nothing. The Console's commands, history, completion
 /// and quick reference are `SiteExplorerView`'s, unchanged. The Crawl page shows
 /// what the crawl is of and does; it is never "about this response".
 struct SiteExplorerShell: View {
@@ -54,6 +54,8 @@ struct SiteExplorerShell: View {
                 SiteExplorerView(explorer: explorer)
             case .crawl:
                 crawlPage(theme: theme)
+            case .siteMap:
+                SiteMapView(explorer: explorer, showConsole: { pane.show(.siteExplorer(.console)) })
             }
         }
         .background(theme.background)

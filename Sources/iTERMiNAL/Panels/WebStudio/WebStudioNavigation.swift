@@ -98,15 +98,17 @@ enum NeighborTable: CaseIterable, Hashable {
     }
 }
 
-/// The two pages of Site Explorer (Phase 7): the command line, and the one crawl
-/// of the pane. Kept by the pane while it is open; never saved.
+/// The pages of Site Explorer: the command line (Phase 7), the one crawl of the
+/// pane (Phase 7), and a map of the paths the Console has found (O3). Kept by the
+/// pane while it is open; never saved.
 enum ExplorerDestination: CaseIterable, Hashable {
-    case console, crawl
+    case console, crawl, siteMap
 
     var title: String {
         switch self {
         case .console: return "Console"
         case .crawl: return "Crawl"
+        case .siteMap: return "Site Map"
         }
     }
 }

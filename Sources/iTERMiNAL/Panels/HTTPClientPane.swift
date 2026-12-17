@@ -206,6 +206,10 @@ final class HTTPClientModel: ObservableObject, Identifiable {
         extraction.openInBrowser = { address in
             WorkspaceStore.shared.openLinkFromTerminal(address)
         }
+        // The Site Map's Open in Browser: one address a person chose on that page.
+        explorer.openInBrowser = { address in
+            WorkspaceStore.shared.openLinkFromTerminal(address)
+        }
         // A row's Load as Request / Fetch: the one way from a page's links to the
         // next page, and a person's click each time.
         extraction.loadRequest = { [weak self] address, send in

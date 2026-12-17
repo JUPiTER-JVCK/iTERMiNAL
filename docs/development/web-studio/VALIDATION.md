@@ -52,7 +52,7 @@ For each row implement/extend automated coverage where feasible, plus manual vis
 | V42 | Review final diff, dependencies, migrations, docs, rollback and old fixture restoration after rollback. | No unrelated scope, accidental raw ID/key changes, credential leakage or destructive migration. | 11 |
 | V43 | Optional Params: duplicates, absent vs empty, percent encoding, fragment, variables, raw edit, import/export. | Equivalent prepared request and stable URL; no unintended normalization or send. | O1 if approved |
 | V44 | Optional Auth: all approved schemes, conflict with user-authored headers, redirects/hosts, draft/archive/copy/redaction. | No silent override or secret persistence; existing host restrictions; no send on editor change. | O2 (built; see §4 O2 evidence) |
-| V45 | Optional Site Map: console/tree synchronization, unknown paths, root/origin change, Load vs explicit action. | Same discovered path data, no server-filesystem claim, no implicit network operation. | O3 if approved |
+| V45 | Optional Site Map: console/tree synchronization, unknown paths, root/origin change, Load vs explicit action. | Same discovered path data, no server-filesystem claim, no implicit network operation. | O3: see §4 "O3 evidence" |
 | V46 | Optional Network Overview: no observations, stale data, active tunnel, offline state. | Only existing observations, explicit links, no new polling/scanning. | O4: PARTIAL — see PROGRESS "O4 report"; automated PASS (`WebStudioOverviewTests` 4, `checkNetworkOverview()`), UI gate and manual NOT RUN |
 | V47 | Builder holds unsent edits; load from History, Collection, Browser Visit, `.http` file open, Browser network entry, Import cURL, console Load into Builder, extraction Load — from every primary mode and with the panel hidden. | Each route asks per A19 before replacing; Cancel leaves URL, note and `collectionID` unchanged; confirm loads exactly once; zero sends except confirmed "Replace and Fetch" (exactly one). Dialog appears in the owning pane, never a different one. | P,2,4,9 |
 | V48 | `ui-qa/capture.sh` on the branch mirror at the Phase 8 size grid, light/dark, all three hosts. | `check_frames.py`: 0 clipped, overlapping or unnamed controls; `testResizeKeepsState`, `testKeyboardAndShortPane`, `testRequestIntent` pass; PNGs stored with SHA and size. | 3–8,11 |
@@ -237,15 +237,11 @@ Intel (local) and Apple Silicon (CI) are recorded separately; neither stands in 
 | CI on arm64 | — | Pending: draft PR opened with owner authorization (see PROGRESS O1) |
 | V43 | — | Partial: parser, prepared URL, `.http` round trip and zero sends covered; import/export of a collection and the on-screen UI not exercised |
 
-### O2 evidence (2026-12-16, branch `feature/web-studio-auth`, start SHA `806dfd7`)
+### O3 evidence (2026-12-16, start SHA `806dfd7`)
 
-| Date / SHA | V-IDs | Command / evidence | Environment | Result | Notes |
-|---|---|---|---|---|---|
-| 2026-12-16 / O2 HEAD | V44, V40 | `swiftc` of `main.swift` + `checkHTTPAuth()` + `HTTPAuth.swift` + the "Check input logic" file list | macOS, Intel | PASS 40/40 | Names, codable, conflicts (case, disabled, userinfo, resolved), host/secret refusals, Basic vector, redirect scheme/port. Full `input-logic-check` not compiled locally |
-| 2026-12-16 / O2 HEAD | V40 | `xcodegen generate && xcodebuild … build` (real tree) | macOS, Intel | PASS | `BUILD SUCCEEDED` |
-| 2026-12-16 / O2 HEAD | V44, V11, V38 | mirror `/tmp/ws-o2`, `-skip-testing:UIQATests -only-testing:NetworkingTests test` | Mirror, Intel | PASS 126/126 | Includes 15 `WebStudioAuthTests`: leak table (UserDefaults, history, drafts, `.http`, archive, event, Activity Log, copies), 0 requests from edit/host/resize/restore, 1 per Send, redirect to an unlisted host → 0 reach it, identity, two panes. First full run had 1 failure in a new test, fixed, rerun green |
-| 2026-12-16 / `227f5ca` | V44, V48, V35, V36 | Owner said "Run capture" in chat. `ui-qa/capture.sh "$PWD" /tmp/ws-o2cap-184413 /tmp/ws-o2cap-dd-184413 /tmp/ws-o2-png-184413 /tmp/ws-o2cap-184413.log` (exit 0: `Executed 9 tests, with 0 failures`, `** TEST SUCCEEDED **`, 703 s), then `python3 -I ui-qa/check_frames.py /tmp/ws-o2-png-184413` → `654 captures, 13224 controls, 0 problems` | Mirror, Intel, light and dark | PASS | New scenes compiled and captured: `http-auth-{none,no-collection,bearer,basic,conflict}` at 360×480 and 640×480, both themes (40 files incl. frame lists). Viewed `http-auth-bearer-360x480-light`, `http-auth-basic-360x480-light`, `http-auth-conflict-360x480-dark`: pickers, summary, host line and conflict note fit at 360 pt, nothing clipped, no unnamed control (scheme and variable pickers are named in the frame list). The Basic scene uses the same variable for user and password only because the fixture has one secret |
-| — | V44 | Keyboard-only, VoiceOver, manual real-Keychain run, arm64 CI | — | NOT RUN | No automated check for keyboard/VoiceOver; labels set in code, frame list shows named controls |
+| ID | Result | Evidence |
+|---|---|---|
+| V45 | PARTIAL: automated PASS; UI gate 0 problems including the Site Map scenes; manual NOT RUN | `WebStudioSiteMapTests` (9, mirror, 0 failures): navigation, hosted view, resize, expand, keys, restore and Load all leave the fetcher count unchanged; Console `cd`, Show in Console, new site; Load asks before replacing unsent work and a yes loads once. `checkSiteMap()`: rows, caps, 60-deep path, keyboard, `%20`/`%25`/`%2F`/newline/bidi names, query variants never in an address, IPv6 root. No server-filesystem claim: the page footer says so. `ui-qa/capture.sh` + `check_frames.py`: 664 captures, 0 problems (with Site Map scenes). Not run: owner manual check |
 
 ## 5. Release gate
 
