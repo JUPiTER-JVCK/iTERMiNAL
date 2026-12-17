@@ -19,8 +19,13 @@ struct HTTPDraft: Codable, Equatable {
     /// Something was not kept: a value that looked like a secret, or a body too
     /// big to keep. Shown to the person after a restore.
     var leftOut: Bool
+    /// Which secret variables authorization reads: names, never values. Absent in
+    /// a draft written before authorization existed, and when there is none.
+    var auth: HTTPAuth?
 
-    init(method: String = "GET", url: String? = nil, headers: [HTTPHeaderField] = [], body: String = "", leftOut: Bool = false) {
+    init(method: String = "GET", url: String? = nil, headers: [HTTPHeaderField] = [], body: String = "",
+         leftOut: Bool = false, auth: HTTPAuth? = nil) {
+        self.auth = auth
         self.method = method
         self.url = url
         self.headers = headers
@@ -29,7 +34,7 @@ struct HTTPDraft: Codable, Equatable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case method, url, headers, body, leftOut
+        case method, url, headers, body, leftOut, auth
     }
 
     /// By hand so a field added later does not make every saved draft unreadable.
@@ -40,11 +45,12 @@ struct HTTPDraft: Codable, Equatable {
         headers = try container.decodeIfPresent([HTTPHeaderField].self, forKey: .headers) ?? []
         body = try container.decodeIfPresent(String.self, forKey: .body) ?? ""
         leftOut = try container.decodeIfPresent(Bool.self, forKey: .leftOut) ?? false
+        auth = try? container.decodeIfPresent(HTTPAuth.self, forKey: .auth)
     }
 
     /// Nothing to keep: the builder as a new pane has it.
     var isBlank: Bool {
-        method == "GET" && (url ?? "").isEmpty && body.isEmpty
+        method == "GET" && (url ?? "").isEmpty && body.isEmpty && !(auth?.isActive ?? false)
             && headers.allSatisfy { $0.name.isEmpty && $0.value.isEmpty }
     }
 }
@@ -68,8 +74,13 @@ enum HTTPDraftStore {
 
     /// What may be written for a request: the same, with whatever looks like a
     /// credential left out and `leftOut` set if anything was.
-    static func prepared(method: HTTPMethod, url: String, headers: [HTTPHeaderField], body: String) -> HTTPDraft {
+    static func prepared(method: HTTPMethod, url: String, headers: [HTTPHeaderField], body: String,
+                         auth: HTTPAuth = HTTPAuth()) -> HTTPDraft {
         var leftOut = false
+        // Names only, and only clean ones: a field that is not a variable name (a
+        // pasted token, say) is cleared, as a credential-looking header is.
+        let safeAuth = auth.sanitized()
+        if safeAuth.changed { leftOut = true }
         let safeHeaders = headers.map { field -> HTTPHeaderField in
             guard !field.value.isEmpty,
                   HTTPRedaction.redactedHeaderValue(name: field.name, value: field.value) != field.value else { return field }
@@ -85,7 +96,8 @@ enum HTTPDraftStore {
         }
 
         let safeURL = !url.isEmpty && HTTPRedaction.redactedURL(url) == url ? url : nil
-        return HTTPDraft(method: method.rawValue, url: safeURL, headers: safeHeaders, body: safeBody, leftOut: leftOut)
+        return HTTPDraft(method: method.rawValue, url: safeURL, headers: safeHeaders, body: safeBody, leftOut: leftOut,
+                         auth: safeAuth.auth.isActive ? safeAuth.auth : nil)
     }
 
     /// Writes `draft` for `scope`, or removes the file when there is nothing in it.

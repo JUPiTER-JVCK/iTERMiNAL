@@ -189,6 +189,7 @@ jobs:
             Sources/iTERMiNAL/HTTP/CurlImport.swift \
             Sources/iTERMiNAL/HTTP/PostmanImport.swift \
             Sources/iTERMiNAL/HTTP/HTTPDraft.swift \
+            Sources/iTERMiNAL/Panels/WebStudio/Requests/HTTPAuth.swift \
             Sources/iTERMiNAL/Panels/HTTPHistoryStore.swift \
             Sources/iTERMiNAL/HTTP/RobotsTxtParser.swift \
             Sources/iTERMiNAL/HTTP/SitemapParser.swift \

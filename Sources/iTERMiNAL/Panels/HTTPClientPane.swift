@@ -44,6 +44,11 @@ final class HTTPClientModel: ObservableObject, Identifiable {
     @Published var method: HTTPMethod = .get
     @Published var urlText: String = ""
     @Published var headerFields: [HTTPHeaderField] = [HTTPHeaderField(name: "", value: "")]
+    /// Which secret variables add an authorization header when a request is prepared.
+    /// Names only: nothing here is a credential, and it never becomes a header row.
+    /// Every replacement of the builder resets it (A29: nothing of the request
+    /// before is carried to a new address).
+    @Published var auth = HTTPAuth()
     @Published var bodyText: String = ""
     @Published var mode: HTTPPaneMode = .request
     @Published var responseTab: HTTPResponseTab = .body
@@ -162,6 +167,7 @@ final class HTTPClientModel: ObservableObject, Identifiable {
         var url: String
         var headers: [Row]
         var body: String
+        var auth = HTTPAuth()
 
         struct Row: Equatable { var name: String; var value: String; var isEnabled: Bool }
         var isEmpty: Bool { url.isEmpty && headers.isEmpty && body.isEmpty }
@@ -171,7 +177,7 @@ final class HTTPClientModel: ObservableObject, Identifiable {
         BuilderState(method: method.rawValue, url: urlText,
                      headers: headerFields.filter { !$0.name.isEmpty || !$0.value.isEmpty }
                          .map { BuilderState.Row(name: $0.name, value: $0.value, isEnabled: $0.isEnabled) },
-                     body: bodyText)
+                     body: bodyText, auth: auth)
     }
     private var draftSaver: AnyCancellable?
     /// What the draft was last written as, so a change that comes to nothing
@@ -224,6 +230,10 @@ final class HTTPClientModel: ObservableObject, Identifiable {
         if urlText.isEmpty, let url = draft.url { urlText = url }
         headerFields = draft.headers.isEmpty ? [HTTPHeaderField(name: "", value: "")] : draft.headers
         bodyText = draft.body
+        if let stored = draft.auth {
+            let clean = stored.sanitized()
+            auth = clean.auth
+        }
         if draft.leftOut {
             builderNote = "Parts of this request weren't kept when the app closed: values that look like secrets, "
                 + "or a very large body. Header rows that lost a value are switched off — fill them in and switch them on."
@@ -240,9 +250,9 @@ final class HTTPClientModel: ObservableObject, Identifiable {
     }
 
     private func saveDraft() {
-        let (method, url, headers, body, scope) = (self.method, urlText, headerFields, bodyText, id)
+        let (method, url, headers, body, scope, auth) = (self.method, urlText, headerFields, bodyText, id, self.auth)
         draftQueue.async { [weak self] in
-            let draft = HTTPDraftStore.prepared(method: method, url: url, headers: headers, body: body)
+            let draft = HTTPDraftStore.prepared(method: method, url: url, headers: headers, body: body, auth: auth)
             guard draft != self?.lastSavedDraft else { return }
             self?.lastSavedDraft = draft
             HTTPDraftStore.save(draft, scope: scope)
@@ -256,7 +266,12 @@ final class HTTPClientModel: ObservableObject, Identifiable {
     func send(settings: AppSettings) {
         sendTask?.cancel()
         endVisitFetch()
-        guard let (spec, recorded) = prepared() else { return }
+        guard let ready = prepared() else { return }
+        let (spec, recorded) = (ready.send, ready.keep)
+        // A request that carries generated authorization follows a redirect only to
+        // a host every secret in it may go to; anything else comes back as the 3xx.
+        let redirectHosts = ready.redirectHosts
+        let origin = HTTPMessage.normalizedURL(from: spec.url)
         kept = builderState
         let responseKey = opened.flatMap { opened in opened.name.map { Self.chainKey(opened.file, $0) } }
         isSending = true
@@ -266,7 +281,10 @@ final class HTTPClientModel: ObservableObject, Identifiable {
         sendTask = Task { @MainActor [weak self] in
             guard let self else { return }
             do {
-                let response = try await self.executor.execute(spec, settings: settings)
+                let response = try await self.executor.execute(
+                    spec, settings: settings,
+                    followRedirectTo: redirectHosts.map { hosts in { HTTPAuth.redirectAllowed(to: $0, hosts: hosts, from: origin) } }
+                )
                 // Off the main actor: pretty-printing a large body takes
                 // long enough to be felt, and `HTTPResponseFormatter` is
                 // plain Foundation with no shared state.
@@ -323,23 +341,44 @@ final class HTTPClientModel: ObservableObject, Identifiable {
     /// filled in from its collection, and kept with each secret written back as
     /// its `{{name}}` — or not sent at all, with the reason, when a name has no
     /// value or a secret would go to a host not its own.
-    private func prepared() -> (send: HTTPRequestSpec, keep: HTTPRequestSpec)? {
+    ///
+    /// With authorization set (`auth`), the generated header is added here and
+    /// nowhere else, through the same `HTTPTemplate.resolve`; `redirectHosts` is
+    /// then the hosts a redirect may be followed to (nil: no restriction added).
+    private func prepared() -> (send: HTTPRequestSpec, keep: HTTPRequestSpec, redirectHosts: Set<String>?)? {
         let raw = builderSpec
         var spec = raw
         var keep = raw
-        if HTTPTemplate.hasVariables(raw) {
+        var redirectHosts: Set<String>?
+        if auth.isActive || HTTPTemplate.hasVariables(raw) {
             let collections = HTTPCollections.shared
             let file = opened.flatMap { opened in
                 collections.collection(containing: opened.file)?.files.first { $0.url == opened.file }?.content
             }
             let context = collections.context(collection: collectionID, file: file, responses: chainResponsesForOpenedFile)
-            switch HTTPTemplate.resolve(raw, context) {
-            case .failure(let list):
-                builderNote = "Not sent. " + list.problems.map(\.description).joined(separator: " ")
-                return nil
-            case .success(let resolved):
-                spec = resolved.spec
-                keep = resolved.masked
+            if auth.isActive {
+                guard collectionID != nil else {
+                    builderNote = "Not sent. Authorization reads a secret variable, and this request isn't using a collection. Choose one in the toolbar, or switch Authorization to No Auth."
+                    return nil
+                }
+                switch auth.prepare(raw, context: context) {
+                case .failure(let failure):
+                    builderNote = failure.message.hasPrefix("Not sent.") ? failure.message : "Not sent. " + failure.message
+                    return nil
+                case .success(let ready):
+                    spec = ready.resolved.spec
+                    keep = ready.resolved.masked
+                    redirectHosts = ready.redirectHosts
+                }
+            } else {
+                switch HTTPTemplate.resolve(raw, context) {
+                case .failure(let list):
+                    builderNote = "Not sent. " + list.problems.map(\.description).joined(separator: " ")
+                    return nil
+                case .success(let resolved):
+                    spec = resolved.spec
+                    keep = resolved.masked
+                }
             }
         }
         // `< ./file` sends a file beside the collection's `.http` file. Only a
@@ -360,7 +399,7 @@ final class HTTPClientModel: ObservableObject, Identifiable {
             }
             spec.body = text
         }
-        return (spec, keep)
+        return (spec, keep, redirectHosts)
     }
 
     static let maxBodyFileBytes = 1_000_000
@@ -390,26 +429,44 @@ final class HTTPClientModel: ObservableObject, Identifiable {
     /// "Copy as cURL": as written, with `{{…}}` left in, or filled in — secrets
     /// and all, which is said, because the clipboard is where they leak from.
     func curlCommand(filledIn: Bool) -> String? {
-        guard filledIn else { return HTTPMessage.curlCommand(for: builderSpec) }
+        guard filledIn else { return writtenSpec().map(HTTPMessage.curlCommand(for:)) }
         let note = builderNote
-        guard let (spec, _) = prepared() else { return nil }
+        guard let spec = prepared()?.send else { return nil }
         builderNote = note
-        if HTTPTemplate.hasVariables(builderSpec) {
-            builderNote = "Copied with its variables filled in. Anything secret in it is on the clipboard as it is."
-        }
+        builderNote = filledInNote
         return HTTPMessage.curlCommand(for: spec)
+    }
+
+    /// The request as written, with generated authorization as `{{names}}`, or nil
+    /// (with the reason) when it would duplicate a header or address of the person's own.
+    private func writtenSpec() -> HTTPRequestSpec? {
+        switch auth.asWritten(builderSpec) {
+        case .success(let spec): return spec
+        case .failure(let failure):
+            builderNote = failure.message.replacingOccurrences(of: "Not sent. ", with: "Not copied. ")
+            return nil
+        }
+    }
+
+    /// What the clipboard now holds, said when it holds a value: nil when nothing
+    /// was filled in.
+    private var filledInNote: String? {
+        if auth.isActive {
+            return "Copied with its credentials filled in. The clipboard now holds the secret as it is."
+        }
+        return HTTPTemplate.hasVariables(builderSpec)
+            ? "Copied with its variables filled in. Anything secret in it is on the clipboard as it is."
+            : builderNote
     }
 
     /// "Copy as Code": the request "Copy as cURL" gives, as code in `language`,
     /// as written or filled in — which is said in the same way.
     func codeSnippet(_ language: HTTPCodeExport.Language, filledIn: Bool) -> String? {
-        guard filledIn else { return HTTPCodeExport.code(for: builderSpec, in: language) }
+        guard filledIn else { return writtenSpec().map { HTTPCodeExport.code(for: $0, in: language) } }
         let note = builderNote
-        guard let (spec, _) = prepared() else { return nil }
+        guard let spec = prepared()?.send else { return nil }
         builderNote = note
-        if HTTPTemplate.hasVariables(builderSpec) {
-            builderNote = "Copied with its variables filled in. Anything secret in it is on the clipboard as it is."
-        }
+        builderNote = filledInNote
         return HTTPCodeExport.code(for: spec, in: language)
     }
 
@@ -523,6 +580,7 @@ final class HTTPClientModel: ObservableObject, Identifiable {
                 builderNote = "A request was already being sent, so \(url) wasn't fetched. Fetch it again when it is done."
                 return
             }
+            auth = HTTPAuth()
             opened = nil
             self.method = method
             urlText = url
@@ -710,6 +768,26 @@ final class HTTPClientModel: ObservableObject, Identifiable {
         libraryRevealPending = true
     }
 
+    /// The rows a save writes: the builder's own, and for Bearer or an API key the
+    /// generated header as `Authorization: Bearer {{token}}` (a name, never a value).
+    /// Basic has no row in a `.http` file, so it is left out and the note says so.
+    /// Nil, with the reason, when the generated header would duplicate one of the
+    /// person's own.
+    private func writableHeaders(_ now: Snapshot) -> (headers: [HTTPFile.Request.Header], note: String?)? {
+        guard auth.isActive else { return (now.headers, nil) }
+        if let conflict = auth.conflicts(headers: headerFields, url: urlText).first {
+            builderNote = "Not saved. This request already has \(conflict), and \(auth.kind.title) authorization would add a second one. Remove it, or choose No Auth."
+            return nil
+        }
+        guard let row = auth.fileRow else {
+            return (now.headers, auth.kind == .basic
+                ? "Authorization wasn't written: a .http file has no way to hold Basic from two variables, so Basic is added only when sending."
+                : "Authorization wasn't written: choose its variable first.")
+        }
+        return (now.headers + [HTTPFile.Request.Header(name: row.name, value: row.value)],
+                "Saved with \(row.name): \(row.value) as a header row. The value is the variable's name; the secret stays in the Keychain.")
+    }
+
     /// Whether the builder no longer says what the open request's file says.
     var openedIsEdited: Bool {
         guard let opened else { return false }
@@ -718,6 +796,7 @@ final class HTTPClientModel: ObservableObject, Identifiable {
 
     /// Puts a request from a collection in the builder. Nothing is sent.
     func open(_ request: HTTPFile.Request, index: Int, file: URL, collection: UUID) {
+        auth = HTTPAuth()
         method = HTTPMethod.custom(from: request.method) ?? .get
         urlText = request.url
         headerFields = request.headers.isEmpty
@@ -763,7 +842,8 @@ final class HTTPClientModel: ObservableObject, Identifiable {
             return
         }
         let now = snapshot
-        let updated = file.replacing(index, name: opened.name, method: now.method, url: now.url, headers: now.headers, body: now.body)
+        guard let written = writableHeaders(now) else { return }
+        let updated = file.replacing(index, name: opened.name, method: now.method, url: now.url, headers: written.headers, body: now.body)
         do {
             try HTTPCollections.shared.write(updated, to: opened.file)
             self.opened = OpenedRequest(file: opened.file, index: index, name: opened.name, snapshot: now)
@@ -771,6 +851,7 @@ final class HTTPClientModel: ObservableObject, Identifiable {
             builderNote = headerFields.contains(where: { !$0.isEnabled && !$0.name.isEmpty })
                 ? "Saved. Header rows that are switched off weren't written: a .http file has no way to keep one switched off."
                 : nil
+            if let note = written.note { builderNote = [builderNote, note].compactMap { $0 }.joined(separator: " ") }
         } catch {
             builderNote = "Couldn't save: \(error.localizedDescription)"
         }
@@ -781,16 +862,17 @@ final class HTTPClientModel: ObservableObject, Identifiable {
     func save(as name: String, into file: URL) {
         let existing = (try? Data(contentsOf: file)).flatMap { String(data: $0, encoding: .utf8) } ?? ""
         let now = snapshot
+        guard let written = writableHeaders(now) else { return }
         let trimmed = name.trimmingCharacters(in: .whitespaces)
         let updated = HTTPFile(text: existing).appending(
-            name: trimmed.isEmpty ? nil : trimmed, method: now.method, url: now.url, headers: now.headers, body: now.body
+            name: trimmed.isEmpty ? nil : trimmed, method: now.method, url: now.url, headers: written.headers, body: now.body
         )
         do {
             try HTTPCollections.shared.write(updated, to: file)
             collectionID = HTTPCollections.shared.collection(containing: file)?.id ?? collectionID
             opened = OpenedRequest(file: file, index: updated.requests.count - 1, name: trimmed.isEmpty ? nil : trimmed, snapshot: now)
             kept = builderState
-            builderNote = nil
+            builderNote = written.note
         } catch {
             builderNote = "Couldn't save: \(error.localizedDescription)"
         }
@@ -839,6 +921,7 @@ final class HTTPClientModel: ObservableObject, Identifiable {
     /// sending it — load, don't run, the same shape every suggestion
     /// surface in this app already follows.
     func loadFromHistory(_ entry: HTTPHistoryEntry) {
+        auth = HTTPAuth()
         opened = nil
         method = HTTPMethod(entry.method)
         urlText = entry.url
@@ -944,6 +1027,7 @@ final class HTTPClientModel: ObservableObject, Identifiable {
             var fields: [HTTPHeaderField] = []
             if let agent = visit.userAgent { fields.append(HTTPHeaderField(name: "User-Agent", value: agent)) }
             if let cookie { fields.append(HTTPHeaderField(name: "Cookie", value: cookie)) }
+            self.auth = HTTPAuth()
             self.opened = nil
             self.method = .get
             self.urlText = visit.url

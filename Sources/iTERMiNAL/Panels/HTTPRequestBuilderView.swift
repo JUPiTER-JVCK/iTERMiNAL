@@ -37,6 +37,8 @@ struct HTTPRequestBuilderView: View {
                 case .headers: headersSection(theme: theme)
                 case .params: HTTPParamsEditorView(model: model, theme: theme)
                 }
+                FadedDivider()
+                HTTPAuthEditorView(model: model, theme: theme)
                 if !HTTPMethod.bodylessByConvention.contains(model.method) {
                     FadedDivider()
                     bodySection(theme: theme)
