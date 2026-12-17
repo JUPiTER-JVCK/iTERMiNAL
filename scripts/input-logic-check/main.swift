@@ -24436,11 +24436,14 @@ func checkWebStudioNavigation() {
           "the response is shown inside Requests, on the tab asked for")
     check(WebStudioDestination.requests.responseTab == nil, "Requests leaves the response tab as it is")
 
-    // Phase 3: Network is one grouped list of twelve pages, with no picker inside a page.
+    // Phase 3 (O4 adds Overview): Network is one grouped list of pages, with no picker inside a page.
     let pages = NetworkDestination.allCases
-    check(pages.count == 12 && Set(pages.map(\.title)).count == 12, "twelve Network pages, each named once")
+    check(pages.count == 13 && Set(pages.map(\.title)).count == 13, "thirteen Network pages, each named once")
     check(NetworkDestination.Group.allCases.flatMap(NetworkDestination.destinations(in:)) == pages,
           "the groups list every page once, in order")
+    check(NetworkDestination.destinations(in: .summary).map(\.title) == ["Overview"]
+              && NetworkDestination.Group.allCases.first == .summary,
+          "Overview is the one page of the first group")
     check(NetworkDestination.destinations(in: .diagnostics).map(\.title) == ["Host Lookup", "IP Calculator", "Port Reference"]
               && NetworkDestination.destinations(in: .localNetwork).map(\.title)
                 == ["Interfaces", "Routing Table", "Neighbors", "Sockets", "Activity Log"]
@@ -24681,6 +24684,98 @@ func checkSiteMap() {
 }
 checkSiteMap()
 
+// Network → Overview (O4): wording and counts for what is already recorded.
+func checkNetworkOverview() {
+    typealias S = NetworkOverviewSummary
+    let when = Date(timeIntervalSince1970: 1_000)
+    check(S.pathLine(status: nil, interfaces: [], capabilities: "", at: nil).freshness == .unknown
+              && S.pathLine(status: nil, interfaces: [], capabilities: "", at: nil).observedAt == nil,
+          "no path report yet is unknown")
+    let up = S.pathLine(status: "Available", interfaces: ["en0"], capabilities: "IPv4, DNS", at: when)
+    check(up.freshness == .current && up.detail == "Available · en0 · IPv4, DNS" && up.observedAt == when,
+          "an available path is recorded with its time")
+    check(S.pathLine(status: "Unavailable", interfaces: [], capabilities: "", at: when).freshness == .attention
+              && S.pathLine(status: "Unavailable", interfaces: [], capabilities: "", at: when).detail
+                == "Unavailable · interfaces unknown · capabilities unknown",
+          "an offline path needs attention and says what is unknown")
+
+    let states: [(OverviewSnapshotState, OverviewFreshness)] = [
+        (.notRead, .notRecorded), (.current, .current), (.stale, .stale),
+        (.partial, .attention), (.denied, .attention), (.unavailable, .attention)]
+    for (state, expected) in states {
+        let line = S.snapshotLine(id: "s", title: "Sockets", state: state, at: when, link: .sockets)
+        check(line.freshness == expected, "snapshot \(state) reads as \(expected)")
+        check((line.observedAt == nil) == (state == .notRead), "only a snapshot that was read has a time")
+        check(line.link == .sockets, "a snapshot line opens its own page")
+    }
+
+    check(S.responseLine(statusCode: nil, address: nil, at: nil).freshness == .notRecorded
+              && S.responseLine(statusCode: nil, address: nil, at: nil).detail == "No HTTP response in this pane yet.",
+          "no response is not recorded")
+    let secret = "https://user:hunter2@api.example.com:8443/v1/path?token=abc#frag"
+    let response = S.responseLine(statusCode: 204, address: secret, at: when)
+    check(response.detail == "Status 204 from api.example.com." && !response.detail.contains("hunter2")
+              && !response.detail.contains("token") && !response.detail.contains("v1"),
+          "a response is named by host only")
+    check(S.host(of: "http://[2001:db8::1]:8080/x?y=1") == "[2001:db8::1]", "an IPv6 host keeps its brackets")
+    check(S.host(of: "") == nil && S.host(of: "not a url") == nil && S.host(of: "/just/a/path") == nil,
+          "an address without a host has none")
+    check(!(S.host(of: "http://exa\u{202E}mple.com/") ?? "").unicodeScalars.contains("\u{202E}"),
+          "a bidirectional override never reaches the page raw")
+    check(S.responseLine(statusCode: 200, address: "garbage", at: when).detail == "Status 200 from an unknown address.",
+          "an unreadable address is said to be unknown")
+
+    check(S.lookupLine(entryCount: 0, message: nil).freshness == .notRecorded
+              && S.lookupLine(entryCount: 0, message: nil).detail == "No lookup run in this pane."
+              && S.lookupLine(entryCount: 0, message: "Nothing found").detail == "Nothing found",
+          "no lookup is not recorded and keeps the lookup's own message")
+    check(S.lookupLine(entryCount: 1, message: nil).detail == "1 result from this pane's lookups."
+              && S.lookupLine(entryCount: 3, message: nil).detail == "3 results from this pane's lookups.",
+          "lookup results are counted")
+
+    check(S.logLine(recording: false, count: 0, lastAt: nil).freshness == .notRecorded, "no recording, no entries: not recorded")
+    check(S.logLine(recording: true, count: 0, lastAt: nil).detail == "Recording; no observations yet."
+              && S.logLine(recording: true, count: 0, lastAt: nil).freshness == .current,
+          "recording with nothing yet is not the same as not recording")
+    check(S.logLine(recording: false, count: 2, lastAt: when).detail == "Paused; 2 observations kept in memory."
+              && S.logLine(recording: true, count: 1, lastAt: when).detail == "Recording; 1 observation kept in memory.",
+          "paused and recording are told apart, singular and plural")
+
+    check(S.tunnelLine(open: 0, saved: 0, starting: 0, running: 0, failed: 0).freshness == .notRecorded
+              && S.tunnelLine(open: 0, saved: 0, starting: 0, running: 0, failed: 0).detail == "No open or saved tunnels.",
+          "no tunnels")
+    let busy = S.tunnelLine(open: 1, saved: 3, starting: 1, running: 1, failed: 1)
+    check(busy.freshness == .attention && busy.detail == "1 open on-demand · 3 saved · 1 running · 1 starting · 1 failed",
+          "a failed saved tunnel needs attention")
+    check(S.tunnelLine(open: 2, saved: 1, starting: 0, running: 0, failed: 0).freshness == .current,
+          "stopped saved tunnels are not a problem")
+
+    typealias H = OverviewProxmoxHost
+    check(S.proxmoxLine(hosts: []).freshness == .notRecorded, "no Proxmox hosts")
+    check(S.proxmoxLine(hosts: [H(name: "a", state: .notRead)]).freshness == .notRecorded
+              && S.proxmoxLine(hosts: [H(name: "a", state: .notRead)]).detail == "1 saved host · 1 not read",
+          "a host never read is not recorded")
+    check(S.proxmoxLine(hosts: [H(name: "a", state: .current), H(name: "b", state: .stale)]).freshness == .stale,
+          "one stale snapshot makes the line stale")
+    check(S.proxmoxLine(hosts: [H(name: "a", state: .stale), H(name: "b", state: .failed)]).freshness == .attention,
+          "a failed read outranks a stale one")
+    check(S.proxmoxLine(hosts: [H(name: "a", state: .current), H(name: "b", state: .notRead)]).freshness == .current
+              && S.proxmoxLine(hosts: [H(name: "a", state: .current), H(name: "b", state: .notRead)]).detail
+                == "2 saved hosts · 1 read · 1 not read",
+          "a read host with an unread one is current, and says so")
+    check(S.alertsLine(enabled: true).detail.hasPrefix("On.") && S.alertsLine(enabled: false).detail == "Off.",
+          "alerts are on or off")
+
+    // Every line that has a page opens a page that exists, and a line says all of it aloud.
+    let all = [up, busy, S.lookupLine(entryCount: 0, message: nil), S.logLine(recording: true, count: 1, lastAt: when),
+               S.proxmoxLine(hosts: [])]
+    check(all.allSatisfy { $0.link.map(NetworkDestination.allCases.contains) ?? true }, "links go to real pages")
+    check(busy.spoken == "Tunnels. Needs attention. 1 open on-demand · 3 saved · 1 running · 1 starting · 1 failed. Opens Tunnels",
+          "a row is spoken whole")
+    check(Set(OverviewFreshness.allCases.map(\.label)).count == OverviewFreshness.allCases.count, "each freshness has its own word")
+}
+checkNetworkOverview()
+
 // Web Studio's library (Phase 4): the stored values it has always used, read back
 // safely, and shown in the spec's order.
 func checkWebStudioLibrary() {
@@ -24732,6 +24827,82 @@ for theme in AppThemes.all {
         }
     }
 }
+
+// The Params editor reads and writes the URL text and nothing else: an untouched URL comes back byte for byte.
+func checkQueryItems() {
+    let urls = [
+        "", "https://x", "https://x/", "https://x?", "https://x/?", "https://x??", "https://x/p?a", "https://x/p?a=",
+        "https://x/p?=v", "https://x/p?a&&b", "https://x/p?&", "https://x/p?a=1&a=2&a=1", "https://x/p?a=1;b=2",
+        "https://x/p?q=%zz&r=%41%2", "https://x/p?q=a+b&r=%20", "https://x/p?{{k}}={{v}}&b={{a}}/{{b}}",
+        "https://{{host}}/{{path}}?x=1#top", "https://x/p#frag?not=query", "https://x/p?a=1#", "https://x/p?a=b=c",
+        "https://[::1]:8080/p?a=1", "x?a=1", "?a=1", "#?a", "https://x/p?a=\u{00E9}&b=%C3%A9", "https://x/p?a=1&", "?",
+    ]
+    for url in urls {
+        check(HTTPQueryItems(parsing: url).text == url, "query round trip keeps \(url)")
+    }
+
+    let q = HTTPQueryItems(parsing: "https://x/p?b=1&a&a=2&c=&a=3#f?g")
+    check(q.rows.map(\.name) == ["b", "a", "a", "c", "a"], "query keeps order and duplicate keys")
+    check(q.rows[1].hasEquals == false && q.rows[3].hasEquals == true && q.rows[3].value.isEmpty,
+          "query tells `a` from `a=`")
+    check(q.fragment == "#f?g" && q.prefix == "https://x/p", "query splits at the first # and ?")
+    check(HTTPQueryItems(parsing: "https://x?").rows.isEmpty && HTTPQueryItems(parsing: "https://x?&").rows.count == 2,
+          "an empty query is no rows and && is empty rows")
+
+    // Editing changes the one row and nothing else.
+    var e = q
+    e.setValue("9", at: 0)
+    check(e.text == "https://x/p?b=9&a&a=2&c=&a=3#f?g", "setting a value touches only that row")
+    e.setValue("", at: 3)
+    check(e.text == "https://x/p?b=9&a&a=2&c=&a=3#f?g", "an edit that changes nothing keeps the bytes")
+    e.setName("z", at: 1)
+    check(e.text == "https://x/p?b=9&z&a=2&c=&a=3#f?g", "renaming keeps `a` without an =")
+    e.remove(at: 1)
+    e.move(from: 0, to: 1)
+    check(e.text == "https://x/p?a=2&b=9&c=&a=3#f?g", "remove and move keep the rest")
+    var empty = HTTPQueryItems(parsing: "https://x/p#f")
+    empty.append(name: "k", value: "v")
+    check(empty.text == "https://x/p?k=v#f", "adding a row puts ? before the fragment")
+    empty.remove(at: 0)
+    check(empty.text == "https://x/p#f", "removing the last row removes the ?")
+
+    // What is typed reads back as typed, and `{{vars}}` stay whole.
+    for typed in ["a b", "a&b#c", "50%", "%41", "x+y=z", "caf\u{00E9}", "a/b?c:d;e,f", "{{var}}", "a {{v}} b&", "{{open", "q\"<>\\^`{|}"] {
+        var t = HTTPQueryItems(parsing: "https://x?k=")
+        t.setValue(typed, at: 0)
+        check(HTTPQueryItems.display(t.rows[0].value) == typed, "typed \(typed) reads back")
+        check(HTTPQueryItems(parsing: t.text).rows.count == 1 && HTTPQueryItems(parsing: t.text).fragment == nil,
+              "typed \(typed) keeps one row and no fragment")
+    }
+    check(HTTPQueryItems.encodeEdited("{{a}}&{{b}}") == "{{a}}%26{{b}}", "variables are not escaped")
+    // A blank new row is still a row when the URL is read again.
+    for base in ["https://x", "https://x?", "https://x?a=1", "https://x#f"] {
+        var blank = HTTPQueryItems(parsing: base)
+        let before = blank.rows.count
+        blank.append()
+        check(HTTPQueryItems(parsing: blank.text).rows.count == before + 1, "Add Parameter shows a row on \(base)")
+    }
+    // A variable that holds & # = or % is escaped like other text, and reads back as typed.
+    for typed in ["{{a&b}}", "{{a#b}}", "{{a=b}}", "{{a%41}}"] {
+        var t = HTTPQueryItems(parsing: "https://x?k=")
+        t.setValue(typed, at: 0)
+        check(HTTPQueryItems.display(t.rows[0].value) == typed && HTTPQueryItems(parsing: t.text).rows.count == 1
+              && HTTPQueryItems(parsing: t.text).fragment == nil, "variable \(typed) reads back as typed")
+    }
+    // Clearing a value keeps `a` as `a`; a taken-out row goes back as it was.
+    var clear = HTTPQueryItems(parsing: "https://x?a&b=1")
+    clear.setValue("x", at: 0)
+    clear.setValue("", at: 0)
+    check(clear.text == "https://x?a=&b=1", "clearing a value that was typed in leaves the =")
+    var restore = HTTPQueryItems(parsing: "https://x?a=&q=%zz&c=%7B%7B")
+    let taken = restore.rows[1]
+    restore.remove(at: 1)
+    restore.insert(taken, at: 1)
+    check(restore.text == "https://x?a=&q=%zz&c=%7B%7B", "a row put back is byte for byte")
+    check(HTTPQueryItems.encodeEdited("a b") == "a%20b" && HTTPQueryItems.encodeEdited("\u{00E9}") == "%C3%A9",
+          "spaces and non-ASCII are escaped")
+}
+checkQueryItems()
 
 print("\(checks - failures)/\(checks) checks passed")
 exit(failures == 0 ? 0 : 1)

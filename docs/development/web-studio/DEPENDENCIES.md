@@ -246,11 +246,18 @@ Add discovered edges rather than treating this as exhaustive. For each: ID, exac
 - `HTTPRequestExecutor.execute` → `SizeLimitingRedirectRunner.run` (`Panels/HTTPRequestExecutor.swift`): cancellation now decided under `gate` (`cancelRequested`, `transferStarted`). Callers unchanged: Send, Fetch, the crawler's robots.txt and page requests, lookups. A cancel before start ends as `HTTPClientError.cancelled` without a transfer (A60).
 - No key, rawValue, file format, archive field or API payload changed (raw-ID guard over `git diff 0053bd7..HEAD`: clean). Text-only: README, five `docs/design` files, two comments and one Settings help string in `Sources/`.
 
+## O4 updates
+
+- New edge: `OverviewDetail` (Panels/WebStudio/Network) → `pane.networkInspector` (`path`, `snapshots`, `history`, `recording`), `pane.lookup`, `pane.lastResponse`/`canShowLastConnection`/`showLastConnection()`, `TunnelManager.shared`, `SavedTunnelRunner.shared`, `ProxmoxInventory.shared`, `NetworkHealth.shared.enabled`, `AppSettings.savedTunnels`/`proxmoxHosts`. All read-only; its buttons call `HTTPClientModel.show(_:)` only.
+- `NetworkDestination` gained `.overview` and `Group.summary`; neither has a raw value or is saved. No key, rawValue, `.http`/env format, archive field or §2 ID changed.
+- `NetworkOverviewSummary.swift` is Foundation-only and in the "Check input logic" list in `.github/workflows/build.yml`.
+- No second `NetworkWatch` subscription: the one remains `NetworkInspectorModel.start()`.
+
 ## O3 updates (2026-12-16, from `806dfd7`)
 
 - New edge: `SiteExplorerModel.pathTree` / `mapRevision` / `showInConsole(_:)` / `openInBrowser` ↔ `SiteMapView` (Panels/WebStudio/Explorer). `mapRevision` is bumped at each batch (open, robots, one sitemap, one fetched page, www move), never per path. Anything new that inserts into `SiteExplorerModel.tree` must call `mapChanged()`.
-- Load as Request reuses `BuilderReplacementSource.consoleLoad` (A62); no new source, so the exhaustive source tests are unchanged.
+- Load as Request reuses `BuilderReplacementSource.consoleLoad` (A69); no new source, so the exhaustive source tests are unchanged.
 - `ExplorerDestination` gained `.siteMap`; it has no raw value and is not saved (D-register: not a stored key).
-- Crawl does not feed `SitePathTree`; the map shows only Console-found paths (A64).
+- Crawl does not feed `SitePathTree`; the map shows only Console-found paths (A71).
 - `SiteMapRows.swift` is Foundation-only and in the "Check input logic" list in `.github/workflows/build.yml`.
 - No key, rawValue, `.http`/env format, archive field or API payload changed.

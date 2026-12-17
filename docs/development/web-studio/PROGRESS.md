@@ -20,7 +20,7 @@
 | 8 | Adaptive layout | 7 | APPROVED 2026-12-15 | `96ad0de` on `refactor/web-studio` after `5e28592`; draft PR #222 | Phase 8 report below; owner approved 2026-12-15 ("Phase 8 is approved"); CI on `96ad0de` ([run 49682758024](https://github.com/JUPiTER-JVCK/iTERMiNAL/actions/runs/49682758024)) success; check_frames 0 problems |
 | 9 | Integration/security gate | 8 | APPROVED 2026-12-16 | `e13fbb2`..`40b5d6d`, approval `0053bd7` | Phase 9 report below; owner approved 2026-12-16 ("Approve Phase 9"); CI on `40b5d6d` run 49720439213 attempt 2 success; captures 634, 0 problems; M1–M4 carried to Phase 11 |
 | 11 | Core release validation | 9 | APPROVED 2026-12-16 | `a6a960b`..`5bbe8fc` + docs commit, on `refactor/web-studio` after `0053bd7`; draft PR #222 | Phase 11 report below |
-| O1–O4 | Optional: Params, Auth, Site Map, Network Overview (formerly Phase 10) | 11 + explicit approval | O1 draft PR 224 (separate branch). **O3 Site Map: APPROVED 2026-12-16** ("Approve, run capture") on `feature/web-studio-sitemap`. O2, O4 DEFERRED | O3: `86f2133` + review-fix commit, from `main@806dfd7` | O3 report below; owner approved 2026-12-16; push and PR need separate authorization |
+| O1–O4 | Optional: Params, Auth, Site Map, Network Overview (formerly Phase 10) | 11 + explicit approval | O1 Params: merged to `main` as #224. O4 Network Overview: **APPROVED 2026-12-16** ("Approve O4"), merged as #225; keyboard/VoiceOver and manual V46 accepted as not run. **O3 Site Map: APPROVED 2026-12-16** ("Approve, run capture") on `feature/web-studio-sitemap`, draft PR #226, `main` merged in. O2 Auth: see its own PR (#227) | O3: `86f2133`..`de550da`, push authorization `13ce755`; O4: `8f1021d`..`04bac10` + approval commit | O3 and O4 reports below |
 | 9/11 repeat | Optional-feature validation | Each approved O-item | DEFERRED | — | — |
 
 A phase is complete only when its acceptance criteria (CLAUDE_CODE_PLAN.md §5.3) pass; otherwise mark BLOCKED or IN REVIEW with exact missing evidence. Stop for owner approval between phases. Do not mistake commit creation for approval or merge. Intermediate review does not authorize public release.
@@ -691,7 +691,7 @@ Generated, not committed: `Resources/Info.plist`, `iTERMiNAL.xcodeproj`.
 
 ## O3 report — Graphical Site Map (2026-12-16, branch `feature/web-studio-sitemap`, from `main@806dfd7`)
 
-Design: [O3_SITE_MAP_PLAN.md](O3_SITE_MAP_PLAN.md), approved in plan mode before code changed. Owner decision: selecting a folder in the map does not move the Console's directory (A63).
+Design: [O3_SITE_MAP_PLAN.md](O3_SITE_MAP_PLAN.md), approved in plan mode before code changed. Owner decision: selecting a folder in the map does not move the Console's directory (A70).
 
 | Item | Status | Evidence |
 |---|---|---|
@@ -721,6 +721,40 @@ cd /tmp/ws-o3 && xcodebuild -project iTERMiNAL.xcodeproj -scheme iTERMiNAL -conf
 ```
 
 Not proven: VoiceOver, that the hosted-view test's `onAppear`/`onChange` ran (the count asserts nothing was requested either way), IMPLEMENTATION_PLAN §7.1 still says "no Site Map until Phase 10" (left as history).
+
+## O4 report — Network Overview (2026-12-16, branch `feature/web-studio-overview`, from `main@806dfd7`)
+
+Design: [O4_NETWORK_OVERVIEW_PLAN.md](O4_NETWORK_OVERVIEW_PLAN.md), approved in plan mode before code changed.
+
+| Item | Status | Evidence |
+|---|---|---|
+| Overview page, first group "Summary" | DONE | `NetworkDestination.overview`, `Group.summary`, `OverviewDetail`, `NetworkShellView` |
+| Reads recorded state only; every line has unknown / not recorded / stale / attention wording | DONE | `NetworkOverviewSummary`, `checkNetworkOverview()` |
+| Single NetworkWatch subscription kept | DONE | no observer added; `testOverviewAddsNoSecondPathSubscription` |
+| 0 requests / lookups / reads / tunnels from navigation, onAppear, resize, links | DONE (model seams) | `testOverviewStartsNothingAndKeepsTheModels`, and the existing "every Network page in a window" tests now include Overview |
+| Pane/model identity, per-pane | DONE | `testOverviewIsPerPane`, identity check in the first test |
+| Reviewer | DONE | `web-studio-reviewer` on `806dfd7..8f1021d`: no critical/high. Fixed: Proxmox refresh failure hidden behind an old snapshot (now "failed"); duplicate "Open …" button names (now "Open Interfaces for This Mac's network path"); recorded time is spoken; Proxmox staleness uses the page clock; the bidi check is no longer vacuous. Recorded, not changed: 4xx/5xx response still "Recorded" (it was received); the 30 s redraw (A66); the empty and path+recording scenes only, no tunnel/Proxmox fixture scene; tests prove model seams, not that `onAppear` fired; Proxmox/SSH loaders are not counted by the test |
+| Keyboard arrows in the sidebar, VoiceOver | **NOT VERIFIED** | not driven in tests; manual pass (owner) |
+| `ui-qa/capture.sh` + `check_frames.py` | RAN (owner go-ahead), then a fix after it | `ui-qa/capture.sh "$PWD" /tmp/ws-o4-ui /tmp/ws-o4-dd /tmp/ws-o4-png`: Executed 9 tests, 0 failures, TEST SUCCEEDED. `check_frames.py /tmp/ws-o4-png`: 646 captures, 13292 controls, 0 problems (24 Overview captures). Reading the 360 pt frame showed the long button names ("Open Interfaces for This Ma…") cut off on screen; the drawn name is now short and only VoiceOver gets the long one (build SUCCEEDED). **Re-captured after the fix** (`/tmp/ws-o4-png2`, owner go-ahead): 646 captures, 13292 controls, 0 problems; the 360 pt frame no longer cuts the button names |
+| Manual V46 (Activity Log, offline, active tunnel) | **NOT RUN** | Owner |
+| Push / PR | Authorized 2026-12-16 ("Push + draft PR") | draft PR against `main`; never merged |
+
+Commands run in this session (output read back):
+
+```sh
+# Pure checks: exact swiftc list of build.yml "Check input logic" (extracted by script) + the new file
+swiftc -o ilc <252 files>; ilc      -> 41942/41942 checks passed
+# Real tree, build only
+xcodegen generate && xcodebuild -project iTERMiNAL.xcodeproj -scheme iTERMiNAL -configuration Debug \
+  -destination 'platform=macOS' ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO build   -> BUILD SUCCEEDED
+# Mirror (never the real tree)
+ui-qa/mirror.sh "$PWD" /tmp/ws-o4
+cd /tmp/ws-o4 && xcodebuild ... -skip-testing:UIQATests -only-testing:NetworkingTests/WebStudioOverviewTests \
+  -only-testing:NetworkingTests/WebStudioNavigationTests test   -> Executed 21 tests, 0 failures (4 are WebStudioOverviewTests)
+# Before the review fixes: WebStudioNavigation + Integration + Lifecycle tests -> Executed 42 tests, 0 failures
+```
+
+Not run: the full Networking suite after the review fixes (only Overview + Navigation), UIQATests. `Resources/Info.plist` is untracked and not staged.
 
 ## Phase 11 report — Release validation and docs (2026-12-16)
 
@@ -921,3 +955,9 @@ Phase 6's open items 3 (Images footer at 360–560 pt) and 5 (short-pane Export 
 - [x] Phase 9 integration/security gate passed (approved 2026-12-16).
 - [x] Phase 11 tests, macOS verification (Intel local, arm64 CI) and docs complete; screenshots not regenerated and M2–M4 not run (owner-accepted open items).
 - [ ] Owner approved core release; optional scope (O1–O4) separated.
+
+## O1 — Parameters editor (in progress, 2026-12-16)
+
+Branch `feature/web-studio-params` from `origin/main`. Built: `HTTPQueryItems`, `HTTPParamsEditorView`, a Headers | Params picker in `HTTPRequestBuilderView`, logic checks, `WebStudioParamsTests`. Evidence and open items: VALIDATION.md "O1 Params evidence"; decision A61. Committed `76fe145`. Headers | Params choice moved to `HTTPClientModel.builderSection` (not persisted) so the capture harness can show the tab. Captures: 0 problems (VALIDATION). **Owner authorization (2026-12-16, in chat):** push `feature/web-studio-params` and open a draft PR so CI runs on arm64, an explicit exception to the refactor-only push rule. Not merged.
+
+**Owner approval (2026-12-16, in chat):** "Approve O1", given while CI on `d5c197c` was still pending (an earlier run on the first commits had `Checks (macOS)` passing and `Build (macOS)` unread). Approval is of the work as verified locally; CI on the final commit is not recorded here. O1 is approved as optional scope only: the core-release line below stays unticked, and nothing is merged or marked ready.

@@ -34,15 +34,17 @@ enum HTTPResponseTab: String, CaseIterable {
 /// Held by the pane while it is open and never saved, so nothing depends on these
 /// cases' order or names; what is shown comes from `title`.
 enum NetworkDestination: CaseIterable, Hashable {
+    case overview
     case hostLookup, ipCalculator, portReference
     case interfaces, routingTable, neighbors, sockets, activityLog
     case assets, ssh, tunnels, proxmox
 
     enum Group: CaseIterable, Hashable {
-        case diagnostics, localNetwork, infrastructure
+        case summary, diagnostics, localNetwork, infrastructure
 
         var title: String {
             switch self {
+            case .summary: return "Summary"
             case .diagnostics: return "Diagnostics"
             case .localNetwork: return "Local Network"
             case .infrastructure: return "Infrastructure"
@@ -52,6 +54,7 @@ enum NetworkDestination: CaseIterable, Hashable {
 
     var group: Group {
         switch self {
+        case .overview: return .summary
         case .hostLookup, .ipCalculator, .portReference: return .diagnostics
         case .interfaces, .routingTable, .neighbors, .sockets, .activityLog: return .localNetwork
         case .assets, .ssh, .tunnels, .proxmox: return .infrastructure
@@ -60,6 +63,7 @@ enum NetworkDestination: CaseIterable, Hashable {
 
     var title: String {
         switch self {
+        case .overview: return "Overview"
         case .hostLookup: return "Host Lookup"
         case .ipCalculator: return "IP Calculator"
         case .portReference: return "Port Reference"

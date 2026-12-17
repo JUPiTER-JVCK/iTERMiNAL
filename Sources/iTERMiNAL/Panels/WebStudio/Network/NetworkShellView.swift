@@ -69,6 +69,8 @@ struct NetworkShellView: View {
     private var detail: some View {
         Group {
             switch pane.networkDestination {
+            case .overview:
+                OverviewDetail(pane: pane)
             case .hostLookup:
                 HostLookupDetail(lookup: pane.lookup,
                                  lastResponse: pane.canShowLastConnection ? pane.lastResponse : nil,

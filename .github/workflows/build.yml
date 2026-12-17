@@ -196,6 +196,7 @@ jobs:
             Sources/iTERMiNAL/HTTP/ScriptLinks.swift \
             Sources/iTERMiNAL/HTTP/SitePathTree.swift \
             Sources/iTERMiNAL/HTTP/SiteMapRows.swift \
+            Sources/iTERMiNAL/Panels/WebStudio/Requests/HTTPQueryItems.swift \
             Sources/iTERMiNAL/HTTP/SiteExplorerCommands.swift \
             Sources/iTERMiNAL/HTTP/HTMLEntities.swift \
             Sources/iTERMiNAL/HTTP/HTMLParser.swift \
@@ -360,6 +361,7 @@ jobs:
             Sources/iTERMiNAL/ByteTools/IPTools.swift \
             Sources/iTERMiNAL/ByteTools/ByteToolRegistry.swift \
             Sources/iTERMiNAL/Panels/WebStudio/WebStudioNavigation.swift \
+            Sources/iTERMiNAL/Panels/WebStudio/NetworkOverviewSummary.swift \
             Sources/iTERMiNAL/Panels/WebStudio/Explorer/CrawlSeed.swift \
             Sources/iTERMiNAL/Panels/WebStudio/Response/ResponseHeaderFilter.swift \
             Sources/iTERMiNAL/Panels/WebStudio/Requests/HTTPLibraryPrefs.swift \
