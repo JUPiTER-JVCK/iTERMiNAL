@@ -1,7 +1,7 @@
 import Foundation
 import Network
 
-final class HTTPFixture {
+final class HTTPFixture: @unchecked Sendable {
     private let listener: NWListener
     private let queue = DispatchQueue(label: "test.step11.http")
     private let lock = NSLock()

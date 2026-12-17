@@ -253,22 +253,22 @@ final class CommandCenterStore: ObservableObject {
         ask = .preparing(attempt)
         let index = self.index
         let library = self.library
-        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            // The closest entries by meaning, whatever mode the page is in: a question
-            // is words.
-            let found = index.searchNatural(question, programLimit: 0, exampleLimit: CommandCenterAskRequest.candidateLimit)
-            let entries = found.examples.map { hit -> (program: String, description: String, command: String) in
-                let program = library.programs[hit.program]
-                let example = program.examples[hit.example]
-                return (program.name, example.description, example.command)
-            }
-            DispatchQueue.main.async {
-                guard let self, case .preparing(attempt) = self.ask, self.trimmedQuery == question else { return }
-                if let request = CommandCenterAskRequest.make(question: question, candidates: entries, baseURL: baseURL) {
-                    self.ask = .confirming(request, workspaceID: workspaceID)
-                } else {
-                    self.ask = .failed("Nothing in Command Studio comes close to that, so there is nothing for the assistant to choose from.")
+        Task { @MainActor [weak self] in
+            let entries = await Task.detached(priority: .userInitiated) {
+                // The closest entries by meaning, whatever mode the page is in: a question
+                // is words.
+                let found = index.searchNatural(question, programLimit: 0, exampleLimit: CommandCenterAskRequest.candidateLimit)
+                return found.examples.map { hit -> (program: String, description: String, command: String) in
+                    let program = library.programs[hit.program]
+                    let example = program.examples[hit.example]
+                    return (program.name, example.description, example.command)
                 }
+            }.value
+            guard let self, case .preparing(attempt) = self.ask, self.trimmedQuery == question else { return }
+            if let request = CommandCenterAskRequest.make(question: question, candidates: entries, baseURL: baseURL) {
+                self.ask = .confirming(request, workspaceID: workspaceID)
+            } else {
+                self.ask = .failed("Nothing in Command Studio comes close to that, so there is nothing for the assistant to choose from.")
             }
         }
     }

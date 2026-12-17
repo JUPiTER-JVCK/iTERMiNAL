@@ -1,4 +1,5 @@
 import Foundation
+import LocalAuthentication
 import Security
 
 /// Thin wrapper over the login keychain for the app's secrets (local API
@@ -33,7 +34,9 @@ enum KeychainStore {
     private static func query(_ attributes: [String: Any], allowInteraction: Bool) -> CFDictionary {
         if allowInteraction { return attributes as CFDictionary }
         var attributes = attributes
-        attributes[kSecUseAuthenticationUI as String] = kSecUseAuthenticationUIFail
+        let context = LAContext()
+        context.interactionNotAllowed = true
+        attributes[kSecUseAuthenticationContext as String] = context
         return attributes as CFDictionary
     }
 

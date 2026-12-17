@@ -358,7 +358,7 @@ final class WebStudioLifecycleTests: XCTestCase {
         defer { server.stop() }
         let base = "http://127.0.0.1:\(try await server.port())"
         var model: HTTPClientModel? = HTTPClientModel(id: UUID())
-        weak var released = model
+        weak let released = model
         try await fetch(model!, base + "/crawl/start")
         _ = try startCrawl(model!)
         let crawler = model!.crawl.crawler

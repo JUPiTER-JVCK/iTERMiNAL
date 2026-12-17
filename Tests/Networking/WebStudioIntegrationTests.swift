@@ -441,7 +441,8 @@ final class WebStudioIntegrationTests: XCTestCase {
         // Nothing of the secrets on disk.
         var written = ""
         if let walker = FileManager.default.enumerator(at: scratch, includingPropertiesForKeys: nil) {
-            for case let file as URL in walker where !file.hasDirectoryPath {
+            while let file = walker.nextObject() as? URL {
+                guard !file.hasDirectoryPath else { continue }
                 written += String(decoding: (try? Data(contentsOf: file)) ?? Data(), as: UTF8.self)
             }
         }
