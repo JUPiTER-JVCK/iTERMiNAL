@@ -565,6 +565,16 @@ final class Snapshots: XCTestCase {
         model.responseTab = .headers
         for width in [360, 420, 520, 560, 720, 900] { shoot(view, "http-headers", width, 680, dark: dark) }
         for width in [420, 560] { shoot(view, "http-headers", width, 301, dark: dark) }
+        // Request > Params (O1): query rows beside the raw URL, with duplicates, an empty value,
+        // a variable and a long value. Showing them sends nothing.
+        model.responseTab = .body
+        model.urlText = site + "/api?a=1&a=2&empty=&flag&{{key}}={{value}}&long=" + String(repeating: "abcdef", count: 14) + "#frag"
+        model.builderSection = .params
+        for width in [360, 420, 520, 720, 900] { shoot(view, "http-params", width, 680, dark: dark) }
+        for width in [420, 560] { shoot(view, "http-params", width, 301, dark: dark) }
+        model.urlText = site + "/api"
+        for width in [360, 560] { shoot(view, "http-params-empty", width, 680, dark: dark) }
+        model.builderSection = .headers
         // Response > Extraction (Phase 6): the grouped navigator beside a list and as a
         // menu, for a page and for data. Selection only; nothing is sent by it.
         send(model, "/guides")
@@ -748,7 +758,17 @@ final class Snapshots: XCTestCase {
             shoot(view, "network-tunnels", width, 520, dark: dark)
             model.networkDestination = .neighbors
             shoot(view, "network-neighbors", width, 420, dark: dark)
+            // O4: Network → Overview, with nothing recorded, then with a path report and a
+            // recording log (posted as macOS would; nothing is read or sent).
+            model.networkDestination = .overview
+            shoot(view, "network-overview-empty", width, 640, dark: dark)
         }
+        model.networkInspector.setRecording(true)
+        NotificationCenter.default.post(name: NetworkWatch.observedPath, object: NetworkWatch.Observation(
+            at: Date(), status: "Available", interfaces: ["en0", "utun3"], capabilities: "IPv4, IPv6, DNS"))
+        for width in [360, 420, 560] { shoot(view, "network-overview-recorded", width, 640, dark: dark) }
+        model.networkInspector.setRecording(false)
+        model.networkInspector.clearHistory()
         model.networkDestination = .hostLookup
         settings.uiFontDesign = .monospaced
         for width in [360, 420, 560] { shoot(view, "inspector-mono", width, 350, dark: dark) }

@@ -14,12 +14,29 @@ struct HTTPRequestBuilderView: View {
 
     private var bodyKind: HTTPBodyKind? { HTTPBodyKind.detect(in: model.headerFields) }
 
+    /// Switching only changes which rows are drawn; nothing is sent.
+    private var sectionPicker: some View {
+        Picker("Request section", selection: $model.builderSection) {
+            ForEach(HTTPBuilderSection.allCases) { Text($0.rawValue).tag($0) }
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .fixedSize()
+        .accessibilityLabel("Request section")
+        .padding(.horizontal, PanelMetrics.inset)
+        .padding(.top, 6)
+    }
+
     var body: some View {
         let theme = Theme.current(for: colorScheme, themeID: appThemeID)
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 requestHeading(theme: theme)
-                headersSection(theme: theme)
+                sectionPicker
+                switch model.builderSection {
+                case .headers: headersSection(theme: theme)
+                case .params: HTTPParamsEditorView(model: model, theme: theme)
+                }
                 FadedDivider()
                 HTTPAuthEditorView(model: model, theme: theme)
                 if !HTTPMethod.bodylessByConvention.contains(model.method) {
