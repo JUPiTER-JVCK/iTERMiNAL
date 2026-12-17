@@ -1019,3 +1019,4 @@ The two failed publish steps returned `Resource not accessible by integration` o
 
 Not ticked: "Owner approved core release" in the checklist above. Merging the O features is not recorded here as that approval.
 
+**Push authorization (2026-12-17):** the owner replied "Push docs PR" in chat. Covers pushing `docs/web-studio-optional-status` and opening a draft PR only; not marking ready or merging.
