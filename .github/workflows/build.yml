@@ -311,14 +311,16 @@ jobs:
             ${{ runner.temp }}/iterminal-test-environment.txt
           if-no-files-found: ignore
 
-  build:
-    name: Build (macOS)
-    needs: btop
-    # The app's icon is an Icon Composer file (Resources/AppIcon.icon), and
-    # only Xcode 26 can build one, on the macOS 26 image: Xcode 26's icon
-    # compiler crashed on macos-15 even with Xcode 26.3 selected there (the
-    # CODEX_LMS CI run for the same kind of icon).
-    runs-on: macos-26
+  # Resolve version and build number once on Linux so both architecture slices
+  # and the final packaging job receive identical version metadata without
+  # repeating git unshallow on macOS runners (and invalid manual release inputs
+  # fail in seconds before any Xcode compilation starts).
+  version:
+    name: Resolve version
+    runs-on: ubuntu-latest
+    outputs:
+      short_version: ${{ steps.resolve.outputs.short_version }}
+      bundle_version: ${{ steps.resolve.outputs.bundle_version }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -334,6 +336,7 @@ jobs:
           fi
 
       - name: Resolve build version
+        id: resolve
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_VERSION: ${{ inputs.version }}
@@ -361,9 +364,34 @@ jobs:
             fi
           fi
           {
-            echo "EXPECTED_SHORT_VERSION=${tag#v}"
-            echo "EXPECTED_BUNDLE_VERSION=$(git rev-list --count HEAD)"
-          } >> "$GITHUB_ENV"
+            echo "short_version=${tag#v}"
+            echo "bundle_version=$(git rev-list --count HEAD)"
+          } >> "$GITHUB_OUTPUT"
+
+  # Compile arm64 and x86_64 Release WMO slices in parallel on separate
+  # macos-26 runners instead of contending for the same 3-core runner, and
+  # start immediately without waiting on btop. Both slices are merged with
+  # lipo, bundled with Vendor tools/fonts, signed and verified in `build`.
+  build-slice:
+    name: Build slice (${{ matrix.arch }})
+    needs: version
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [arm64, x86_64]
+    # The app's icon is an Icon Composer file (Resources/AppIcon.icon), and
+    # only Xcode 26 can build one, on the macOS 26 image: Xcode 26's icon
+    # compiler crashed on macos-15 even with Xcode 26.3 selected there (the
+    # CODEX_LMS CI run for the same kind of icon).
+    runs-on: macos-26
+    env:
+      EXPECTED_SHORT_VERSION: ${{ needs.version.outputs.short_version }}
+      EXPECTED_BUNDLE_VERSION: ${{ needs.version.outputs.bundle_version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+          fetch-tags: false
 
       - name: Derive cache keys
         id: cache-keys
@@ -372,18 +400,11 @@ jobs:
           . scripts/tools.env
           xcode_hash=$(xcodebuild -version | shasum -a 256 | cut -c1-12)
           pkg_hash=$(awk '/^packages:/,/^targets:/' project.yml | shasum -a 256 | cut -c1-12)
-          vendor_hash=$(shasum -a 256 \
-            scripts/tools.env \
-            scripts/fetch-superfile.sh \
-            scripts/fetch-cli-tools.sh \
-            scripts/fetch-symbols-font.sh \
-            scripts/imgcat | shasum -a 256 | cut -c1-16)
-          arch=$(uname -m)
+          host_arch=$(uname -m)
           {
-            echo "xcodegen_key=xcodegen-${XCODEGEN_VERSION}-${XCODEGEN_SHA256:0:12}-${arch}"
-            echo "vendor_key=vendor-upstream-${vendor_hash}-${arch}"
+            echo "xcodegen_key=xcodegen-${XCODEGEN_VERSION}-${XCODEGEN_SHA256:0:12}-${host_arch}"
             echo "spm_key=spm-${pkg_hash}-${xcode_hash}"
-            echo "swiftterm_key=swiftterm-${CONFIGURATION}-universal-${arch}-${pkg_hash}-${xcode_hash}"
+            echo "swiftterm_key=swiftterm-${CONFIGURATION}-${{ matrix.arch }}-${host_arch}-${pkg_hash}-${xcode_hash}"
           } >> "$GITHUB_OUTPUT"
 
       - name: Restore XcodeGen
@@ -396,6 +417,125 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash scripts/install-xcodegen.sh "$RUNNER_TEMP/xcodegen-cache"
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      # Cache SwiftPM checkouts (SwiftTerm) and SwiftTerm's Release
+      # intermediates per target architecture under immutable keys scoped by
+      # package pin and Xcode version. iTERMiNAL.build Release WMO
+      # intermediates and Products are excluded: WMO recompiles the app target
+      # whenever any app Swift file changes.
+      - name: Restore SwiftPM checkouts
+        uses: actions/cache@v6
+        with:
+          path: build/SourcePackages
+          key: ${{ steps.cache-keys.outputs.spm_key }}
+
+      - name: Restore SwiftTerm Release intermediates
+        uses: actions/cache@v6
+        with:
+          path: |
+            build/Build/Intermediates.noindex/SwiftTerm.build
+            build/Build/Intermediates.noindex/BuildToolPluginIntermediates
+            build/Build/Intermediates.noindex/XCBuildData
+          key: ${{ steps.cache-keys.outputs.swiftterm_key }}
+
+      - name: Build (${{ matrix.arch }})
+        run: |
+          xcodebuild \
+            -project iTERMiNAL.xcodeproj \
+            -scheme iTERMiNAL \
+            -configuration "$CONFIGURATION" \
+            -destination "platform=macOS,arch=${{ matrix.arch }}" \
+            -derivedDataPath build \
+            -skipPackagePluginValidation \
+            -skipMacroValidation \
+            -showBuildTimingSummary \
+            ONLY_ACTIVE_ARCH=YES \
+            CODE_SIGNING_ALLOWED=NO \
+            "MARKETING_VERSION=$EXPECTED_SHORT_VERSION" \
+            "CURRENT_PROJECT_VERSION=$EXPECTED_BUNDLE_VERSION" \
+            build
+
+      - name: Verify and stage slice
+        run: |
+          set -euo pipefail
+          APP="build/Build/Products/$CONFIGURATION/iTERMiNAL.app"
+          mkdir -p slice-out
+
+          # Refuse any unexpected Mach-O binary so a future helper or framework
+          # can never silently slip past the lipo merge step as single-arch.
+          unexpected=""
+          while IFS= read -r -d '' f; do
+            case "$(file -b "$f")" in
+              *Mach-O*)
+                rel="${f#"$APP/"}"
+                case "$rel" in
+                  Contents/MacOS/iTERMiNAL|Contents/Resources/iterminalctl) ;;
+                  *) unexpected="${unexpected}${rel}"$'\n' ;;
+                esac
+                ;;
+            esac
+          done < <(find "$APP" -type f -print0)
+          if [ -n "$unexpected" ]; then
+            echo "::error::unexpected Mach-O binary in $APP (add it to lipo merge): $unexpected"
+            exit 1
+          fi
+
+          for bin in "$APP/Contents/MacOS/iTERMiNAL" "$APP/Contents/Resources/iterminalctl"; do
+            got_arch=$(lipo -archs "$bin")
+            if [ "$got_arch" != "${{ matrix.arch }}" ]; then
+              echo "::error::$bin arch is '$got_arch', expected '${{ matrix.arch }}'"
+              exit 1
+            fi
+          done
+
+          if [ "${{ matrix.arch }}" = "arm64" ]; then
+            # arm64 supplies the full .app bundle skeleton (Info.plist, assets, icon).
+            ditto -c -k --keepParent "$APP" slice-out/iTERMiNAL-arm64.zip
+          else
+            # x86_64 supplies only its Mach-O slices for lipo merge.
+            mkdir -p slice-out/Contents/MacOS slice-out/Contents/Resources
+            cp "$APP/Contents/MacOS/iTERMiNAL" slice-out/Contents/MacOS/iTERMiNAL
+            cp "$APP/Contents/Resources/iterminalctl" slice-out/Contents/Resources/iterminalctl
+          fi
+
+      - name: Upload slice
+        uses: actions/upload-artifact@v7
+        with:
+          name: app-slice-${{ matrix.arch }}
+          path: slice-out/
+          retention-days: 1
+          if-no-files-found: error
+
+  # Keeps the job ID `build` and display name `Build (macOS)` as the final
+  # assembly, signing, verification and packaging gate requiring both compiled
+  # architecture slices, both btop slices and native XCTest.
+  build:
+    name: Build (macOS)
+    needs: [version, btop, build-slice, xctest]
+    runs-on: macos-26
+    env:
+      EXPECTED_SHORT_VERSION: ${{ needs.version.outputs.short_version }}
+      EXPECTED_BUNDLE_VERSION: ${{ needs.version.outputs.bundle_version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+          fetch-tags: false
+
+      - name: Derive vendor cache key
+        id: cache-keys
+        run: |
+          set -euo pipefail
+          vendor_hash=$(shasum -a 256 \
+            scripts/tools.env \
+            scripts/fetch-superfile.sh \
+            scripts/fetch-cli-tools.sh \
+            scripts/fetch-symbols-font.sh \
+            scripts/imgcat | shasum -a 256 | cut -c1-16)
+          echo "vendor_key=vendor-upstream-${vendor_hash}-$(uname -m)" >> "$GITHUB_OUTPUT"
 
       - name: Restore bundled upstream tools and fonts
         id: vendor-cache
@@ -416,19 +556,44 @@ jobs:
           # The terminal's fallback for the icons superfile draws.
           scripts/fetch-symbols-font.sh "$RUNNER_TEMP/vendor-upstream/Fonts"
 
-      # Each slice lands in its own btop-slices/btop-<arch>/ directory.
-      - uses: actions/download-artifact@v8
+      # Each btop slice lands in its own btop-slices/btop-<arch>/ directory.
+      - name: Download btop slices
+        uses: actions/download-artifact@v8
         with:
           pattern: btop-*
           path: btop-slices
 
-      # Vendor/Tools and Vendor/Fonts are what project.yml's copy phase puts
-      # into Contents/Resources/Tools and /Fonts. Artifacts do not keep the
-      # executable bit, hence the chmod; lipo reads the file either way.
-      - name: Assemble bundled tools and fonts
+      - name: Download arm64 app slice
+        uses: actions/download-artifact@v8
+        with:
+          name: app-slice-arm64
+          path: app-slice-arm64
+
+      - name: Download x86_64 app slice
+        uses: actions/download-artifact@v8
+        with:
+          name: app-slice-x86_64
+          path: app-slice-x86_64
+
+      - name: Assemble universal app bundle
         run: |
           set -euo pipefail
           . scripts/tools.env
+
+          mkdir -p "build/Build/Products/$CONFIGURATION"
+          ditto -x -k app-slice-arm64/iTERMiNAL-arm64.zip "build/Build/Products/$CONFIGURATION"
+          APP="build/Build/Products/$CONFIGURATION/iTERMiNAL.app"
+
+          for rel in Contents/MacOS/iTERMiNAL Contents/Resources/iterminalctl; do
+            arm_bin="$RUNNER_TEMP/arm64-$(basename "$rel")"
+            mv "$APP/$rel" "$arm_bin"
+            lipo -create -output "$APP/$rel" "$arm_bin" "app-slice-x86_64/$rel"
+            chmod 755 "$APP/$rel"
+          done
+
+          # Vendor/Tools and Vendor/Fonts are copied into Contents/Resources,
+          # matching project.yml's post-build ditto phase. Artifacts do not
+          # keep the executable bit, hence the chmod; lipo reads either way.
           tools=Vendor/Tools
           mkdir -p "$tools/licenses" Vendor/Fonts
 
@@ -449,46 +614,27 @@ jobs:
           ls -la "$tools" "$tools/licenses"
           ls -la Vendor/Fonts Vendor/Fonts/licenses
 
-      - name: Generate Xcode project
-        run: xcodegen generate
+          rm -rf "$APP/Contents/Resources/Tools" "$APP/Contents/Resources/Fonts"
+          ditto "$tools" "$APP/Contents/Resources/Tools"
+          ditto Vendor/Fonts "$APP/Contents/Resources/Fonts"
 
-      # Cache SwiftPM checkouts (SwiftTerm) and SwiftTerm's Release
-      # intermediates under immutable keys scoped by package pin and Xcode
-      # version. iTERMiNAL.build Release WMO intermediates and Products are
-      # deliberately excluded: WMO recompiles the app target whenever any app
-      # Swift file changes, and caching per-run intermediates thrashes the
-      # repository's 10 GiB cache quota without speeding up app builds.
-      - name: Restore SwiftPM checkouts
-        uses: actions/cache@v6
-        with:
-          path: build/SourcePackages
-          key: ${{ steps.cache-keys.outputs.spm_key }}
-
-      - name: Restore SwiftTerm Release intermediates
-        uses: actions/cache@v6
-        with:
-          path: |
-            build/Build/Intermediates.noindex/SwiftTerm.build
-            build/Build/Intermediates.noindex/BuildToolPluginIntermediates
-            build/Build/Intermediates.noindex/XCBuildData
-          key: ${{ steps.cache-keys.outputs.swiftterm_key }}
-
-      - name: Build
-        run: |
-          xcodebuild \
-            -project iTERMiNAL.xcodeproj \
-            -scheme iTERMiNAL \
-            -configuration "$CONFIGURATION" \
-            -destination "platform=macOS" \
-            -derivedDataPath build \
-            -skipPackagePluginValidation \
-            -skipMacroValidation \
-            -showBuildTimingSummary \
-            ONLY_ACTIVE_ARCH=NO \
-            CODE_SIGNING_ALLOWED=NO \
-            "MARKETING_VERSION=$EXPECTED_SHORT_VERSION" \
-            "CURRENT_PROJECT_VERSION=$EXPECTED_BUNDLE_VERSION" \
-            build
+          # Assert every Mach-O binary anywhere inside the assembled bundle
+          # carries both x86_64 and arm64 slices before signing.
+          fail=0
+          while IFS= read -r -d '' f; do
+            case "$(file -b "$f")" in
+              *Mach-O*)
+                archs=$(lipo -archs "$f")
+                for arch in x86_64 arm64; do
+                  if ! printf '%s\n' "$archs" | grep -qw "$arch"; then
+                    echo "::error::Mach-O binary $f is missing the $arch slice (found: $archs)"
+                    fail=1
+                  fi
+                done
+                ;;
+            esac
+          done < <(find "$APP" -type f -print0)
+          exit $fail
 
       # An ad-hoc signature: it seals the bundle as built, with no certificate
       # behind it. Left unsigned, the bundle has no seal at all, and macOS
