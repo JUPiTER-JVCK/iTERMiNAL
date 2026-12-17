@@ -68,6 +68,10 @@
 | A65 | **O4 Network Overview is a first group "Summary" with one page, "Overview"; Network still opens on Host Lookup.** | Changing the default would change a tested behaviour; the group keeps the menu label "Summary › Overview" unambiguous. | O4 | Proposed |
 | A66 | **The Overview redraws every 30 s (`TimelineView`) so "stale" is said when it becomes true; it reads nothing.** Same mechanism as the snapshot pages. No timer, observer or subscription of its own. | V46 forbids polling of the network, not repainting what is known. | O4 | Proposed — reviewer flagged it against a literal "no timer" reading; owner may ask for redraw-on-change only |
 | A67 | **Overview shows the last response by host only, has no refresh/lookup/probe buttons, and links only to existing pages.** A refused Proxmox read outranks an old snapshot. | Query strings and userinfo can hold secrets; §10.4 forbids refresh and scanning. | O4 | Proposed |
+| A68 | **O3 Site Map is a projection of the Console's `SitePathTree`, shown only when complete.** Third Site Explorer page; says it is not the server's filesystem. Folder selection, expansion and onAppear read state only. | IMPLEMENTATION_PLAN §10.3; V45. | O3 | Proposed: owner approval at O3 gate |
+| A69 | **Load as Request from the map reuses `.consoleLoad`** and the replacement gate (A19). Open in Browser uses `openLinkFromTerminal` like Extract. | No new persisted or exhaustive-tested enum case; the button reads "Replace", right for a load. | O3; V45 | Proposed |
+| A70 | **Selecting a folder in the map does not move the Console's directory.** `cd` moves the map's selection; Show in Console is the explicit way back. | Owner answered 2026-12-16 in the O3 planning session: arrow keys must not rewrite the prompt or change what `ls`/`get` mean. | O3 | **Approved by the owner (2026-12-16)** |
+| A71 | **The map holds only what the Console found; a Crawl is not added.** The footer says so. | The crawler never touched `SitePathTree`; adding it would mix provenance (§10.3). | O3 | Proposed |
 
 ## Decision entry template
 
