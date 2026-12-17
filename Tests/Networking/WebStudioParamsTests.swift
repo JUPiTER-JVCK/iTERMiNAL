@@ -80,7 +80,7 @@ final class WebStudioParamsTests: XCTestCase {
         items.append(name: "c", value: "3")
         items.remove(at: 1)
         model.urlText = items.text
-        RunLoop.main.run(until: Date().addingTimeInterval(0.6))
+        try await Task.sleep(nanoseconds: 600_000_000)
 
         XCTAssertEqual(model.urlText, base + "/params?a=changed&c=3")
         XCTAssertFalse(model.isSending)

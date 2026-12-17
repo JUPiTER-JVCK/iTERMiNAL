@@ -154,7 +154,7 @@ struct SiteMapView: View {
             .accessibilityLabel("Site map")
             .onKeyPress(keys: [.upArrow, .downArrow, .leftArrow, .rightArrow, .home, .end]) { press in
                 // ⌘, ⌥, ⇧ and ⌃ with an arrow belong to whoever else wants them.
-                guard press.modifiers.subtracting([.capsLock, .numericPad, .function]).isEmpty else { return .ignored }
+                guard press.modifiers.intersection([.command, .option, .shift, .control]).isEmpty else { return .ignored }
                 let key: SiteMapKey
                 switch press.key {
                 case .upArrow: key = .up
