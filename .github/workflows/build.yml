@@ -104,270 +104,57 @@ jobs:
       # The app's pure logic — the composer, the Command Center, the assistant's
       # helpers, the HTTP parsers, SSH and terminal rules and more (the header
       # of scripts/input-logic-check/main.swift says what) — compiled and run on
-      # its own. It takes seconds, so a mistake in any of it fails here rather
-      # than after the app build. The files it compiles import nothing but
-      # Foundation, which is what keeps that true; Remote/RFBAuth.swift is the
-      # one exception (CommonCrypto), so its checks only build on a Mac. This
-      # list is the only list of these files: keep new ones here.
+      # its own. The files it compiles import nothing but Foundation, which is
+      # what keeps that true; Remote/RFBAuth.swift is the one exception
+      # (CommonCrypto), so its checks only build on a Mac.
+      #
+      # scripts/input-logic-check/sources.txt is the single list of these files:
+      # both the cache key below and swiftc read from it, so the binary is
+      # cached immutably by content hash and never drifts from its inputs.
+      - name: Derive input-logic cache key
+        id: ilc-key
+        run: |
+          set -euo pipefail
+          files=()
+          while IFS= read -r line; do
+            case "$line" in
+              ''|'#'*) continue ;;
+            esac
+            files+=("$line")
+          done < scripts/input-logic-check/sources.txt
+          key_hash=$({
+            uname -m
+            sw_vers -productVersion
+            swiftc --version 2>&1
+            shasum -a 256 "${files[@]}"
+          } | shasum -a 256 | cut -c1-24)
+          echo "key=input-logic-${key_hash}" >> "$GITHUB_OUTPUT"
+
+      - name: Restore input-logic binary
+        id: ilc-cache
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/input-logic-cache
+          key: ${{ steps.ilc-key.outputs.key }}
+
       - name: Check input logic
         run: |
           set -euo pipefail
-          swiftc -o "$RUNNER_TEMP/input-logic-check" \
-            Sources/iTERMiNAL/Input/ColorMath.swift \
-            Sources/iTERMiNAL/Input/ShellTokenizer.swift \
-            Sources/iTERMiNAL/Input/SyntaxPalette.swift \
-            Sources/iTERMiNAL/Chrome/AppThemes.swift \
-            Sources/iTERMiNAL/Input/PanelInk.swift \
-            Sources/iTERMiNAL/Input/PanelFit.swift \
-            Sources/iTERMiNAL/Input/ListSelection.swift \
-            Sources/iTERMiNAL/Input/FuzzyMatcher.swift \
-            Sources/iTERMiNAL/Input/CommandHistoryIndex.swift \
-            Sources/iTERMiNAL/Input/PathCompleter.swift \
-            Sources/iTERMiNAL/Input/FileSearch.swift \
-            Sources/iTERMiNAL/Input/AutoPairing.swift \
-            Sources/iTERMiNAL/Input/CommandNotes.swift \
-            Sources/iTERMiNAL/Input/SuggestionState.swift \
-            Sources/iTERMiNAL/Input/CommandSpecs.swift \
-            Sources/iTERMiNAL/Input/CommandExplainer.swift \
-            Sources/iTERMiNAL/Input/CommandDraft.swift \
-            Sources/iTERMiNAL/Input/CommandSimulator.swift \
-            Sources/iTERMiNAL/Input/CommandSimulatorChanges.swift \
-            Sources/iTERMiNAL/Input/CommandSimulatorSystem.swift \
-            Sources/iTERMiNAL/Input/CommandSimulatorPackets.swift \
-            Sources/iTERMiNAL/Input/CommandSamples.swift \
-            Sources/iTERMiNAL/Input/CommandSamplesDataExisting.swift \
-            Sources/iTERMiNAL/Input/CommandSamplesDataNew.swift \
-            Sources/iTERMiNAL/Input/CommandSamplesDataFlags.swift \
-            Sources/iTERMiNAL/Input/CommandSimulatorFiles.swift \
-            Sources/iTERMiNAL/Input/CommandSimulatorJQ.swift \
-            Sources/iTERMiNAL/Input/CommandSimulatorTools.swift \
-            Sources/iTERMiNAL/Input/OptionCompleter.swift \
-            Sources/iTERMiNAL/Input/Skill.swift \
-            Sources/iTERMiNAL/Automations/AutomationRule.swift \
-            Sources/iTERMiNAL/Automations/AutomationMatching.swift \
-            Sources/iTERMiNAL/CommandCenter/CommandCenterModel.swift \
-            Sources/iTERMiNAL/CommandCenter/CommandCenterCurated.swift \
-            Sources/iTERMiNAL/CommandCenter/CommandCenterCuratedData.swift \
-            Sources/iTERMiNAL/CommandCenter/CommandCenterIndex.swift \
-            Sources/iTERMiNAL/CommandCenter/CommandCenterQuery.swift \
-            Sources/iTERMiNAL/CommandCenter/CommandCenterSynonyms.swift \
-            Sources/iTERMiNAL/CommandCenter/CommandCenterNatural.swift \
-            Sources/iTERMiNAL/CommandCenter/CommandCenterAsk.swift \
-            Sources/iTERMiNAL/CommandCenter/ManPage.swift \
-            Sources/iTERMiNAL/CommandCenter/ManPageReader.swift \
-            Sources/iTERMiNAL/Chrome/ShellHistory.swift \
-            Sources/iTERMiNAL/AI/SecretRedactor.swift \
-            Sources/iTERMiNAL/AI/ContextSanitizer.swift \
-            Sources/iTERMiNAL/AI/FailureSignature.swift \
-            Sources/iTERMiNAL/AI/AssistReply.swift \
-            Sources/iTERMiNAL/AI/ScriptFile.swift \
-            Sources/iTERMiNAL/AI/CommandRisk.swift \
-            Sources/iTERMiNAL/AI/AssistantDestination.swift \
-            Sources/iTERMiNAL/AI/AssistantService.swift \
-            Sources/iTERMiNAL/AI/AssistantRequest.swift \
-            Sources/iTERMiNAL/AI/AssistantProvider.swift \
-            Sources/iTERMiNAL/AI/LocalModels.swift \
-            Sources/iTERMiNAL/AI/ErrorHelp.swift \
-            Sources/iTERMiNAL/AI/LogAnalysis.swift \
-            Sources/iTERMiNAL/HTTP/HTTPMessage.swift \
-            Sources/iTERMiNAL/HTTP/NetworkCapture.swift \
-            Sources/iTERMiNAL/HTTP/ConnectionInspection.swift \
-            Sources/iTERMiNAL/HTTP/X509Certificate.swift \
-            Sources/iTERMiNAL/HTTP/CertificateExport.swift \
-            Sources/iTERMiNAL/Data/DataNode.swift \
-            Sources/iTERMiNAL/Data/TOMLParser.swift \
-            Sources/iTERMiNAL/Data/YAMLParser.swift \
-            Sources/iTERMiNAL/Data/DataEmit.swift \
-            Sources/iTERMiNAL/HTTP/HTTPResponseFormatter.swift \
-            Sources/iTERMiNAL/HTTP/HTTPRedaction.swift \
-            Sources/iTERMiNAL/HTTP/HTTPFile.swift \
-            Sources/iTERMiNAL/HTTP/HTTPTemplate.swift \
-            Sources/iTERMiNAL/HTTP/HTTPEnvironmentFile.swift \
-            Sources/iTERMiNAL/HTTP/HTTPRequestTools.swift \
-            Sources/iTERMiNAL/HTTP/HTTPHeaderCatalog.swift \
-            Sources/iTERMiNAL/HTTP/HTTPCodeExport.swift \
-            Sources/iTERMiNAL/HTTP/CurlImport.swift \
-            Sources/iTERMiNAL/HTTP/PostmanImport.swift \
-            Sources/iTERMiNAL/HTTP/HTTPDraft.swift \
-            Sources/iTERMiNAL/Panels/WebStudio/Requests/HTTPAuth.swift \
-            Sources/iTERMiNAL/Panels/HTTPHistoryStore.swift \
-            Sources/iTERMiNAL/HTTP/RobotsTxtParser.swift \
-            Sources/iTERMiNAL/HTTP/SitemapParser.swift \
-            Sources/iTERMiNAL/HTTP/ResponseLinkScanner.swift \
-            Sources/iTERMiNAL/HTTP/ScriptLinks.swift \
-            Sources/iTERMiNAL/HTTP/SitePathTree.swift \
-            Sources/iTERMiNAL/HTTP/SiteMapRows.swift \
-            Sources/iTERMiNAL/Panels/WebStudio/Requests/HTTPQueryItems.swift \
-            Sources/iTERMiNAL/HTTP/SiteExplorerCommands.swift \
-            Sources/iTERMiNAL/HTTP/HTMLEntities.swift \
-            Sources/iTERMiNAL/HTTP/HTMLParser.swift \
-            Sources/iTERMiNAL/HTTP/CSSSelector.swift \
-            Sources/iTERMiNAL/HTTP/ResultTable.swift \
-            Sources/iTERMiNAL/HTTP/AssetNaming.swift \
-            Sources/iTERMiNAL/HTTP/PageURLs.swift \
-            Sources/iTERMiNAL/HTTP/ReadableText.swift \
-            Sources/iTERMiNAL/HTTP/PageExtractor.swift \
-            Sources/iTERMiNAL/HTTP/JSONValue.swift \
-            Sources/iTERMiNAL/HTTP/JSONPath.swift \
-            Sources/iTERMiNAL/HTTP/CSVParser.swift \
-            Sources/iTERMiNAL/HTTP/XMLTree.swift \
-            Sources/iTERMiNAL/HTTP/XPathLite.swift \
-            Sources/iTERMiNAL/HTTP/QueryRunner.swift \
-            Sources/iTERMiNAL/HTTP/ResponseExtractor.swift \
-            Sources/iTERMiNAL/HTTP/DownloadPlan.swift \
-            Sources/iTERMiNAL/HTTP/ImagePreviewPolicy.swift \
-            Sources/iTERMiNAL/HTTP/RobotsRules.swift \
-            Sources/iTERMiNAL/HTTP/CrawlFrontier.swift \
-            Sources/iTERMiNAL/HTTP/CrawlResults.swift \
-            Sources/iTERMiNAL/HTTP/AIExtraction.swift \
-            Sources/iTERMiNAL/Chrome/RailModel.swift \
-            Sources/iTERMiNAL/Chrome/FrameStyle.swift \
-            Sources/iTERMiNAL/Chrome/ShortcutCatalog.swift \
-            Sources/iTERMiNAL/Chrome/ProgramKeyCatalog.swift \
-            Sources/iTERMiNAL/Chrome/ProgramKeySend.swift \
-            Sources/iTERMiNAL/Chrome/HomeWeather.swift \
-            Sources/iTERMiNAL/Panels/MarkdownHTML.swift \
-            Sources/iTERMiNAL/Panels/QuickLookPolicy.swift \
-            Sources/iTERMiNAL/Panels/BrowserTabPins.swift \
-            Sources/iTERMiNAL/Files/SSHConnection.swift \
-            Sources/iTERMiNAL/Files/SSHRoute.swift \
-            Sources/iTERMiNAL/Files/SSHDefaults.swift \
-            Sources/iTERMiNAL/Files/SSHControlSocket.swift \
-            Sources/iTERMiNAL/Files/RemoteProblem.swift \
-            Sources/iTERMiNAL/Remote/ContainerListing.swift \
-            Sources/iTERMiNAL/Files/PortForward.swift \
-            Sources/iTERMiNAL/Files/SSHKeys.swift \
-            Sources/iTERMiNAL/Remote/ListeningPorts.swift \
-            Sources/iTERMiNAL/Remote/ServiceNameMatch.swift \
-            Sources/iTERMiNAL/Remote/TunnelPlan.swift \
-            Sources/iTERMiNAL/Remote/ScriptedCommand.swift \
-            Sources/iTERMiNAL/Remote/HostShorthand.swift \
-            Sources/iTERMiNAL/Remote/HostLookup.swift \
-            Sources/iTERMiNAL/Remote/LocalNetwork.swift \
-            Sources/iTERMiNAL/Terminal/AutoReconnect.swift \
-            Sources/iTERMiNAL/Terminal/TabConnectionProblem.swift \
-            Sources/iTERMiNAL/Terminal/ExitStatus.swift \
-            Sources/iTERMiNAL/Terminal/EnteredLine.swift \
-            Sources/iTERMiNAL/Remote/SavedTunnel.swift \
-            Sources/iTERMiNAL/HTTP/GeoLookup.swift \
-            Sources/iTERMiNAL/HTTP/IPIntel.swift \
-            Sources/iTERMiNAL/HTTP/RIRDelegations.swift \
-            Sources/iTERMiNAL/Remote/RFB.swift \
-            Sources/iTERMiNAL/Remote/RFBAuth.swift \
-            Sources/iTERMiNAL/Terminal/TerminalType.swift \
-            Sources/iTERMiNAL/Terminal/TerminalProfile.swift \
-            Sources/iTERMiNAL/Terminal/GhosttyThemeFile.swift \
-            Sources/iTERMiNAL/Terminal/ShellIntegration.swift \
-            Sources/iTERMiNAL/Terminal/TerminalAIBlockExcerpt.swift \
-            Sources/iTERMiNAL/Terminal/EnvironmentInspection.swift \
-            Sources/iTERMiNAL/Terminal/ActiveProgram.swift \
-            Sources/iTERMiNAL/Terminal/TmuxQuery.swift \
-            Sources/iTERMiNAL/Terminal/ShellIntegrationFiles.swift \
-            Sources/iTERMiNAL/Terminal/OutputColors.swift \
-            Sources/iTERMiNAL/Terminal/BackgroundOpacity.swift \
-            Sources/iTERMiNAL/Terminal/TerminalLinks.swift \
-            Sources/iTERMiNAL/Terminal/TerminalSelection.swift \
-            Sources/iTERMiNAL/Terminal/FontImport.swift \
-            Sources/iTERMiNAL/Terminal/ToolsPath.swift \
-            Sources/iTERMiNAL/Terminal/EditorCommand.swift \
-            Sources/iTERMiNAL/Terminal/TerminalDrop.swift \
-            Sources/iTERMiNAL/Security/SecureInputState.swift \
-            Sources/iTERMiNAL/Workspace/TabOrder.swift \
-            Sources/iTERMiNAL/Workspace/PanelOrder.swift \
-            Sources/iTERMiNAL/Workspace/SpaceName.swift \
-            Sources/iTERMiNAL/Workspace/UnreadableState.swift \
-            Sources/iTERMiNAL/Workspace/DockLayout.swift \
-            Sources/iTERMiNAL/Workspace/DockGeometry.swift \
-            Sources/iTERMiNAL/App/OpenFolders.swift \
-            Sources/iTERMiNAL/API/RequestLineBuffer.swift \
-            Sources/iTERMiNAL/Bytes/ByteSource.swift \
-            Sources/iTERMiNAL/Bytes/BytesFilePolicy.swift \
-            Sources/iTERMiNAL/Bytes/FileByteSource.swift \
-            Sources/iTERMiNAL/Bytes/ByteEditBuffer.swift \
-            Sources/iTERMiNAL/Bytes/ByteSearch.swift \
-            Sources/iTERMiNAL/Bytes/ByteTyping.swift \
-            Sources/iTERMiNAL/Bytes/ByteFileSaver.swift \
-            Sources/iTERMiNAL/Bytes/HexLayout.swift \
-            Sources/iTERMiNAL/Bytes/ByteSelection.swift \
-            Sources/iTERMiNAL/Bytes/OffsetExpression.swift \
-            Sources/iTERMiNAL/Bytes/ByteInterpreter.swift \
-            Sources/iTERMiNAL/Bytes/ByteExport.swift \
-            Sources/iTERMiNAL/Bytes/ByteStrings.swift \
-            Sources/iTERMiNAL/Bytes/NumberSearch.swift \
-            Sources/iTERMiNAL/Bytes/ByteCompare.swift \
-            Sources/iTERMiNAL/Bytes/ByteBookmarks.swift \
-            Sources/iTERMiNAL/Bytes/Structure/FieldNode.swift \
-            Sources/iTERMiNAL/Bytes/Structure/CRC32.swift \
-            Sources/iTERMiNAL/Bytes/Structure/FieldList.swift \
-            Sources/iTERMiNAL/Bytes/Structure/FormatParser.swift \
-            Sources/iTERMiNAL/Bytes/Structure/FormatDetector.swift \
-            Sources/iTERMiNAL/Bytes/Structure/PacketNames.swift \
-            Sources/iTERMiNAL/Bytes/Structure/PacketDissector.swift \
-            Sources/iTERMiNAL/Bytes/Structure/PNGParser.swift \
-            Sources/iTERMiNAL/Bytes/Structure/PcapParser.swift \
-            Sources/iTERMiNAL/Bytes/Structure/PcapNGParser.swift \
-            Sources/iTERMiNAL/Bytes/Structure/StructureOutline.swift \
-            Sources/iTERMiNAL/Bytes/Structure/SourceScanner.swift \
-            Sources/iTERMiNAL/Bytes/Structure/JPEGParser.swift \
-            Sources/iTERMiNAL/Bytes/Structure/MP4Parser.swift \
-            Sources/iTERMiNAL/Bytes/Structure/PDFParser.swift \
-            Sources/iTERMiNAL/Bytes/Structure/PDFFilters.swift \
-            Sources/iTERMiNAL/Bytes/Structure/PDFFindings.swift \
-            Sources/iTERMiNAL/Bytes/Structure/EmbeddedFiles.swift \
-            Sources/iTERMiNAL/Bytes/Structure/GIFParser.swift \
-            Sources/iTERMiNAL/Bytes/Structure/BMPParser.swift \
-            Sources/iTERMiNAL/Bytes/Structure/ICOParser.swift \
-            Sources/iTERMiNAL/Bytes/Structure/WebPParser.swift \
-            Sources/iTERMiNAL/Bytes/Structure/TIFFTags.swift \
-            Sources/iTERMiNAL/Bytes/Structure/TIFFParser.swift \
-            Sources/iTERMiNAL/Bytes/Structure/JXLParser.swift \
-            Sources/iTERMiNAL/Bytes/Structure/ZIPParser.swift \
-            Sources/iTERMiNAL/Bytes/Structure/ELFParser.swift \
-            Sources/iTERMiNAL/Bytes/Structure/MachOParser.swift \
-            Sources/iTERMiNAL/Bytes/Structure/Inflate.swift \
-            Sources/iTERMiNAL/Bytes/Structure/TextParser.swift \
-            Sources/iTERMiNAL/Bytes/Structure/TableParser.swift \
-            Sources/iTERMiNAL/Bytes/Structure/CFBParser.swift \
-            Sources/iTERMiNAL/Bytes/Structure/GzipParser.swift \
-            Sources/iTERMiNAL/Bytes/Structure/RIFFParser.swift \
-            Sources/iTERMiNAL/Bytes/Structure/MP3Parser.swift \
-            Sources/iTERMiNAL/Bytes/Structure/FLACParser.swift \
-            Sources/iTERMiNAL/Bytes/Structure/JavaClassParser.swift \
-            Sources/iTERMiNAL/Bytes/Structure/PEParser.swift \
-            Sources/iTERMiNAL/Bytes/Structure/BinaryPlistParser.swift \
-            Sources/iTERMiNAL/Bytes/Structure/DSStoreParser.swift \
-            Sources/iTERMiNAL/Bytes/Map/HilbertCurve.swift \
-            Sources/iTERMiNAL/Bytes/Map/EntropyAnalysis.swift \
-            Sources/iTERMiNAL/Bytes/Map/ByteMapLayout.swift \
-            Sources/iTERMiNAL/Bytes/Map/ByteMapPicking.swift \
-            Sources/iTERMiNAL/Bytes/Map/ByteMapAnalyzer.swift \
-            Sources/iTERMiNAL/Bytes/Map/ByteMapText.swift \
-            Sources/iTERMiNAL/Bytes/Map/ByteMapRaster.swift \
-            Sources/iTERMiNAL/Bytes/Map/DigramAnalysis.swift \
-            Sources/iTERMiNAL/ByteTools/BigNumber.swift \
-            Sources/iTERMiNAL/ByteTools/ByteFormats.swift \
-            Sources/iTERMiNAL/ByteTools/Punycode.swift \
-            Sources/iTERMiNAL/ByteTools/HexDump.swift \
-            Sources/iTERMiNAL/ByteTools/NumberTools.swift \
-            Sources/iTERMiNAL/ByteTools/FloatBits.swift \
-            Sources/iTERMiNAL/ByteTools/Varint.swift \
-            Sources/iTERMiNAL/ByteTools/URLAnatomy.swift \
-            Sources/iTERMiNAL/ByteTools/DER.swift \
-            Sources/iTERMiNAL/ByteTools/SHA2Constants.swift \
-            Sources/iTERMiNAL/ByteTools/Digests.swift \
-            Sources/iTERMiNAL/ByteTools/TextTools.swift \
-            Sources/iTERMiNAL/ByteTools/DataTools.swift \
-            Sources/iTERMiNAL/ByteTools/Demangle.swift \
-            Sources/iTERMiNAL/ByteTools/FileMode.swift \
-            Sources/iTERMiNAL/ByteTools/IPTools.swift \
-            Sources/iTERMiNAL/ByteTools/ByteToolRegistry.swift \
-            Sources/iTERMiNAL/Panels/WebStudio/WebStudioNavigation.swift \
-            Sources/iTERMiNAL/Panels/WebStudio/NetworkOverviewSummary.swift \
-            Sources/iTERMiNAL/Panels/WebStudio/Explorer/CrawlSeed.swift \
-            Sources/iTERMiNAL/Panels/WebStudio/Response/ResponseHeaderFilter.swift \
-            Sources/iTERMiNAL/Panels/WebStudio/Requests/HTTPLibraryPrefs.swift \
-            scripts/input-logic-check/CommandExampleAudit.swift \
-            scripts/input-logic-check/main.swift
+          mkdir -p "$RUNNER_TEMP/input-logic-cache"
+          bin="$RUNNER_TEMP/input-logic-cache/input-logic-check"
+          if [ -f "$bin" ]; then
+            chmod +x "$bin"
+          else
+            files=()
+            while IFS= read -r line; do
+              case "$line" in
+                ''|'#'*) continue ;;
+              esac
+              files+=("$line")
+            done < scripts/input-logic-check/sources.txt
+            swiftc -j "$(sysctl -n hw.ncpu)" -o "$bin" "${files[@]}"
+          fi
+          ln -sf "$bin" "$RUNNER_TEMP/input-logic-check"
           "$RUNNER_TEMP/input-logic-check"
 
       - name: Check command metadata coverage report
@@ -432,6 +219,98 @@ jobs:
             busybox:1.37.0@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec \
             sh -s -- busybox < scripts/command-metadata/check-variants.sh
 
+  # Native XCTest suites run in Debug (active architecture only) in parallel
+  # with the universal Release build, removing ~6 minutes from the critical
+  # path. Tests do not depend on bundled Vendor tools/fonts or btop. The
+  # release job requires this job alongside the build, so a test failure
+  # blocks publishing.
+  xctest:
+    name: Native XCTest (macOS)
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+          fetch-tags: false
+
+      - name: Derive cache keys
+        id: cache-keys
+        run: |
+          set -euo pipefail
+          . scripts/tools.env
+          xcode_hash=$(xcodebuild -version | shasum -a 256 | cut -c1-12)
+          pkg_hash=$(awk '/^packages:/,/^targets:/' project.yml | shasum -a 256 | cut -c1-12)
+          arch=$(uname -m)
+          {
+            echo "xcodegen_key=xcodegen-${XCODEGEN_VERSION}-${XCODEGEN_SHA256:0:12}-${arch}"
+            echo "spm_key=spm-${pkg_hash}-${xcode_hash}"
+            echo "swiftterm_key=swiftterm-Debug-${arch}-${pkg_hash}-${xcode_hash}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Restore XcodeGen
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/xcodegen-cache
+          key: ${{ steps.cache-keys.outputs.xcodegen_key }}
+
+      - name: Install XcodeGen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/install-xcodegen.sh "$RUNNER_TEMP/xcodegen-cache"
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Restore SwiftPM checkouts
+        uses: actions/cache@v6
+        with:
+          path: build/SourcePackages
+          key: ${{ steps.cache-keys.outputs.spm_key }}
+
+      - name: Restore SwiftTerm Debug intermediates
+        uses: actions/cache@v6
+        with:
+          path: |
+            ${{ runner.temp }}/iterminal-test-build/Build/Intermediates.noindex/SwiftTerm.build
+            ${{ runner.temp }}/iterminal-test-build/Build/Intermediates.noindex/BuildToolPluginIntermediates
+            ${{ runner.temp }}/iterminal-test-build/Build/Intermediates.noindex/XCBuildData
+          key: ${{ steps.cache-keys.outputs.swiftterm_key }}
+
+      - name: Run native XCTest suites
+        timeout-minutes: 35
+        run: |
+          set -euo pipefail
+          {
+            git rev-parse HEAD
+            sw_vers
+            xcodebuild -version
+            uname -m
+          } > "$RUNNER_TEMP/iterminal-test-environment.txt"
+          xcodebuild \
+            -project iTERMiNAL.xcodeproj \
+            -scheme iTERMiNAL \
+            -configuration Debug \
+            -destination "platform=macOS" \
+            -derivedDataPath "$RUNNER_TEMP/iterminal-test-build" \
+            -clonedSourcePackagesDirPath build/SourcePackages \
+            -resultBundlePath "$RUNNER_TEMP/iTERMiNAL-native.xcresult" \
+            -parallel-testing-enabled NO \
+            -skipPackagePluginValidation \
+            -skipMacroValidation \
+            -showBuildTimingSummary \
+            ONLY_ACTIVE_ARCH=YES \
+            test
+
+      - name: Upload native XCTest diagnostics
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: iTERMiNAL-native-tests
+          path: |
+            ${{ runner.temp }}/iTERMiNAL-native.xcresult
+            ${{ runner.temp }}/iterminal-test-environment.txt
+          if-no-files-found: ignore
+
   build:
     name: Build (macOS)
     needs: btop
@@ -486,10 +365,56 @@ jobs:
             echo "EXPECTED_BUNDLE_VERSION=$(git rev-list --count HEAD)"
           } >> "$GITHUB_ENV"
 
+      - name: Derive cache keys
+        id: cache-keys
+        run: |
+          set -euo pipefail
+          . scripts/tools.env
+          xcode_hash=$(xcodebuild -version | shasum -a 256 | cut -c1-12)
+          pkg_hash=$(awk '/^packages:/,/^targets:/' project.yml | shasum -a 256 | cut -c1-12)
+          vendor_hash=$(shasum -a 256 \
+            scripts/tools.env \
+            scripts/fetch-superfile.sh \
+            scripts/fetch-cli-tools.sh \
+            scripts/fetch-symbols-font.sh \
+            scripts/imgcat | shasum -a 256 | cut -c1-16)
+          arch=$(uname -m)
+          {
+            echo "xcodegen_key=xcodegen-${XCODEGEN_VERSION}-${XCODEGEN_SHA256:0:12}-${arch}"
+            echo "vendor_key=vendor-upstream-${vendor_hash}-${arch}"
+            echo "spm_key=spm-${pkg_hash}-${xcode_hash}"
+            echo "swiftterm_key=swiftterm-${CONFIGURATION}-universal-${arch}-${pkg_hash}-${xcode_hash}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Restore XcodeGen
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/xcodegen-cache
+          key: ${{ steps.cache-keys.outputs.xcodegen_key }}
+
       - name: Install XcodeGen
         env:
           GH_TOKEN: ${{ github.token }}
-        run: bash scripts/install-xcodegen.sh
+        run: bash scripts/install-xcodegen.sh "$RUNNER_TEMP/xcodegen-cache"
+
+      - name: Restore bundled upstream tools and fonts
+        id: vendor-cache
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/vendor-upstream
+          key: ${{ steps.cache-keys.outputs.vendor_key }}
+
+      - name: Fetch bundled upstream tools and fonts
+        if: steps.vendor-cache.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/vendor-upstream/Tools" "$RUNNER_TEMP/vendor-upstream/Fonts"
+          scripts/fetch-superfile.sh "$RUNNER_TEMP/vendor-upstream/Tools"
+          # ripgrep, bat and imgcat, in Tools/bin: the one folder every terminal
+          # tab gets on its PATH.
+          scripts/fetch-cli-tools.sh "$RUNNER_TEMP/vendor-upstream/Tools"
+          # The terminal's fallback for the icons superfile draws.
+          scripts/fetch-symbols-font.sh "$RUNNER_TEMP/vendor-upstream/Fonts"
 
       # Each slice lands in its own btop-slices/btop-<arch>/ directory.
       - uses: actions/download-artifact@v8
@@ -505,7 +430,10 @@ jobs:
           set -euo pipefail
           . scripts/tools.env
           tools=Vendor/Tools
-          mkdir -p "$tools/licenses"
+          mkdir -p "$tools/licenses" Vendor/Fonts
+
+          ditto "$RUNNER_TEMP/vendor-upstream/Tools" "$tools"
+          ditto "$RUNNER_TEMP/vendor-upstream/Fonts" Vendor/Fonts
 
           lipo -create -output "$tools/btop" \
             btop-slices/btop-arm64/btop \
@@ -514,43 +442,36 @@ jobs:
           chmod 755 "$tools/btop"
           cp btop-slices/btop-arm64/licenses/btop-LICENSE.txt "$tools/licenses/btop-LICENSE.txt"
 
-          scripts/fetch-superfile.sh "$tools"
-
-          # ripgrep, bat and imgcat, in Tools/bin: the one folder every terminal
-          # tab gets on its PATH.
-          scripts/fetch-cli-tools.sh "$tools"
-
           # Read by the About box, so it reports what was actually bundled
           # rather than a second copy of the pins that could drift.
           printf '{"btop":"%s","superfile":"%s","ripgrep":"%s","bat":"%s"}\n' \
             "$BTOP_VERSION" "$SUPERFILE_VERSION" "$RIPGREP_VERSION" "$BAT_VERSION" > "$tools/manifest.json"
           ls -la "$tools" "$tools/licenses"
-
-          # The terminal's fallback for the icons superfile draws.
-          scripts/fetch-symbols-font.sh Vendor/Fonts
           ls -la Vendor/Fonts Vendor/Fonts/licenses
 
       - name: Generate Xcode project
         run: xcodegen generate
 
-      # SwiftPM's checkouts (SwiftTerm, pinned in project.yml) and the compiled
-      # intermediates are what a cold build spends most of its time on. Both
-      # are restored here so a push only recompiles what changed. Products are
-      # deliberately not cached: the Build step relinks them, and the checks
-      # below must see what this run produced, not a previous one.
-      #
-      # The key covers project.yml, which holds the package pins, and the
-      # scripts that feed the bundle. A restore-key falls back to the newest
-      # cache for the same inputs, so a new commit still starts warm.
-      - name: Restore build cache
+      # Cache SwiftPM checkouts (SwiftTerm) and SwiftTerm's Release
+      # intermediates under immutable keys scoped by package pin and Xcode
+      # version. iTERMiNAL.build Release WMO intermediates and Products are
+      # deliberately excluded: WMO recompiles the app target whenever any app
+      # Swift file changes, and caching per-run intermediates thrashes the
+      # repository's 10 GiB cache quota without speeding up app builds.
+      - name: Restore SwiftPM checkouts
+        uses: actions/cache@v6
+        with:
+          path: build/SourcePackages
+          key: ${{ steps.cache-keys.outputs.spm_key }}
+
+      - name: Restore SwiftTerm Release intermediates
         uses: actions/cache@v6
         with:
           path: |
-            build/SourcePackages
-            build/Build/Intermediates.noindex
-          key: xcode-${{ runner.os }}-${{ hashFiles('project.yml', 'scripts/**') }}-${{ github.run_id }}
-          restore-keys: |
-            xcode-${{ runner.os }}-${{ hashFiles('project.yml', 'scripts/**') }}-
+            build/Build/Intermediates.noindex/SwiftTerm.build
+            build/Build/Intermediates.noindex/BuildToolPluginIntermediates
+            build/Build/Intermediates.noindex/XCBuildData
+          key: ${{ steps.cache-keys.outputs.swiftterm_key }}
 
       - name: Build
         run: |
@@ -562,44 +483,12 @@ jobs:
             -derivedDataPath build \
             -skipPackagePluginValidation \
             -skipMacroValidation \
+            -showBuildTimingSummary \
             ONLY_ACTIVE_ARCH=NO \
             CODE_SIGNING_ALLOWED=NO \
             "MARKETING_VERSION=$EXPECTED_SHORT_VERSION" \
             "CURRENT_PROJECT_VERSION=$EXPECTED_BUNDLE_VERSION" \
             build
-
-      - name: Run native XCTest suites
-        timeout-minutes: 35
-        run: |
-          set -euo pipefail
-          {
-            git rev-parse HEAD
-            sw_vers
-            xcodebuild -version
-            uname -m
-          } > "$RUNNER_TEMP/iterminal-test-environment.txt"
-          xcodebuild \
-            -project iTERMiNAL.xcodeproj \
-            -scheme iTERMiNAL \
-            -configuration Debug \
-            -destination "platform=macOS" \
-            -derivedDataPath "$RUNNER_TEMP/iterminal-test-build" \
-            -clonedSourcePackagesDirPath build/SourcePackages \
-            -resultBundlePath "$RUNNER_TEMP/iTERMiNAL-native.xcresult" \
-            -parallel-testing-enabled NO \
-            -skipPackagePluginValidation \
-            -skipMacroValidation \
-            test
-
-      - name: Upload native XCTest diagnostics
-        if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: iTERMiNAL-native-tests
-          path: |
-            ${{ runner.temp }}/iTERMiNAL-native.xcresult
-            ${{ runner.temp }}/iterminal-test-environment.txt
-          if-no-files-found: ignore
 
       # An ad-hoc signature: it seals the bundle as built, with no certificate
       # behind it. Left unsigned, the bundle has no seal at all, and macOS
@@ -863,7 +752,7 @@ jobs:
   # than the green Code button, which hands over source.
   release:
     name: Publish release
-    needs: [build, checks, command-variants]
+    needs: [build, xctest, checks, command-variants]
     # Never from a pull request: a PR branch is not something to publish.
     # Everything else — a push to main, a v* tag, a manual version run — does.
     if: github.event_name != 'pull_request'
