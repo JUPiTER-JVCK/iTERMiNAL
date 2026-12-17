@@ -20,8 +20,8 @@
 | 8 | Adaptive layout | 7 | APPROVED 2026-12-15 | `96ad0de` on `refactor/web-studio` after `5e28592`; draft PR #222 | Phase 8 report below; owner approved 2026-12-15 ("Phase 8 is approved"); CI on `96ad0de` ([run 49682758024](https://github.com/JUPiTER-JVCK/iTERMiNAL/actions/runs/49682758024)) success; check_frames 0 problems |
 | 9 | Integration/security gate | 8 | APPROVED 2026-12-16 | `e13fbb2`..`40b5d6d`, approval `0053bd7` | Phase 9 report below; owner approved 2026-12-16 ("Approve Phase 9"); CI on `40b5d6d` run 49720439213 attempt 2 success; captures 634, 0 problems; M1–M4 carried to Phase 11 |
 | 11 | Core release validation | 9 | APPROVED 2026-12-16 | `a6a960b`..`5bbe8fc` + docs commit, on `refactor/web-studio` after `0053bd7`; draft PR #222 | Phase 11 report below |
-| O1–O4 | Optional: Params, Auth, Site Map, Network Overview (formerly Phase 10) | 11 + explicit approval | O1 Params: merged to `main` as #224. O4 Network Overview: **APPROVED 2026-12-16** ("Approve O4"), merged as #225; keyboard/VoiceOver and manual V46 accepted as not run. **O3 Site Map: APPROVED 2026-12-16** ("Approve, run capture") on `feature/web-studio-sitemap`, draft PR #226, `main` merged in. O2 Auth: **APPROVED 2026-12-16** ("Approve O2"), draft PR #227, push authorized ("Push, draft PR"); see the O2 report below | O3: `86f2133`..`de550da`, push authorization `13ce755`; O4: `8f1021d`..`04bac10` + approval commit | O3 and O4 reports below |
-| 9/11 repeat | Optional-feature validation | Each approved O-item | DEFERRED | — | — |
+| O1–O4 | Optional: Params, Auth, Site Map, Network Overview (formerly Phase 10) | 11 + explicit approval | **All four MERGED to `main` 2026-12-16/17**: O1 #224, O4 #225, O3 #226, O2 #227 (merged by the owner's account). Each approved as recorded in its report. Open items: see "O1–O4 completion check" below | `main` at `688c1ca`; CI [run 49947856217](https://github.com/JUPiTER-JVCK/iTERMiNAL/actions/runs/49947856217) success |
+| 9/11 repeat | Optional-feature validation | Each approved O-item | **PARTIAL**: arm64 CI passed on the merged tree; UI captures, `lipo` and a final review were not run on the combined `main` | `688c1ca` | "O1–O4 completion check" below |
 
 A phase is complete only when its acceptance criteria (CLAUDE_CODE_PLAN.md §5.3) pass; otherwise mark BLOCKED or IN REVIEW with exact missing evidence. Stop for owner approval between phases. Do not mistake commit creation for approval or merge. Intermediate review does not authorize public release.
 
@@ -984,8 +984,39 @@ Design and security review: [O2_AUTH_PLAN.md](O2_AUTH_PLAN.md). Written in plan 
 - [x] Phase 11 tests, macOS verification (Intel local, arm64 CI) and docs complete; screenshots not regenerated and M2–M4 not run (owner-accepted open items).
 - [ ] Owner approved core release; optional scope (O1–O4) separated.
 
-## O1 — Parameters editor (in progress, 2026-12-16)
+## O1 — Parameters editor (merged as #224, 2026-12-16)
 
 Branch `feature/web-studio-params` from `origin/main`. Built: `HTTPQueryItems`, `HTTPParamsEditorView`, a Headers | Params picker in `HTTPRequestBuilderView`, logic checks, `WebStudioParamsTests`. Evidence and open items: VALIDATION.md "O1 Params evidence"; decision A61. Committed `76fe145`. Headers | Params choice moved to `HTTPClientModel.builderSection` (not persisted) so the capture harness can show the tab. Captures: 0 problems (VALIDATION). **Owner authorization (2026-12-16, in chat):** push `feature/web-studio-params` and open a draft PR so CI runs on arm64, an explicit exception to the refactor-only push rule. Not merged.
 
 **Owner approval (2026-12-16, in chat):** "Approve O1", given while CI on `d5c197c` was still pending (an earlier run on the first commits had `Checks (macOS)` passing and `Build (macOS)` unread). Approval is of the work as verified locally; CI on the final commit is not recorded here. O1 is approved as optional scope only: the core-release line below stays unticked, and nothing is merged or marked ready.
+
+## O1–O4 completion check (2026-12-17)
+
+Checked against GitHub and `origin/main` at `688c1ca`. Evidence quoted from the feature reports was not re-run here. This section supersedes the earlier "not pushed", "not merged" and "draft PR" lines in the O1–O4 reports.
+
+| Item | O1 Params | O2 Auth | O3 Site Map | O4 Overview |
+|---|---|---|---|---|
+| PR, merged (UTC) | #224, 12-16 23:21 | #227, 12-17 01:08 | #226, 12-17 00:21 | #225, 12-16 23:50 |
+| CI on the PR | success | success | success | no checks listed on the PR |
+| CI on `main` after merge: build and checks | success | success | success | success |
+| `main` release publish | **failed** (HTTP 403) | success (Build 717) | success (Build 715) | **failed** (HTTP 403) |
+| Captures on its own branch | 0 problems | 0 problems | 0 problems | 0 problems, then a later fix |
+| Manual / accessibility checks | row focus, collection import/export NOT RUN | keyboard, VoiceOver, real Keychain NOT RUN | V45 real site, VoiceOver NOT RUN | V46, keyboard, VoiceOver NOT RUN |
+
+The two failed publish steps returned `Resource not accessible by integration` on the releases API; the later builds 715 and 717 contain that code, so nothing was re-run. The cause was not investigated.
+
+**Against the approved plan**
+
+| Plan item | Result |
+|---|---|
+| Branch from `main` and one PR per feature | DONE |
+| Plan mode and owner design approval before code | Each report records an approval. O1 verified in chat; O2 records that code was started before the written design was approved; O3/O4 as recorded in their reports |
+| Mirror unit tests; capture warning | DONE as recorded per feature |
+| 9+11 gate after each feature | **PARTIAL**: no `lipo` evidence recorded for any O feature; no capture or mirror run on the combined `main` |
+| `security-review` skill on O2 | **NOT RUN** (no record); `web-studio-reviewer` was run |
+| Reviewer findings | O1 and O2 keep low-severity items open (see their reports; O2: no "Open the row" action in the conflict notice) |
+| No new persisted IDs, rawValues or formats without approval | O2 changed the draft (`HTTP/HTTPDraft.swift`) under its approved design; the other reports record no format change |
+
+Not ticked: "Owner approved core release" in the checklist above. Merging the O features is not recorded here as that approval.
+
+**Push authorization (2026-12-17):** the owner replied "Push docs PR" in chat. Covers pushing `docs/web-studio-optional-status` and opening a draft PR only; not marking ready or merging.

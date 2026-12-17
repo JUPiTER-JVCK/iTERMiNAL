@@ -243,6 +243,14 @@ Intel (local) and Apple Silicon (CI) are recorded separately; neither stands in 
 |---|---|---|
 | V45 | PARTIAL: automated PASS; UI gate 0 problems including the Site Map scenes; manual NOT RUN | `WebStudioSiteMapTests` (9, mirror, 0 failures): navigation, hosted view, resize, expand, keys, restore and Load all leave the fetcher count unchanged; Console `cd`, Show in Console, new site; Load asks before replacing unsent work and a yes loads once. `checkSiteMap()`: rows, caps, 60-deep path, keyboard, `%20`/`%25`/`%2F`/newline/bidi names, query variants never in an address, IPv6 root. No server-filesystem claim: the page footer says so. `ui-qa/capture.sh` + `check_frames.py`: 664 captures, 0 problems (with Site Map scenes). Not run: owner manual check |
 
+### O1–O4 merged tree (2026-12-17, `main` at `688c1ca`)
+
+| Check | Environment | Result |
+|---|---|---|
+| CI [run 49947856217](https://github.com/JUPiTER-JVCK/iTERMiNAL/actions/runs/49947856217): Checks (macOS), Build (macOS) incl. XCTest, btop arm64/x86_64, command variants, publish | GitHub Actions | success |
+| `ui-qa/capture.sh` + `check_frames.py`, `lipo`, `security-review` on the combined tree | — | **NOT RUN** |
+| V43–V46 manual and accessibility parts | Owner | **NOT RUN** (see PROGRESS "O1–O4 completion check") |
+
 ## 5. Release gate
 
 - [ ] All required V01–V42 and V47–V49 accounted for; critical/high and security/data-loss checks pass.
