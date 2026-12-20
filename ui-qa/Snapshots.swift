@@ -149,6 +149,76 @@ final class Snapshots: XCTestCase {
         XCTAssertTrue(window.firstResponder === right.engine.view)
     }
 
+    /// Switching the typing mode in a compact #HEX pane must not edit the buffer.
+    func testCompactTypingModes() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".bin")
+        let original = Data([0, 1, 2, 3])
+        try original.write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let model = BytesViewerModel()
+        model.open(url: url)
+        settle(0.5)
+        let pane = BytesViewerPaneView(model: model)
+        pressing("Insert", in: pane, width: 320, height: 420)
+        XCTAssertEqual(model.editMode, .insert)
+        pressing("Overwrite", in: pane, width: 320, height: 420)
+        XCTAssertEqual(model.editMode, .overwrite)
+        XCTAssertFalse(model.isDirty)
+        XCTAssertEqual(try Data(contentsOf: url), original)
+    }
+
+    func testBrowserReopensAfterClosingLastTab() throws {
+        let tabs = BrowserTabsModel()
+        let previous = tabs.newTab()
+        tabs.closeTab(previous.id)
+        XCTAssertNil(tabs.active)
+        pressing("Open a new tab", in: BrowserPanelView(model: tabs), width: 320, height: 320)
+        let next = try XCTUnwrap(tabs.active)
+        XCTAssertNotEqual(next.id, previous.id)
+        XCTAssertEqual(tabs.tabs.count, 1)
+        XCTAssertFalse(next.hasNavigated)
+        XCTAssertNil(next.webView.url)
+    }
+
+    func testSettingsSearchRecovery() throws {
+        let host = NSHostingView(rootView: SettingsRootView(initialSection: .files)
+            .environmentObject(settings).environmentObject(store))
+        let window = KeyWindow(contentRect: NSRect(x: -4000, y: -4000, width: 940, height: 640),
+                               styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        window.orderFrontRegardless()
+        defer { window.orderOut(nil); window.contentView = nil; window.close() }
+        settle(0.45)
+        func field(_ view: NSView) -> NSTextField? {
+            (view as? NSTextField) ?? view.subviews.lazy.compactMap { field($0) }.first
+        }
+        func enter(_ query: String) throws {
+            let input = try XCTUnwrap(field(host))
+            window.makeFirstResponder(input)
+            let editor = try XCTUnwrap(window.firstResponder as? NSTextView)
+            editor.selectAll(nil)
+            editor.insertText(query, replacementRange: NSRange(location: NSNotFound, length: 0))
+            settle(0.2)
+        }
+        func labels() -> String {
+            var lines: [String] = []
+            walk(host, window: window, size: host.bounds.size, into: &lines, depth: 0)
+            return lines.joined(separator: "\n")
+        }
+        try enter("no-match-763")
+        XCTAssertTrue(labels().contains("No matching settings"))
+        press("Clear settings search", in: host)
+        settle(0.2)
+        XCTAssertEqual(field(host)?.stringValue, "")
+        XCTAssertTrue(labels().contains("Advanced"))
+        try enter("browser")
+        let editor = try XCTUnwrap(window.firstResponder as? NSTextView)
+        editor.insertNewline(nil)
+        settle(0.4)
+        XCTAssertTrue(labels().contains(SettingsSection.browser.subtitle))
+    }
+
     /// These windows host only local fixtures. Keep the fixture tab unselected
     /// so the app's main window does not mount a second copy of its terminal.
     func testPaletteAndSidebarSearch() throws {

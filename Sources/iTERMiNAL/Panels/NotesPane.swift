@@ -277,6 +277,7 @@ struct NotesPaneView: View {
                             onSelect: { model.selectedID = note.id },
                             onClose: { model.close(note.id) }
                         )
+                        .id(note.id)
                     }
                 }
             }
@@ -345,12 +346,11 @@ struct NotesPaneView: View {
             } label: {
                 Image(systemName: "doc.on.doc")
                     .font(.system(size: 11))
-                    .foregroundStyle(theme.textSecondary)
-                    .frame(width: 22, height: 22)
-                    .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PanelIconStyle())
+            .focusEffectDisabled()
             .disabled(text.isEmpty)
+            .accessibilityLabel("Copy note")
             .help("Copy this note")
 
             Button {
@@ -358,11 +358,10 @@ struct NotesPaneView: View {
             } label: {
                 Image(systemName: "arrow.down.doc")
                     .font(.system(size: 11))
-                    .foregroundStyle(theme.textSecondary)
-                    .frame(width: 22, height: 22)
-                    .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PanelIconStyle())
+            .focusEffectDisabled()
+            .accessibilityLabel("Save note")
             .help("Save now")
         }
         .padding(.horizontal, 10)

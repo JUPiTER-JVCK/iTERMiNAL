@@ -546,6 +546,30 @@ private struct BrowserPanelContent: View {
     }
 }
 
+private struct BrowserAddressField: View {
+    @ObservedObject var model: BrowserModel
+    let theme: Theme
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        TextField("Search or enter URL", text: $model.urlText)
+            .focused($focused)
+            .textFieldStyle(.plain)
+            .font(.system(size: 12))
+            .foregroundStyle(theme.textPrimary)
+            .accessibilityLabel("Search or enter address")
+            .onSubmit { model.loadCurrentText() }
+            .padding(.horizontal, 9)
+            .frame(height: 28)
+            .background(RoundedRectangle(cornerRadius: 7).fill(theme.surface))
+            .overlay {
+                RoundedRectangle(cornerRadius: 7)
+                    .strokeBorder(focused ? theme.textSecondary : theme.surfaceBorder)
+                    .allowsHitTesting(false)
+            }
+    }
+}
+
 struct BrowserPaneView: View {
     @ObservedObject var model: BrowserModel
     @Environment(\.colorScheme) private var colorScheme
@@ -581,16 +605,10 @@ struct BrowserPaneView: View {
                 .buttonStyle(PanelIconStyle())
                 .focusEffectDisabled()
                 .help(model.isLoading ? "Stop loading" : "Reload")
+                .disabled(!model.hasNavigated && !model.isLoading)
                 .accessibilityLabel(model.isLoading ? "Stop loading" : "Reload")
 
-                TextField("Search or enter address", text: $model.urlText)
-                    .textFieldStyle(.plain)
-                    .font(.system(size: 12))
-                    .onSubmit { model.loadCurrentText() }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .background(Capsule().fill(theme.surface))
-                    .overlay(Capsule().strokeBorder(theme.surfaceBorder))
+                BrowserAddressField(model: model, theme: theme)
 
                 Button(action: model.goHome) {
                     Image(systemName: "house")
@@ -608,7 +626,7 @@ struct BrowserPaneView: View {
 
             FadedDivider()
 
-            WebViewRepresentable(webView: model.webView)
+            BrowserPanelContent(browser: model, theme: theme)
         }
         .background(theme.background)
     }
@@ -698,7 +716,7 @@ struct BrowserPanelView: View {
                 FadedDivider()
                 BrowserPanelContent(browser: active, theme: theme)
             } else {
-                BrowserEmptyState(theme: theme)
+                BrowserEmptyState(theme: theme, newTab: { model.newTab() })
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
@@ -710,7 +728,7 @@ struct BrowserPanelView: View {
             SelectedTabScroll(selected: model.active?.id) {
                 HStack(spacing: 6) {
                     ForEach(model.pinnedTabs) { tab in
-                        chip(for: tab)
+                        chip(for: tab).id(tab.id)
                     }
                     // A rule where the pinned tabs end, when there are tabs on both sides of it.
                     if !model.pinned.isEmpty, model.pinned.count < model.tabs.count {
@@ -719,7 +737,7 @@ struct BrowserPanelView: View {
                             .frame(width: 1, height: 14)
                     }
                     ForEach(model.unpinnedTabs) { tab in
-                        chip(for: tab)
+                        chip(for: tab).id(tab.id)
                     }
                 }
             }
@@ -806,9 +824,9 @@ private struct BrowserNavigationRow: View {
 
     var body: some View {
         let theme = Theme.current(for: colorScheme, themeID: appThemeID)
-        HStack(spacing: 8) {
+        HStack(spacing: PanelMetrics.iconGap) {
             Button(action: model.goBack) {
-                Image(systemName: "arrow.left")
+                Image(systemName: "chevron.left")
             }
             .buttonStyle(PanelIconStyle())
             .focusEffectDisabled()
@@ -817,7 +835,7 @@ private struct BrowserNavigationRow: View {
             .help("Back")
 
             Button(action: model.goForward) {
-                Image(systemName: "arrow.right")
+                Image(systemName: "chevron.right")
             }
             .buttonStyle(PanelIconStyle())
             .focusEffectDisabled()
@@ -834,20 +852,9 @@ private struct BrowserNavigationRow: View {
             .focusEffectDisabled()
             .accessibilityLabel(model.isLoading ? "Stop loading" : "Reload")
             .help(model.isLoading ? "Stop loading" : "Reload")
+            .disabled(!model.hasNavigated && !model.isLoading)
 
-            TextField("Enter a URL", text: $model.urlText)
-                .textFieldStyle(.plain)
-                .font(.system(size: 12))
-                .onSubmit { model.loadCurrentText() }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 5)
-                .background(
-                    RoundedRectangle(cornerRadius: 7, style: .continuous).fill(theme.surface)
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 7, style: .continuous)
-                        .strokeBorder(theme.surfaceBorder)
-                )
+            BrowserAddressField(model: model, theme: theme)
 
             Button {
                 if let url = BrowserModel.url(fromUserInput: model.urlText) {
@@ -864,6 +871,7 @@ private struct BrowserNavigationRow: View {
 
             Menu {
                 Button("Reload", action: model.reload)
+                    .disabled(!model.hasNavigated)
                 Button("Home", action: model.goHome)
 
                 Divider()
@@ -923,9 +931,12 @@ private struct BrowserNavigationRow: View {
             } label: {
                 Image(systemName: "ellipsis")
             }
-            .menuStyle(.borderlessButton)
+            .menuStyle(.button)
+            .buttonStyle(PanelIconStyle())
             .menuIndicator(.hidden)
             .fixedSize()
+            .accessibilityLabel("Browser actions")
+            .help("Browser actions")
         }
         .foregroundStyle(theme.textSecondary)
         .padding(.horizontal, 10)
@@ -951,6 +962,7 @@ private struct BrowserNavigationRow: View {
 
 private struct BrowserEmptyState: View {
     let theme: Theme
+    var newTab: (() -> Void)? = nil
 
     var body: some View {
         VStack(spacing: 8) {
@@ -961,9 +973,14 @@ private struct BrowserEmptyState: View {
             Text("Start browsing")
                 .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(theme.textPrimary)
-            Text("Enter a URL to open a page")
-                .font(.system(size: 12))
-                .foregroundStyle(theme.textSecondary)
+            if let newTab {
+                Button("Open a new tab", action: newTab)
+                    .buttonStyle(PanelActionStyle())
+            } else {
+                Text("Search or enter a URL above")
+                    .font(.system(size: 12))
+                    .foregroundStyle(theme.textSecondary)
+            }
             Spacer()
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
