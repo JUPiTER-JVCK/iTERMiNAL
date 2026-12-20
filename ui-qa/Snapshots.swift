@@ -129,11 +129,47 @@ final class Snapshots: XCTestCase {
         defer { window.orderOut(nil); window.contentView = nil; window.close() }
         try await Task.sleep(for: .milliseconds(700))
         XCTAssertTrue(window.makeFirstResponder(left.engine.view))
-        for target in [right, left, right, left, right] {
+        // Exercise real PTY echo while alternating panes. A missed transfer
+        // must fail before we send a key to an unintended responder.
+        let clock = ProcessInfo.processInfo
+        var samples = ["switch_ms,echo_ms"]
+        var expected = [left.id: "", right.id: ""]
+        for i in 0..<30 {
+            let target = i.isMultiple(of: 2) ? right : left
+            let other = target === left ? right : left
+            let before = other.captureVisibleText()
+            let start = clock.systemUptime
             store.focusedSessionID = target.id
-            try await Task.sleep(for: .milliseconds(180))
-            XCTAssertTrue(window.firstResponder === target.engine.view)
+            while window.firstResponder !== target.engine.view && clock.systemUptime - start < 1 {
+                try await Task.sleep(for: .milliseconds(5))
+            }
+            guard window.firstResponder === target.engine.view else {
+                return XCTFail("Split transfer failed at step \(i)")
+            }
+            let focused = clock.systemUptime
+            let letter = target === left ? "a" : "b"
+            expected[target.id, default: ""] += letter
+            let sequence = try XCTUnwrap(expected[target.id])
+            for kind in [NSEvent.EventType.keyDown, .keyUp] {
+                let event = try XCTUnwrap(NSEvent.keyEvent(
+                    with: kind, location: .zero, modifierFlags: [], timestamp: clock.systemUptime,
+                    windowNumber: window.windowNumber, context: nil, characters: letter,
+                    charactersIgnoringModifiers: letter, isARepeat: false, keyCode: target === left ? 0 : 11))
+                window.sendEvent(event)
+            }
+            while !target.captureVisibleText().contains(sequence) && clock.systemUptime - focused < 1 {
+                try await Task.sleep(for: .milliseconds(5))
+            }
+            let echoed = clock.systemUptime
+            XCTAssertTrue(target.captureVisibleText().contains(sequence))
+            XCTAssertEqual(other.captureVisibleText(), before)
+            samples.append("\((focused - start) * 1000),\((echoed - focused) * 1000)")
         }
+        try samples.joined(separator: "\n").write(to: out.appendingPathComponent("split.csv"),
+                                                   atomically: true, encoding: .utf8)
+        store.focusedSessionID = right.id
+        try await Task.sleep(for: .milliseconds(180))
+        XCTAssertTrue(window.firstResponder === right.engine.view)
         press("Search sidebar", in: host)
         try await Task.sleep(for: .milliseconds(400))
         let input = try XCTUnwrap(window.firstResponder as? NSTextView)
