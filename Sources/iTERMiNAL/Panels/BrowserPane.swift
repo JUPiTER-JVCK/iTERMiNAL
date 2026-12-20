@@ -917,7 +917,7 @@ private struct BrowserNavigationRow: View {
             isPresented: $confirmClearData,
             titleVisibility: .visible
         ) {
-            Button("Clear", role: .destructive) {
+            Button("Clear Browsing Data", role: .destructive) {
                 model.clearBrowsingData {}
             }
             Button("Cancel", role: .cancel) {}

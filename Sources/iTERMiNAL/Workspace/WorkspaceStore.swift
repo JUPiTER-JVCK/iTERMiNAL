@@ -217,6 +217,19 @@ final class WorkspaceStore: ObservableObject {
         didSet {
             guard oldValue != focusedSessionID else { return }
             if let focusedSessionID, let session = session(withID: focusedSessionID) {
+                // Transfer a mounted split before SwiftUI rebuilds the sidebar.
+                // A field editor, another window or a new attachment keeps its
+                // own focus policy. TerminalHostView handles later attachment.
+                if Thread.isMainThread, let oldValue {
+                    MainActor.assumeIsolated {
+                        let target = session.engine.view
+                        if let window = target.window, !target.isHiddenOrHasHiddenAncestor,
+                           let previous = self.session(withID: oldValue),
+                           window.firstResponder === previous.engine.view {
+                            session.engine.takeFocus()
+                        }
+                    }
+                }
                 session.clearAttention()
             }
         }

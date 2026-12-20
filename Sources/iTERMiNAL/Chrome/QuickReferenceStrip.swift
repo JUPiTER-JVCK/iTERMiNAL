@@ -297,8 +297,9 @@ struct QuickReferenceStrip: View {
     var body: some View {
         if let session = store.focusedSession {
             // The session is its own observable object; the child observes it.
+            // Keep the fitted hint views when two panes show the same program.
+            // The observed session and the button actions still update together.
             QuickReferenceSessionStrip(session: session)
-                .id(session.id)
         }
     }
 }
@@ -386,6 +387,13 @@ private struct QuickReferenceSessionStrip: View {
         // Focus moving here, or the setting just switched on: what is in
         // front may have changed while nothing was looking.
         .onAppear {
+            session.refreshActiveProgram()
+            if store.quickReferenceListPending { DispatchQueue.main.async { open(self.content) } }
+        }
+        .onChange(of: session.id) { _, _ in
+            // A list belongs to the terminal that opened it.
+            showAll = false
+            listContent = nil
             session.refreshActiveProgram()
             if store.quickReferenceListPending { DispatchQueue.main.async { open(self.content) } }
         }

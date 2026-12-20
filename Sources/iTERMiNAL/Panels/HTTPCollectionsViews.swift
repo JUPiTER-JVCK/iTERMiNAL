@@ -124,12 +124,13 @@ struct HTTPCollectionsListView: View {
             isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
             titleVisibility: .visible
         ) {
-            Button("Delete", role: .destructive) {
+            Button("Delete Request", role: .destructive) {
                 if let deleting { model.delete(deleting.request, index: deleting.index, file: deleting.file) }
                 deleting = nil
             }
+            Button("Cancel", role: .cancel) { deleting = nil }
         } message: {
-            Text("Its lines are taken out of \(deleting?.file.lastPathComponent ?? "the file"). Nothing else in the file changes.")
+            Text("This removes the request from \(deleting?.file.lastPathComponent ?? "the file"). Nothing else in the file changes.")
         }
     }
 
@@ -424,7 +425,7 @@ struct HTTPSaveToCollectionSheet: View {
                 .foregroundStyle(.secondary)
             HStack {
                 Spacer()
-                Button("Cancel") { dismiss() }
+                Button("Cancel", role: .cancel) { dismiss() }
                     .keyboardShortcut(.cancelAction)
                 Button("Save") {
                     if let target { model.save(as: name, into: target) }

@@ -140,9 +140,6 @@ final class Snapshots: XCTestCase {
             let before = other.captureVisibleText()
             let start = clock.systemUptime
             store.focusedSessionID = target.id
-            while window.firstResponder !== target.engine.view && clock.systemUptime - start < 1 {
-                try await Task.sleep(for: .milliseconds(5))
-            }
             guard window.firstResponder === target.engine.view else {
                 return XCTFail("Split transfer failed at step \(i)")
             }
@@ -183,6 +180,56 @@ final class Snapshots: XCTestCase {
         window.sendEvent(escape)
         try await Task.sleep(for: .milliseconds(500))
         XCTAssertTrue(window.firstResponder === right.engine.view)
+    }
+
+    func testClearConfirmations() throws {
+        try XCTSkipUnless(Bundle.main.bundleIdentifier == "com.jupiterjvck.iterminal.uiqa")
+        let id = UUID()
+        let log = BrowserVisitLog.shared
+        log.clear()
+        defer { HTTPHistoryStore.clear(scope: id); log.clear() }
+        for pinned in [false,true] {
+            HTTPHistoryStore.append(HTTPHistoryEntry(
+                id: UUID(), sentAt: Date(), method: "GET", url: site + "/sample-\(pinned)", headers: [], body: nil,
+                statusCode: 200, errorDescription: nil, pinned: pinned), scope: id)
+        }
+        let pane = HTTPClientModel(id: id)
+        log.record(url: URL(string: site + "/example")!, title: "Example", statusCode: 200, userAgent: nil)
+        func check<V: View>(_ view: V, action: String, count: () -> Int) throws {
+            let host = NSHostingView(rootView: view.environmentObject(settings).environmentObject(store))
+            let window = KeyWindow(contentRect: NSRect(x: -4000, y: -4000, width: 420, height: 440),
+                                   styleMask: [.titled], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.contentView = host
+            window.orderFrontRegardless()
+            defer { window.orderOut(nil); window.contentView = nil; window.close() }
+            settle(0.5)
+            let original = count()
+            for confirm in [false, true] {
+                press(action + "…", in: host)
+                settle(0.5)
+                XCTAssertEqual(count(), original)
+                let sheet = try XCTUnwrap(window.attachedSheet)
+                let content = try XCTUnwrap(sheet.contentView)
+                func buttons(_ v: NSView) -> [NSButton] {
+                    ((v as? NSButton).map { [$0] } ?? []) + v.subviews.flatMap(buttons)
+                }
+                let wanted = confirm ? action : "Cancel"
+                if let button = buttons(content).first(where: { $0.title == wanted }) {
+                    button.performClick(nil)
+                } else {
+                    press(wanted, in: content)
+                }
+                settle(0.5)
+                XCTAssertNil(window.attachedSheet)
+                XCTAssertEqual(count(), confirm ? original - 1 : original)
+            }
+        }
+        XCTAssertEqual(pane.history.count, 2)
+        try check(HTTPHistoryListView(model: pane), action: "Clear History") { pane.history.count }
+        XCTAssertEqual(pane.history.first?.isPinned, true)
+        try check(HTTPCacheListView(model: pane), action: "Clear Visits") { log.visits.count }
+        XCTAssertNil(pane.lastResponse)
     }
 
     /// A split can be dragged to 160 × 100. Its controls must be reachable

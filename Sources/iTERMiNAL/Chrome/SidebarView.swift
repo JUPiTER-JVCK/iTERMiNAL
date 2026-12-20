@@ -89,7 +89,8 @@ struct SidebarView: View {
         .alert("Rename Tab", isPresented: isRenamingTab, presenting: renamingTab) { tab in
             TextField("Name", text: $renameText)
             Button("Rename") {
-                tab.customName = renameText.isEmpty ? nil : renameText
+                let name = renameText.trimmingCharacters(in: .whitespacesAndNewlines)
+                tab.customName = name.isEmpty ? nil : name
                 store.scheduleSave()
             }
             Button("Cancel", role: .cancel) {}
@@ -97,11 +98,10 @@ struct SidebarView: View {
         .alert("Rename Space", isPresented: isRenamingWorkspace, presenting: renamingWorkspace) { workspace in
             TextField("Name", text: $renameText)
             Button("Rename") {
-                if !renameText.isEmpty {
-                    workspace.name = renameText
-                    store.scheduleSave()
-                }
+                workspace.name = renameText.trimmingCharacters(in: .whitespacesAndNewlines)
+                store.scheduleSave()
             }
+            .disabled(renameText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             Button("Cancel", role: .cancel) {}
         }
         // Only in the build the Screenshots workflow makes: the folders start

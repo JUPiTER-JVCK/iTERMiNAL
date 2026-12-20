@@ -11,6 +11,7 @@ struct HTTPHistoryListView: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.appThemeID) private var appThemeID
     @FocusState private var listFocused: Bool
+    @State private var confirmingClear = false
 
     init(model: HTTPClientModel) {
         self.model = model
@@ -43,7 +44,8 @@ struct HTTPHistoryListView: View {
                         .help("Puts the selected request in the builder. Nothing is sent.")
                         .padding(.leading, PanelMetrics.compact)
                     Spacer()
-                    Button("Clear History", role: .destructive, action: model.clearHistory)
+                    Button("Clear History…") { confirmingClear = true }
+                        .disabled(!model.history.contains { !$0.isPinned })
                         .buttonStyle(PanelActionStyle(height: PanelMetrics.iconTarget, horizontalPadding: 8, fontSize: 11))
                         .padding(PanelMetrics.compact)
                         .help(model.history.contains(where: \.isPinned)
@@ -53,6 +55,16 @@ struct HTTPHistoryListView: View {
             }
         }
         .background(theme.background)
+        .confirmationDialog("Clear request history?", isPresented: $confirmingClear, titleVisibility: .visible) {
+            Button("Clear History", role: .destructive) {
+                model.clearHistory()
+                library.historyQuery = ""
+                if !model.history.contains(where: { $0.id == library.history }) { library.history = nil }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This removes all unpinned requests from this pane, including those hidden by the filter. Pinned requests stay in history.")
+        }
     }
 
     /// The selected request, only while the filter still shows it.

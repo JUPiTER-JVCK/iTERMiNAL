@@ -1213,11 +1213,11 @@ struct HTTPClientPaneView: View {
         .confirmationDialog("Replace the request in the builder?",
                             isPresented: Binding(get: { model.pendingReplacement != nil },
                                                  set: { if !$0, let id = model.pendingReplacement?.id { model.dismissReplacement(id) } }),
-                            presenting: model.pendingReplacement) { pending in
+                            titleVisibility: .visible, presenting: model.pendingReplacement) { pending in
             Button(pending.confirm, role: .destructive, action: pending.perform)
             Button("Cancel", role: .cancel) {}
         } message: { _ in
-            Text("The builder holds changes that were never sent or saved.")
+            Text("Replacing this request discards your unsent or unsaved changes. Choose Cancel to keep editing.")
         }
         .onChange(of: model.mode) { _, mode in
             if mode == .request { urlFieldFocused = true }

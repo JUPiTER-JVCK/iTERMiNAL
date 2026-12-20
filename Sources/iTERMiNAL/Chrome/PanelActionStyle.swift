@@ -37,6 +37,7 @@ struct PanelActionStyle: ButtonStyle {
         @State private var hovering = false
         @Environment(\.isEnabled) private var isEnabled
         @Environment(\.isFocused) private var isFocused
+        @Environment(\.colorSchemeContrast) private var contrast
         @ObservedObject private var keyboard = KeyboardNavigation.shared
         @Environment(\.colorScheme) private var colorScheme
         @Environment(\.appThemeID) private var appThemeID
@@ -64,12 +65,15 @@ struct PanelActionStyle: ButtonStyle {
                 .background(shape.fill(prominent ? Color(hex: fill) : Color(p3: fill)).animation(Motion.hover, value: hovering))
                 .overlay {
                     if isFocused && keyboard.active && isEnabled {
+                        // On a prominent button the accent is also the fill.
+                        // Use the same contrasting ink as its title.
                         shape.strokeBorder(
-                            Color(p3: PanelInk.focusRing(accent: settings.resolvedAccentHex, palette: palette)),
+                            prominent ? Color(hex: accent.ink)
+                                : Color(p3: PanelInk.focusRing(accent: settings.resolvedAccentHex, palette: palette)),
                             lineWidth: PanelMetrics.focusWidth)
                             .allowsHitTesting(false)
                     } else {
-                        shape.strokeBorder(Color(p3: rim).opacity(disabled ? 0.45 : 1))
+                        shape.strokeBorder(Color(p3: rim).opacity(disabled && contrast != .increased ? 0.45 : 1))
                             .allowsHitTesting(false)
                     }
                 }
@@ -140,7 +144,7 @@ struct PanelIconStyle: ButtonStyle {
                 .frame(width: style.size, height: style.size)
                 .background(shape.fill(fill).animation(Motion.hover, value: hovering))
                 .overlay {
-                    if isFocused && keyboard.active {
+                    if isFocused && keyboard.active && isEnabled {
                         shape.strokeBorder(
                             Color(p3: PanelInk.focusRing(accent: settings.resolvedAccentHex, palette: palette)),
                             lineWidth: PanelMetrics.focusWidth)

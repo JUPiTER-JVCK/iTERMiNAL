@@ -906,6 +906,13 @@ struct FilePaneView: View {
         }
     }
 
+    private var dismissProblem: some View {
+        Button { model.dismissError() } label: { Image(systemName: "xmark") }
+            .buttonStyle(PanelIconStyle())
+            .accessibilityLabel("Dismiss file error")
+            .help("Dismiss file error")
+    }
+
     private func statusStrip(text: String, theme: Theme, isError: Bool) -> some View {
         HStack(spacing: 6) {
             Image(systemName: isError ? "exclamationmark.triangle" : "arrow.left.arrow.right")
@@ -913,11 +920,11 @@ struct FilePaneView: View {
             Text(text)
                 .font(.system(size: 11))
                 .lineLimit(2)
-            Spacer()
+                .help(text)
+                .textSelection(.enabled)
+            Spacer(minLength: 0)
             if isError {
-                Button("Dismiss") { model.dismissError() }
-                    .buttonStyle(.plain)
-                    .font(.system(size: 11))
+                dismissProblem
             }
         }
         .foregroundStyle(isError ? Color.ink(.danger) : theme.textSecondary)
@@ -936,10 +943,11 @@ struct FilePaneView: View {
             Text(problem.title)
                 .font(.system(size: 11))
                 .lineLimit(2)
-            Spacer()
+                .help(problem.title)
+            Spacer(minLength: 0)
             Button("Details") { showingProblemDetails = true }
-                .buttonStyle(.plain)
-                .font(.system(size: 11))
+                .buttonStyle(PanelActionStyle(height: PanelMetrics.iconTarget, horizontalPadding: 6, fontSize: 11))
+                .accessibilityLabel("Show file error details")
                 .popover(isPresented: $showingProblemDetails, arrowEdge: .top) {
                     RemoteProblemView(problem: problem, theme: theme) { action in
                         showingProblemDetails = false
@@ -947,9 +955,7 @@ struct FilePaneView: View {
                     }
                     .frame(width: 380, height: 440)
                 }
-            Button("Dismiss") { model.dismissError() }
-                .buttonStyle(.plain)
-                .font(.system(size: 11))
+            dismissProblem
         }
         .foregroundStyle(Color.ink(.danger))
         .padding(.horizontal, 10)
