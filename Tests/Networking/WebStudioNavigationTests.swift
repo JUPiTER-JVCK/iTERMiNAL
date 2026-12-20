@@ -486,6 +486,38 @@ final class WebStudioNavigationTests: XCTestCase {
         XCTAssertTrue(a.lookup.entries.isEmpty)
     }
 
+    func testDisabledControlsAcrossEveryTheme() {
+        for theme in AppThemes.all {
+            for dark in [false, true] {
+                let palette = theme.palette(dark: dark)
+                XCTAssertGreaterThanOrEqual(ColorMath.contrast(palette.textSecondary, palette.surface), 4.5, theme.id)
+                for ground in palette.grounds {
+                    let icon = ColorMath.mix(ground, palette.textSecondary, PanelInk.disabledOpacity)
+                    XCTAssertGreaterThanOrEqual(ColorMath.contrast(icon, ground), PanelInk.markContrast, theme.id)
+                }
+            }
+        }
+    }
+
+    func testRemoteSearchExplainsLocalScope() {
+        XCTAssertNil(PaletteFileScope.remote.scan)
+        XCTAssertEqual(PaletteFileScope.remote.emptyMessage(query: "/notes", rankedFor: nil),
+                       "File search is available in local terminals only.")
+    }
+
+    func testFloatingComposerOnlyReservesCoveredToolEdges() {
+        let pane = CGRect(x: 10, y: 200, width: 360, height: 400)
+        func inset(_ x: CGFloat, _ y: CGFloat, height: CGFloat = 90) -> CGFloat {
+            ComposerCoverage.bottomInset(pane: pane, composer: CGRect(x: x, y: y, width: 300, height: height))
+        }
+        XCTAssertEqual(inset(100, 498), 108)
+        XCTAssertEqual(inset(400, 498), 0)
+        XCTAssertEqual(inset(100, 355), 0)
+        XCTAssertEqual(inset(100, 600), 0)
+        XCTAssertEqual(inset(100, 220, height: 380), 240)
+        XCTAssertEqual(ComposerCoverage.bottomInset(pane: pane, composer: .zero), 0)
+    }
+
     func testValidityLabelUsesSingularOnEitherSideOfExpiry() {
         XCTAssertEqual(CertificateChainView.validityLabel(days: -2), "expired 2 days ago")
         XCTAssertEqual(CertificateChainView.validityLabel(days: -1), "expired 1 day ago")

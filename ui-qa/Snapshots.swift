@@ -199,6 +199,15 @@ final class Snapshots: XCTestCase {
         try inspect(CommandPaletteView(), width: 560, height: 370) { window, host in
             XCTAssertTrue(try results("/", in: window, host: host).contains("Type at least"))
             XCTAssertTrue(try results("/notes", in: window, host: host).contains("notes.md"))
+            // Submit immediately, before the 80 ms file ranking delay.
+            // A stale hit would open notes.md in a new terminal tab.
+            let tabs = store.workspaces.flatMap(\.tabs).map(\.id)
+            let editor = try XCTUnwrap(window.firstResponder as? NSTextView)
+            editor.selectAll(nil)
+            editor.insertText("/nonexistent", replacementRange: NSRange(location: NSNotFound, length: 0))
+            editor.insertNewline(nil)
+            settle(0.35)
+            XCTAssertEqual(store.workspaces.flatMap(\.tabs).map(\.id), tabs)
             let empty = try results("/nonexistent", in: window, host: host)
             XCTAssertTrue(empty.contains("No matching files"))
             XCTAssertFalse(empty.contains("notes.md"))

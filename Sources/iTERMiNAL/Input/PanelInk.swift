@@ -24,6 +24,9 @@ struct PanelInk: Equatable {
     /// What a boundary or a focus ring has to reach against the ground.
     static let markContrast = 3.0
 
+    /// Keep disabled icons legible on every theme, especially light surfaces.
+    static let disabledOpacity = 0.80
+
     init(palette: AppThemePalette) {
         track = palette.surface
         selectedFace = ColorMath.mix(palette.surface, palette.textPrimary, 0.20)

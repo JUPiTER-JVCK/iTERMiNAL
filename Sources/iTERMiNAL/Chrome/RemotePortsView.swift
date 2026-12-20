@@ -231,7 +231,7 @@ private struct ConnectButton: View {
             Image(systemName: "globe")
                 .font(.system(size: 11, weight: .medium))
                 .foregroundStyle(isOpen ? theme.textPrimary : theme.textSecondary)
-                .frame(width: 22, height: 20)
+                .frame(width: PanelMetrics.iconTarget, height: PanelMetrics.iconTarget)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

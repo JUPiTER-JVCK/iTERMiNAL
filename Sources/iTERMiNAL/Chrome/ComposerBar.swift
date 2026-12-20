@@ -13,6 +13,7 @@ struct ComposerBar: View {
     /// The surface this card floats over. Its offset is clamped against these
     /// bounds, so shrinking the window can never strand the card off-screen.
     let bounds: CGSize
+    @Binding var frameInSurface: CGRect
 
     @EnvironmentObject private var store: WorkspaceStore
     @EnvironmentObject private var settings: AppSettings
@@ -91,6 +92,11 @@ struct ComposerBar: View {
             guard size != cardSize else { return }
             cardSize = size
             clampToBounds()
+        }
+        .onGeometryChange(for: CGRect.self) { proxy in
+            proxy.frame(in: .named(ComposerCoverage.space))
+        } action: { frame in
+            frameInSurface = frame
         }
         .offset(
             x: settings.composerOffsetX + dragDelta.width,

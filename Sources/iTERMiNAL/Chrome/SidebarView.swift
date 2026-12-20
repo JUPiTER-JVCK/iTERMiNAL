@@ -595,6 +595,7 @@ struct SidebarSectionHeader<Accessory: View>: View {
                     }
                     Spacer(minLength: 0)
                 }
+                .frame(minHeight: PanelMetrics.iconTarget)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -607,8 +608,8 @@ struct SidebarSectionHeader<Accessory: View>: View {
         .animation(Motion.hover, value: hovering)
         .foregroundStyle(theme.textSecondary)
         .padding(.horizontal, WindowChrome.sidebarContentInset)
-        .padding(.top, 18)
-        .padding(.bottom, 6)
+        .padding(.top, 13)
+        .padding(.bottom, 2)
         .onHover { hovering = $0 }
     }
 }
@@ -1407,6 +1408,7 @@ private struct SidebarStatusRow: View {
                         }
                         .help("iTERMiNAL CPU \(metrics.cpuText) · RAM \(metrics.memoryText)")
                     }
+                    .frame(minHeight: PanelMetrics.iconTarget)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -1418,7 +1420,9 @@ private struct SidebarStatusRow: View {
                     store.showShortcuts()
                 } label: {
                     Image(systemName: "questionmark.circle")
-                        .font(.system(size: 12))
+                        .font(.system(size: 13))
+                        .frame(width: PanelMetrics.iconTarget, height: PanelMetrics.iconTarget)
+                        .contentShape(Rectangle())
                         .foregroundStyle(theme.textSecondary)
                 }
                 .buttonStyle(.plain)

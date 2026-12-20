@@ -208,6 +208,7 @@ private struct ChoiceStrip<Value: Hashable>: View {
             let configuration: ButtonStyleConfiguration
 
             @State private var hovering = false
+            @Environment(\.colorSchemeContrast) private var contrast
             @Environment(\.isEnabled) private var isEnabled
 
             var body: some View {
@@ -233,7 +234,7 @@ private struct ChoiceStrip<Value: Hashable>: View {
                                 .padding(.leading, PanelMetrics.choiceMarkerInset)
                         }
                     }
-                    .opacity(phase == .disabled ? 0.70 : 1)
+                    .opacity(phase == .disabled ? (contrast == .increased ? 1 : PanelInk.disabledOpacity) : 1)
                     .contentShape(Rectangle())
                     .onHover { hovering = $0 }
             }

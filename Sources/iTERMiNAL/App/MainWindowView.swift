@@ -180,6 +180,7 @@ struct DetailView: View {
     /// value".
     @State private var liveRightPanelWidth: Double?
     @State private var liveDockHeight: Double?
+    @State private var composerFrame = CGRect.zero
 
     private var rightPanelWidth: Double { liveRightPanelWidth ?? settings.rightPanelWidth }
     private var dockHeight: Double { liveDockHeight ?? settings.bottomDockHeight }
@@ -331,6 +332,7 @@ struct DetailView: View {
         Group {
             if let tab = store.selectedTab {
                 TabContentView(tab: tab)
+                    .environment(\.floatingComposerFrame, settings.composerEnabled ? composerFrame : .zero)
             } else {
                 LandingView()
             }
@@ -342,7 +344,7 @@ struct DetailView: View {
                     // The same 12pt on every side the drag clamp keeps it
                     // from the surface's edges, so home is not a different
                     // distance from the edge than anywhere it can be dragged.
-                    ComposerBar(bounds: proxy.size)
+                    ComposerBar(bounds: proxy.size, frameInSurface: $composerFrame)
                         .frame(maxWidth: settings.composerWidth)
                         .padding(.horizontal, 12)
                         .padding(.bottom, 12)
@@ -353,6 +355,8 @@ struct DetailView: View {
                 .transition(Motion.morphTransition(reduceMotion: reduceMotion))
             }
         }
+        .coordinateSpace(name: ComposerCoverage.space)
+
     }
 }
 
@@ -423,7 +427,7 @@ private struct ComposerToggleButton: View {
                 // Lit while the composer is on screen, like the rail's own
                 // toggles; dim while it is put away.
                 .foregroundStyle(shown ? theme.textPrimary : theme.textSecondary)
-                .frame(width: 22, height: 20)
+                .frame(width: PanelMetrics.iconTarget, height: PanelMetrics.iconTarget)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
