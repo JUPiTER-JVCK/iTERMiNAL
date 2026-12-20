@@ -36,6 +36,8 @@ struct PanelActionStyle: ButtonStyle {
 
         @State private var hovering = false
         @Environment(\.isEnabled) private var isEnabled
+        @Environment(\.isFocused) private var isFocused
+        @ObservedObject private var keyboard = KeyboardNavigation.shared
         @Environment(\.colorScheme) private var colorScheme
         @Environment(\.appThemeID) private var appThemeID
         @ObservedObject private var settings = AppSettings.shared
@@ -46,19 +48,31 @@ struct PanelActionStyle: ButtonStyle {
             let phase = ControlPhase.resolve(enabled: isEnabled, pressed: configuration.isPressed, hovered: hovering)
             let shape = RoundedRectangle(cornerRadius: style.radius, style: .continuous)
             let accent = PanelInk.accentFaces(accent: settings.resolvedAccentHex)
-            let fill = style.prominent
+            let disabled = phase == .disabled && !style.busy
+            let prominent = style.prominent && !disabled
+            let fill = prominent
                 ? (phase == .pressed ? accent.pressed : phase == .hovered ? accent.hovered : accent.rest)
-                : phase == .pressed ? ink.pressedFace : ink.hoverFace
+                : (phase == .pressed ? ink.pressedFace : phase == .hovered ? ink.hoverFace : palette.surface)
             let rim = phase == .hovered || phase == .pressed ? palette.textSecondary : ink.actionStroke
+            let label = disabled ? palette.textSecondary : palette.textPrimary
             configuration.label
                 .font(.system(size: style.fontSize, weight: .medium))
-                .foregroundStyle(style.prominent ? Color(hex: accent.ink) : Color(p3: palette.textPrimary))
+                .foregroundStyle(prominent ? Color(hex: accent.ink) : Color(p3: label))
                 .lineLimit(1)
                 .padding(.horizontal, style.horizontalPadding)
                 .frame(minHeight: style.height)
-                .background(shape.fill(style.prominent ? Color(hex: fill) : Color(p3: fill)).animation(Motion.hover, value: hovering))
-                .overlay(shape.strokeBorder(Color(p3: rim)).allowsHitTesting(false))
-                .opacity(phase == .disabled && !style.busy ? 0.45 : 1)
+                .background(shape.fill(prominent ? Color(hex: fill) : Color(p3: fill)).animation(Motion.hover, value: hovering))
+                .overlay {
+                    if isFocused && keyboard.active && isEnabled {
+                        shape.strokeBorder(
+                            Color(p3: PanelInk.focusRing(accent: settings.resolvedAccentHex, palette: palette)),
+                            lineWidth: PanelMetrics.focusWidth)
+                            .allowsHitTesting(false)
+                    } else {
+                        shape.strokeBorder(Color(p3: rim).opacity(disabled ? 0.45 : 1))
+                            .allowsHitTesting(false)
+                    }
+                }
                 .contentShape(Rectangle())
                 .onHover { hovering = $0 }
         }
@@ -131,7 +145,7 @@ struct PanelIconStyle: ButtonStyle {
                             lineWidth: PanelMetrics.focusWidth)
                     }
                 }
-                .opacity(phase == .disabled ? 0.45 : 1)
+                .opacity(phase == .disabled ? 0.70 : 1)
                 .contentShape(Rectangle())
                 .onHover { hovering = $0 }
         }

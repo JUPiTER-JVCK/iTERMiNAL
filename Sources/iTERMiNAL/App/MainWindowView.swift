@@ -61,7 +61,12 @@ struct MainWindowView: View {
                 .environmentObject(settings)
                 .dismissOnOutsideClick()
         }
-        .onAppear { process.start() }
+        .onAppear {
+            process.start()
+            // Keep the launch focus decision in effect while split and dock
+            // views mount, then allow deliberately opened tools to request focus.
+            DispatchQueue.main.async { store.finishRestoringFocus() }
+        }
         .onDisappear { process.stop() }
         // A remote desktop asks for its window here, from wherever it was
         // started: Settings and the sidebar cannot open a window themselves.

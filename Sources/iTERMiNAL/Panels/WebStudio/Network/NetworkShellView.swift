@@ -28,7 +28,7 @@ struct NetworkShellView: View {
                     VStack(alignment: .leading, spacing: 0) {
                         NetworkNavigator(selection: $pane.networkDestination)
                         FadedDivider()
-                        alertsLink
+                        alertsLink(compact: false)
                             .padding(PanelMetrics.compact)
                     }
                     .frame(width: NetworkNavigatorLayout.columnWidth)
@@ -40,7 +40,7 @@ struct NetworkShellView: View {
                         HStack(spacing: PanelMetrics.compact) {
                             NetworkNavigatorMenu(selection: $pane.networkDestination)
                             Spacer(minLength: 0)
-                            alertsLink
+                            alertsLink(compact: true)
                         }
                         .padding(.horizontal, PanelMetrics.inset)
                         .padding(.vertical, PanelMetrics.compact)
@@ -57,12 +57,14 @@ struct NetworkShellView: View {
     }
 
     /// The one way to the Network Alerts preference, which lives in Settings (A25).
-    private var alertsLink: some View {
-        Button("Network Alerts…") {
+    private func alertsLink(compact: Bool) -> some View {
+        Button(compact ? "Alerts…" : "Network Alerts…") {
             SettingsNavigator.request(.connections, anchor: .networkAlerts)
             openSettings()
         }
         .buttonStyle(PanelActionStyle(height: PanelMetrics.iconTarget, horizontalPadding: 8))
+        .fixedSize()
+        .accessibilityLabel("Network Alerts…")
         .help("Opens Settings › Connections at Network Alerts")
     }
 

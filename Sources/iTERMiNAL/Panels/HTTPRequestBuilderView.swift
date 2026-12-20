@@ -85,7 +85,7 @@ struct HTTPRequestBuilderView: View {
             // `Binding.element(matching:)` for why.
             ForEach(model.headerFields) { field in
                 let binding = $model.headerFields.element(matching: field)
-                HStack(spacing: 6) {
+                HStack(spacing: 4) {
                     Toggle("Send", isOn: binding.isEnabled)
                         .toggleStyle(.checkbox)
                         .labelsHidden()
@@ -96,9 +96,12 @@ struct HTTPRequestBuilderView: View {
                             .font(.system(size: 12, design: .monospaced))
                             .frame(maxWidth: .infinity)
                         suggestionMenu(HTTPHeaderCatalog.names, help: "Common header names") { binding.name.wrappedValue = $0 }
+                        // Share the name column with the separator so a 360 pt
+                        // pane can display Content-Type and application/json together.
+                        Text(":")
+                            .foregroundStyle(theme.textSecondary)
+                            .padding(.leading, 2)
                     }
-                    Text(":")
-                        .foregroundStyle(theme.textSecondary)
                     HStack(spacing: 2) {
                         TextField("Value", text: binding.value)
                             .textFieldStyle(.plain)
@@ -186,15 +189,15 @@ struct HTTPRequestBuilderView: View {
                     Text(bodyKindLabel)
                         .font(.system(size: 11))
                 }
-                .menuStyle(.borderlessButton)
-                .fixedSize()
+                .menuStyle(.button)
+                .buttonStyle(PanelActionStyle(height: PanelMetrics.iconTarget, horizontalPadding: 6, fontSize: 11))
+                .lineLimit(1)
                 .help("Sets the Content-Type header to match the body")
                 Spacer(minLength: 0)
                 if bodyKind == .json {
                     Button("Format JSON", action: formatJSON)
-                        .buttonStyle(.plain)
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(theme.textPrimary)
+                        .buttonStyle(PanelActionStyle(height: PanelMetrics.iconTarget, horizontalPadding: 6, fontSize: 11))
+                        .fixedSize()
                         .disabled(model.bodyText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                         .help("Indent the body. Keys stay in the order typed.")
                 }

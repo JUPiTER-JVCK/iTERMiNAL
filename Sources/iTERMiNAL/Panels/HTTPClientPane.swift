@@ -259,6 +259,17 @@ final class HTTPClientModel: ObservableObject, Identifiable {
         }
     }
 
+    /// SwiftUI delivers key presses while updating the view. Publish the
+    /// send state on the next turn, only for the draft the user confirmed.
+    func sendFromKeyboard(settings: AppSettings) {
+        guard !isBusy else { return }
+        let draft = builderState
+        DispatchQueue.main.async { [weak self] in
+            guard let self, !self.isBusy, self.mode == .request, self.builderState == draft else { return }
+            self.send(settings: settings)
+        }
+    }
+
     /// Builds a request from the current fields and sends it, replacing any
     /// send already in flight from this pane — there is only ever one
     /// outstanding request per pane, matching how the toolbar only ever
@@ -1193,7 +1204,9 @@ struct HTTPClientPaneView: View {
             return .handled
         }
         .onAppear {
-            if model.mode == .request { urlFieldFocused = true }
+            if model.mode == .request && WorkspaceStore.shared.restoringTerminalID == nil {
+                urlFieldFocused = true
+            }
         }
         .onChange(of: model.id) { _, _ in drawerOpen = false }
         .confirmationDialog("Replace the request in the builder?",
@@ -1246,7 +1259,7 @@ struct HTTPClientPaneView: View {
         // Not while the library drawer is open (the toolbar is disabled then).
         .onKeyPress(keys: [.return]) { press in
             guard press.modifiers.subtracting([.capsLock, .numericPad]) == .command, drawer == nil else { return .ignored }
-            send()
+            model.sendFromKeyboard(settings: settings)
             return .handled
         }
         .onAppear { revealLibraryIfAsked(width: width) }

@@ -122,7 +122,14 @@ struct HTTPCacheListView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
-            List(shown, selection: $library.visit) { visit in
+            // AppKit can report selection while SwiftUI is updating the list.
+            // Deliver changes in order after that update, on the originating pane.
+            let selection = Binding<UUID?>(get: { library.visit }, set: { [library] id in
+                DispatchQueue.main.async {
+                    if library.visit != id { library.visit = id }
+                }
+            })
+            List(shown, selection: selection) { visit in
                 CacheRow(visit: visit, theme: theme)
                     .tag(visit.id)
                     .contentShape(Rectangle())

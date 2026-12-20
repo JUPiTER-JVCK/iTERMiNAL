@@ -198,6 +198,19 @@ final class WebStudioKeyboardTests: XCTestCase {
         XCTAssertNil(model.lastResponse)
     }
 
+    @MainActor
+    func testDeferredShortcutNeverSendsAReplacementDraft() async throws {
+        let server = try HTTPFixture()
+        defer { server.stop() }
+        let model = pane("http://127.0.0.1:\(try await server.port())")
+        defer { model.clearHistory() }
+        model.sendFromKeyboard(settings: AppSettings.shared)
+        model.urlText += "/replaced"
+        try await pause(0.5)
+        XCTAssertTrue(server.requests.isEmpty)
+        XCTAssertNil(model.lastResponse)
+    }
+
     /// Focus in the request body editor (a text view, which could keep the key
     /// to itself): ⌘Return still sends, once.
     @MainActor

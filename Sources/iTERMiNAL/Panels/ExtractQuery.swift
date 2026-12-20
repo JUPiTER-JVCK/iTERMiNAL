@@ -55,7 +55,11 @@ struct ExtractQuery: View {
             FadedDivider()
             results
         }
-        .onAppear { focused = true }
+        .task {
+            // Give AppKit a chance to attach the field to its window first.
+            await Task.yield()
+            if !Task.isCancelled { focused = true }
+        }
     }
 
     // MARK: Controls
@@ -75,7 +79,8 @@ struct ExtractQuery: View {
                         }
                     }
                 }
-                .menuStyle(.borderlessButton)
+                .menuStyle(.button)
+                .buttonStyle(PanelActionStyle(height: PanelMetrics.iconTarget, horizontalPadding: 6, fontSize: 11))
                 .fixedSize()
                 Spacer(minLength: 0)
             }

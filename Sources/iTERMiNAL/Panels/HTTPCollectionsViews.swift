@@ -77,7 +77,12 @@ struct HTTPCollectionsListView: View {
             .onKeyPress(keys: [.return]) { press in
                 // ⌘Return is Send (A53); only a plain Return loads the row.
                 guard !press.modifiers.contains(.command) else { return .ignored }
-                return loadSelected() ? .handled : .ignored
+                guard let key = chosen?.key else { return .ignored }
+                DispatchQueue.main.async {
+                    guard library.request == key else { return }
+                    _ = loadSelected()
+                }
+                return .handled
             }
             }
             FadedDivider()
@@ -90,7 +95,7 @@ struct HTTPCollectionsListView: View {
             }
             .padding(PanelMetrics.compact)
             FadedDivider()
-            HStack(spacing: 12) {
+            HStack(spacing: PanelMetrics.iconGap) {
                 Button("Add Folder…", action: addFolder)
                     .help("Use a folder of .http files as a collection. The files stay where they are.")
                 Button("Import…") { postmanImport = HTTPPostmanImport.choose() }
@@ -101,12 +106,13 @@ struct HTTPCollectionsListView: View {
                 } label: {
                     Image(systemName: "arrow.clockwise")
                 }
+                .buttonStyle(PanelIconStyle())
+                .focusEffectDisabled()
+                .accessibilityLabel("Refresh collections")
                 .help("Read the collections again")
             }
-            .buttonStyle(.plain)
-            .font(.system(size: 11))
-            .foregroundStyle(theme.textSecondary)
-            .padding(8)
+            .buttonStyle(PanelActionStyle(height: PanelMetrics.iconTarget, horizontalPadding: 6, fontSize: 11))
+            .padding(PanelMetrics.compact)
         }
         .background(theme.background)
         .onAppear { collections.reload() }

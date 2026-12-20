@@ -131,7 +131,10 @@ struct HTTPHistoryListView: View {
                 guard let selection = library.history, let entry = model.history.first(where: { $0.id == selection }) else {
                     return .ignored
                 }
-                model.askToLoad(entry)
+                DispatchQueue.main.async {
+                    guard library.history == selection else { return }
+                    model.askToLoad(entry)
+                }
                 return .handled
             }
             .onDeleteCommand {

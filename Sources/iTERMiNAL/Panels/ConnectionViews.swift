@@ -222,6 +222,11 @@ struct CertificateChainView: View {
         }
     }
 
+    static func validityLabel(days: Int) -> String {
+        let unit = days.magnitude == 1 ? "day" : "days"
+        return days < 0 ? "expired \(days.magnitude) \(unit) ago" : "\(days) \(unit) left"
+    }
+
     private func certificateRow(_ certificate: X509Certificate, index: Int, theme: Theme) -> some View {
         let days = certificate.daysRemaining()
         let dayColor: Color = days < 0 ? .ink(.danger) : (days < 30 ? .ink(.caution) : theme.textSecondary)
@@ -238,13 +243,14 @@ struct CertificateChainView: View {
                         .foregroundStyle(theme.textPrimary)
                         .lineLimit(1)
                     Spacer()
-                    Text(days < 0 ? "expired \(-days) days ago" : "\(days) days left")
+                    Text(Self.validityLabel(days: days))
                         .font(.system(size: 11))
                         .foregroundStyle(dayColor)
                 }
+                .frame(minHeight: PanelMetrics.iconTarget)
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PanelPressStyle())
             if isOpen {
                 VStack(alignment: .leading, spacing: 3) {
                     ConnectionFactRow(label: "Subject", value: X509Certificate.text(of: certificate.subject))

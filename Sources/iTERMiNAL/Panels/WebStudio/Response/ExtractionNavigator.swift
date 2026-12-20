@@ -148,9 +148,10 @@ struct ExtractionNavigator: View {
             .foregroundStyle(theme.textPrimary)
             .frame(minHeight: PanelMetrics.iconTarget)
             .contentShape(Rectangle())
+            .accessibilityElement(children: .combine)
         }
         .menuStyle(.button)
-        .buttonStyle(PanelPressStyle())
+        .buttonStyle(PanelActionStyle(height: PanelMetrics.iconTarget, horizontalPadding: 6, fontSize: 11))
         .menuIndicator(.hidden)
         .fixedSize()
         .help("Sections")

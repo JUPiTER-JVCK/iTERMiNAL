@@ -38,6 +38,67 @@ final class Snapshots: XCTestCase {
     }
 
     #if !UIQA_BASE
+    /// Run this test alone in two separate processes in the disposable mirror.
+    /// Set TEST_RUNNER_UIQA_RELAUNCH to "prepare", then "verify". The second
+    /// run must inspect the restored responder before any click or focus request.
+    func testMixedWorkspaceRelaunch() async throws {
+        let phase = ProcessInfo.processInfo.environment["UIQA_RELAUNCH"]
+        try XCTSkipUnless(Bundle.main.bundleIdentifier == "com.jupiterjvck.iterminal.uiqa"
+                          && (phase == "prepare" || phase == "verify"), "Requires a two-launch QA run")
+        let url = "http://127.0.0.1:9/unsent-restore"
+        let title = "Restore keyboard target"
+        if phase == "prepare" {
+            let left = TerminalSession(initialDirectory: "/private/tmp")
+            let right = TerminalSession(initialDirectory: "/private/tmp")
+            let http = HTTPClientModel()
+            http.urlText = url
+            http.method = .post
+            http.bodyText = "Unsent restore check"
+            let group = PaneNode(content: .split(.vertical, [
+                PaneNode(content: .terminal(left)), PaneNode(content: .http(http))
+            ]))
+            let other = PaneNode(content: .split(.vertical, [
+                PaneNode(content: .terminal(right)),
+                PaneNode(content: .files(FileBrowserModel(path: "/private/tmp")))
+            ]))
+            let tab = WorkspaceTab(customName: title, root: PaneNode(content: .split(.horizontal, [group, other])))
+            store.workspaces = [Workspace(name: "QA", tabs: [tab])]
+            store.selectedTabID = tab.id
+            if store.rightRegionOpen { store.toggleRightRegion() }
+            store.noteFocused(session: right)
+            // The draft is debounced on the main queue and saved on a worker.
+            let deadline = Date().addingTimeInterval(6)
+            while HTTPDraftStore.load(scope: http.id)?.body != http.bodyText && Date() < deadline {
+                try await Task.sleep(for: .milliseconds(100))
+            }
+            XCTAssertEqual(HTTPDraftStore.load(scope: http.id)?.body, http.bodyText)
+            store.saveNow()
+            XCTAssertEqual(store.focusedSessionID, right.id)
+            XCTAssertNil(store.stateSaveIssue)
+            return
+        }
+        let tab = try XCTUnwrap(store.selectedTab)
+        XCTAssertEqual(tab.customName, title)
+        let terminals = tab.root.allSessions()
+        let http = try XCTUnwrap(tab.root.allHTTPClients().first)
+        XCTAssertEqual(terminals.count, 2)
+        let right = try XCTUnwrap(terminals.last)
+        try await Task.sleep(for: .seconds(1.5))
+        let window = try XCTUnwrap(right.engine.view.window)
+        XCTAssertEqual(store.focusedSessionID, right.id)
+        XCTAssertTrue(window.firstResponder === right.engine.view,
+                      "Expected the marked terminal, got \(String(describing: window.firstResponder))")
+        // A letter only. Never press Return in a restored workspace.
+        let before = right.captureVisibleText()
+        key(9, "v", in: window)
+        try await Task.sleep(for: .milliseconds(500))
+        XCTAssertNotEqual(before, right.captureVisibleText())
+        XCTAssertEqual(http.urlText, url)
+        XCTAssertEqual(http.bodyText, "Unsent restore check")
+        XCTAssertNil(http.lastResponse)
+        XCTAssertTrue(right.captureVisibleText().contains("v"))
+    }
+
     /// Alternate mounted splits without sending keyboard events to the desktop.
     func testSplitKeyboardTarget() async throws {
         let left = TerminalSession(initialDirectory: "/private/tmp", shellOverride: "/bin/cat")

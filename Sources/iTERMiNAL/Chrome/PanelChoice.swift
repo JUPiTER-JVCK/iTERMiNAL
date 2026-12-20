@@ -164,11 +164,14 @@ private struct ChoiceStrip<Value: Hashable>: View {
         guard let at = enabled.firstIndex(where: { $0.value == selection }) else {
             // Nothing chosen yet: the arrows still have to be able to choose.
             guard let first = by > 0 ? enabled.first : enabled.last else { return .ignored }
-            choose(first.value)
+            DispatchQueue.main.async { choose(first.value) }
             return .handled
         }
         let next = at + by
-        if enabled.indices.contains(next) { choose(enabled[next].value) }
+        if enabled.indices.contains(next) {
+            // A binding can publish a model change. Let the key event finish first.
+            DispatchQueue.main.async { choose(enabled[next].value) }
+        }
         return .handled
     }
 
@@ -230,7 +233,7 @@ private struct ChoiceStrip<Value: Hashable>: View {
                                 .padding(.leading, PanelMetrics.choiceMarkerInset)
                         }
                     }
-                    .opacity(phase == .disabled ? 0.45 : 1)
+                    .opacity(phase == .disabled ? 0.70 : 1)
                     .contentShape(Rectangle())
                     .onHover { hovering = $0 }
             }

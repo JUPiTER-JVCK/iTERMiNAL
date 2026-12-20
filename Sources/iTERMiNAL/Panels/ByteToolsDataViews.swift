@@ -906,16 +906,28 @@ struct IPAddressToolView: View {
     var body: some View {
         let text = model.value(tool, "input")
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let parsed = IPTools.parseSubnet(trimmed)
         VStack(alignment: .leading, spacing: 12) {
             BTCard(ui: ui) {
-                BTNote(ui: ui, text: "An IPv4 address is 32 bits, an IPv6 address 128. Type one in any form — dotted, a whole number, 0x hex, IPv6 with :: — and add /24 (or a netmask) to see its network.")
-                BTInput(ui: ui, title: "Address, or address/prefix", text: model.binding(tool, "input"),
+                // Keep the handoff beside the address, above long results and
+                // clear of the floating composer at the bottom of a split.
+                HStack(spacing: PanelMetrics.compact) {
+                    BTLabel(ui: ui, text: "IP address / prefix")
+                    Spacer(minLength: 0)
+                    if case .success(let subnet) = parsed {
+                        BTSendMenu(ui: ui, from: tool, bytes: subnet.address.bytes, model: model)
+                    }
+                }
+                .frame(minHeight: PanelMetrics.textButtonHeight)
+                BTInput(ui: ui, text: model.binding(tool, "input"),
                         placeholder: "192.168.1.10/24 · 2001:db8::1 · 3232235777")
+                    .accessibilityLabel("IP address with optional prefix")
+                BTNote(ui: ui, text: "Enter IPv4 or IPv6, a whole number or 0x hex. Add a prefix such as /24 or a netmask to see the network.")
             }
             if trimmed.isEmpty {
                 BTNote(ui: ui, text: "Type an IP address.")
             } else {
-                switch IPTools.parseSubnet(trimmed) {
+                switch parsed {
                 case .failure(let problem):
                     BTNote(ui: ui, text: problem.message, isProblem: true)
                 case .success(let subnet):
@@ -947,10 +959,6 @@ struct IPAddressToolView: View {
             }
             if hasPrefix {
                 network(subnet)
-            }
-            HStack {
-                BTSendMenu(ui: ui, from: .ipAddress, bytes: address.bytes, model: model)
-                Spacer()
             }
         }
     }

@@ -118,7 +118,7 @@ struct ByteToolsPaneView: View {
                 .foregroundStyle(ui.secondary)
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PanelActionStyle(height: PanelMetrics.iconTarget, horizontalPadding: 6))
             .help("Back to all tools")
             .accessibilityLabel("Back to all tools")
 
@@ -161,11 +161,12 @@ struct ByteToolsPaneView: View {
         } label: {
             Image(systemName: "square.grid.2x2")
                 .font(.system(size: 12))
-                .foregroundStyle(ui.secondary)
         }
-        .menuStyle(.borderlessButton)
+        .menuStyle(.button)
+        .buttonStyle(PanelIconStyle())
         .menuIndicator(.hidden)
         .fixedSize()
+        .accessibilityLabel("Switch tool")
         .help("Switch tool")
     }
 }

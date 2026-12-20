@@ -486,6 +486,39 @@ final class WebStudioNavigationTests: XCTestCase {
         XCTAssertTrue(a.lookup.entries.isEmpty)
     }
 
+    func testValidityLabelUsesSingularOnEitherSideOfExpiry() {
+        XCTAssertEqual(CertificateChainView.validityLabel(days: -2), "expired 2 days ago")
+        XCTAssertEqual(CertificateChainView.validityLabel(days: -1), "expired 1 day ago")
+        XCTAssertEqual(CertificateChainView.validityLabel(days: 0), "0 days left")
+        XCTAssertEqual(CertificateChainView.validityLabel(days: 1), "1 day left")
+        XCTAssertEqual(CertificateChainView.validityLabel(days: 2), "2 days left")
+    }
+
+    func testSpaceShortcutRetainsWorkspaceSearch() throws {
+        for term in ["New Space", "New workspace"] {
+            let entries = ShortcutCatalog.groups(matching: term).flatMap(\.entries)
+            let entry = try XCTUnwrap(entries.first { $0.id == "workspace.new" })
+            XCTAssertEqual(entry.title, "New Space")
+        }
+    }
+
+    @MainActor
+    func testLaunchTerminalFallsBackForMissingOrStaleSelection() {
+        let first = TerminalSession()
+        let second = TerminalSession()
+        let root = PaneNode(content: .split(.horizontal, [
+            PaneNode(content: .terminal(first)), PaneNode(content: .terminal(second))
+        ]))
+        let tab = WorkspaceTab(customName: "Restore", root: root)
+        XCTAssertEqual(WorkspaceStore.launchTerminal(in: tab, saved: nil), first.id)
+        for index in [-1, 1, 2] {
+            let saved: [String: Any] = ["tab": tab.id.uuidString, "index": index]
+            XCTAssertEqual(WorkspaceStore.launchTerminal(in: tab, saved: saved), index == 1 ? second.id : first.id)
+        }
+        let unrelated: [String: Any] = ["tab": UUID().uuidString, "index": 1]
+        XCTAssertEqual(WorkspaceStore.launchTerminal(in: tab, saved: unrelated), first.id)
+    }
+
     func testIndividualCertificateNames() {
         XCTAssertEqual(CertificateExport.fileStem(name: "*.example.com", individual: true), "example.com-certificate")
         XCTAssertEqual(CertificateExport.fileStem(name: "*.example.com", individual: false), "wildcard.example.com")
