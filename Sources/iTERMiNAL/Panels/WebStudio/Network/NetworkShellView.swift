@@ -38,7 +38,8 @@ struct NetworkShellView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     if menu {
                         HStack(spacing: PanelMetrics.compact) {
-                            NetworkNavigatorMenu(selection: $pane.networkDestination)
+                            NetworkNavigatorMenu(selection: $pane.networkDestination,
+                                                 compact: proxy.size.width < 360)
                             Spacer(minLength: 0)
                             alertsLink(compact: true)
                         }

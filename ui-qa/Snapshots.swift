@@ -185,6 +185,56 @@ final class Snapshots: XCTestCase {
         XCTAssertTrue(window.firstResponder === right.engine.view)
     }
 
+    /// A split can be dragged to 160 × 100. Its controls must be reachable
+    /// there, and the outer scroll range must disappear when it grows again.
+    func testMinimumSplitRestoresDraft() throws {
+        let http = HTTPClientModel(id: UUID())
+        http.method = .post
+        http.urlText = "http://127.0.0.1:9/unsent"
+        http.bodyText = "Keep this draft"
+        defer { http.clearHistory() }
+        let bench = WorkbenchModel(text: "ls -l")
+        func resize<V: View>(_ view: V) throws {
+            let host = NSHostingView(rootView: view.environmentObject(settings).environmentObject(store))
+            host.sizingOptions = []
+            let window = NSWindow(contentRect: NSRect(x: -4000, y: -4000, width: 540, height: 420),
+                                  styleMask: [.borderless], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.contentView = host
+            window.orderFrontRegardless()
+            defer { window.orderOut(nil); window.contentView = nil; window.close() }
+            func outer(_ view: NSView) -> NSScrollView? {
+                if let scroll = view as? NSScrollView { return scroll }
+                for child in view.subviews {
+                    if let found = outer(child) { return found }
+                }
+                return nil
+            }
+            settle(0.4)
+            window.setContentSize(NSSize(width: 160, height: 100))
+            settle(0.5)
+            let scroll = try XCTUnwrap(outer(host))
+            let document = try XCTUnwrap(scroll.documentView)
+            XCTAssertGreaterThan(document.frame.width, 160)
+            XCTAssertGreaterThan(document.frame.height, 100)
+            document.scrollToVisible(NSRect(x: document.frame.width - 8, y: document.frame.height - 8,
+                                            width: 8, height: 8))
+            settle(0.3)
+            XCTAssertGreaterThan(scroll.contentView.bounds.minX, 0)
+            XCTAssertGreaterThan(scroll.contentView.bounds.minY, 0)
+            window.setContentSize(NSSize(width: 540, height: 420))
+            settle(0.5)
+            XCTAssertEqual(host.frame.size, NSSize(width: 540, height: 420))
+            XCTAssertEqual(try XCTUnwrap(outer(host)).contentView.bounds.origin, .zero)
+        }
+        try resize(HTTPClientPaneView(model: http))
+        try resize(CommandCenterView(workbench: bench))
+        XCTAssertEqual(http.bodyText, "Keep this draft")
+        XCTAssertEqual(http.urlText, "http://127.0.0.1:9/unsent")
+        XCTAssertNil(http.lastResponse)
+        XCTAssertEqual(bench.draft.text, "ls -l")
+    }
+
     /// Switching the typing mode in a compact #HEX pane must not edit the buffer.
     func testCompactTypingModes() throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".bin")

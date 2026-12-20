@@ -62,3 +62,28 @@ extension View {
     /// page of its own. Applied once, by whatever owns the edge (item 27).
     func panelEdges() -> some View { modifier(PanelEdges()) }
 }
+
+/// Keep the same editors mounted when a split is smaller than its controls.
+/// Only the dimensions that run out of room can scroll.
+private struct PanelViewport: ViewModifier {
+    let minimum: CGSize
+
+    func body(content: Content) -> some View {
+        GeometryReader { proxy in
+            let size = proxy.size
+            let horizontal: Axis.Set = size.width < minimum.width ? .horizontal : []
+            let vertical: Axis.Set = size.height < minimum.height ? .vertical : []
+            ScrollView(horizontal.union(vertical)) {
+                content.frame(width: max(size.width, minimum.width),
+                              height: max(size.height, minimum.height), alignment: .topLeading)
+            }
+            .frame(width: size.width, height: size.height, alignment: .topLeading)
+        }
+    }
+}
+
+extension View {
+    func panelViewport(width: CGFloat, height: CGFloat) -> some View {
+        modifier(PanelViewport(minimum: CGSize(width: width, height: height)))
+    }
+}

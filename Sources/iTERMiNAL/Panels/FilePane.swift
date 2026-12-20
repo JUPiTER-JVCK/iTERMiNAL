@@ -478,6 +478,7 @@ struct FilePaneView: View {
     @Environment(\.openSettings) private var openSettings
     @State private var showingProblemDetails = false
     @State private var compactToolbar = true
+    @State private var smallToolbar = false
     /// Where only one of the preview and the list fits: which of them. Only its
     /// button changes it. Choosing a file does not, or the arrows and the
     /// second click of a double-click would land on the preview.
@@ -510,6 +511,7 @@ struct FilePaneView: View {
             }
         }
         .background(theme.background)
+        .onGeometryChange(for: Bool.self) { $0.size.width < 250 } action: { smallToolbar = $0 }
         .onDrop(of: [.fileURL], isTargeted: nil) { providers in
             loadDroppedFiles(providers)
             return true
@@ -609,7 +611,7 @@ struct FilePaneView: View {
 
     private func actions(theme: Theme) -> some View {
         HStack(spacing: PanelMetrics.iconGap) {
-            if model.isLoading {
+            if model.isLoading && !smallToolbar {
                 ProgressView()
                     .controlSize(.small)
             }
@@ -669,12 +671,27 @@ struct FilePaneView: View {
                     .frame(width: 1, height: 14)
             }
 
-            optionToggle("eye", isOn: $model.showPreview, theme: theme,
-                         help: "Preview the selected file")
-            optionToggle("list.bullet", isOn: $model.showTree, theme: theme,
-                         help: "Show or hide the file tree")
-            optionToggle("text.justify.left", isOn: $model.wordWrap, theme: theme,
-                         help: "Wrap long lines in the preview")
+            if smallToolbar {
+                Menu {
+                    Toggle("Show Preview", isOn: $model.showPreview)
+                    Toggle("Show File Tree", isOn: $model.showTree)
+                    Toggle("Wrap Long Lines", isOn: $model.wordWrap)
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                }
+                .menuStyle(.button)
+                .menuIndicator(.hidden)
+                .buttonStyle(PanelIconStyle(size: PanelMetrics.denseTarget))
+                .accessibilityLabel("File view options")
+                .help("File view options")
+            } else {
+                optionToggle("eye", isOn: $model.showPreview, theme: theme,
+                             help: "Preview the selected file")
+                optionToggle("list.bullet", isOn: $model.showTree, theme: theme,
+                             help: "Show or hide the file tree")
+                optionToggle("text.justify.left", isOn: $model.wordWrap, theme: theme,
+                             help: "Wrap long lines in the preview")
+            }
 
             PopOutButton()
         }

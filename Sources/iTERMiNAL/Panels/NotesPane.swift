@@ -332,11 +332,16 @@ struct NotesPaneView: View {
     private func footer(theme: Theme) -> some View {
         let text = model.selectedID.map { model.text(of: $0) } ?? ""
         return HStack(spacing: 8) {
-            Text("\(text.count) character\(text.count == 1 ? "" : "s")")
-                .font(.system(size: 11))
-                .foregroundStyle(theme.textSecondary)
-
-            statusLabel(theme: theme)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) {
+                    Text("\(text.count) character\(text.count == 1 ? "" : "s")")
+                        .font(.system(size: 11))
+                        .foregroundStyle(theme.textSecondary)
+                    statusLabel(theme: theme)
+                }
+                statusLabel(theme: theme)
+            }
+            .lineLimit(1)
 
             Spacer(minLength: 0)
 

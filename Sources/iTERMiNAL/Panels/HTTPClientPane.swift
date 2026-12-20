@@ -1181,6 +1181,7 @@ struct HTTPClientPaneView: View {
             }
         }
         .background(theme.background)
+        .panelViewport(width: 220, height: 260)
         // The crawl and download questions belong to the pane, not to the view
         // that asked: they stay up across Requests, Extract and Site Explorer.
         .webStudioPaneSheets(model)

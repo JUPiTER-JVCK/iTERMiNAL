@@ -51,6 +51,7 @@ struct NetworkNavigator: View {
 /// The same list as a menu, for a narrow pane. It names the page on show.
 struct NetworkNavigatorMenu: View {
     @Binding var selection: NetworkDestination
+    var compact = false
 
     var body: some View {
         Menu {
@@ -65,9 +66,9 @@ struct NetworkNavigatorMenu: View {
             }
             .pickerStyle(.inline)
         } label: {
-            Text("\(selection.group.title) › \(selection.title)")
+            Text(compact ? selection.title : "\(selection.group.title) › \(selection.title)")
+                .lineLimit(1)
         }
-        .fixedSize()
         .accessibilityLabel("Network tool")
         .accessibilityValue("\(selection.title), \(selection.group.title)")
     }
