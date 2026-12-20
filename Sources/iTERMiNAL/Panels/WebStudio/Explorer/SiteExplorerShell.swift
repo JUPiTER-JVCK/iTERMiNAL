@@ -27,18 +27,12 @@ struct SiteExplorerShell: View {
         let theme = Theme.current(for: colorScheme, themeID: appThemeID)
         VStack(spacing: 0) {
             HStack(spacing: PanelMetrics.compact) {
-                Picker("Site Explorer page", selection: Binding(
+                PanelChoice(title: "Site Explorer page", options: ExplorerDestination.allCases.map {
+                    PanelChoiceOption(value: $0, label: $0.title)
+                }, selection: Binding(
                     get: { pane.explorerDestination },
                     set: { pane.show(.siteExplorer($0)) }
-                )) {
-                    ForEach(ExplorerDestination.allCases, id: \.self) { page in
-                        Text(page.title).tag(page)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .fixedSize()
-                .accessibilityLabel("Site Explorer page")
+                ))
                 if crawl.isActive, pane.explorerDestination != .crawl {
                     // A crawl goes on while the Console is shown; say so.
                     ProgressView().controlSize(.small)

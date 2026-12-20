@@ -152,6 +152,52 @@ final class WebStudioKeyboardTests: XCTestCase {
         XCTAssertEqual(server.requests, ["/text"], "⌘Return with focus in the pane must send exactly once")
     }
 
+    @MainActor
+    func testBodyUndoAndRedoAfterResizeUpdateTheDraft() async throws {
+        let model = pane("http://127.0.0.1:9")
+        model.method = .post
+        let original = String(repeating: "a line of unsent text\n", count: 40)
+        model.bodyText = original
+        defer { model.clearHistory() }
+        // The companion field occupies 160 pt beside the request pane.
+        let scene = scene(model, width: 580, height: 760)
+        defer { close(scene) }
+
+        func findBody(in view: NSView) -> NSTextView? {
+            if let editor = view as? NSTextView, editor.isEditable, editor.string == original {
+                return editor
+            }
+            return view.subviews.lazy.compactMap(findBody).first
+        }
+        let body = try XCTUnwrap(findBody(in: scene.host))
+        XCTAssertTrue(scene.window.makeFirstResponder(body))
+        let undo = try XCTUnwrap(body.undoManager)
+        body.setSelectedRange(NSRange(location: 100, length: 0))
+        body.insertText("Z", replacementRange: NSRange(location: NSNotFound, length: 0))
+        body.breakUndoCoalescing()
+        try await pause(0.25)
+        let edited = body.string
+        XCTAssertNotEqual(edited, original)
+        for width in [960, 520, 580] {
+            scene.window.setContentSize(NSSize(width: width, height: 760))
+            try await pause(0.3)
+            XCTAssertTrue(scene.window.firstResponder === body)
+            XCTAssertEqual(body.selectedRange().location, 101)
+            XCTAssertEqual(model.bodyText, edited)
+        }
+        XCTAssertTrue(undo.canUndo)
+        undo.undo()
+        try await pause(0.25)
+        XCTAssertEqual(body.string, original)
+        XCTAssertEqual(model.bodyText, original)
+        XCTAssertTrue(undo.canRedo)
+        undo.redo()
+        try await pause(0.25)
+        XCTAssertEqual(body.string, edited)
+        XCTAssertEqual(model.bodyText, edited)
+        XCTAssertNil(model.lastResponse)
+    }
+
     /// Focus in the request body editor (a text view, which could keep the key
     /// to itself): ⌘Return still sends, once.
     @MainActor

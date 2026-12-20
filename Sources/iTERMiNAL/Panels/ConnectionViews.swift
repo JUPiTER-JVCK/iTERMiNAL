@@ -204,14 +204,16 @@ struct CertificateChainView: View {
                     .foregroundStyle(theme.textSecondary)
             }
             if !certificates.isEmpty {
-                HStack(spacing: 12) {
+                FlowLayout(spacing: PanelMetrics.compact) {
                     Button("Copy Chain PEM") { copy(CertificateExport.pemChain(certificates)) }
+                        .buttonStyle(PanelActionStyle(height: PanelMetrics.iconTarget, horizontalPadding: 8))
                         .help("Every certificate above as PEM, the server's own first")
                     Menu("Export Chain") {
                         Button("PEM, One File…", action: exportChainPEM)
                         Button("PKCS #12 Trust Store…", action: exportTrustStore)
                     }
-                    .menuStyle(.borderlessButton)
+                    .menuStyle(.button)
+                    .buttonStyle(PanelActionStyle(height: PanelMetrics.iconTarget, horizontalPadding: 8))
                     .fixedSize()
                     .help("The chain exactly as the server presented it. Nothing is fetched to complete it.")
                 }
@@ -278,14 +280,14 @@ struct CertificateChainView: View {
                     if !unread.isEmpty {
                         ConnectionFactRow(label: "Also", value: unread.map { "\($0.name ?? $0.oid)\($0.critical ? " (critical)" : "") \($0.value.count) bytes" }.joined(separator: "; "))
                     }
-                    HStack(spacing: 12) {
+                    FlowLayout(spacing: PanelMetrics.compact) {
                         Button("Copy SHA-256") { copy(certificate.fingerprint(.sha256)) }
                         Button("Copy PEM") { copy(certificate.pem) }
                         Button("Export PEM…") { export(certificate) }
                         Button("Export DER…") { exportDER(certificate) }
                         Button("Open in #HEX") { openInBytes(certificate) }
                     }
-                    .controlSize(.small)
+                    .buttonStyle(PanelActionStyle(height: PanelMetrics.iconTarget, horizontalPadding: 8))
                     .padding(.top, 2)
                 }
                 .padding(.leading, 16)
@@ -299,11 +301,11 @@ struct CertificateChainView: View {
     }
 
     private func export(_ certificate: X509Certificate) {
-        save(Data(certificate.pem.utf8), suggesting: CertificateExport.fileStem(certificate) + ".pem")
+        save(Data(certificate.pem.utf8), suggesting: CertificateExport.fileStem(certificate, individual: true) + ".pem")
     }
 
     private func exportDER(_ certificate: X509Certificate) {
-        save(Data(certificate.der), suggesting: CertificateExport.fileStem(certificate) + ".der")
+        save(Data(certificate.der), suggesting: CertificateExport.fileStem(certificate, individual: true) + ".der")
     }
 
     private func exportChainPEM() {

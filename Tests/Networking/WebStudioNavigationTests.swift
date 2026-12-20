@@ -456,7 +456,68 @@ final class WebStudioNavigationTests: XCTestCase {
         XCTAssertNil(a.lastResponse, "nothing is sent")
     }
 
-    /// View Last HTTP Connection goes to Response → Connection, and only when there
+    @MainActor
+    func testIPCalculatorToolsStayInTheirPane() {
+        let a = HTTPClientModel(id: UUID())
+        let b = HTTPClientModel(id: UUID())
+        defer { a.clearHistory(); b.clearHistory() }
+        let tools = a.networkInspector.address
+        a.openInIPCalculator("192.0.2.1/24")
+        XCTAssertTrue(tools.send([192, 0, 2, 1], to: .hexdump))
+        XCTAssertEqual(tools.selected, .hexdump)
+        XCTAssertEqual(tools.value(.hexdump, "input"), "C0 00 02 01")
+        XCTAssertFalse(tools.send([192, 0, 2, 1], to: .asciiTable))
+        XCTAssertEqual(tools.selected, .hexdump)
+        tools.goHome()
+        XCTAssertNil(tools.selected)
+        XCTAssertEqual(tools.value(.ipAddress, "input"), "192.0.2.1/24")
+
+        a.openInIPCalculator("2001:db8::1")
+        let bytes: [UInt8] = [0x20, 0x01, 0x0d, 0xb8] + Array(repeating: 0, count: 11) + [1]
+        XCTAssertTrue(tools.send(bytes, to: .hexdump))
+        XCTAssertEqual(tools.value(.hexdump, "input"), "20 01 0D B8 00 00 00 00 00 00 00 00 00 00 00 01")
+        XCTAssertTrue(tools.send(bytes, to: .base64))
+        XCTAssertEqual(tools.selected, .base64)
+        XCTAssertNil(b.networkInspector.address.selected)
+        a.openInIPCalculator("192.0.2.2")
+        XCTAssertNil(tools.selected, "incoming addresses must reveal the calculator")
+        XCTAssertEqual(tools.value(.ipAddress, "input"), "192.0.2.2")
+        XCTAssertNil(a.lastResponse)
+        XCTAssertTrue(a.lookup.entries.isEmpty)
+    }
+
+    func testIndividualCertificateNames() {
+        XCTAssertEqual(CertificateExport.fileStem(name: "*.example.com", individual: true), "example.com-certificate")
+        XCTAssertEqual(CertificateExport.fileStem(name: "*.example.com", individual: false), "wildcard.example.com")
+        XCTAssertEqual(CertificateExport.fileStem(name: "api.example.com", individual: true), "api.example.com")
+        XCTAssertEqual(CertificateExport.fileStem(name: "Test Root CA", individual: true), "Test Root CA")
+        XCTAssertEqual(CertificateExport.fileStem(name: nil, individual: true), "certificate")
+        XCTAssertEqual(CertificateExport.fileStem(name: "*.", individual: true), "certificate")
+        XCTAssertEqual(CertificateExport.fileStem(name: "*.a/b:c", individual: true), "a-b-c-certificate")
+        let long = CertificateExport.fileStem(name: "*." + String(repeating: "x", count: 100), individual: true)
+        XCTAssertEqual(long.count, 80)
+        XCTAssertTrue(long.hasSuffix("-certificate"))
+    }
+
+    @MainActor
+    func testOverviewReusesLastConnectionWithoutSending() async throws {
+        let server = try HTTPFixture()
+        defer { server.stop() }
+        let port = try await server.port()
+        let model = HTTPClientModel(id: UUID())
+        defer { model.clearHistory() }
+        model.urlText = "http://127.0.0.1:\(port)/connection"
+        model.send(settings: .shared)
+        try await waitUntil("response available") { model.canShowLastConnection }
+        model.show(.network(.overview))
+        model.showLastConnection()
+        XCTAssertEqual(model.mode, .request)
+        XCTAssertEqual(model.responseTab, .connection)
+        XCTAssertFalse(model.isBusy)
+        XCTAssertEqual(server.requests, ["/connection"])
+    }
+
+    /// Overview’s View Connection goes to Response → Connection, and only when there
     /// is a response; Open in IP Calculator fills the input and looks nothing up.
     @MainActor
     func testLastConnectionAndIPCalculatorHandoff() {

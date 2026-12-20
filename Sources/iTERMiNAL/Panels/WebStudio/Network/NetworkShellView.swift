@@ -32,6 +32,7 @@ struct NetworkShellView: View {
                             .padding(PanelMetrics.compact)
                     }
                     .frame(width: NetworkNavigatorLayout.columnWidth)
+                    .background(theme.sidebar)
                     Divider()
                 }
                 VStack(alignment: .leading, spacing: 0) {
@@ -61,7 +62,7 @@ struct NetworkShellView: View {
             SettingsNavigator.request(.connections, anchor: .networkAlerts)
             openSettings()
         }
-        .controlSize(.small)
+        .buttonStyle(PanelActionStyle(height: PanelMetrics.iconTarget, horizontalPadding: 8))
         .help("Opens Settings › Connections at Network Alerts")
     }
 
@@ -72,10 +73,7 @@ struct NetworkShellView: View {
             case .overview:
                 OverviewDetail(pane: pane)
             case .hostLookup:
-                HostLookupDetail(lookup: pane.lookup,
-                                 lastResponse: pane.canShowLastConnection ? pane.lastResponse : nil,
-                                 showLastConnection: pane.showLastConnection,
-                                 inspectAddress: pane.openInIPCalculator)
+                IPLookupView(model: pane.lookup, inspectAddress: pane.openInIPCalculator)
             case .ipCalculator:
                 IPCalculatorDetail(model: pane.networkInspector.address)
             case .portReference:

@@ -382,7 +382,6 @@ private struct ExtractText: View {
     @ObservedObject var extraction: PageExtractionModel
     let result: ResponseExtraction
     let theme: Theme
-    @EnvironmentObject private var settings: AppSettings
     @State private var copied = false
 
     var body: some View {
@@ -390,37 +389,37 @@ private struct ExtractText: View {
         let text = extraction.textMode == .reading ? (page?.text ?? "") : (page?.markdown ?? "")
         VStack(spacing: 0) {
             HStack(spacing: 8) {
-                Picker("Format", selection: $extraction.textMode) {
-                    ForEach(PageExtractionModel.TextMode.allCases) { mode in
-                        Text(mode.rawValue).tag(mode)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .fixedSize()
-                if let source = page?.textSource, !text.isEmpty {
-                    Text("from <\(source)>")
-                        .font(.system(size: 11, design: .monospaced))
-                        .foregroundStyle(theme.textSecondary)
-                }
+                PanelChoice(title: "Format", options: PageExtractionModel.TextMode.allCases.map {
+                    PanelChoiceOption(value: $0, label: $0.rawValue)
+                }, selection: $extraction.textMode)
                 Spacer(minLength: 0)
                 if !text.isEmpty {
-                    Text("\(text.count) characters")
-                        .font(.system(size: 11))
-                        .foregroundStyle(theme.textSecondary)
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: PanelMetrics.compact) {
+                            if let source = page?.textSource {
+                                Text("from <\(source)>").font(.system(size: 11, design: .monospaced))
+                            }
+                            Text("\(text.count) characters")
+                        }
+                        .fixedSize()
+                        Text("\(text.count) characters").fixedSize()
+                        Color.clear.frame(width: 0, height: 0)
+                    }
+                    .font(.system(size: 11))
+                    .foregroundStyle(theme.textSecondary)
                     Button(copied ? "Copied" : "Copy") {
                         extraction.copy(text)
                         copied = true
                         DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { copied = false }
                     }
-                    .buttonStyle(.plain)
-                    .font(.system(size: 11, weight: .medium))
+                    .buttonStyle(PanelActionStyle(height: PanelMetrics.iconTarget, horizontalPadding: 6, fontSize: 11))
+                    .fixedSize()
                     Button("Save…") {
                         let ext = extraction.textMode == .reading ? "txt" : "md"
                         extraction.saveText(text, suggestedName: extraction.exportName(section: .text, ext: ext))
                     }
-                    .buttonStyle(.plain)
-                    .font(.system(size: 11, weight: .medium))
+                    .buttonStyle(PanelActionStyle(height: PanelMetrics.iconTarget, horizontalPadding: 6, fontSize: 11))
+                    .fixedSize()
                 }
             }
             .padding(.horizontal, PanelMetrics.inset)

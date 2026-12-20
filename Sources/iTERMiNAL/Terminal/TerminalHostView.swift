@@ -67,6 +67,13 @@ private struct TerminalHostRepresentable: NSViewRepresentable {
         // below short-circuits.
         if !wantsKeyboardFocus { return }
         if let window = terminal.window, window.firstResponder === terminal { return }
+        // Switch mounted splits in the same update as the active marker.
+        // A queued transfer can be overtaken by the next selection. Leave
+        // field editors alone and defer attachment or layout changes below.
+        if let window = terminal.window, terminal.superview === nsView,
+           window.firstResponder is LocalProcessTerminalView,
+           WorkspaceStore.shared.focusedSessionID == sessionID,
+           window.makeFirstResponder(terminal) { return }
         DispatchQueue.main.async {
             guard WorkspaceStore.shared.focusedSessionID == sessionID,
                   let window = terminal.window, terminal.superview === nsView,

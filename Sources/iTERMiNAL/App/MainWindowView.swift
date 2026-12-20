@@ -636,8 +636,8 @@ private struct LandingView: View {
     private func startList(_ theme: Theme) -> some View {
         VStack(alignment: .leading, spacing: 16) {
             group("Terminal", theme: theme) {
-                LandingRow(icon: "terminal", tint: settings.accentColor, title: "New terminal",
-                           subtitle: "A shell in this space", shortcut: ShortcutCatalog.hint(for: "tab.new"), theme: theme) {
+                LandingRow(icon: "terminal", tint: settings.accentColor, title: "New Terminal Tab",
+                           subtitle: "Open a shell", shortcut: ShortcutCatalog.hint(for: "tab.new"), theme: theme) {
                     store.openTab()
                 }
                 LandingRow(icon: "rectangle.split.2x1", tint: Color(hex: 0x3B82F6), title: "Split panes",

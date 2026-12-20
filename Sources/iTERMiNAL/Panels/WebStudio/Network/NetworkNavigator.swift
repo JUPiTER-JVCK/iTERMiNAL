@@ -10,19 +10,40 @@ enum NetworkNavigatorLayout {
 struct NetworkNavigator: View {
     @Binding var selection: NetworkDestination
 
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.appThemeID) private var appThemeID
+    @EnvironmentObject private var settings: AppSettings
+
     var body: some View {
+        let theme = Theme.current(for: colorScheme, themeID: appThemeID)
         List(selection: Binding<NetworkDestination?>(get: { selection },
                                                     set: { if let new = $0, new != selection { selection = new } })) {
             ForEach(NetworkDestination.Group.allCases, id: \.self) { group in
-                Section(group.title) {
+                Section {
                     ForEach(NetworkDestination.destinations(in: group), id: \.self) { destination in
                         Text(destination.title)
+                            .font(.system(size: 13, weight: selection == destination ? .semibold : .regular))
+                            .foregroundStyle(theme.textPrimary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .overlay(alignment: .trailing) {
+                                if selection == destination {
+                                    Capsule().fill(settings.accentColor)
+                                        .frame(width: 3, height: 13)
+                                        .accessibilityHidden(true)
+                                }
+                            }
                             .tag(destination)
                     }
+                } header: {
+                    Text(group.title)
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(theme.textSecondary)
                 }
             }
         }
         .listStyle(.sidebar)
+        .scrollContentBackground(.hidden)
+        .tint(settings.accentColor)
         .accessibilityLabel("Network tools")
     }
 }

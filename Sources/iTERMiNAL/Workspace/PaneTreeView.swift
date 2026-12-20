@@ -363,9 +363,15 @@ struct TerminalPaneView: View {
                 }
                 .overlay(alignment: .top) {
                     if style == .standard {
-                        Rectangle()
-                            .fill(isFocused ? markColor : Color.clear)
-                            .frame(height: 2)
+                        // A short raised center mark distinguishes the active
+                        // edge even when an accent is close to the pane color.
+                        ZStack(alignment: .top) {
+                            Rectangle().frame(height: 2)
+                            Capsule().frame(width: 30, height: 5)
+                        }
+                            .foregroundStyle(markColor)
+                            .opacity(isFocused ? 1 : 0)
+                            .accessibilityHidden(true)
                             .allowsHitTesting(false)
                             .animation(Motion.disclosure, value: isFocused)
                     }

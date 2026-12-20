@@ -37,6 +37,148 @@ final class Snapshots: XCTestCase {
         }
     }
 
+    #if !UIQA_BASE
+    /// Alternate mounted splits without sending keyboard events to the desktop.
+    func testSplitKeyboardTarget() async throws {
+        let left = TerminalSession(initialDirectory: "/private/tmp", shellOverride: "/bin/cat")
+        let right = TerminalSession(initialDirectory: "/private/tmp", shellOverride: "/bin/cat")
+        let root = PaneNode(content: .split(.horizontal, [
+            PaneNode(content: .terminal(left)), PaneNode(content: .terminal(right))
+        ]))
+        let saved = (store.workspaces, store.selectedTabID, store.focusedSessionID)
+        defer {
+            left.terminate()
+            right.terminate()
+            (store.workspaces, store.selectedTabID, store.focusedSessionID) = saved
+        }
+        store.selectedTabID = nil
+        store.workspaces = [Workspace(name: "Demo", tabs: [WorkspaceTab(customName: "Demo", root: root)])]
+        store.focusedSessionID = left.id
+        let content = HStack(spacing: 0) {
+            SidebarView().frame(width: 260)
+            PaneTreeView(node: root)
+        }
+        let host = NSHostingView(rootView: content.environmentObject(settings).environmentObject(store))
+        host.sizingOptions = []
+        let window = KeyWindow(contentRect: NSRect(x: -4000, y: -4000, width: 936, height: 320),
+                               styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        window.orderFrontRegardless()
+        defer { window.orderOut(nil); window.contentView = nil; window.close() }
+        try await Task.sleep(for: .milliseconds(700))
+        XCTAssertTrue(window.makeFirstResponder(left.engine.view))
+        for target in [right, left, right, left, right] {
+            store.focusedSessionID = target.id
+            try await Task.sleep(for: .milliseconds(180))
+            XCTAssertTrue(window.firstResponder === target.engine.view)
+        }
+        press("Search sidebar", in: host)
+        try await Task.sleep(for: .milliseconds(400))
+        let input = try XCTUnwrap(window.firstResponder as? NSTextView)
+        input.insertText("Demo", replacementRange: NSRange(location: NSNotFound, length: 0))
+        try await Task.sleep(for: .milliseconds(400))
+        XCTAssertTrue(window.firstResponder === input)
+        let escape = try XCTUnwrap(NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: window.windowNumber, context: nil, characters: "\u{1b}",
+            charactersIgnoringModifiers: "\u{1b}", isARepeat: false, keyCode: 53))
+        window.sendEvent(escape)
+        try await Task.sleep(for: .milliseconds(500))
+        XCTAssertTrue(window.firstResponder === right.engine.view)
+    }
+
+    /// These windows host only local fixtures. Keep the fixture tab unselected
+    /// so the app's main window does not mount a second copy of its terminal.
+    func testPaletteAndSidebarSearch() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try Data().write(to: folder.appendingPathComponent("notes.md"))
+
+        let saved = (store.workspaces, store.selectedTabID, store.focusedSessionID, settings.projectsExpanded)
+        defer { (store.workspaces, store.selectedTabID, store.focusedSessionID, settings.projectsExpanded) = saved }
+        let session = TerminalSession(initialDirectory: folder.path)
+        let tab = WorkspaceTab(customName: "server", root: PaneNode(content: .terminal(session)))
+        let other = WorkspaceTab(customName: "logs", root: PaneNode(content: .terminal(TerminalSession())))
+        store.selectedTabID = nil
+        store.workspaces = [Workspace(name: "Demo", tabs: [tab]), Workspace(name: "Archive", tabs: [other])]
+        store.focusedSessionID = session.id
+        settings.projectsExpanded = false
+
+        func inspect<V: View>(_ view: V, width: Int, height: Int, check: (NSWindow, NSView) throws -> Void) rethrows {
+            let host = NSHostingView(rootView: view.environmentObject(settings).environmentObject(store))
+            host.sizingOptions = []
+            let window = KeyWindow(contentRect: NSRect(x: -4000, y: -4000, width: width, height: height),
+                                   styleMask: [.borderless], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.contentView = host
+            window.orderFrontRegardless()
+            defer { window.orderOut(nil); window.contentView = nil; window.close() }
+            settle(0.5)
+            try check(window, host)
+        }
+
+        func textField(in view: NSView) -> NSTextField? {
+            (view as? NSTextField) ?? view.subviews.lazy.compactMap { textField(in: $0) }.first
+        }
+
+        func results(_ query: String, in window: NSWindow, host: NSView) throws -> String {
+            let field = try XCTUnwrap(textField(in: host))
+            window.makeFirstResponder(field)
+            let editor = try XCTUnwrap(window.firstResponder as? NSTextView)
+            editor.selectAll(nil)
+            editor.insertText(query, replacementRange: NSRange(location: NSNotFound, length: 0))
+            settle(0.35)
+            var lines: [String] = []
+            walk(host, window: window, size: host.bounds.size, into: &lines, depth: 0)
+            return lines.joined(separator: "\n")
+        }
+
+        try inspect(CommandPaletteView(), width: 560, height: 370) { window, host in
+            XCTAssertTrue(try results("/", in: window, host: host).contains("Type at least"))
+            XCTAssertTrue(try results("/notes", in: window, host: host).contains("notes.md"))
+            let empty = try results("/nonexistent", in: window, host: host)
+            XCTAssertTrue(empty.contains("No matching files"))
+            XCTAssertFalse(empty.contains("notes.md"))
+            XCTAssertTrue(try results("workspace", in: window, host: host).contains("New Space"))
+        }
+        try inspect(SidebarView(), width: 240, height: 490) { window, host in
+            press("Search sidebar", in: host)
+            settle(0.35)
+            let filtered = try results("server", in: window, host: host)
+            XCTAssertTrue(filtered.contains("server"))
+            XCTAssertTrue(filtered.contains("Demo"))
+            XCTAssertFalse(filtered.contains("Archive"))
+            XCTAssertFalse(filtered.contains("No matches"))
+            XCTAssertTrue(try results("no-such-tab", in: window, host: host).contains("No matches"))
+            press("Clear search", in: host)
+            settle(0.3)
+            XCTAssertEqual(textField(in: host)?.stringValue, "")
+            XCTAssertFalse(settings.projectsExpanded)
+        }
+    }
+
+    /// Model-only checks miss a calculator that keeps showing itself after
+    /// Send to… selected another tool. Exercise the destination's real Back control.
+    func testIPCalculatorSendAndBack() {
+        let pane = HTTPClientModel(id: UUID())
+        defer { pane.clearHistory() }
+        let tools = pane.networkInspector.address
+        let view = NetworkShellView(pane: pane)
+        for width in [360, 640] {
+            pane.openInIPCalculator("192.0.2.1/24")
+            XCTAssertTrue(tools.send([192, 0, 2, 1], to: .hexdump))
+            shoot(view, "ip-hexdump", width, 560, dark: true)
+            pressing("Back to IP Calculator", in: view, width: width, height: 560)
+            XCTAssertNil(tools.selected)
+            XCTAssertEqual(tools.value(.ipAddress, "input"), "192.0.2.1/24")
+        }
+        XCTAssertNil(pane.lastResponse)
+        XCTAssertTrue(pane.lookup.entries.isEmpty)
+    }
+    #endif
+
     /// Every theme pair over the surfaces with the most small coloured text.
     func testThemes() throws {
         let chosen = settings.appThemeID

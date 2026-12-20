@@ -739,7 +739,7 @@ final class HTTPClientModel: ObservableObject, Identifiable {
         if let page = destination.explorerDestination { explorerDestination = page }
     }
 
-    /// Network → Host Lookup's way to the last response's connection, which is shown
+    /// Network → Overview's way to the last response's connection, which is shown
     /// in one place only: Requests → Response → Connection. Without a response
     /// there is nothing to show, and it stays where it is.
     func showLastConnection() {
@@ -757,6 +757,7 @@ final class HTTPClientModel: ObservableObject, Identifiable {
     /// Puts an address in the IP Calculator and shows it. The calculator works
     /// on what it is given: nothing is looked up.
     func openInIPCalculator(_ address: String) {
+        networkInspector.address.goHome()
         networkInspector.address.set(.ipAddress, "input", to: address)
         show(.network(.ipCalculator))
     }
@@ -1486,22 +1487,17 @@ struct HTTPClientPaneView: View {
 
     /// Send and Cancel share one slot, so the field beside it never shifts.
     private var sendButton: some View {
-        let accent = settings.resolvedAccentHex
-        return Group {
+        Group {
             if model.isBusy {
-                Button("Cancel", action: model.cancelInFlightRequest)
-                    .buttonStyle(PanelActionStyle(height: PanelMetrics.prominentHeight))
+                Button(action: model.cancelInFlightRequest) {
+                    Text("Cancel").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(PanelActionStyle(height: PanelMetrics.prominentHeight, horizontalPadding: 4))
             } else {
                 Button(action: send) {
-                    Text("Send")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(Color(hex: PanelInk.ink(on: accent)))
-                        .frame(maxWidth: .infinity, minHeight: PanelMetrics.prominentHeight)
-                        .background(RoundedRectangle(cornerRadius: 7, style: .continuous)
-                            .fill(settings.accentColor))
-                        .contentShape(Rectangle())
+                    Text("Send").fontWeight(.semibold).frame(maxWidth: .infinity)
                 }
-                .buttonStyle(PanelPressStyle())
+                .buttonStyle(PanelActionStyle(height: PanelMetrics.prominentHeight, horizontalPadding: 4, prominent: true))
             }
         }
         .frame(width: 64)

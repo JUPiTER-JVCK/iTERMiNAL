@@ -429,7 +429,9 @@ struct BTSendMenu: View {
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
         .fixedSize()
-        .help("Open another tool starting from these \(bytes.count) bytes")
+        .help(from == .ipAddress
+              ? "Open another tool with the address’s \(bytes.count) bytes, without the network prefix"
+              : "Open another tool starting from these \(bytes.count) bytes")
     }
 }
 

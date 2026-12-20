@@ -22,14 +22,21 @@ enum CertificateExport {
         certificates.map(\.pem).joined()
     }
 
-    /// A file name for a certificate, without its extension: its common name,
-    /// `*.example.com` as `wildcard.example.com`.
-    static func fileStem(_ certificate: X509Certificate) -> String {
-        let name = certificate.commonName ?? certificate.subject.last?.value ?? "certificate"
-        let cleaned = name.replacingOccurrences(of: "*", with: "wildcard")
+    /// Keep the existing chain and trust store names. A single wildcard
+    /// certificate gets a readable domain and a suffix in the Save panel.
+    static func fileStem(_ certificate: X509Certificate, individual: Bool = false) -> String {
+        fileStem(name: certificate.commonName ?? certificate.subject.last?.value, individual: individual)
+    }
+
+    static func fileStem(name: String?, individual: Bool) -> String {
+        let name = name ?? ""
+        let wildcard = individual && name.hasPrefix("*.")
+        let base = wildcard ? String(name.dropFirst(2)) : name
+        let suffix = wildcard ? "-certificate" : ""
+        let cleaned = base.replacingOccurrences(of: "*", with: "wildcard")
             .map { "/:\\".contains($0) || $0.isNewline ? "-" : String($0) }.joined()
             .trimmingCharacters(in: CharacterSet.whitespaces.union(CharacterSet(charactersIn: ".")))
-        return cleaned.isEmpty ? "certificate" : String(cleaned.prefix(80))
+        return cleaned.isEmpty ? "certificate" : String(cleaned.prefix(80 - suffix.count)) + suffix
     }
 
     /// The names each certificate goes by in a trust store (`keytool -list`
