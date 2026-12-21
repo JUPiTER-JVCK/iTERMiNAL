@@ -77,9 +77,9 @@ struct PanelPopOutButton: View {
             PoppedPanels.shared.popOut(panel)
         } label: {
             Image(systemName: "arrow.up.right.square")
-                .font(.system(size: 11, weight: .medium))
+                .font(.system(size: PanelMetrics.headerGlyph, weight: .medium))
         }
-        .buttonStyle(PanelIconStyle())
+        .buttonStyle(PanelIconStyle.header())
         .focusEffectDisabled()
         .help("Open \(panel.title) in its own window")
         .accessibilityLabel("Open \(panel.title) in its own window")

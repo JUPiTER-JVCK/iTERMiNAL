@@ -1115,16 +1115,15 @@ struct RightPanelView: View {
                     store.closeRightRegion()
                 } label: {
                     Image(systemName: "xmark")
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(theme.textSecondary)
-                        .frame(width: 22, height: 22)
-                        .contentShape(Rectangle())
+                        .font(.system(size: PanelMetrics.headerGlyph, weight: .medium))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PanelIconStyle.header(closes: true))
+                .focusEffectDisabled()
                 .help("Close panel")
                 .accessibilityLabel("Close panel")
             }
-            .padding(.horizontal, 8)
+            .padding(.leading, 8)
+            .padding(.trailing, PanelMetrics.headerTrailing)
             .frame(height: 38)
             FadedDivider()
             PanelPicker()
@@ -1349,16 +1348,17 @@ struct TerminalDockView: View {
                     store.closeBottomDock()
                 } label: {
                     Image(systemName: "xmark")
-                        .font(.system(size: 11, weight: .medium))
+                        .font(.system(size: PanelMetrics.headerGlyph, weight: .medium))
                 }
-                .buttonStyle(PanelIconStyle())
+                .buttonStyle(PanelIconStyle.header(closes: true))
                 .focusEffectDisabled()
                 .accessibilityLabel("Close terminal dock")
                 .help("Close terminal dock")
             }
             // The same 38pt header, inset and seam as a side panel's tab
             // strip, so the dock and the panels read as one family.
-            .padding(.horizontal, 8)
+            .padding(.leading, 8)
+            .padding(.trailing, PanelMetrics.headerTrailing)
             .frame(height: 38)
 
             FadedDivider()
