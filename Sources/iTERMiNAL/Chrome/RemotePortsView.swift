@@ -239,6 +239,7 @@ private struct ConnectButton: View {
         .accessibilityLabel("Connect to a host")
         .popover(isPresented: $isOpen, arrowEdge: .top) {
             ConnectList(dismiss: { isOpen = false })
+                .focusRingOnlyByKeyboard()
                 .padding(12)
                 .frame(width: 340)
                 .environmentObject(store)
@@ -279,6 +280,7 @@ private struct PortsButton: View {
         .accessibilityLabel("Listening ports")
         .popover(isPresented: $isOpen, arrowEdge: .top) {
             RemotePortsPopover(model: model, dismiss: { isOpen = false })
+                .focusRingOnlyByKeyboard()
                 .environmentObject(store)
         }
     }

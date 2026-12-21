@@ -38,6 +38,7 @@ struct PanelsMenuButton: View {
         .accessibilityLabel("Panels and tools")
         .popover(isPresented: $isOpen, arrowEdge: .bottom) {
             PanelsMenuContent(dismiss: { isOpen = false })
+                .focusRingOnlyByKeyboard()
                 .environmentObject(store)
                 .environmentObject(settings)
         }

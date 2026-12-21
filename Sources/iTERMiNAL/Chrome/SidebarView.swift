@@ -265,14 +265,9 @@ struct SidebarView: View {
                 }
             }
         ) {
-            Button {
+            SidebarHeaderButton(icon: "folder.badge.plus", help: "New Space") {
                 store.newWorkspace()
-            } label: {
-                Image(systemName: "folder.badge.plus")
-                    .font(.system(size: 10))
             }
-            .buttonStyle(.plain)
-            .help("New Space")
         }
 
         if settings.projectsExpanded {
@@ -444,14 +439,9 @@ struct SidebarView: View {
                 isExpanded: $settings.recentsExpanded,
                 showsDot: false
             ) {
-                Button {
+                SidebarHeaderButton(icon: "xmark.circle", help: "Clear recents") {
                     store.clearRecents()
-                } label: {
-                    Image(systemName: "xmark.circle")
-                        .font(.system(size: 10))
                 }
-                .buttonStyle(.plain)
-                .help("Clear recents")
             }
 
             if settings.recentsExpanded || !query.isEmpty {
@@ -552,6 +542,7 @@ struct SidebarSectionHeader<Accessory: View>: View {
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.appThemeID) private var appThemeID
+    @EnvironmentObject private var settings: AppSettings
     @State private var hovering = false
 
     init(
@@ -595,7 +586,7 @@ struct SidebarSectionHeader<Accessory: View>: View {
                     }
                     Spacer(minLength: 0)
                 }
-                .frame(minHeight: PanelMetrics.iconTarget)
+                .frame(minHeight: max(PanelMetrics.iconTarget, settings.interfaceDensity.actionTarget))
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -720,14 +711,9 @@ private struct SidebarNotesSection: View {
             .sorted { $0.updatedAt > $1.updatedAt }
         if !entries.isEmpty {
             SidebarSectionHeader(title: "Notes", searching: !query.isEmpty, isExpanded: $isExpanded, showsDot: false) {
-                Button {
+                SidebarHeaderButton(icon: "plus", help: "New note") {
                     onOpen(notes.newNote())
-                } label: {
-                    Image(systemName: "plus")
-                        .font(.system(size: 10))
                 }
-                .buttonStyle(.plain)
-                .help("New note")
             }
             if isExpanded || !query.isEmpty {
                 ForEach(entries) { note in
@@ -1293,6 +1279,8 @@ struct RowIconButton: View {
     /// The spoken name, where the tip is not one.
     var label: String? = nil
     let theme: Theme
+    /// The icon's size, where it is not a row's own.
+    var glyph: CGFloat? = nil
     let action: () -> Void
 
     @EnvironmentObject private var settings: AppSettings
@@ -1301,7 +1289,8 @@ struct RowIconButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: ChromeSymbol.available(icon, fallback: "circle"))
-                .font(.system(size: 9, weight: .semibold))
+                .font(.system(size: glyph ?? settings.interfaceDensity.rowGlyph,
+                              weight: glyph == nil ? .semibold : .medium))
                 .foregroundStyle(hovering ? theme.textPrimary : theme.textSecondary)
                 .frame(width: settings.interfaceDensity.actionTarget, height: settings.interfaceDensity.actionTarget)
                 .background(
@@ -1315,6 +1304,24 @@ struct RowIconButton: View {
         .onHover { hovering = $0 }
         .help(help)
         .accessibilityLabel(label ?? help)
+    }
+}
+
+/// A section heading's one action. Big enough to be seen around the pointer.
+struct SidebarHeaderButton: View {
+    let icon: String
+    let help: String
+    let action: () -> Void
+
+    @EnvironmentObject private var settings: AppSettings
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.appThemeID) private var appThemeID
+
+    var body: some View {
+        RowIconButton(icon: icon, help: help,
+                      theme: Theme.current(for: colorScheme, themeID: appThemeID),
+                      glyph: settings.interfaceDensity.headerGlyph,
+                      action: action)
     }
 }
 

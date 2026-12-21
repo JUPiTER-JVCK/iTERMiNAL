@@ -19,6 +19,11 @@ enum PanelMetrics {
     static let prominentHeight: CGFloat = 28
     static let iconTarget: CGFloat = 24
     static let denseTarget: CGFloat = 22
+    /// The buttons at the right of a panel's header, their icons, and the room
+    /// after the last one so it sits inside the pane's rounded corner.
+    static let headerTarget: CGFloat = 26
+    static let headerGlyph: CGFloat = 13
+    static let headerTrailing: CGFloat = 12
     static let focusWidth: CGFloat = 2
     static let focusGap: CGFloat = 1
 

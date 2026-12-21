@@ -98,15 +98,19 @@ final class CommandCenterStore: ObservableObject {
     var resolvedMode: CommandCenterQuery.Resolved { CommandCenterQuery.resolve(trimmedQuery, mode: mode) }
 
     /// The open program.
-    var selection: CommandCenterProgram? {
-        guard let name = selectedProgram, let position = positions[name] else { return nil }
+    var selection: CommandCenterProgram? { program(named: selectedProgram) }
+
+    func program(named name: String?) -> CommandCenterProgram? {
+        guard let name, let position = positions[name] else { return nil }
         return library.programs[position]
     }
 
     /// What the search found inside the open program, best first. Empty when
     /// nothing is being searched, or when the program matched by name alone.
-    var hitsInSelection: [CommandCenterHit] {
-        guard isSearching, let name = selectedProgram, let position = positions[name] else { return [] }
+    var hitsInSelection: [CommandCenterHit] { hits(in: selectedProgram) }
+
+    func hits(in name: String?) -> [CommandCenterHit] {
+        guard isSearching, let name, let position = positions[name] else { return [] }
         return result.hits(inProgram: position)
     }
 

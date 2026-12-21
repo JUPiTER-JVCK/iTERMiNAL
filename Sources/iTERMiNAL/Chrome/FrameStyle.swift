@@ -245,13 +245,25 @@ enum FrameStyle {
 
 /// Density changes chrome spacing while leaving terminal and frame adjustments independent.
 enum InterfaceDensity: String, CaseIterable {
-    case regular, compact
+    case compact, regular, large
 
-    var title: String { self == .regular ? "Regular" : "Compact" }
-    var actionRowHeight: CGFloat { self == .regular ? 34 : 30 }
-    var workspaceRowHeight: CGFloat { self == .regular ? 30 : 26 }
-    var actionTarget: CGFloat { self == .regular ? 24 : 22 }
-    var rowSpacing: CGFloat { self == .regular ? 6 : 4 }
+    var title: String { pick("Compact", "Regular", "Large") }
+    var actionRowHeight: CGFloat { pick(30, 34, 40) }
+    var workspaceRowHeight: CGFloat { pick(26, 30, 36) }
+    var actionTarget: CGFloat { pick(22, 24, 28) }
+    var rowSpacing: CGFloat { pick(4, 6, 8) }
+    /// The icon on a section heading's button: new space, new note, clear recents.
+    var headerGlyph: CGFloat { pick(13, 15, 17) }
+    /// The icon on a row's own buttons: pin and close.
+    var rowGlyph: CGFloat { pick(9, 9, 11) }
+
+    private func pick<Value>(_ compact: Value, _ regular: Value, _ large: Value) -> Value {
+        switch self {
+        case .compact: return compact
+        case .regular: return regular
+        case .large: return large
+        }
+    }
 }
 
 enum ChromeCorner {

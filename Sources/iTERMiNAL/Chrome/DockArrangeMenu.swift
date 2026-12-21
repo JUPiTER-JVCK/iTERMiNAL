@@ -20,14 +20,15 @@ struct DockArrangeMenuButton: View {
             isOpen.toggle()
         } label: {
             Image(systemName: "ellipsis")
-                .font(.system(size: 11, weight: .medium))
+                .font(.system(size: PanelMetrics.headerGlyph, weight: .medium))
         }
-        .buttonStyle(PanelIconStyle(isActive: isOpen))
+        .buttonStyle(PanelIconStyle.header(isActive: isOpen))
         .focusEffectDisabled()
         .help("Move and arrange")
         .accessibilityLabel("Move and arrange \(panel.title)")
         .popover(isPresented: $isOpen, arrowEdge: .bottom) {
             DockArrangeMenuContent(panel: panel, dismiss: { isOpen = false })
+                .focusRingOnlyByKeyboard()
                 .environmentObject(store)
         }
     }

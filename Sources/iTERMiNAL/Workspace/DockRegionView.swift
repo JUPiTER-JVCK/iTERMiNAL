@@ -259,7 +259,8 @@ private struct DockLeaf: View {
             expandButton
             stripCloseButton
         }
-        .padding(.horizontal, 8)
+        .padding(.leading, 8)
+        .padding(.trailing, PanelMetrics.headerTrailing)
         .frame(height: 38)
     }
 
@@ -349,18 +350,11 @@ private struct DockLeaf: View {
         .accessibilityValue(panel.title)
     }
 
-    /// With several panels open this puts the region away and keeps them all.
-    /// A lone panel is closed as it goes, so the region does not come back with
-    /// it still running behind.
-    @ViewBuilder
+    /// Closes every panel at once. Hiding them and keeping them is what the
+    /// button beside the panels menu does.
     private var stripCloseButton: some View {
-        if isAlone {
-            iconButton("xmark", help: "Close \(panel.title)") {
-                store.closePanel(panel)
-                store.closeRightRegion()
-            }
-        } else {
-            iconButton("sidebar.trailing", help: "Hide panels") { store.closeRightRegion() }
+        iconButton("xmark", help: isAlone ? "Close \(panel.title)" : "Close all panels") {
+            store.closeAllPanels()
         }
     }
 
@@ -378,7 +372,8 @@ private struct DockLeaf: View {
             }
             iconButton("xmark", help: "Close \(panel.title)") { store.closePanel(panel) }
         }
-        .padding(.horizontal, 8)
+        .padding(.leading, 8)
+        .padding(.trailing, PanelMetrics.headerTrailing)
         .frame(height: 32)
         .contentShape(Rectangle())
         .onTapGesture { store.focusPanel(panel) }
@@ -422,9 +417,9 @@ private struct DockLeaf: View {
     private func iconButton(_ symbol: String, help: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(.system(size: 11, weight: .medium))
+                .font(.system(size: PanelMetrics.headerGlyph, weight: .medium))
         }
-        .buttonStyle(PanelIconStyle())
+        .buttonStyle(PanelIconStyle.header(closes: symbol == "xmark"))
         .focusEffectDisabled()
         .help(help)
         .accessibilityLabel(help)

@@ -1885,6 +1885,17 @@ final class WorkspaceStore: ObservableObject {
         scheduleSave()
     }
 
+    /// Closes every panel and puts the region away. The panels' contents stay,
+    /// as they do when one is closed.
+    func closeAllPanels() {
+        withAnimation(Motion.panel) {
+            dockFill = nil
+            frontPanel = nil
+            setDockLayout(nil)
+        }
+        closeRightRegion()
+    }
+
     /// Puts the whole region away, keeping its panels for next time.
     func closeRightRegion() {
         withAnimation(Motion.panel) {

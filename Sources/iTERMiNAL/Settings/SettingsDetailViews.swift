@@ -122,7 +122,7 @@ struct AppearanceSettingsView: View {
                         Text(density.title).tag(density)
                     }
                 }
-                Text("Changes the rows of the Spaces sidebar only. Terminal padding and the workspace frame have settings of their own.")
+                Text("Changes the rows and buttons of the Spaces sidebar only. Terminal padding and the workspace frame have settings of their own.")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }

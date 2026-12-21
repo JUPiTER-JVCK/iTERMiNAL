@@ -107,12 +107,36 @@ final class KeyboardNavigation: ObservableObject {
     }
 }
 
+extension View {
+    /// For the content of a popover menu. macOS focuses the first control as a
+    /// popover opens and rings it, though nobody chose it; this holds the ring
+    /// back until Tab is pressed. Focus itself is left where it is.
+    func focusRingOnlyByKeyboard() -> some View {
+        modifier(KeyboardOnlyFocusRing())
+    }
+}
+
+private struct KeyboardOnlyFocusRing: ViewModifier {
+    @ObservedObject private var keyboard = KeyboardNavigation.shared
+
+    func body(content: Content) -> some View {
+        content.focusEffectDisabled(!keyboard.active)
+    }
+}
+
 /// A square icon action: nothing at rest, a face under the pointer, a deeper one
 /// while held, and a ring for keyboard focus.
 struct PanelIconStyle: ButtonStyle {
     var size = PanelMetrics.iconTarget
     var radius: CGFloat = 6
     var isActive = false
+    /// A button that closes something: its icon turns red under the pointer.
+    var closes = false
+
+    /// The style of a button in a panel's header.
+    static func header(isActive: Bool = false, closes: Bool = false) -> PanelIconStyle {
+        PanelIconStyle(size: PanelMetrics.headerTarget, isActive: isActive, closes: closes)
+    }
 
     func makeBody(configuration: Configuration) -> some View {
         Face(style: self, configuration: configuration)
@@ -139,8 +163,9 @@ struct PanelIconStyle: ButtonStyle {
             let fill = phase == .pressed ? Color(p3: ink.pressedFace)
                 : phase == .hovered ? Color(p3: ink.hoverFace) : Color.clear
             let primary = style.isActive || phase == .hovered || phase == .pressed
+            let warns = style.closes && (phase == .hovered || phase == .pressed)
             configuration.label
-                .foregroundStyle(Color(p3: primary ? palette.textPrimary : palette.textSecondary))
+                .foregroundStyle(warns ? Color.ink(.danger) : Color(p3: primary ? palette.textPrimary : palette.textSecondary))
                 .frame(width: style.size, height: style.size)
                 .background(shape.fill(fill).animation(Motion.hover, value: hovering))
                 .overlay {
