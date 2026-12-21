@@ -33,6 +33,36 @@ struct PaletteAction: Identifiable {
     }
 }
 
+/// Rows are actionable. Search progress, empty states and limits are plain text.
+enum PaletteFileScope {
+    case scanning, noTerminal, remote, restricted
+    case ready(FileScan)
+
+    var scan: FileScan? {
+        if case .ready(let scan) = self { return scan }
+        return nil
+    }
+
+    func emptyMessage(query: String, rankedFor: String?) -> String {
+        let (text, filesOnly) = FileSearch.parse(query)
+        let noCommands = filesOnly ? "" : "No matching commands. "
+        switch self {
+        case .noTerminal:
+            return noCommands + "Select a local terminal to search its files."
+        case .remote:
+            return noCommands + "File search is available in local terminals only."
+        case .restricted:
+            return noCommands + "Open a project folder in the terminal to search its files."
+        case .scanning, .ready:
+            guard text.count >= FileSearch.minQueryLength else {
+                return noCommands + "Type at least \(FileSearch.minQueryLength) characters to find a file."
+            }
+            guard scan != nil, rankedFor == text else { return "Searching files…" }
+            return filesOnly ? "No matching files. Try a shorter name." : "No matching commands or files. Try a shorter search."
+        }
+    }
+}
+
 /// ⌘K palette: type to filter every app action, Enter to run the highlighted
 /// one. Matching is a case-insensitive subsequence test, so "sb" finds
 /// "Split with Browser".
@@ -52,16 +82,11 @@ struct CommandPaletteView: View {
     @State private var hoveredID: String?
     /// Bumped by an arrow key, the one thing that should scroll the list.
     @State private var scrolls = 0
-    private static let inertRows: Set<String> = ["files.truncated"]
     @FocusState private var searchFocused: Bool
-    /// The files under the focused terminal's folder, listed once when the
-    /// palette opens. Nil until that finishes, or when there is nothing to
-    /// search (a remote tab, or a folder `FileSearch` will not walk).
-    @State private var fileScan: FileScan?
+    @State private var fileScope = PaletteFileScope.scanning
     @State private var fileHits: [FileHit] = []
-    /// The text `fileHits` was ranked for. Rows for any other text are still on
-    /// screen for a moment while a keystroke is ranked, and are not run.
-    @State private var fileHitsText = ""
+    /// A result is visible only for the exact query it was ranked for.
+    @State private var fileHitsText: String?
     @State private var rankTask: Task<Void, Never>?
 
     var body: some View {
@@ -70,6 +95,7 @@ struct CommandPaletteView: View {
         // one list.
         let rows = matches
         let selected = selection(in: rows)
+        let message = rows.isEmpty ? fileScope.emptyMessage(query: query, rankedFor: fileHitsText) : nil
         VStack(spacing: 0) {
             // The glass is set in the rows' own icon column, with the rows'
             // own gap after it, so what is typed starts where the titles
@@ -106,6 +132,19 @@ struct CommandPaletteView: View {
                 ScrollView {
                     LazyVStack(spacing: 2) {
                         Color.clear.frame(height: 0).id(Self.top)
+                        if let message {
+                            VStack(spacing: 10) {
+                                Image(systemName: "magnifyingglass")
+                                    .font(.system(size: 22))
+                                    .accessibilityHidden(true)
+                                Text(message)
+                                    .font(.system(size: 13))
+                                    .multilineTextAlignment(.center)
+                                    .frame(maxWidth: 340)
+                            }
+                            .foregroundStyle(theme.textSecondary)
+                            .frame(maxWidth: .infinity, minHeight: 200)
+                        }
                         ForEach(Array(rows.enumerated()), id: \.element.id) { index, action in
                             if let heading = sectionHeading(at: index, in: rows) {
                                 PaletteSectionHeading(title: heading, theme: theme)
@@ -127,6 +166,21 @@ struct CommandPaletteView: View {
                                 .accessibilityElement(children: .combine)
                                 .accessibilityAddTraits(index == selected ? [.isButton, .isSelected] : .isButton)
                                 .accessibilityAction { run(action) }
+                        }
+                        if fileScope.scan?.truncated == true, currentFileText.count >= FileSearch.minQueryLength {
+                            Label {
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(FileSearch.truncationTitle).fontWeight(.medium)
+                                    Text(FileSearch.truncationSubtitle)
+                                }
+                            } icon: {
+                                Image(systemName: "info.circle")
+                            }
+                            .font(.system(size: 12))
+                            .foregroundStyle(theme.textSecondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(10)
+                            .accessibilityElement(children: .combine)
                         }
                     }
                     .padding(6)
@@ -160,9 +214,13 @@ struct CommandPaletteView: View {
             }
         }
         .onExitCommand { dismiss() }
-        .onAppear {
-            searchFocused = true
-            startFileScan()
+        .onAppear { searchFocused = true }
+        .task { await startFileScan() }
+        .task(id: message) {
+            guard let message else { return }
+            // Avoid speaking a transient ranking state on each keystroke.
+            try? await Task.sleep(for: .milliseconds(350))
+            if !Task.isCancelled { AccessibilityNotification.Announcement(message).post() }
         }
         .onDisappear { rankTask?.cancel() }
     }
@@ -227,18 +285,19 @@ struct CommandPaletteView: View {
     /// Lists the focused terminal's folder, off the main thread. A remote tab
     /// is not searched: the folder its session reports is this Mac's, not the
     /// host's.
-    private func startFileScan() {
-        guard let session = store.focusedSession, !session.isRemote else { return }
+    private func startFileScan() async {
+        guard let session = store.focusedSession else { fileScope = .noTerminal; return }
+        guard !session.isRemote else { fileScope = .remote; return }
         session.refreshDirectoryFromProcess()
         let root = session.currentDirectory
-        guard FileSearch.isSearchable(root: root, home: NSHomeDirectory()) else { return }
-        Task.detached(priority: .userInitiated) {
-            let scan = FileSearch.scan(root: root)
-            await MainActor.run {
-                fileScan = scan
-                updateFileHits()
-            }
+        guard FileSearch.isSearchable(root: root, home: NSHomeDirectory()) else {
+            fileScope = .restricted
+            return
         }
+        let scan = await Task.detached(priority: .userInitiated) { FileSearch.scan(root: root) }.value
+        guard !Task.isCancelled else { return }
+        fileScope = .ready(scan)
+        updateFileHits()
     }
 
     /// Ranks the files for the query as it stands, after a short pause for the
@@ -246,9 +305,9 @@ struct CommandPaletteView: View {
     private func updateFileHits() {
         rankTask?.cancel()
         let text = currentFileText
-        guard let files = fileScan?.files, text.count >= FileSearch.minQueryLength else {
+        guard let files = fileScope.scan?.files, text.count >= FileSearch.minQueryLength else {
             fileHits = []
-            fileHitsText = text
+            fileHitsText = nil
             return
         }
         rankTask = Task {
@@ -269,8 +328,8 @@ struct CommandPaletteView: View {
     }
 
     private func fileActions() -> [PaletteAction] {
-        guard let scan = fileScan, currentFileText.count >= FileSearch.minQueryLength else { return [] }
-        var rows = fileHits.map { hit in
+        guard let scan = fileScope.scan, fileHitsText == currentFileText else { return [] }
+        return fileHits.map { hit in
             PaletteAction(
                 id: "file.\(hit.path)",
                 title: hit.name,
@@ -280,15 +339,6 @@ struct CommandPaletteView: View {
                 openFile(scan.root + "/" + hit.path)
             }
         }
-        if scan.truncated {
-            rows.append(PaletteAction(
-                id: "files.truncated",
-                title: FileSearch.truncationTitle,
-                subtitle: FileSearch.truncationSubtitle,
-                systemImage: "info.circle"
-            ) {})
-        }
-        return rows
     }
 
     /// The File pane's "Edit in Terminal": the editor chosen in Settings, in a
@@ -303,13 +353,13 @@ struct CommandPaletteView: View {
     }
 
     private func selection(in rows: [PaletteAction]) -> Int? {
-        ListSelection.resolve(ids: rows.map(\.id), selected: selectedID, last: selectedAt, inert: Self.inertRows)
+        ListSelection.resolve(ids: rows.map(\.id), selected: selectedID, last: selectedAt)
     }
 
     private func move(by step: Int) {
         let rows = matches
         guard let from = selection(in: rows) else { return }
-        let to = ListSelection.move(ids: rows.map(\.id), from: from, by: step, inert: Self.inertRows)
+        let to = ListSelection.move(ids: rows.map(\.id), from: from, by: step)
         selectedID = rows[to].id
         selectedAt = to
         scrolls += 1
@@ -416,7 +466,7 @@ struct CommandPaletteView: View {
             PaletteAction(id: "tab.new", title: "New Terminal Tab", subtitle: "Open a shell", systemImage: "plus.square", shortcut: "⌘T") {
                 store.openTab()
             },
-            PaletteAction(id: "workspace.new", title: "New Space", subtitle: "Group of tabs", systemImage: "folder.badge.plus", shortcut: "⇧⌘N") {
+            PaletteAction(id: "workspace.new", title: "New Space", subtitle: "Group of tabs", systemImage: "folder.badge.plus", shortcut: "⇧⌘N", searchAliases: ["New Workspace"]) {
                 store.newWorkspace()
             },
             PaletteAction(id: "split.right", title: "Split Right", subtitle: "Terminal beside this one", systemImage: "rectangle.split.2x1", shortcut: "⌘D") {
@@ -630,7 +680,8 @@ struct CommandPaletteView: View {
                 id: "workspace.goto.\(workspace.id.uuidString)",
                 title: "Go to Space: \(workspace.name)",
                 subtitle: count == 1 ? "1 tab" : "\(count) tabs",
-                systemImage: "folder"
+                systemImage: "folder",
+                searchAliases: ["Go to Workspace: \(workspace.name)"]
             ) {
                 store.selectedTabID = first.id
             })

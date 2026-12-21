@@ -10,6 +10,7 @@ struct HTTPCacheListView: View {
     @ObservedObject var model: HTTPClientModel
     @ObservedObject private var library: HTTPLibraryState
     @ObservedObject private var log = BrowserVisitLog.shared
+    @State private var confirmingClear = false
     @EnvironmentObject private var settings: AppSettings
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.appThemeID) private var appThemeID
@@ -48,6 +49,16 @@ struct HTTPCacheListView: View {
             }
         }
         .background(theme.background)
+        .confirmationDialog("Clear browser visits?", isPresented: $confirmingClear, titleVisibility: .visible) {
+            Button("Clear Visits", role: .destructive) {
+                log.clear()
+                library.visit = nil
+                library.visitQuery = ""
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This clears the entire visits list across Web Studio panes, including filtered-out visits. Open pages and cookies are unchanged.")
+        }
     }
 
     /// The chosen visit, only while the filter still shows it.
@@ -77,7 +88,7 @@ struct HTTPCacheListView: View {
                     .disabled(chosen == nil || model.isBusy)
                     .help("Sends a GET for the selected page and replaces the request in the builder")
                 Spacer()
-                Button("Clear Visits", role: .destructive) { log.clear() }
+                Button("Clear Visits…") { confirmingClear = true }
                     .buttonStyle(PanelActionStyle(height: PanelMetrics.iconTarget, horizontalPadding: 8, fontSize: 11))
                     .help("Removes the list. The Browser's own pages and cookies are not touched.")
             }
@@ -122,7 +133,14 @@ struct HTTPCacheListView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
-            List(shown, selection: $library.visit) { visit in
+            // AppKit can report selection while SwiftUI is updating the list.
+            // Deliver changes in order after that update, on the originating pane.
+            let selection = Binding<UUID?>(get: { library.visit }, set: { [library] id in
+                DispatchQueue.main.async {
+                    if library.visit != id { library.visit = id }
+                }
+            })
+            List(shown, selection: selection) { visit in
                 CacheRow(visit: visit, theme: theme)
                     .tag(visit.id)
                     .contentShape(Rectangle())

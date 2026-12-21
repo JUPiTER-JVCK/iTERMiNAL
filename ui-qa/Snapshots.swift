@@ -37,6 +37,421 @@ final class Snapshots: XCTestCase {
         }
     }
 
+    #if !UIQA_BASE
+    /// Run this test alone in two separate processes in the disposable mirror.
+    /// Set TEST_RUNNER_UIQA_RELAUNCH to "prepare", then "verify". The second
+    /// run must inspect the restored responder before any click or focus request.
+    func testMixedWorkspaceRelaunch() async throws {
+        let phase = ProcessInfo.processInfo.environment["UIQA_RELAUNCH"]
+        try XCTSkipUnless(Bundle.main.bundleIdentifier == "com.jupiterjvck.iterminal.uiqa"
+                          && (phase == "prepare" || phase == "verify"), "Requires a two-launch QA run")
+        let url = "http://127.0.0.1:9/unsent-restore"
+        let title = "Restore keyboard target"
+        if phase == "prepare" {
+            let left = TerminalSession(initialDirectory: "/private/tmp")
+            let right = TerminalSession(initialDirectory: "/private/tmp")
+            let http = HTTPClientModel()
+            http.urlText = url
+            http.method = .post
+            http.bodyText = "Unsent restore check"
+            let group = PaneNode(content: .split(.vertical, [
+                PaneNode(content: .terminal(left)), PaneNode(content: .http(http))
+            ]))
+            let other = PaneNode(content: .split(.vertical, [
+                PaneNode(content: .terminal(right)),
+                PaneNode(content: .files(FileBrowserModel(path: "/private/tmp")))
+            ]))
+            let tab = WorkspaceTab(customName: title, root: PaneNode(content: .split(.horizontal, [group, other])))
+            store.workspaces = [Workspace(name: "QA", tabs: [tab])]
+            store.selectedTabID = tab.id
+            if store.rightRegionOpen { store.toggleRightRegion() }
+            store.noteFocused(session: right)
+            // The draft is debounced on the main queue and saved on a worker.
+            let deadline = Date().addingTimeInterval(6)
+            while HTTPDraftStore.load(scope: http.id)?.body != http.bodyText && Date() < deadline {
+                try await Task.sleep(for: .milliseconds(100))
+            }
+            XCTAssertEqual(HTTPDraftStore.load(scope: http.id)?.body, http.bodyText)
+            store.saveNow()
+            XCTAssertEqual(store.focusedSessionID, right.id)
+            XCTAssertNil(store.stateSaveIssue)
+            return
+        }
+        let tab = try XCTUnwrap(store.selectedTab)
+        XCTAssertEqual(tab.customName, title)
+        let terminals = tab.root.allSessions()
+        let http = try XCTUnwrap(tab.root.allHTTPClients().first)
+        XCTAssertEqual(terminals.count, 2)
+        let right = try XCTUnwrap(terminals.last)
+        try await Task.sleep(for: .seconds(1.5))
+        let window = try XCTUnwrap(right.engine.view.window)
+        XCTAssertEqual(store.focusedSessionID, right.id)
+        XCTAssertTrue(window.firstResponder === right.engine.view,
+                      "Expected the marked terminal, got \(String(describing: window.firstResponder))")
+        // A letter only. Never press Return in a restored workspace.
+        let before = right.captureVisibleText()
+        key(9, "v", in: window)
+        try await Task.sleep(for: .milliseconds(500))
+        XCTAssertNotEqual(before, right.captureVisibleText())
+        XCTAssertEqual(http.urlText, url)
+        XCTAssertEqual(http.bodyText, "Unsent restore check")
+        XCTAssertNil(http.lastResponse)
+        XCTAssertTrue(right.captureVisibleText().contains("v"))
+    }
+
+    /// Alternate mounted splits without sending keyboard events to the desktop.
+    func testSplitKeyboardTarget() async throws {
+        let left = TerminalSession(initialDirectory: "/private/tmp", shellOverride: "/bin/cat")
+        let right = TerminalSession(initialDirectory: "/private/tmp", shellOverride: "/bin/cat")
+        let root = PaneNode(content: .split(.horizontal, [
+            PaneNode(content: .terminal(left)), PaneNode(content: .terminal(right))
+        ]))
+        let saved = (store.workspaces, store.selectedTabID, store.focusedSessionID)
+        defer {
+            left.terminate()
+            right.terminate()
+            (store.workspaces, store.selectedTabID, store.focusedSessionID) = saved
+        }
+        store.selectedTabID = nil
+        store.workspaces = [Workspace(name: "Demo", tabs: [WorkspaceTab(customName: "Demo", root: root)])]
+        store.focusedSessionID = left.id
+        let content = HStack(spacing: 0) {
+            SidebarView().frame(width: 260)
+            PaneTreeView(node: root)
+        }
+        let host = NSHostingView(rootView: content.environmentObject(settings).environmentObject(store))
+        host.sizingOptions = []
+        let window = KeyWindow(contentRect: NSRect(x: -4000, y: -4000, width: 936, height: 320),
+                               styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        window.orderFrontRegardless()
+        defer { window.orderOut(nil); window.contentView = nil; window.close() }
+        try await Task.sleep(for: .milliseconds(700))
+        XCTAssertTrue(window.makeFirstResponder(left.engine.view))
+        // Exercise real PTY echo while alternating panes. A missed transfer
+        // must fail before we send a key to an unintended responder.
+        let clock = ProcessInfo.processInfo
+        var samples = ["switch_ms,echo_ms"]
+        var expected = [left.id: "", right.id: ""]
+        for i in 0..<30 {
+            let target = i.isMultiple(of: 2) ? right : left
+            let other = target === left ? right : left
+            let before = other.captureVisibleText()
+            let start = clock.systemUptime
+            store.focusedSessionID = target.id
+            guard window.firstResponder === target.engine.view else {
+                return XCTFail("Split transfer failed at step \(i)")
+            }
+            let focused = clock.systemUptime
+            let letter = target === left ? "a" : "b"
+            expected[target.id, default: ""] += letter
+            let sequence = try XCTUnwrap(expected[target.id])
+            for kind in [NSEvent.EventType.keyDown, .keyUp] {
+                let event = try XCTUnwrap(NSEvent.keyEvent(
+                    with: kind, location: .zero, modifierFlags: [], timestamp: clock.systemUptime,
+                    windowNumber: window.windowNumber, context: nil, characters: letter,
+                    charactersIgnoringModifiers: letter, isARepeat: false, keyCode: target === left ? 0 : 11))
+                window.sendEvent(event)
+            }
+            while !target.captureVisibleText().contains(sequence) && clock.systemUptime - focused < 1 {
+                try await Task.sleep(for: .milliseconds(5))
+            }
+            let echoed = clock.systemUptime
+            XCTAssertTrue(target.captureVisibleText().contains(sequence))
+            XCTAssertEqual(other.captureVisibleText(), before)
+            samples.append("\((focused - start) * 1000),\((echoed - focused) * 1000)")
+        }
+        try samples.joined(separator: "\n").write(to: out.appendingPathComponent("split.csv"),
+                                                   atomically: true, encoding: .utf8)
+        store.focusedSessionID = right.id
+        try await Task.sleep(for: .milliseconds(180))
+        XCTAssertTrue(window.firstResponder === right.engine.view)
+        press("Search sidebar", in: host)
+        try await Task.sleep(for: .milliseconds(400))
+        let input = try XCTUnwrap(window.firstResponder as? NSTextView)
+        input.insertText("Demo", replacementRange: NSRange(location: NSNotFound, length: 0))
+        try await Task.sleep(for: .milliseconds(400))
+        XCTAssertTrue(window.firstResponder === input)
+        let escape = try XCTUnwrap(NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: window.windowNumber, context: nil, characters: "\u{1b}",
+            charactersIgnoringModifiers: "\u{1b}", isARepeat: false, keyCode: 53))
+        window.sendEvent(escape)
+        try await Task.sleep(for: .milliseconds(500))
+        XCTAssertTrue(window.firstResponder === right.engine.view)
+    }
+
+    func testClearConfirmations() throws {
+        try XCTSkipUnless(Bundle.main.bundleIdentifier == "com.jupiterjvck.iterminal.uiqa")
+        let id = UUID()
+        let log = BrowserVisitLog.shared
+        log.clear()
+        defer { HTTPHistoryStore.clear(scope: id); log.clear() }
+        for pinned in [false,true] {
+            HTTPHistoryStore.append(HTTPHistoryEntry(
+                id: UUID(), sentAt: Date(), method: "GET", url: site + "/sample-\(pinned)", headers: [], body: nil,
+                statusCode: 200, errorDescription: nil, pinned: pinned), scope: id)
+        }
+        let pane = HTTPClientModel(id: id)
+        log.record(url: URL(string: site + "/example")!, title: "Example", statusCode: 200, userAgent: nil)
+        func check<V: View>(_ view: V, action: String, count: () -> Int) throws {
+            let host = NSHostingView(rootView: view.environmentObject(settings).environmentObject(store))
+            let window = KeyWindow(contentRect: NSRect(x: -4000, y: -4000, width: 420, height: 440),
+                                   styleMask: [.titled], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.contentView = host
+            window.orderFrontRegardless()
+            defer { window.orderOut(nil); window.contentView = nil; window.close() }
+            settle(0.5)
+            let original = count()
+            for confirm in [false, true] {
+                press(action + "…", in: host)
+                settle(0.5)
+                XCTAssertEqual(count(), original)
+                let sheet = try XCTUnwrap(window.attachedSheet)
+                let content = try XCTUnwrap(sheet.contentView)
+                func buttons(_ v: NSView) -> [NSButton] {
+                    ((v as? NSButton).map { [$0] } ?? []) + v.subviews.flatMap(buttons)
+                }
+                let wanted = confirm ? action : "Cancel"
+                if let button = buttons(content).first(where: { $0.title == wanted }) {
+                    button.performClick(nil)
+                } else {
+                    press(wanted, in: content)
+                }
+                settle(0.5)
+                XCTAssertNil(window.attachedSheet)
+                XCTAssertEqual(count(), confirm ? original - 1 : original)
+            }
+        }
+        XCTAssertEqual(pane.history.count, 2)
+        try check(HTTPHistoryListView(model: pane), action: "Clear History") { pane.history.count }
+        XCTAssertEqual(pane.history.first?.isPinned, true)
+        try check(HTTPCacheListView(model: pane), action: "Clear Visits") { log.visits.count }
+        XCTAssertNil(pane.lastResponse)
+    }
+
+    /// A split can be dragged to 160 × 100. Its controls must be reachable
+    /// there, and the outer scroll range must disappear when it grows again.
+    func testMinimumSplitRestoresDraft() throws {
+        let http = HTTPClientModel(id: UUID())
+        http.method = .post
+        http.urlText = "http://127.0.0.1:9/unsent"
+        http.bodyText = "Keep this draft"
+        defer { http.clearHistory() }
+        let bench = WorkbenchModel(text: "ls -l")
+        func resize<V: View>(_ view: V) throws {
+            let host = NSHostingView(rootView: view.environmentObject(settings).environmentObject(store))
+            host.sizingOptions = []
+            let window = NSWindow(contentRect: NSRect(x: -4000, y: -4000, width: 540, height: 420),
+                                  styleMask: [.borderless], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.contentView = host
+            window.orderFrontRegardless()
+            defer { window.orderOut(nil); window.contentView = nil; window.close() }
+            func outer(_ view: NSView) -> NSScrollView? {
+                if let scroll = view as? NSScrollView { return scroll }
+                for child in view.subviews {
+                    if let found = outer(child) { return found }
+                }
+                return nil
+            }
+            settle(0.4)
+            window.setContentSize(NSSize(width: 160, height: 100))
+            settle(0.5)
+            let scroll = try XCTUnwrap(outer(host))
+            let document = try XCTUnwrap(scroll.documentView)
+            XCTAssertGreaterThan(document.frame.width, 160)
+            XCTAssertGreaterThan(document.frame.height, 100)
+            document.scrollToVisible(NSRect(x: document.frame.width - 8, y: document.frame.height - 8,
+                                            width: 8, height: 8))
+            settle(0.3)
+            XCTAssertGreaterThan(scroll.contentView.bounds.minX, 0)
+            XCTAssertGreaterThan(scroll.contentView.bounds.minY, 0)
+            window.setContentSize(NSSize(width: 540, height: 420))
+            settle(0.5)
+            XCTAssertEqual(host.frame.size, NSSize(width: 540, height: 420))
+            XCTAssertEqual(try XCTUnwrap(outer(host)).contentView.bounds.origin, .zero)
+        }
+        try resize(HTTPClientPaneView(model: http))
+        try resize(CommandCenterView(workbench: bench))
+        XCTAssertEqual(http.bodyText, "Keep this draft")
+        XCTAssertEqual(http.urlText, "http://127.0.0.1:9/unsent")
+        XCTAssertNil(http.lastResponse)
+        XCTAssertEqual(bench.draft.text, "ls -l")
+    }
+
+    /// Switching the typing mode in a compact #HEX pane must not edit the buffer.
+    func testCompactTypingModes() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".bin")
+        let original = Data([0, 1, 2, 3])
+        try original.write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let model = BytesViewerModel()
+        model.open(url: url)
+        settle(0.5)
+        let pane = BytesViewerPaneView(model: model)
+        pressing("Insert", in: pane, width: 320, height: 420)
+        XCTAssertEqual(model.editMode, .insert)
+        pressing("Overwrite", in: pane, width: 320, height: 420)
+        XCTAssertEqual(model.editMode, .overwrite)
+        XCTAssertFalse(model.isDirty)
+        XCTAssertEqual(try Data(contentsOf: url), original)
+    }
+
+    func testBrowserReopensAfterClosingLastTab() throws {
+        let tabs = BrowserTabsModel()
+        let previous = tabs.newTab()
+        tabs.closeTab(previous.id)
+        XCTAssertNil(tabs.active)
+        pressing("Open a new tab", in: BrowserPanelView(model: tabs), width: 320, height: 320)
+        let next = try XCTUnwrap(tabs.active)
+        XCTAssertNotEqual(next.id, previous.id)
+        XCTAssertEqual(tabs.tabs.count, 1)
+        XCTAssertFalse(next.hasNavigated)
+        XCTAssertNil(next.webView.url)
+    }
+
+    func testSettingsSearchRecovery() throws {
+        let host = NSHostingView(rootView: SettingsRootView(initialSection: .files)
+            .environmentObject(settings).environmentObject(store))
+        let window = KeyWindow(contentRect: NSRect(x: -4000, y: -4000, width: 940, height: 640),
+                               styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        window.orderFrontRegardless()
+        defer { window.orderOut(nil); window.contentView = nil; window.close() }
+        settle(0.45)
+        func field(_ view: NSView) -> NSTextField? {
+            (view as? NSTextField) ?? view.subviews.lazy.compactMap { field($0) }.first
+        }
+        func enter(_ query: String) throws {
+            let input = try XCTUnwrap(field(host))
+            window.makeFirstResponder(input)
+            let editor = try XCTUnwrap(window.firstResponder as? NSTextView)
+            editor.selectAll(nil)
+            editor.insertText(query, replacementRange: NSRange(location: NSNotFound, length: 0))
+            settle(0.2)
+        }
+        func labels() -> String {
+            var lines: [String] = []
+            walk(host, window: window, size: host.bounds.size, into: &lines, depth: 0)
+            return lines.joined(separator: "\n")
+        }
+        try enter("no-match-763")
+        XCTAssertTrue(labels().contains("No matching settings"))
+        press("Clear settings search", in: host)
+        settle(0.2)
+        XCTAssertEqual(field(host)?.stringValue, "")
+        XCTAssertTrue(labels().contains("Advanced"))
+        try enter("browser")
+        let editor = try XCTUnwrap(window.firstResponder as? NSTextView)
+        editor.insertNewline(nil)
+        settle(0.4)
+        XCTAssertTrue(labels().contains(SettingsSection.browser.subtitle))
+    }
+
+    /// These windows host only local fixtures. Keep the fixture tab unselected
+    /// so the app's main window does not mount a second copy of its terminal.
+    func testPaletteAndSidebarSearch() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try Data().write(to: folder.appendingPathComponent("notes.md"))
+
+        let saved = (store.workspaces, store.selectedTabID, store.focusedSessionID, settings.projectsExpanded)
+        defer { (store.workspaces, store.selectedTabID, store.focusedSessionID, settings.projectsExpanded) = saved }
+        let session = TerminalSession(initialDirectory: folder.path)
+        let tab = WorkspaceTab(customName: "server", root: PaneNode(content: .terminal(session)))
+        let other = WorkspaceTab(customName: "logs", root: PaneNode(content: .terminal(TerminalSession())))
+        store.selectedTabID = nil
+        store.workspaces = [Workspace(name: "Demo", tabs: [tab]), Workspace(name: "Archive", tabs: [other])]
+        store.focusedSessionID = session.id
+        settings.projectsExpanded = false
+
+        func inspect<V: View>(_ view: V, width: Int, height: Int, check: (NSWindow, NSView) throws -> Void) rethrows {
+            let host = NSHostingView(rootView: view.environmentObject(settings).environmentObject(store))
+            host.sizingOptions = []
+            let window = KeyWindow(contentRect: NSRect(x: -4000, y: -4000, width: width, height: height),
+                                   styleMask: [.borderless], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.contentView = host
+            window.orderFrontRegardless()
+            defer { window.orderOut(nil); window.contentView = nil; window.close() }
+            settle(0.5)
+            try check(window, host)
+        }
+
+        func textField(in view: NSView) -> NSTextField? {
+            (view as? NSTextField) ?? view.subviews.lazy.compactMap { textField(in: $0) }.first
+        }
+
+        func results(_ query: String, in window: NSWindow, host: NSView) throws -> String {
+            let field = try XCTUnwrap(textField(in: host))
+            window.makeFirstResponder(field)
+            let editor = try XCTUnwrap(window.firstResponder as? NSTextView)
+            editor.selectAll(nil)
+            editor.insertText(query, replacementRange: NSRange(location: NSNotFound, length: 0))
+            settle(0.35)
+            var lines: [String] = []
+            walk(host, window: window, size: host.bounds.size, into: &lines, depth: 0)
+            return lines.joined(separator: "\n")
+        }
+
+        try inspect(CommandPaletteView(), width: 560, height: 370) { window, host in
+            XCTAssertTrue(try results("/", in: window, host: host).contains("Type at least"))
+            XCTAssertTrue(try results("/notes", in: window, host: host).contains("notes.md"))
+            // Submit immediately, before the 80 ms file ranking delay.
+            // A stale hit would open notes.md in a new terminal tab.
+            let tabs = store.workspaces.flatMap(\.tabs).map(\.id)
+            let editor = try XCTUnwrap(window.firstResponder as? NSTextView)
+            editor.selectAll(nil)
+            editor.insertText("/nonexistent", replacementRange: NSRange(location: NSNotFound, length: 0))
+            editor.insertNewline(nil)
+            settle(0.35)
+            XCTAssertEqual(store.workspaces.flatMap(\.tabs).map(\.id), tabs)
+            let empty = try results("/nonexistent", in: window, host: host)
+            XCTAssertTrue(empty.contains("No matching files"))
+            XCTAssertFalse(empty.contains("notes.md"))
+            XCTAssertTrue(try results("workspace", in: window, host: host).contains("New Space"))
+        }
+        try inspect(SidebarView(), width: 240, height: 490) { window, host in
+            press("Search sidebar", in: host)
+            settle(0.35)
+            let filtered = try results("server", in: window, host: host)
+            XCTAssertTrue(filtered.contains("server"))
+            XCTAssertTrue(filtered.contains("Demo"))
+            XCTAssertFalse(filtered.contains("Archive"))
+            XCTAssertFalse(filtered.contains("No matches"))
+            XCTAssertTrue(try results("no-such-tab", in: window, host: host).contains("No matches"))
+            press("Clear search", in: host)
+            settle(0.3)
+            XCTAssertEqual(textField(in: host)?.stringValue, "")
+            XCTAssertFalse(settings.projectsExpanded)
+        }
+    }
+
+    /// Model-only checks miss a calculator that keeps showing itself after
+    /// Send to… selected another tool. Exercise the destination's real Back control.
+    func testIPCalculatorSendAndBack() {
+        let pane = HTTPClientModel(id: UUID())
+        defer { pane.clearHistory() }
+        let tools = pane.networkInspector.address
+        let view = NetworkShellView(pane: pane)
+        for width in [360, 640] {
+            pane.openInIPCalculator("192.0.2.1/24")
+            XCTAssertTrue(tools.send([192, 0, 2, 1], to: .hexdump))
+            shoot(view, "ip-hexdump", width, 560, dark: true)
+            pressing("Back to IP Calculator", in: view, width: width, height: 560)
+            XCTAssertNil(tools.selected)
+            XCTAssertEqual(tools.value(.ipAddress, "input"), "192.0.2.1/24")
+        }
+        XCTAssertNil(pane.lastResponse)
+        XCTAssertTrue(pane.lookup.entries.isEmpty)
+    }
+    #endif
+
     /// Every theme pair over the surfaces with the most small coloured text.
     func testThemes() throws {
         let chosen = settings.appThemeID

@@ -398,13 +398,13 @@ struct AppCommands: Commands {
             .keyboardShortcut(settings.menuShortcut("panel.http"))
             .id(shortcutOverrides["panel.http"])
 
-            Button("Toggle #HEX Panel") {
+            Button("Toggle \(RailItem.bytes.title) Panel") {
                 WorkspaceStore.shared.togglePanel(.bytes)
             }
             .keyboardShortcut(settings.menuShortcut("panel.bytes"))
             .id(shortcutOverrides["panel.bytes"])
 
-            Button("Toggle #HEX Panel") {
+            Button("Toggle \(RailItem.byteTools.title) Panel") {
                 WorkspaceStore.shared.togglePanel(.byteTools)
             }
             .keyboardShortcut(settings.menuShortcut("panel.byteTools"))

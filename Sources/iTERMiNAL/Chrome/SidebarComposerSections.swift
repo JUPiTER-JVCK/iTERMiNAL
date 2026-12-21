@@ -31,7 +31,7 @@ struct SidebarComposerSection: View {
         let commands = visibleCommands()
         let shellShown = shellMatches()
         if store.composerHasRun, let session = store.composerSession, shellShown || !commands.isEmpty {
-            SidebarSectionHeader(title: "Composer", isExpanded: $isExpanded, showsDot: false) {
+            SidebarSectionHeader(title: "Composer", searching: !query.isEmpty, isExpanded: $isExpanded, showsDot: false) {
                 Button {
                     store.resetComposerSession()
                 } label: {
@@ -42,7 +42,7 @@ struct SidebarComposerSection: View {
                 .help("End the composer's shell")
             }
 
-            if isExpanded {
+            if isExpanded || !query.isEmpty {
                 if shellShown {
                     SidebarComposerShellRow(
                         session: session,
@@ -210,7 +210,7 @@ struct SidebarAISection: View {
         // view without watching each space's conversation.
         let entries = conversations()
         if !entries.isEmpty {
-            SidebarSectionHeader(title: "AI", isExpanded: $isExpanded, showsDot: false) {
+            SidebarSectionHeader(title: "AI", searching: !query.isEmpty, isExpanded: $isExpanded, showsDot: false) {
                 Button {
                     store.openComposer(on: .assistant)
                     onDone()
@@ -222,7 +222,7 @@ struct SidebarAISection: View {
                 .help("Ask the AI in this space")
             }
 
-            if isExpanded {
+            if isExpanded || !query.isEmpty {
                 ForEach(entries) { entry in
                     SidebarConversationRow(
                         workspace: entry.workspace,

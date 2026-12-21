@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// Everything that makes up a request besides the method and URL, which
@@ -16,13 +17,9 @@ struct HTTPRequestBuilderView: View {
 
     /// Switching only changes which rows are drawn; nothing is sent.
     private var sectionPicker: some View {
-        Picker("Request section", selection: $model.builderSection) {
-            ForEach(HTTPBuilderSection.allCases) { Text($0.rawValue).tag($0) }
-        }
-        .pickerStyle(.segmented)
-        .labelsHidden()
-        .fixedSize()
-        .accessibilityLabel("Request section")
+        PanelChoice(title: "Request section", options: HTTPBuilderSection.allCases.map {
+            PanelChoiceOption(value: $0, label: $0.rawValue)
+        }, selection: $model.builderSection)
         .padding(.horizontal, PanelMetrics.inset)
         .padding(.top, 6)
     }
@@ -88,7 +85,7 @@ struct HTTPRequestBuilderView: View {
             // `Binding.element(matching:)` for why.
             ForEach(model.headerFields) { field in
                 let binding = $model.headerFields.element(matching: field)
-                HStack(spacing: 6) {
+                HStack(spacing: 4) {
                     Toggle("Send", isOn: binding.isEnabled)
                         .toggleStyle(.checkbox)
                         .labelsHidden()
@@ -99,9 +96,12 @@ struct HTTPRequestBuilderView: View {
                             .font(.system(size: 12, design: .monospaced))
                             .frame(maxWidth: .infinity)
                         suggestionMenu(HTTPHeaderCatalog.names, help: "Common header names") { binding.name.wrappedValue = $0 }
+                        // Share the name column with the separator so a 360 pt
+                        // pane can display Content-Type and application/json together.
+                        Text(":")
+                            .foregroundStyle(theme.textSecondary)
+                            .padding(.leading, 2)
                     }
-                    Text(":")
-                        .foregroundStyle(theme.textSecondary)
                     HStack(spacing: 2) {
                         TextField("Value", text: binding.value)
                             .textFieldStyle(.plain)
@@ -189,15 +189,15 @@ struct HTTPRequestBuilderView: View {
                     Text(bodyKindLabel)
                         .font(.system(size: 11))
                 }
-                .menuStyle(.borderlessButton)
-                .fixedSize()
+                .menuStyle(.button)
+                .buttonStyle(PanelActionStyle(height: PanelMetrics.iconTarget, horizontalPadding: 6, fontSize: 11))
+                .lineLimit(1)
                 .help("Sets the Content-Type header to match the body")
                 Spacer(minLength: 0)
                 if bodyKind == .json {
                     Button("Format JSON", action: formatJSON)
-                        .buttonStyle(.plain)
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(theme.textPrimary)
+                        .buttonStyle(PanelActionStyle(height: PanelMetrics.iconTarget, horizontalPadding: 6, fontSize: 11))
+                        .fixedSize()
                         .disabled(model.bodyText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                         .help("Indent the body. Keys stay in the order typed.")
                 }
@@ -205,11 +205,8 @@ struct HTTPRequestBuilderView: View {
             .padding(.horizontal, PanelMetrics.inset)
             .padding(.top, 8)
 
-            TextEditor(text: $model.bodyText)
-                .font(.system(size: 12, design: .monospaced))
-                .scrollContentBackground(.hidden)
-                // Smart quotes would turn a JSON body's quotes into curly ones.
-                .autocorrectionDisabled()
+            HTTPBodyEditor(model: model, foreground: theme.textPrimary)
+                .id(model.id)
                 .padding(.horizontal, 6)
                 .frame(minHeight: 80)
 
@@ -253,6 +250,71 @@ struct HTTPRequestBuilderView: View {
             jsonProblem = nil
         case .failure(let problem):
             jsonProblem = problem
+        }
+    }
+}
+
+/// Keep the draft in sync with native typing, Undo and Redo, even when
+/// resizing the pane changes the presentation of its library.
+private struct HTTPBodyEditor: NSViewRepresentable {
+    @ObservedObject var model: HTTPClientModel
+    let foreground: Color
+    @Environment(\.isEnabled) private var isEnabled
+
+    final class Coordinator: NSObject, NSTextViewDelegate {
+        let model: HTTPClientModel
+        weak var editor: NSTextView?
+        let undo = UndoManager()
+
+        init(_ model: HTTPClientModel) {
+            self.model = model
+            super.init()
+            // A native undo group can finish without another typing callback.
+            for name: Notification.Name in [.NSUndoManagerDidUndoChange, .NSUndoManagerDidRedoChange] {
+                NotificationCenter.default.addObserver(self, selector: #selector(syncDraft(_:)), name: name, object: undo)
+            }
+        }
+
+        func undoManager(for view: NSTextView) -> UndoManager? { undo }
+
+        func textDidChange(_ notification: Notification) { syncDraft(notification) }
+
+        @objc private func syncDraft(_ notification: Notification) {
+            guard let editor, editor.string != model.bodyText else { return }
+            model.bodyText = editor.string
+        }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(model) }
+
+    func makeNSView(context: Context) -> NSScrollView {
+        let scroll = NSTextView.scrollableTextView()
+        scroll.drawsBackground = false
+        guard let editor = scroll.documentView as? NSTextView else { return scroll }
+        editor.drawsBackground = false
+        editor.isRichText = false
+        editor.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
+        editor.isAutomaticQuoteSubstitutionEnabled = false
+        editor.isAutomaticDashSubstitutionEnabled = false
+        editor.isAutomaticSpellingCorrectionEnabled = false
+        editor.isAutomaticTextReplacementEnabled = false
+        editor.allowsUndo = true
+        context.coordinator.editor = editor
+        editor.delegate = context.coordinator
+        editor.setAccessibilityLabel("Request body")
+        return scroll
+    }
+
+    func updateNSView(_ scroll: NSScrollView, context: Context) {
+        guard let editor = scroll.documentView as? NSTextView else { return }
+        let text = model.bodyText
+        editor.isEditable = isEnabled
+        let color = NSColor(foreground)
+        if editor.textColor != color { editor.textColor = color }
+        if editor.string != text && !editor.hasMarkedText() {
+            // Loading a different draft invalidates the old edit ranges.
+            context.coordinator.undo.removeAllActions()
+            editor.string = text
         }
     }
 }

@@ -74,6 +74,7 @@ struct CommandCenterView: View {
                 .onChange(of: space.size.width) { _, new in width = new }
                 .onChange(of: space.size.height) { _, new in pageHeight = new }
         }
+        .panelViewport(width: 280, height: 300)
     }
 
     private var page: some View {

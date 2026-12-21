@@ -6,6 +6,7 @@ import SwiftUI
 struct SettingsRootView: View {
     @State private var selection: SettingsSection
     @State private var query = ""
+    @FocusState private var searchFocused: Bool
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.appThemeID) private var appThemeID
 
@@ -52,20 +53,42 @@ struct SettingsRootView: View {
     // MARK: Navigation
 
     private func navigationRail(theme: Theme) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
+        let matches = matching(SettingsSection.Group.allCases.flatMap(\.sections))
+        return VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 6) {
                 Image(systemName: "magnifyingglass")
                     .font(.system(size: 11))
                     .foregroundStyle(theme.textSecondary)
+                    .accessibilityHidden(true)
                 TextField("Search settings", text: $query)
+                    .focused($searchFocused)
+                    .onSubmit {
+                        if !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                           let first = matches.first { selection = first }
+                    }
+                    .onExitCommand { query = "" }
                     .textFieldStyle(.plain)
                     .font(.system(size: 12))
+                if !query.isEmpty {
+                    Button {
+                        query = ""
+                        searchFocused = true
+                    } label: { Image(systemName: "xmark.circle.fill") }
+                    .buttonStyle(PanelIconStyle(size: PanelMetrics.denseTarget))
+                    .accessibilityLabel("Clear settings search")
+                }
             }
             .padding(.horizontal, 9)
             .frame(height: 30)
             .background(
                 RoundedRectangle(cornerRadius: 8, style: .continuous).fill(theme.surface)
             )
+            .overlay {
+                if searchFocused {
+                    RoundedRectangle(cornerRadius: 8).strokeBorder(theme.textSecondary)
+                        .allowsHitTesting(false)
+                }
+            }
             .padding(.horizontal, 12)
             // Clears the traffic lights, which now float over the top of the
             // rail rather than sitting in a title bar above it.
@@ -75,15 +98,23 @@ struct SettingsRootView: View {
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 2) {
+                    if matches.isEmpty {
+                        Text("No matching settings")
+                            .font(.system(size: 12))
+                            .foregroundStyle(theme.textSecondary)
+                            .padding(.horizontal, 20)
+                            .padding(.top, 12)
+                    }
                     ForEach(SettingsSection.Group.allCases) { group in
-                        let sections = matching(group.sections)
+                        let sections = group.sections.filter { matches.contains($0) }
                         if !sections.isEmpty {
                             Text(group.rawValue)
                                 .font(.system(size: 11, weight: .medium))
                                 .foregroundStyle(theme.textSecondary)
                                 .padding(.horizontal, 20)
-                                .padding(.top, 14)
-                                .padding(.bottom, 4)
+                                .padding(.top, 8)
+                                .padding(.bottom, 2)
+                                .accessibilityAddTraits(.isHeader)
 
                             ForEach(sections) { section in
                                 SettingsNavRow(
@@ -179,7 +210,7 @@ private struct SettingsNavRow: View {
                     .font(.system(size: 13))
                     .frame(width: 18)
                 Text(section.title)
-                    .font(.system(size: 13))
+                    .font(.system(size: 13, weight: isSelected ? .semibold : .regular))
                 Spacer(minLength: 0)
             }
             .foregroundStyle(theme.textPrimary)
@@ -195,6 +226,8 @@ private struct SettingsNavRow: View {
             )
             .contentShape(Rectangle())
         }
+        .accessibilityLabel(section.title)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
         .buttonStyle(.plain)
         .animation(Motion.hover, value: hovering)
         .animation(Motion.hover, value: isSelected)

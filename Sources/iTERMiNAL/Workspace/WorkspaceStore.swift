@@ -217,6 +217,19 @@ final class WorkspaceStore: ObservableObject {
         didSet {
             guard oldValue != focusedSessionID else { return }
             if let focusedSessionID, let session = session(withID: focusedSessionID) {
+                // Transfer a mounted split before SwiftUI rebuilds the sidebar.
+                // A field editor, another window or a new attachment keeps its
+                // own focus policy. TerminalHostView handles later attachment.
+                if Thread.isMainThread, let oldValue {
+                    MainActor.assumeIsolated {
+                        let target = session.engine.view
+                        if let window = target.window, !target.isHiddenOrHasHiddenAncestor,
+                           let previous = self.session(withID: oldValue),
+                           window.firstResponder === previous.engine.view {
+                            session.engine.takeFocus()
+                        }
+                    }
+                }
                 session.clearAttention()
             }
         }
@@ -2362,12 +2375,46 @@ final class WorkspaceStore: ObservableObject {
         return try encoder.encode(snapshot)
     }
 
+    // Terminal IDs are new on each launch. Remember a position in the selected
+    // tab's terminal traversal locally, without changing portable archives.
+    private static let lastTerminalKey = "lastTerminalInSelectedTab"
+    private(set) var restoringTerminalID: UUID?
+
+    private func rememberTerminal() {
+        let defaults = UserDefaults.standard
+        guard let tab = selectedTab,
+              let index = tab.root.allSessions().firstIndex(where: { $0.id == focusedSessionID }) else {
+            defaults.removeObject(forKey: Self.lastTerminalKey)
+            return
+        }
+        defaults.set(["tab": tab.id.uuidString, "index": index], forKey: Self.lastTerminalKey)
+    }
+
+    static func launchTerminal(in tab: WorkspaceTab, saved: [String: Any]?) -> UUID? {
+        let terminals = tab.root.allSessions()
+        guard saved?["tab"] as? String == tab.id.uuidString,
+              let index = saved?["index"] as? Int, terminals.indices.contains(index) else {
+            return terminals.first?.id
+        }
+        return terminals[index].id
+    }
+
+    func finishRestoringFocus() {
+        defer { restoringTerminalID = nil }
+        guard let target = restoringTerminalID, focusedSessionID == target,
+              let terminal = session(withID: target)?.engine.view,
+              let window = terminal.window,
+              window.firstResponder == nil || window.firstResponder === window else { return }
+        window.makeFirstResponder(terminal)
+    }
+
     func saveNow() {
         pendingSave?.cancel()
         pendingSave = nil
         guard !usesTemporaryLayout, !protectsUnreadableState else { return }
         do {
             try encodedState(currentSnapshot()).write(to: stateURL, options: .atomic)
+            rememberTerminal()
             stateSaveIssue = nil
         } catch {
             stateSaveIssue = "Couldn’t save workspace state: \(error.localizedDescription)"
@@ -2404,8 +2451,10 @@ final class WorkspaceStore: ObservableObject {
             allTabs.first { $0.id == id }?.id
         }
         selectedTabID = restoredSelection ?? allTabs.first?.id
-        focusedSessionID = selectedTab?.root.firstTerminal()?.id
         applyPanelSnapshot(snapshot.panels)
+        let saved = UserDefaults.standard.dictionary(forKey: Self.lastTerminalKey)
+        focusedSessionID = selectedTab.flatMap { Self.launchTerminal(in: $0, saved: saved) }
+        restoringTerminalID = focusedSessionID
         return true
     }
 

@@ -228,7 +228,7 @@ struct BytesViewerPaneView: View {
     // MARK: Bars
 
     private func header(theme: Theme) -> some View {
-        HStack(spacing: 8) {
+        HStack(spacing: PanelMetrics.iconGap) {
             Image(systemName: "doc")
             Text(model.fileName)
                 .font(.system(size: 12, weight: .medium))
@@ -257,19 +257,22 @@ struct BytesViewerPaneView: View {
             Button(action: model.toggleFind) {
                 Image(systemName: "magnifyingglass")
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PanelIconStyle(size: PanelMetrics.denseTarget))
+            .focusEffectDisabled()
             .help("Find bytes or text in the file (⌘F while the dump has the keys; ⌘G for the next, ⇧⌘G for the one before)")
             .accessibilityLabel("Find in the file")
             Button(action: chooseFile) {
                 Image(systemName: "folder")
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PanelIconStyle(size: PanelMetrics.denseTarget))
+            .focusEffectDisabled()
             .help("Open another file")
             .accessibilityLabel("Open another file")
             Button(action: { confirmThen { model.close() } }) {
                 Image(systemName: "xmark")
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PanelIconStyle(size: PanelMetrics.denseTarget))
+            .focusEffectDisabled()
             .help("Close this file")
             .accessibilityLabel("Close this file")
         }
@@ -318,26 +321,25 @@ struct BytesViewerPaneView: View {
     }
 
     private func editBar(theme: Theme) -> some View {
-        HStack(spacing: 8) {
-            Picker("Typing", selection: $model.editMode) {
-                Text("Overwrite").tag(ByteTyping.Mode.overwrite)
-                Text("Insert").tag(ByteTyping.Mode.insert)
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .fixedSize()
+        HStack(spacing: PanelMetrics.iconGap) {
+            PanelChoice(title: "Typing", options: [
+                PanelChoiceOption(value: ByteTyping.Mode.overwrite, label: "Overwrite"),
+                PanelChoiceOption(value: ByteTyping.Mode.insert, label: "Insert")
+            ], selection: $model.editMode)
             .help("Overwrite changes the bytes you type over, so nothing moves. Insert puts new bytes in before the cursor, and lets Delete take bytes out; everything after them moves.")
             Button(action: model.undo) {
                 Image(systemName: "arrow.uturn.backward")
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PanelIconStyle(size: PanelMetrics.denseTarget))
+            .focusEffectDisabled()
             .disabled(!model.canUndo)
             .help("Undo (⌘Z)")
             .accessibilityLabel("Undo")
             Button(action: model.redo) {
                 Image(systemName: "arrow.uturn.forward")
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PanelIconStyle(size: PanelMetrics.denseTarget))
+            .focusEffectDisabled()
             .disabled(!model.canRedo)
             .help("Redo (⇧⌘Z)")
             .accessibilityLabel("Redo")
@@ -356,7 +358,8 @@ struct BytesViewerPaneView: View {
                 Text("Edit")
                     .font(.system(size: 11))
             }
-            .menuStyle(.borderlessButton)
+            .menuStyle(.button)
+            .buttonStyle(PanelActionStyle(height: PanelMetrics.denseTarget, horizontalPadding: 7, fontSize: 11))
             .fixedSize()
             .help("Click the dump and type: hex digits in the cells when they are shown as hex, 0 and 1 when they are shown as bits (click a digit to choose the bit), characters in the text column. The heavier outline shows what takes the typing.")
             Spacer(minLength: 0)
@@ -369,8 +372,8 @@ struct BytesViewerPaneView: View {
                 Text(model.isSaving ? "Saving…" : "Save")
                     .font(.system(size: 11, weight: .medium))
             }
-            .buttonStyle(.bordered)
-            .controlSize(.small)
+            .buttonStyle(PanelActionStyle(height: PanelMetrics.denseTarget, horizontalPadding: 7, fontSize: 11, busy: model.isSaving))
+            .fixedSize()
             .disabled(!model.isDirty || model.isSaving)
             .help("Write the changes into the file (⌘S): into a new file that replaces it, so a failure leaves the original as it was")
         }
@@ -501,21 +504,43 @@ struct BytesViewerPaneView: View {
         } label: {
             Image(systemName: "slider.horizontal.3")
         }
-        .menuStyle(.borderlessButton)
+        .menuStyle(.button)
+        .buttonStyle(PanelIconStyle())
+        .menuIndicator(.hidden)
         .fixedSize()
+        .accessibilityLabel("Display options")
         .help("How the bytes are shown")
     }
 
     private func statusStrip(theme: Theme) -> some View {
-        HStack(spacing: 10) {
-            Text(statusText)
-                .font(.system(size: 11, design: .monospaced))
-                .lineLimit(1)
-            Spacer(minLength: 0)
+        let status = Text(statusText)
+            .font(.system(size: 11, design: .monospaced))
+            .lineLimit(1)
+            .help(statusText)
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: PanelMetrics.iconGap) {
+                status.fixedSize()
+                Spacer(minLength: 0)
+                selectionActions
+            }
+            VStack(alignment: .leading, spacing: 3) {
+                status
+                selectionActions
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .foregroundStyle(theme.textSecondary)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 4)
+    }
+
+    private var selectionActions: some View {
+        HStack(spacing: PanelMetrics.iconGap) {
             Button(action: model.addBookmark) {
                 Image(systemName: "bookmark")
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PanelIconStyle(size: PanelMetrics.denseTarget))
+            .focusEffectDisabled()
             .disabled(model.selection == nil)
             .help("Bookmark the selection")
             .accessibilityLabel("Bookmark the selection")
@@ -526,7 +551,8 @@ struct BytesViewerPaneView: View {
             } label: {
                 Text("Evidence").font(.system(size: 11))
             }
-            .menuStyle(.borderlessButton)
+            .menuStyle(.button)
+            .buttonStyle(PanelActionStyle(height: PanelMetrics.denseTarget, horizontalPadding: 7, fontSize: 11))
             .fixedSize()
             Menu {
                 Button(model.isHashing ? "Hashing…" : "Hash the selection") { model.hashSelection() }
@@ -540,7 +566,8 @@ struct BytesViewerPaneView: View {
                 Text("Selection")
                     .font(.system(size: 11))
             }
-            .menuStyle(.borderlessButton)
+            .menuStyle(.button)
+            .buttonStyle(PanelActionStyle(height: PanelMetrics.denseTarget, horizontalPadding: 7, fontSize: 11))
             .fixedSize()
             .disabled(model.selection == nil)
             .help("Hash the selected bytes, or open them in a tool of the Bytes panel (up to \(ByteTool.carryLimit.formatted()) bytes)")
@@ -552,13 +579,11 @@ struct BytesViewerPaneView: View {
                 Text("Copy as")
                     .font(.system(size: 11))
             }
-            .menuStyle(.borderlessButton)
+            .menuStyle(.button)
+            .buttonStyle(PanelActionStyle(height: PanelMetrics.denseTarget, horizontalPadding: 7, fontSize: 11))
             .fixedSize()
             .disabled(model.selection == nil)
         }
-        .foregroundStyle(theme.textSecondary)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 5)
     }
 
     private var findPlaceholder: String {

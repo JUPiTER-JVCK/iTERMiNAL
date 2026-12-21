@@ -94,7 +94,11 @@ struct SelectedTabScroll<ID: Hashable, Tabs: View>: View {
     var body: some View {
         ScrollViewReader { reader in
             ScrollView(.horizontal, showsIndicators: false) { tabs }
-                .onAppear { reveal(in: reader) }
+                // Recheck the selected tab after the scroll view has its real
+                // width, including when the panel narrows around a long title.
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { _ in
+                    reveal(in: reader)
+                }
                 .onChange(of: selected) { _, _ in reveal(in: reader) }
         }
     }
@@ -102,6 +106,6 @@ struct SelectedTabScroll<ID: Hashable, Tabs: View>: View {
     private func reveal(in reader: ScrollViewProxy) {
         guard let selected else { return }
         // A tab just made is laid out on the next pass, not this one.
-        DispatchQueue.main.async { reader.scrollTo(selected) }
+        DispatchQueue.main.async { reader.scrollTo(selected, anchor: .center) }
     }
 }

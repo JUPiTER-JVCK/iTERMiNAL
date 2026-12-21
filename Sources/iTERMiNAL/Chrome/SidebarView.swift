@@ -14,6 +14,8 @@ struct SidebarView: View {
 
     @State private var query = ""
     @State private var searchVisible = false
+    @FocusState private var searchFocused: Bool
+    @State private var hasSearchResults = false
     /// Spaces whose folder the person has closed. Tracked as the exception so
     /// every space, including one created later, starts open.
     @State private var collapsedWorkspaces: Set<UUID> = []
@@ -42,14 +44,18 @@ struct SidebarView: View {
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 1) {
-                    SidebarActionRow(icon: "square.and.pencil", title: "New terminal",
+                    SidebarActionRow(icon: "square.and.pencil", title: "New Terminal Tab",
                                      shortcutHint: ShortcutCatalog.hint(for: "tab.new")) {
                         store.newTab()
                         dismissIfFloating()
                     }
 
                     pinnedSection(theme: theme)
-                    projectsSection(theme: theme)
+                    if query.isEmpty {
+                        projectsSection(theme: theme)
+                    } else {
+                        matchingSpaces
+                    }
                     // Each appears once there is something to list: the
                     // composer's shell after it has run a command, the AI after
                     // a message has been sent.
@@ -57,7 +63,14 @@ struct SidebarView: View {
                     SidebarAISection(query: query, onDone: dismissIfFloating)
                     notesSection(theme: theme)
                     recentsSection(theme: theme)
+                    if !query.isEmpty && !hasSearchResults {
+                        Text("No matches. Try a shorter search.")
+                            .font(.system(size: 12))
+                            .foregroundStyle(theme.textSecondary)
+                            .padding(PanelMetrics.inset)
+                    }
                 }
+                .onPreferenceChange(SidebarMatchKey.self) { hasSearchResults = $0 }
                 // Rows report where they are, and the drag where the pointer
                 // is, in this one space — see `SidebarDragModel`.
                 .coordinateSpace(name: SidebarDrag.space)
@@ -76,7 +89,8 @@ struct SidebarView: View {
         .alert("Rename Tab", isPresented: isRenamingTab, presenting: renamingTab) { tab in
             TextField("Name", text: $renameText)
             Button("Rename") {
-                tab.customName = renameText.isEmpty ? nil : renameText
+                let name = renameText.trimmingCharacters(in: .whitespacesAndNewlines)
+                tab.customName = name.isEmpty ? nil : name
                 store.scheduleSave()
             }
             Button("Cancel", role: .cancel) {}
@@ -84,11 +98,10 @@ struct SidebarView: View {
         .alert("Rename Space", isPresented: isRenamingWorkspace, presenting: renamingWorkspace) { workspace in
             TextField("Name", text: $renameText)
             Button("Rename") {
-                if !renameText.isEmpty {
-                    workspace.name = renameText
-                    store.scheduleSave()
-                }
+                workspace.name = renameText.trimmingCharacters(in: .whitespacesAndNewlines)
+                store.scheduleSave()
             }
+            .disabled(renameText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             Button("Cancel", role: .cancel) {}
         }
         // Only in the build the Screenshots workflow makes: the folders start
@@ -112,10 +125,8 @@ struct SidebarView: View {
             Spacer()
 
             Button {
-                withAnimation(Motion.disclosure) {
-                    searchVisible.toggle()
-                    if !searchVisible { query = "" }
-                }
+                if searchVisible { closeSearch() }
+                else { withAnimation(Motion.disclosure) { searchVisible = true } }
             } label: {
                 Image(systemName: "magnifyingglass")
                     .font(.system(size: 12))
@@ -123,7 +134,8 @@ struct SidebarView: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .help("Search")
+            .help(searchVisible ? "Close search" : "Search")
+            .accessibilityLabel(searchVisible ? "Close search" : "Search sidebar")
 
             // Pinned: docked beside the content and stays. Unpinned: floats
             // over it, and goes away when you pick something or click off.
@@ -156,6 +168,24 @@ struct SidebarView: View {
         withAnimation(Motion.panel) { settings.railPanelOpen = false }
     }
 
+    private func closeSearch() {
+        searchFocused = false
+        withAnimation(Motion.disclosure) {
+            query = ""
+            searchVisible = false
+        }
+        // SwiftUI releases the field editor as the search row disappears.
+        // Wait for that release, keeping any new responder the user chose.
+        guard let session = store.focusedSession, let window = session.engine.view.window,
+              window.isKeyWindow else { return }
+        DispatchQueue.main.async { [weak window] in
+            guard let window, window.isKeyWindow, !searchVisible,
+                  store.focusedSession === session, session.engine.view.window === window,
+                  window.firstResponder == nil || window.firstResponder === window else { return }
+            session.engine.takeFocus()
+        }
+    }
+
     private func searchField(theme: Theme) -> some View {
         HStack(spacing: 6) {
             Image(systemName: "magnifyingglass")
@@ -164,9 +194,29 @@ struct SidebarView: View {
             TextField("Search", text: $query)
                 .textFieldStyle(.plain)
                 .font(.system(size: 12))
+                .focused($searchFocused)
+                .onAppear {
+                    // The field joins the key-view loop after the disclosure begins.
+                    DispatchQueue.main.async { if searchVisible { searchFocused = true } }
+                }
+                .onExitCommand { closeSearch() }
+                .frame(minHeight: 22)
+            if !query.isEmpty {
+                Button {
+                    query = ""
+                    searchFocused = true
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .foregroundStyle(theme.textSecondary)
+                        .frame(width: 22, height: 22)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Clear search")
+            }
         }
         .padding(.horizontal, 9)
-        .padding(.vertical, 5)
+        .padding(.vertical, 2)
         .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(theme.surface.opacity(0.6)))
         .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(theme.surfaceBorder))
         // 8 + 9: the glass sits on the content edge, like the rows below it.
@@ -182,11 +232,11 @@ struct SidebarView: View {
         let tabs = matching(store.pinnedTabs)
         if !tabs.isEmpty {
             SidebarSectionHeader(
-                title: "Pinned",
+                title: "Pinned", searching: !query.isEmpty,
                 isExpanded: $settings.pinnedExpanded,
                 showsDot: false
             )
-            if settings.pinnedExpanded {
+            if settings.pinnedExpanded || !query.isEmpty {
                 ForEach(tabs) { tab in
                     tabRow(tab, indented: false)
                 }
@@ -197,7 +247,7 @@ struct SidebarView: View {
     @ViewBuilder
     private func projectsSection(theme: Theme) -> some View {
         SidebarSectionHeader(
-            title: "Workspaces",
+            title: "Spaces",
             isExpanded: $settings.projectsExpanded,
             showsDot: store.workspaces.contains { workspace in
                 workspace.tabs.contains { tab in
@@ -222,7 +272,7 @@ struct SidebarView: View {
                     .font(.system(size: 10))
             }
             .buttonStyle(.plain)
-            .help("New space")
+            .help("New Space")
         }
 
         if settings.projectsExpanded {
@@ -232,13 +282,26 @@ struct SidebarView: View {
         }
     }
 
+    /// Search has no disclosure controls. Matching spaces and tabs appear
+    /// regardless of the saved section, folder and “Show more” preferences.
+    private var matchingSpaces: some View {
+        ForEach(store.workspaces) { space in
+            let tabs = space.name.localizedCaseInsensitiveContains(query) ? space.tabs : matching(space.tabs)
+            if !tabs.isEmpty {
+                SidebarSearchHeading(title: space.name)
+                ForEach(tabs) { tab in
+                    tabRow(tab, indented: true)
+                    paneRows(for: tab, in: space)
+                }
+            }
+        }
+    }
+
     /// Which of a workspace's tabs to list.
     ///
     /// Three states, not two. A closed folder shows nothing — that is what
     /// closing it is for; it used to still list six. An open one shows the
-    /// first few, and "Show more" opens the rest. A search shows every match,
-    /// since hiding results behind "Show more" would bury the thing being
-    /// searched for.
+    /// first few, and "Show more" opens the rest. Search is handled separately.
     ///
     /// Kept out of the ViewBuilder below on purpose: a builder reads plain
     /// statements as view content, so branching to pick a value has to happen
@@ -249,14 +312,14 @@ struct SidebarView: View {
         isExpanded: Bool
     ) -> [WorkspaceTab] {
         guard isExpanded else { return [] }
-        if showAllWorkspaces.contains(workspace.id) || !query.isEmpty { return tabs }
+        if showAllWorkspaces.contains(workspace.id) { return tabs }
         return Array(tabs.prefix(collapsedTabLimit))
     }
 
     @ViewBuilder
     private func workspaceGroup(_ workspace: Workspace, theme: Theme) -> some View {
-        let tabs = matching(workspace.tabs)
-        let isExpanded = !collapsedWorkspaces.contains(workspace.id) || !query.isEmpty
+        let tabs = workspace.tabs
+        let isExpanded = !collapsedWorkspaces.contains(workspace.id)
         let visible = visibleTabs(tabs, in: workspace, isExpanded: isExpanded)
 
         WorkspaceFolderRow(
@@ -377,7 +440,7 @@ struct SidebarView: View {
         }
         if !recents.isEmpty {
             SidebarSectionHeader(
-                title: "Recents",
+                title: "Recents", searching: !query.isEmpty,
                 isExpanded: $settings.recentsExpanded,
                 showsDot: false
             ) {
@@ -391,7 +454,7 @@ struct SidebarView: View {
                 .help("Clear recents")
             }
 
-            if settings.recentsExpanded {
+            if settings.recentsExpanded || !query.isEmpty {
                 ForEach(recents) { recent in
                     SidebarRecentRow(recent: recent) {
                         store.reopen(recent)
@@ -408,7 +471,8 @@ struct SidebarView: View {
         // lit in two places. Nor is a split lit twice: when focus is in one of
         // the terminals listed below, that row is the lit one.
         let isOpen: Bool = store.selectedTabID == tab.id
-        let pinnedRowCarriesIt: Bool = indented && tab.isPinned && settings.pinnedExpanded
+        let pinnedRowCarriesIt = indented && tab.isPinned && (query.isEmpty
+            ? settings.pinnedExpanded : tab.displayName.localizedCaseInsensitiveContains(query))
         let isSelected: Bool = isOpen && !focusIsInLaterPane(of: tab) && !pinnedRowCarriesIt
         return SidebarTabRow(
             tab: tab,
@@ -450,6 +514,33 @@ struct SidebarView: View {
 
 // MARK: - Section header
 
+/// Child sections already observe and filter their own data. A heading
+/// tells the parent that at least one of those sections has a result.
+private struct SidebarMatchKey: PreferenceKey {
+    static let defaultValue = false
+    static func reduce(value: inout Bool, nextValue: () -> Bool) {
+        value = value || nextValue()
+    }
+}
+
+private struct SidebarSearchHeading: View {
+    let title: String
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.appThemeID) private var appThemeID
+
+    var body: some View {
+        Text(title)
+            .font(.system(size: 12, weight: .semibold))
+            .foregroundStyle(Theme.current(for: colorScheme, themeID: appThemeID).textSecondary)
+            .lineLimit(1)
+            .padding(.horizontal, WindowChrome.sidebarContentInset)
+            .padding(.top, 14)
+            .padding(.bottom, 4)
+            .accessibilityAddTraits(.isHeader)
+            .preference(key: SidebarMatchKey.self, value: true)
+    }
+}
+
 /// Collapsible section header with a disclosure chevron, an optional unread
 /// dot, and room for one trailing action.
 struct SidebarSectionHeader<Accessory: View>: View {
@@ -457,6 +548,7 @@ struct SidebarSectionHeader<Accessory: View>: View {
     @Binding var isExpanded: Bool
     let showsDot: Bool
     let accessory: Accessory
+    let searching: Bool
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.appThemeID) private var appThemeID
@@ -464,19 +556,29 @@ struct SidebarSectionHeader<Accessory: View>: View {
 
     init(
         title: String,
+        searching: Bool = false,
         isExpanded: Binding<Bool>,
         showsDot: Bool = false,
         @ViewBuilder accessory: () -> Accessory
     ) {
         self.title = title
+        self.searching = searching
         self._isExpanded = isExpanded
         self.showsDot = showsDot
         self.accessory = accessory()
     }
 
     var body: some View {
+        if searching {
+            SidebarSearchHeading(title: title)
+        } else {
+            disclosure
+        }
+    }
+
+    private var disclosure: some View {
         let theme = Theme.current(for: colorScheme, themeID: appThemeID)
-        HStack(spacing: 4) {
+        return HStack(spacing: 4) {
             Button {
                 withAnimation(Motion.disclosure) { isExpanded.toggle() }
             } label: {
@@ -493,6 +595,7 @@ struct SidebarSectionHeader<Accessory: View>: View {
                     }
                     Spacer(minLength: 0)
                 }
+                .frame(minHeight: PanelMetrics.iconTarget)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -505,15 +608,15 @@ struct SidebarSectionHeader<Accessory: View>: View {
         .animation(Motion.hover, value: hovering)
         .foregroundStyle(theme.textSecondary)
         .padding(.horizontal, WindowChrome.sidebarContentInset)
-        .padding(.top, 18)
-        .padding(.bottom, 6)
+        .padding(.top, 13)
+        .padding(.bottom, 2)
         .onHover { hovering = $0 }
     }
 }
 
 extension SidebarSectionHeader where Accessory == EmptyView {
-    init(title: String, isExpanded: Binding<Bool>, showsDot: Bool = false) {
-        self.init(title: title, isExpanded: isExpanded, showsDot: showsDot) { EmptyView() }
+    init(title: String, searching: Bool = false, isExpanded: Binding<Bool>, showsDot: Bool = false) {
+        self.init(title: title, searching: searching, isExpanded: isExpanded, showsDot: showsDot) { EmptyView() }
     }
 }
 
@@ -616,7 +719,7 @@ private struct SidebarNotesSection: View {
             .filter { query.isEmpty || $0.text.localizedCaseInsensitiveContains(query) }
             .sorted { $0.updatedAt > $1.updatedAt }
         if !entries.isEmpty {
-            SidebarSectionHeader(title: "Notes", isExpanded: $isExpanded, showsDot: false) {
+            SidebarSectionHeader(title: "Notes", searching: !query.isEmpty, isExpanded: $isExpanded, showsDot: false) {
                 Button {
                     onOpen(notes.newNote())
                 } label: {
@@ -626,7 +729,7 @@ private struct SidebarNotesSection: View {
                 .buttonStyle(.plain)
                 .help("New note")
             }
-            if isExpanded {
+            if isExpanded || !query.isEmpty {
                 ForEach(entries) { note in
                     SidebarNoteRow(
                         note: note,
@@ -1305,6 +1408,7 @@ private struct SidebarStatusRow: View {
                         }
                         .help("iTERMiNAL CPU \(metrics.cpuText) · RAM \(metrics.memoryText)")
                     }
+                    .frame(minHeight: PanelMetrics.iconTarget)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -1316,7 +1420,9 @@ private struct SidebarStatusRow: View {
                     store.showShortcuts()
                 } label: {
                     Image(systemName: "questionmark.circle")
-                        .font(.system(size: 12))
+                        .font(.system(size: 13))
+                        .frame(width: PanelMetrics.iconTarget, height: PanelMetrics.iconTarget)
+                        .contentShape(Rectangle())
                         .foregroundStyle(theme.textSecondary)
                 }
                 .buttonStyle(.plain)

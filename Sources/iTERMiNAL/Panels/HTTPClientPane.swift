@@ -259,6 +259,17 @@ final class HTTPClientModel: ObservableObject, Identifiable {
         }
     }
 
+    /// SwiftUI delivers key presses while updating the view. Publish the
+    /// send state on the next turn, only for the draft the user confirmed.
+    func sendFromKeyboard(settings: AppSettings) {
+        guard !isBusy else { return }
+        let draft = builderState
+        DispatchQueue.main.async { [weak self] in
+            guard let self, !self.isBusy, self.mode == .request, self.builderState == draft else { return }
+            self.send(settings: settings)
+        }
+    }
+
     /// Builds a request from the current fields and sends it, replacing any
     /// send already in flight from this pane — there is only ever one
     /// outstanding request per pane, matching how the toolbar only ever
@@ -739,7 +750,7 @@ final class HTTPClientModel: ObservableObject, Identifiable {
         if let page = destination.explorerDestination { explorerDestination = page }
     }
 
-    /// Network → Host Lookup's way to the last response's connection, which is shown
+    /// Network → Overview's way to the last response's connection, which is shown
     /// in one place only: Requests → Response → Connection. Without a response
     /// there is nothing to show, and it stays where it is.
     func showLastConnection() {
@@ -757,6 +768,7 @@ final class HTTPClientModel: ObservableObject, Identifiable {
     /// Puts an address in the IP Calculator and shows it. The calculator works
     /// on what it is given: nothing is looked up.
     func openInIPCalculator(_ address: String) {
+        networkInspector.address.goHome()
         networkInspector.address.set(.ipAddress, "input", to: address)
         show(.network(.ipCalculator))
     }
@@ -1169,6 +1181,7 @@ struct HTTPClientPaneView: View {
             }
         }
         .background(theme.background)
+        .panelViewport(width: 220, height: 260)
         // The crawl and download questions belong to the pane, not to the view
         // that asked: they stay up across Requests, Extract and Site Explorer.
         .webStudioPaneSheets(model)
@@ -1192,17 +1205,19 @@ struct HTTPClientPaneView: View {
             return .handled
         }
         .onAppear {
-            if model.mode == .request { urlFieldFocused = true }
+            if model.mode == .request && WorkspaceStore.shared.restoringTerminalID == nil {
+                urlFieldFocused = true
+            }
         }
         .onChange(of: model.id) { _, _ in drawerOpen = false }
         .confirmationDialog("Replace the request in the builder?",
                             isPresented: Binding(get: { model.pendingReplacement != nil },
                                                  set: { if !$0, let id = model.pendingReplacement?.id { model.dismissReplacement(id) } }),
-                            presenting: model.pendingReplacement) { pending in
+                            titleVisibility: .visible, presenting: model.pendingReplacement) { pending in
             Button(pending.confirm, role: .destructive, action: pending.perform)
             Button("Cancel", role: .cancel) {}
         } message: { _ in
-            Text("The builder holds changes that were never sent or saved.")
+            Text("Replacing this request discards your unsent or unsaved changes. Choose Cancel to keep editing.")
         }
         .onChange(of: model.mode) { _, mode in
             if mode == .request { urlFieldFocused = true }
@@ -1245,7 +1260,7 @@ struct HTTPClientPaneView: View {
         // Not while the library drawer is open (the toolbar is disabled then).
         .onKeyPress(keys: [.return]) { press in
             guard press.modifiers.subtracting([.capsLock, .numericPad]) == .command, drawer == nil else { return .ignored }
-            send()
+            model.sendFromKeyboard(settings: settings)
             return .handled
         }
         .onAppear { revealLibraryIfAsked(width: width) }
@@ -1486,22 +1501,17 @@ struct HTTPClientPaneView: View {
 
     /// Send and Cancel share one slot, so the field beside it never shifts.
     private var sendButton: some View {
-        let accent = settings.resolvedAccentHex
-        return Group {
+        Group {
             if model.isBusy {
-                Button("Cancel", action: model.cancelInFlightRequest)
-                    .buttonStyle(PanelActionStyle(height: PanelMetrics.prominentHeight))
+                Button(action: model.cancelInFlightRequest) {
+                    Text("Cancel").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(PanelActionStyle(height: PanelMetrics.prominentHeight, horizontalPadding: 4))
             } else {
                 Button(action: send) {
-                    Text("Send")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(Color(hex: PanelInk.ink(on: accent)))
-                        .frame(maxWidth: .infinity, minHeight: PanelMetrics.prominentHeight)
-                        .background(RoundedRectangle(cornerRadius: 7, style: .continuous)
-                            .fill(settings.accentColor))
-                        .contentShape(Rectangle())
+                    Text("Send").fontWeight(.semibold).frame(maxWidth: .infinity)
                 }
-                .buttonStyle(PanelPressStyle())
+                .buttonStyle(PanelActionStyle(height: PanelMetrics.prominentHeight, horizontalPadding: 4, prominent: true))
             }
         }
         .frame(width: 64)

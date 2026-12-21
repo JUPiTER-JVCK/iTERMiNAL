@@ -47,12 +47,15 @@ struct PaneTreeView: View {
             case .browser(let model):
                 BrowserPaneView(model: model)
                     .environment(\.hostPaneNode, node)
+                    .modifier(ComposerClearance())
             case .files(let model):
                 FilePaneView(model: model)
                     .environment(\.hostPaneNode, node)
+                    .modifier(ComposerClearance())
             case .http(let model):
                 HTTPClientPaneView(model: model)
                     .environment(\.hostPaneNode, node)
+                    .modifier(ComposerClearance())
             case .split(let direction, let children):
                 PaneSplitView(direction: direction, children: children)
             }
@@ -363,9 +366,15 @@ struct TerminalPaneView: View {
                 }
                 .overlay(alignment: .top) {
                     if style == .standard {
-                        Rectangle()
-                            .fill(isFocused ? markColor : Color.clear)
-                            .frame(height: 2)
+                        // A short raised center mark distinguishes the active
+                        // edge even when an accent is close to the pane color.
+                        ZStack(alignment: .top) {
+                            Rectangle().frame(height: 2)
+                            Capsule().frame(width: 30, height: 5)
+                        }
+                            .foregroundStyle(markColor)
+                            .opacity(isFocused ? 1 : 0)
+                            .accessibilityHidden(true)
                             .allowsHitTesting(false)
                             .animation(Motion.disclosure, value: isFocused)
                     }
@@ -484,6 +493,37 @@ private struct SessionStatusBanner: View {
             Text("Session \(note). \(why)")
         } else {
             Text("Session \(note).")
+        }
+    }
+}
+
+/// The composer floats freely over terminals. Keep the bottom controls of
+/// tool panes reachable when the composer is parked across their lower edge.
+extension EnvironmentValues {
+    @Entry var floatingComposerFrame: CGRect = .zero
+}
+
+enum ComposerCoverage {
+    static let space = "terminalSurface"
+
+    static func bottomInset(pane: CGRect, composer: CGRect) -> CGFloat {
+        // At home the card has a 12 pt margin. A dragged card in the
+        // middle of the pane must not leave a permanent gap below it.
+        guard pane.intersects(composer), composer.maxY >= pane.maxY - 12,
+              composer.minY > pane.minY else { return 0 }
+        return min(pane.maxY - composer.minY + 6, max(0, pane.height - 160))
+    }
+}
+
+private struct ComposerClearance: ViewModifier {
+    @Environment(\.floatingComposerFrame) private var composer
+
+    func body(content: Content) -> some View {
+        GeometryReader { proxy in
+            let pane = proxy.frame(in: .named(ComposerCoverage.space))
+            content
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .padding(.bottom, ComposerCoverage.bottomInset(pane: pane, composer: composer))
         }
     }
 }

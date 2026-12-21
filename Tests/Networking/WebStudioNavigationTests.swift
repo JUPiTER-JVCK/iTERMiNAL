@@ -456,7 +456,133 @@ final class WebStudioNavigationTests: XCTestCase {
         XCTAssertNil(a.lastResponse, "nothing is sent")
     }
 
-    /// View Last HTTP Connection goes to Response → Connection, and only when there
+    @MainActor
+    func testIPCalculatorToolsStayInTheirPane() {
+        let a = HTTPClientModel(id: UUID())
+        let b = HTTPClientModel(id: UUID())
+        defer { a.clearHistory(); b.clearHistory() }
+        let tools = a.networkInspector.address
+        a.openInIPCalculator("192.0.2.1/24")
+        XCTAssertTrue(tools.send([192, 0, 2, 1], to: .hexdump))
+        XCTAssertEqual(tools.selected, .hexdump)
+        XCTAssertEqual(tools.value(.hexdump, "input"), "C0 00 02 01")
+        XCTAssertFalse(tools.send([192, 0, 2, 1], to: .asciiTable))
+        XCTAssertEqual(tools.selected, .hexdump)
+        tools.goHome()
+        XCTAssertNil(tools.selected)
+        XCTAssertEqual(tools.value(.ipAddress, "input"), "192.0.2.1/24")
+
+        a.openInIPCalculator("2001:db8::1")
+        let bytes: [UInt8] = [0x20, 0x01, 0x0d, 0xb8] + Array(repeating: 0, count: 11) + [1]
+        XCTAssertTrue(tools.send(bytes, to: .hexdump))
+        XCTAssertEqual(tools.value(.hexdump, "input"), "20 01 0D B8 00 00 00 00 00 00 00 00 00 00 00 01")
+        XCTAssertTrue(tools.send(bytes, to: .base64))
+        XCTAssertEqual(tools.selected, .base64)
+        XCTAssertNil(b.networkInspector.address.selected)
+        a.openInIPCalculator("192.0.2.2")
+        XCTAssertNil(tools.selected, "incoming addresses must reveal the calculator")
+        XCTAssertEqual(tools.value(.ipAddress, "input"), "192.0.2.2")
+        XCTAssertNil(a.lastResponse)
+        XCTAssertTrue(a.lookup.entries.isEmpty)
+    }
+
+    func testDisabledControlsAcrossEveryTheme() {
+        for theme in AppThemes.all {
+            for dark in [false, true] {
+                let palette = theme.palette(dark: dark)
+                XCTAssertGreaterThanOrEqual(ColorMath.contrast(palette.textSecondary, palette.surface), 4.5, theme.id)
+                for ground in palette.grounds {
+                    let icon = ColorMath.mix(ground, palette.textSecondary, PanelInk.disabledOpacity)
+                    XCTAssertGreaterThanOrEqual(ColorMath.contrast(icon, ground), PanelInk.markContrast, theme.id)
+                }
+            }
+        }
+    }
+
+    func testRemoteSearchExplainsLocalScope() {
+        XCTAssertNil(PaletteFileScope.remote.scan)
+        XCTAssertEqual(PaletteFileScope.remote.emptyMessage(query: "/notes", rankedFor: nil),
+                       "File search is available in local terminals only.")
+    }
+
+    func testFloatingComposerOnlyReservesCoveredToolEdges() {
+        let pane = CGRect(x: 10, y: 200, width: 360, height: 400)
+        func inset(_ x: CGFloat, _ y: CGFloat, height: CGFloat = 90) -> CGFloat {
+            ComposerCoverage.bottomInset(pane: pane, composer: CGRect(x: x, y: y, width: 300, height: height))
+        }
+        XCTAssertEqual(inset(100, 498), 108)
+        XCTAssertEqual(inset(400, 498), 0)
+        XCTAssertEqual(inset(100, 355), 0)
+        XCTAssertEqual(inset(100, 600), 0)
+        XCTAssertEqual(inset(100, 220, height: 380), 240)
+        XCTAssertEqual(ComposerCoverage.bottomInset(pane: pane, composer: .zero), 0)
+    }
+
+    func testValidityLabelUsesSingularOnEitherSideOfExpiry() {
+        XCTAssertEqual(CertificateChainView.validityLabel(days: -2), "expired 2 days ago")
+        XCTAssertEqual(CertificateChainView.validityLabel(days: -1), "expired 1 day ago")
+        XCTAssertEqual(CertificateChainView.validityLabel(days: 0), "0 days left")
+        XCTAssertEqual(CertificateChainView.validityLabel(days: 1), "1 day left")
+        XCTAssertEqual(CertificateChainView.validityLabel(days: 2), "2 days left")
+    }
+
+    func testSpaceShortcutRetainsWorkspaceSearch() throws {
+        for term in ["New Space", "New workspace"] {
+            let entries = ShortcutCatalog.groups(matching: term).flatMap(\.entries)
+            let entry = try XCTUnwrap(entries.first { $0.id == "workspace.new" })
+            XCTAssertEqual(entry.title, "New Space")
+        }
+    }
+
+    @MainActor
+    func testLaunchTerminalFallsBackForMissingOrStaleSelection() {
+        let first = TerminalSession()
+        let second = TerminalSession()
+        let root = PaneNode(content: .split(.horizontal, [
+            PaneNode(content: .terminal(first)), PaneNode(content: .terminal(second))
+        ]))
+        let tab = WorkspaceTab(customName: "Restore", root: root)
+        XCTAssertEqual(WorkspaceStore.launchTerminal(in: tab, saved: nil), first.id)
+        for index in [-1, 1, 2] {
+            let saved: [String: Any] = ["tab": tab.id.uuidString, "index": index]
+            XCTAssertEqual(WorkspaceStore.launchTerminal(in: tab, saved: saved), index == 1 ? second.id : first.id)
+        }
+        let unrelated: [String: Any] = ["tab": UUID().uuidString, "index": 1]
+        XCTAssertEqual(WorkspaceStore.launchTerminal(in: tab, saved: unrelated), first.id)
+    }
+
+    func testIndividualCertificateNames() {
+        XCTAssertEqual(CertificateExport.fileStem(name: "*.example.com", individual: true), "example.com-certificate")
+        XCTAssertEqual(CertificateExport.fileStem(name: "*.example.com", individual: false), "wildcard.example.com")
+        XCTAssertEqual(CertificateExport.fileStem(name: "api.example.com", individual: true), "api.example.com")
+        XCTAssertEqual(CertificateExport.fileStem(name: "Test Root CA", individual: true), "Test Root CA")
+        XCTAssertEqual(CertificateExport.fileStem(name: nil, individual: true), "certificate")
+        XCTAssertEqual(CertificateExport.fileStem(name: "*.", individual: true), "certificate")
+        XCTAssertEqual(CertificateExport.fileStem(name: "*.a/b:c", individual: true), "a-b-c-certificate")
+        let long = CertificateExport.fileStem(name: "*." + String(repeating: "x", count: 100), individual: true)
+        XCTAssertEqual(long.count, 80)
+        XCTAssertTrue(long.hasSuffix("-certificate"))
+    }
+
+    @MainActor
+    func testOverviewReusesLastConnectionWithoutSending() async throws {
+        let server = try HTTPFixture()
+        defer { server.stop() }
+        let port = try await server.port()
+        let model = HTTPClientModel(id: UUID())
+        defer { model.clearHistory() }
+        model.urlText = "http://127.0.0.1:\(port)/connection"
+        model.send(settings: .shared)
+        try await waitUntil("response available") { model.canShowLastConnection }
+        model.show(.network(.overview))
+        model.showLastConnection()
+        XCTAssertEqual(model.mode, .request)
+        XCTAssertEqual(model.responseTab, .connection)
+        XCTAssertFalse(model.isBusy)
+        XCTAssertEqual(server.requests, ["/connection"])
+    }
+
+    /// Overview’s View Connection goes to Response → Connection, and only when there
     /// is a response; Open in IP Calculator fills the input and looks nothing up.
     @MainActor
     func testLastConnectionAndIPCalculatorHandoff() {

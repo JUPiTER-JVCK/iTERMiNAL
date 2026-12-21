@@ -477,6 +477,8 @@ struct FilePaneView: View {
     @Environment(\.appThemeID) private var appThemeID
     @Environment(\.openSettings) private var openSettings
     @State private var showingProblemDetails = false
+    @State private var compactToolbar = true
+    @State private var smallToolbar = false
     /// Where only one of the preview and the list fits: which of them. Only its
     /// button changes it. Choosing a file does not, or the arrows and the
     /// second click of a double-click would land on the preview.
@@ -509,6 +511,7 @@ struct FilePaneView: View {
             }
         }
         .background(theme.background)
+        .onGeometryChange(for: Bool.self) { $0.size.width < 250 } action: { smallToolbar = $0 }
         .onDrop(of: [.fileURL], isTargeted: nil) { providers in
             loadDroppedFiles(providers)
             return true
@@ -520,6 +523,22 @@ struct FilePaneView: View {
     }
 
     private func toolbar(theme: Theme) -> some View {
+        // Keep the location readable even when this pane is in a narrow split.
+        // Use available width so a spinner or a long path never moves the list.
+        let layout = compactToolbar
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+            : AnyLayout(HStackLayout(spacing: PanelMetrics.iconGap))
+        return layout {
+            location(theme: theme)
+            actions(theme: theme)
+        }
+        .onGeometryChange(for: Bool.self) { $0.size.width < 480 } action: { compactToolbar = $0 }
+        .foregroundStyle(theme.textSecondary)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+    }
+
+    private func location(theme: Theme) -> some View {
         HStack(spacing: PanelMetrics.iconGap) {
             Button(action: model.goBack) {
                 Image(systemName: "chevron.left").font(.system(size: 12))
@@ -561,26 +580,38 @@ struct FilePaneView: View {
                     Text(model.provider.displayName)
                         .font(.system(size: 11, weight: .medium))
                         .lineLimit(1)
+                    Image(systemName: "chevron.down").font(.system(size: 9))
                 }
+                .accessibilityElement(children: .combine)
             }
-            .menuStyle(.borderlessButton)
-            .fixedSize()
+            .menuStyle(.button)
+            .menuIndicator(.hidden)
+            .buttonStyle(PanelActionStyle(height: PanelMetrics.iconTarget, horizontalPadding: 7, fontSize: 11))
+            .frame(maxWidth: 115, alignment: .leading)
+            .layoutPriority(1)
+            .accessibilityLabel("File location")
+            .accessibilityValue(model.provider.displayName)
+            .help(model.provider.displayName)
 
             Text(model.abbreviatedPath)
                 .font(.system(size: 12))
                 .lineLimit(1)
                 .truncationMode(.head)
                 .foregroundStyle(theme.textPrimary)
+                .help(model.abbreviatedPath)
+                .frame(maxWidth: .infinity, alignment: .leading)
 
             if model.isRemote, model.usesSharedSignIn {
                 Image(systemName: "link")
                     .font(.system(size: 10))
                     .help("Signed in through a terminal tab. Closing that tab closes this connection.")
             }
+        }
+    }
 
-            Spacer(minLength: 8)
-
-            if model.isLoading {
+    private func actions(theme: Theme) -> some View {
+        HStack(spacing: PanelMetrics.iconGap) {
+            if model.isLoading && !smallToolbar {
                 ProgressView()
                     .controlSize(.small)
             }
@@ -601,6 +632,7 @@ struct FilePaneView: View {
                 .focusEffectDisabled()
                 .accessibilityLabel("Go to the focused terminal's directory")
                 .help("Go to the focused terminal's directory")
+                .disabled(store.focusedSession == nil)
             }
 
             if model.isRemote {
@@ -631,22 +663,38 @@ struct FilePaneView: View {
                 .help("Reveal in Finder")
             }
 
-            Rectangle()
-                .fill(theme.surfaceBorder)
-                .frame(width: 1, height: 14)
+            if compactToolbar {
+                Spacer(minLength: 0)
+            } else {
+                Rectangle()
+                    .fill(theme.surfaceBorder)
+                    .frame(width: 1, height: 14)
+            }
 
-            optionToggle("eye", isOn: $model.showPreview, theme: theme,
-                         help: "Preview the selected file")
-            optionToggle("list.bullet", isOn: $model.showTree, theme: theme,
-                         help: "Show or hide the file tree")
-            optionToggle("text.justify.left", isOn: $model.wordWrap, theme: theme,
-                         help: "Wrap long lines in the preview")
+            if smallToolbar {
+                Menu {
+                    Toggle("Show Preview", isOn: $model.showPreview)
+                    Toggle("Show File Tree", isOn: $model.showTree)
+                    Toggle("Wrap Long Lines", isOn: $model.wordWrap)
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                }
+                .menuStyle(.button)
+                .menuIndicator(.hidden)
+                .buttonStyle(PanelIconStyle(size: PanelMetrics.denseTarget))
+                .accessibilityLabel("File view options")
+                .help("File view options")
+            } else {
+                optionToggle("eye", isOn: $model.showPreview, theme: theme,
+                             help: "Preview the selected file")
+                optionToggle("list.bullet", isOn: $model.showTree, theme: theme,
+                             help: "Show or hide the file tree")
+                optionToggle("text.justify.left", isOn: $model.wordWrap, theme: theme,
+                             help: "Wrap long lines in the preview")
+            }
 
             PopOutButton()
         }
-        .foregroundStyle(theme.textSecondary)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 8)
     }
 
     private func optionToggle(_ icon: String, isOn: Binding<Bool>, theme: Theme, help: String) -> some View {
@@ -858,6 +906,13 @@ struct FilePaneView: View {
         }
     }
 
+    private var dismissProblem: some View {
+        Button { model.dismissError() } label: { Image(systemName: "xmark") }
+            .buttonStyle(PanelIconStyle())
+            .accessibilityLabel("Dismiss file error")
+            .help("Dismiss file error")
+    }
+
     private func statusStrip(text: String, theme: Theme, isError: Bool) -> some View {
         HStack(spacing: 6) {
             Image(systemName: isError ? "exclamationmark.triangle" : "arrow.left.arrow.right")
@@ -865,11 +920,11 @@ struct FilePaneView: View {
             Text(text)
                 .font(.system(size: 11))
                 .lineLimit(2)
-            Spacer()
+                .help(text)
+                .textSelection(.enabled)
+            Spacer(minLength: 0)
             if isError {
-                Button("Dismiss") { model.dismissError() }
-                    .buttonStyle(.plain)
-                    .font(.system(size: 11))
+                dismissProblem
             }
         }
         .foregroundStyle(isError ? Color.ink(.danger) : theme.textSecondary)
@@ -888,10 +943,11 @@ struct FilePaneView: View {
             Text(problem.title)
                 .font(.system(size: 11))
                 .lineLimit(2)
-            Spacer()
+                .help(problem.title)
+            Spacer(minLength: 0)
             Button("Details") { showingProblemDetails = true }
-                .buttonStyle(.plain)
-                .font(.system(size: 11))
+                .buttonStyle(PanelActionStyle(height: PanelMetrics.iconTarget, horizontalPadding: 6, fontSize: 11))
+                .accessibilityLabel("Show file error details")
                 .popover(isPresented: $showingProblemDetails, arrowEdge: .top) {
                     RemoteProblemView(problem: problem, theme: theme) { action in
                         showingProblemDetails = false
@@ -899,9 +955,7 @@ struct FilePaneView: View {
                     }
                     .frame(width: 380, height: 440)
                 }
-            Button("Dismiss") { model.dismissError() }
-                .buttonStyle(.plain)
-                .font(.system(size: 11))
+            dismissProblem
         }
         .foregroundStyle(Color.ink(.danger))
         .padding(.horizontal, 10)

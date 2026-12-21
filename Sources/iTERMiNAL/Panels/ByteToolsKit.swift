@@ -183,8 +183,8 @@ struct BTChoice: View {
                 .lineLimit(1)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 5)
-                .background(Capsule().fill(isSelected ? ui.accent.opacity(0.30) : ui.theme.surfaceHover))
-                .overlay(Capsule().strokeBorder(isSelected ? ui.accent.opacity(0.8) : Color.clear))
+                .background(RoundedRectangle(cornerRadius: 7).fill(isSelected ? ui.theme.surfaceHover : ui.theme.surface))
+                .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(isSelected ? ui.primary : ui.theme.surfaceBorder))
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
@@ -215,12 +215,8 @@ struct BTButton: View {
                 Text(title)
                     .font(.system(size: 12, weight: .medium))
             }
-            .foregroundStyle(ui.primary)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 5)
-            .background(Capsule().fill(ui.accent.opacity(0.22)))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PanelActionStyle())
     }
 }
 
@@ -268,11 +264,9 @@ struct BTValueRow: View {
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(ui.secondary)
-                .frame(width: 20, height: 18)
-                .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PanelIconStyle(size: PanelMetrics.denseTarget))
+        .focusEffectDisabled()
         .help(help)
         .accessibilityLabel(help)
     }
@@ -403,7 +397,7 @@ struct BTSendMenu: View {
     @ObservedObject var model: ByteToolsModel
 
     var body: some View {
-        Menu {
+        Menu("Send to…") {
             ForEach(ByteToolGroup.allCases) { group in
                 Section(group.title) {
                     ForEach(ByteTool.tools(in: group).filter { $0 != from }) { tool in
@@ -414,22 +408,14 @@ struct BTSendMenu: View {
                     }
                 }
             }
-        } label: {
-            HStack(spacing: 5) {
-                Image(systemName: "arrow.turn.up.right")
-                    .font(.system(size: 11, weight: .medium))
-                Text("Send to…")
-                    .font(.system(size: 12, weight: .medium))
-            }
-            .foregroundStyle(ui.primary)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 5)
-            .background(Capsule().fill(ui.theme.surfaceHover))
         }
-        .menuStyle(.borderlessButton)
+        .menuStyle(.button)
+        .buttonStyle(PanelActionStyle())
         .menuIndicator(.hidden)
         .fixedSize()
-        .help("Open another tool starting from these \(bytes.count) bytes")
+        .help(from == .ipAddress
+              ? "Open another tool with the address’s \(bytes.count) bytes, without the network prefix"
+              : "Open another tool starting from these \(bytes.count) bytes")
     }
 }
 

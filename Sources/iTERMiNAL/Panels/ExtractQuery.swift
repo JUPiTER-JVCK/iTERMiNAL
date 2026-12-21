@@ -7,7 +7,6 @@ struct ExtractQuery: View {
     @ObservedObject var extraction: PageExtractionModel
     let theme: Theme
 
-    @EnvironmentObject private var settings: AppSettings
     @FocusState private var focused: Bool
 
     private var languages: [QueryLanguage] { extraction.extraction?.languages ?? [] }
@@ -56,7 +55,11 @@ struct ExtractQuery: View {
             FadedDivider()
             results
         }
-        .onAppear { focused = true }
+        .task {
+            // Give AppKit a chance to attach the field to its window first.
+            await Task.yield()
+            if !Task.isCancelled { focused = true }
+        }
     }
 
     // MARK: Controls
@@ -64,14 +67,9 @@ struct ExtractQuery: View {
     private var controls: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
-                Picker("Language", selection: $extraction.queryLanguage) {
-                    ForEach(languages) { language in
-                        Text(language.rawValue).tag(language)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .fixedSize()
+                PanelChoice(title: "Language", options: languages.map {
+                    PanelChoiceOption(value: $0, label: $0.rawValue)
+                }, selection: $extraction.queryLanguage)
 
                 Menu("Examples") {
                     ForEach(examples(for: extraction.queryLanguage), id: \.query) { example in
@@ -81,7 +79,8 @@ struct ExtractQuery: View {
                         }
                     }
                 }
-                .menuStyle(.borderlessButton)
+                .menuStyle(.button)
+                .buttonStyle(PanelActionStyle(height: PanelMetrics.iconTarget, horizontalPadding: 6, fontSize: 11))
                 .fixedSize()
                 Spacer(minLength: 0)
             }
@@ -101,12 +100,7 @@ struct ExtractQuery: View {
                     ProgressView().controlSize(.small)
                 } else {
                     Button("Run") { extraction.runQuery() }
-                        .buttonStyle(.plain)
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(theme.textPrimary)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 4)
-                        .background(Capsule().fill(settings.accentColor.opacity(0.22)))
+                        .buttonStyle(PanelActionStyle(prominent: true))
                         .disabled(extraction.queryText.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
             }
@@ -117,14 +111,9 @@ struct ExtractQuery: View {
                     Text("Output")
                         .font(.system(size: 11))
                         .foregroundStyle(theme.textSecondary)
-                    Picker("Output", selection: $extraction.queryOutput) {
-                        ForEach(PageExtractionModel.OutputChoice.allCases) { choice in
-                            Text(choice.rawValue).tag(choice)
-                        }
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .fixedSize()
+                    PanelChoice(title: "Output", options: PageExtractionModel.OutputChoice.allCases.map {
+                        PanelChoiceOption(value: $0, label: $0.rawValue)
+                    }, selection: $extraction.queryOutput)
                     if extraction.queryOutput == .attribute {
                         TextField("attribute", text: $extraction.queryAttribute)
                             .textFieldStyle(.roundedBorder)

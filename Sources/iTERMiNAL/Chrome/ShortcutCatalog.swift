@@ -484,7 +484,7 @@ enum ShortcutCatalog {
 
         // MARK: Tabs and panes
         ShortcutEntry("tab.new", "New terminal tab", [ShortcutChord("t", cmd)], in: .tabsAndPanes),
-        ShortcutEntry("workspace.new", "New workspace", [ShortcutChord("n", [shift, cmd])], in: .tabsAndPanes),
+        ShortcutEntry("workspace.new", "New Space", [ShortcutChord("n", [shift, cmd])], in: .tabsAndPanes, also: "New workspace"),
         ShortcutEntry("split.right", "Split right", [ShortcutChord("d", cmd)], in: .tabsAndPanes),
         ShortcutEntry("split.down", "Split down", [ShortcutChord("d", [shift, cmd])], in: .tabsAndPanes),
         ShortcutEntry("split.browser", "Split with browser", [ShortcutChord("b", [shift, cmd])], in: .tabsAndPanes),

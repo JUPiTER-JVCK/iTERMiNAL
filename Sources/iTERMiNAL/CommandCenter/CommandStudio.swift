@@ -23,8 +23,8 @@ struct StudioCommandBar: View {
 
     /// Under 720 the readings have no room beside the command without cutting it.
     private var readingsBelow: Bool { showsLayoutControls && !roomy && (collapsed || folded) && !isEmpty }
-    /// Narrow and open: the command takes a row of its own, under the controls.
-    private var stacked: Bool { showsLayoutControls && narrow && !collapsed && !folded }
+    /// Give the command its own row when narrow, even with the draft body collapsed.
+    private var stacked: Bool { showsLayoutControls && narrow && !folded }
 
     var body: some View {
         VStack(alignment: .leading, spacing: PanelMetrics.iconGap) {

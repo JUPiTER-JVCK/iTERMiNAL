@@ -61,7 +61,12 @@ struct MainWindowView: View {
                 .environmentObject(settings)
                 .dismissOnOutsideClick()
         }
-        .onAppear { process.start() }
+        .onAppear {
+            process.start()
+            // Keep the launch focus decision in effect while split and dock
+            // views mount, then allow deliberately opened tools to request focus.
+            DispatchQueue.main.async { store.finishRestoringFocus() }
+        }
         .onDisappear { process.stop() }
         // A remote desktop asks for its window here, from wherever it was
         // started: Settings and the sidebar cannot open a window themselves.
@@ -175,6 +180,7 @@ struct DetailView: View {
     /// value".
     @State private var liveRightPanelWidth: Double?
     @State private var liveDockHeight: Double?
+    @State private var composerFrame = CGRect.zero
 
     private var rightPanelWidth: Double { liveRightPanelWidth ?? settings.rightPanelWidth }
     private var dockHeight: Double { liveDockHeight ?? settings.bottomDockHeight }
@@ -326,6 +332,7 @@ struct DetailView: View {
         Group {
             if let tab = store.selectedTab {
                 TabContentView(tab: tab)
+                    .environment(\.floatingComposerFrame, settings.composerEnabled ? composerFrame : .zero)
             } else {
                 LandingView()
             }
@@ -337,7 +344,7 @@ struct DetailView: View {
                     // The same 12pt on every side the drag clamp keeps it
                     // from the surface's edges, so home is not a different
                     // distance from the edge than anywhere it can be dragged.
-                    ComposerBar(bounds: proxy.size)
+                    ComposerBar(bounds: proxy.size, frameInSurface: $composerFrame)
                         .frame(maxWidth: settings.composerWidth)
                         .padding(.horizontal, 12)
                         .padding(.bottom, 12)
@@ -348,6 +355,8 @@ struct DetailView: View {
                 .transition(Motion.morphTransition(reduceMotion: reduceMotion))
             }
         }
+        .coordinateSpace(name: ComposerCoverage.space)
+
     }
 }
 
@@ -418,7 +427,7 @@ private struct ComposerToggleButton: View {
                 // Lit while the composer is on screen, like the rail's own
                 // toggles; dim while it is put away.
                 .foregroundStyle(shown ? theme.textPrimary : theme.textSecondary)
-                .frame(width: 22, height: 20)
+                .frame(width: PanelMetrics.iconTarget, height: PanelMetrics.iconTarget)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -636,8 +645,8 @@ private struct LandingView: View {
     private func startList(_ theme: Theme) -> some View {
         VStack(alignment: .leading, spacing: 16) {
             group("Terminal", theme: theme) {
-                LandingRow(icon: "terminal", tint: settings.accentColor, title: "New terminal",
-                           subtitle: "A shell in this space", shortcut: ShortcutCatalog.hint(for: "tab.new"), theme: theme) {
+                LandingRow(icon: "terminal", tint: settings.accentColor, title: "New Terminal Tab",
+                           subtitle: "Open a shell", shortcut: ShortcutCatalog.hint(for: "tab.new"), theme: theme) {
                     store.openTab()
                 }
                 LandingRow(icon: "rectangle.split.2x1", tint: Color(hex: 0x3B82F6), title: "Split panes",

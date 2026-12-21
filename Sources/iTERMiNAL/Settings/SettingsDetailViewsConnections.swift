@@ -41,7 +41,9 @@ struct ConnectionsSettingsView: View {
                 }
                 HStack {
                     Button("Add Host") { addConnection() }
+                        .buttonStyle(PanelActionStyle())
                     Button("Add This Mac") { addThisMac() }
+                        .buttonStyle(PanelActionStyle())
                     if let selectedID {
                         Button("Remove", role: .destructive) { remove(selectedID) }
                     }

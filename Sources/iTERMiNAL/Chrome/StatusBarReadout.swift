@@ -109,6 +109,8 @@ struct StatusStrip: View {
         case full(CGFloat)
         /// Who, where and what is wrong; the rest behind a button.
         case essential
+        /// Retain the working folder when only the full strings would overflow.
+        case compact
         /// Where, and how many things are wrong.
         case summary
     }
@@ -118,6 +120,7 @@ struct StatusStrip: View {
         ViewThatFits(in: .horizontal) {
             row(facts, .full(14), withTrailing: true)
             row(facts, .full(8), withTrailing: true)
+            row(facts, .compact, withTrailing: true)
             row(facts, .essential, withTrailing: true)
             row(facts, .essential, withTrailing: false)
             row(facts, .summary, withTrailing: false)
@@ -143,7 +146,12 @@ struct StatusStrip: View {
         case .full(let gap):
             HStack(spacing: gap) {
                 item(facts.placeIcon, facts.place)
-                item("person", facts.identity)
+                if !facts.remote && facts.identity.count > 32 {
+                    capped(facts.identity, to: 150)
+                    detailsButton("Session details", icon: "info.circle")
+                } else {
+                    item("person", facts.identity)
+                }
                 if let privilege = facts.privilege { item(privilege.icon, privilege.full) }
                 item("folder", facts.directory)
                 if let branch = facts.branch { item("arrow.triangle.branch", branch) }
@@ -153,7 +161,7 @@ struct StatusStrip: View {
                          tint: facts.failed ? .ink(.danger) : nil)
                 }
             }
-        case .essential:
+        case .compact, .essential:
             HStack(spacing: 8) {
                 item(facts.placeIcon, facts.place).fixedSize()
                 capped(facts.identity, to: 140)
@@ -162,6 +170,12 @@ struct StatusStrip: View {
                         .fixedSize()
                         .accessibilityElement(children: .ignore)
                         .accessibilityLabel(privilege.full)
+                }
+                if case .compact = level {
+                    HStack(spacing: 4) {
+                        Image(systemName: "folder").accessibilityHidden(true)
+                        capped(facts.directory, to: 135)
+                    }
                 }
                 if facts.failed, let exit = facts.exit {
                     item("exclamationmark.circle", exit, tint: .ink(.danger)).fixedSize()
@@ -188,6 +202,7 @@ struct StatusStrip: View {
 
     private func capped(_ identity: String, to width: CGFloat) -> some View {
         CappedWidth(width: width) { Text(identity) }
+            .help(identity)
     }
 
     private func detailsButton(_ label: String, icon: String, text: String? = nil) -> some View {

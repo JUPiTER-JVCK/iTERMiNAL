@@ -28,18 +28,20 @@ struct NetworkShellView: View {
                     VStack(alignment: .leading, spacing: 0) {
                         NetworkNavigator(selection: $pane.networkDestination)
                         FadedDivider()
-                        alertsLink
+                        alertsLink(compact: false)
                             .padding(PanelMetrics.compact)
                     }
                     .frame(width: NetworkNavigatorLayout.columnWidth)
+                    .background(theme.sidebar)
                     Divider()
                 }
                 VStack(alignment: .leading, spacing: 0) {
                     if menu {
                         HStack(spacing: PanelMetrics.compact) {
-                            NetworkNavigatorMenu(selection: $pane.networkDestination)
+                            NetworkNavigatorMenu(selection: $pane.networkDestination,
+                                                 compact: proxy.size.width < 360)
                             Spacer(minLength: 0)
-                            alertsLink
+                            alertsLink(compact: true)
                         }
                         .padding(.horizontal, PanelMetrics.inset)
                         .padding(.vertical, PanelMetrics.compact)
@@ -56,12 +58,14 @@ struct NetworkShellView: View {
     }
 
     /// The one way to the Network Alerts preference, which lives in Settings (A25).
-    private var alertsLink: some View {
-        Button("Network Alerts…") {
+    private func alertsLink(compact: Bool) -> some View {
+        Button(compact ? "Alerts…" : "Network Alerts…") {
             SettingsNavigator.request(.connections, anchor: .networkAlerts)
             openSettings()
         }
-        .controlSize(.small)
+        .buttonStyle(PanelActionStyle(height: PanelMetrics.iconTarget, horizontalPadding: 8))
+        .fixedSize()
+        .accessibilityLabel("Network Alerts…")
         .help("Opens Settings › Connections at Network Alerts")
     }
 
@@ -72,10 +76,7 @@ struct NetworkShellView: View {
             case .overview:
                 OverviewDetail(pane: pane)
             case .hostLookup:
-                HostLookupDetail(lookup: pane.lookup,
-                                 lastResponse: pane.canShowLastConnection ? pane.lastResponse : nil,
-                                 showLastConnection: pane.showLastConnection,
-                                 inspectAddress: pane.openInIPCalculator)
+                IPLookupView(model: pane.lookup, inspectAddress: pane.openInIPCalculator)
             case .ipCalculator:
                 IPCalculatorDetail(model: pane.networkInspector.address)
             case .portReference:

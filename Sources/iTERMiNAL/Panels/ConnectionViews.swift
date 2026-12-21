@@ -204,20 +204,27 @@ struct CertificateChainView: View {
                     .foregroundStyle(theme.textSecondary)
             }
             if !certificates.isEmpty {
-                HStack(spacing: 12) {
+                FlowLayout(spacing: PanelMetrics.compact) {
                     Button("Copy Chain PEM") { copy(CertificateExport.pemChain(certificates)) }
+                        .buttonStyle(PanelActionStyle(height: PanelMetrics.iconTarget, horizontalPadding: 8))
                         .help("Every certificate above as PEM, the server's own first")
                     Menu("Export Chain") {
                         Button("PEM, One File…", action: exportChainPEM)
                         Button("PKCS #12 Trust Store…", action: exportTrustStore)
                     }
-                    .menuStyle(.borderlessButton)
+                    .menuStyle(.button)
+                    .buttonStyle(PanelActionStyle(height: PanelMetrics.iconTarget, horizontalPadding: 8))
                     .fixedSize()
                     .help("The chain exactly as the server presented it. Nothing is fetched to complete it.")
                 }
                 .controlSize(.small)
             }
         }
+    }
+
+    static func validityLabel(days: Int) -> String {
+        let unit = days.magnitude == 1 ? "day" : "days"
+        return days < 0 ? "expired \(days.magnitude) \(unit) ago" : "\(days) \(unit) left"
     }
 
     private func certificateRow(_ certificate: X509Certificate, index: Int, theme: Theme) -> some View {
@@ -236,13 +243,14 @@ struct CertificateChainView: View {
                         .foregroundStyle(theme.textPrimary)
                         .lineLimit(1)
                     Spacer()
-                    Text(days < 0 ? "expired \(-days) days ago" : "\(days) days left")
+                    Text(Self.validityLabel(days: days))
                         .font(.system(size: 11))
                         .foregroundStyle(dayColor)
                 }
+                .frame(minHeight: PanelMetrics.iconTarget)
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PanelPressStyle())
             if isOpen {
                 VStack(alignment: .leading, spacing: 3) {
                     ConnectionFactRow(label: "Subject", value: X509Certificate.text(of: certificate.subject))
@@ -278,14 +286,14 @@ struct CertificateChainView: View {
                     if !unread.isEmpty {
                         ConnectionFactRow(label: "Also", value: unread.map { "\($0.name ?? $0.oid)\($0.critical ? " (critical)" : "") \($0.value.count) bytes" }.joined(separator: "; "))
                     }
-                    HStack(spacing: 12) {
+                    FlowLayout(spacing: PanelMetrics.compact) {
                         Button("Copy SHA-256") { copy(certificate.fingerprint(.sha256)) }
                         Button("Copy PEM") { copy(certificate.pem) }
                         Button("Export PEM…") { export(certificate) }
                         Button("Export DER…") { exportDER(certificate) }
                         Button("Open in #HEX") { openInBytes(certificate) }
                     }
-                    .controlSize(.small)
+                    .buttonStyle(PanelActionStyle(height: PanelMetrics.iconTarget, horizontalPadding: 8))
                     .padding(.top, 2)
                 }
                 .padding(.leading, 16)
@@ -299,11 +307,11 @@ struct CertificateChainView: View {
     }
 
     private func export(_ certificate: X509Certificate) {
-        save(Data(certificate.pem.utf8), suggesting: CertificateExport.fileStem(certificate) + ".pem")
+        save(Data(certificate.pem.utf8), suggesting: CertificateExport.fileStem(certificate, individual: true) + ".pem")
     }
 
     private func exportDER(_ certificate: X509Certificate) {
-        save(Data(certificate.der), suggesting: CertificateExport.fileStem(certificate) + ".der")
+        save(Data(certificate.der), suggesting: CertificateExport.fileStem(certificate, individual: true) + ".der")
     }
 
     private func exportChainPEM() {

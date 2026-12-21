@@ -546,59 +546,67 @@ private struct BrowserPanelContent: View {
     }
 }
 
+private struct BrowserAddressField: View {
+    @ObservedObject var model: BrowserModel
+    let theme: Theme
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        TextField("Search or enter URL", text: $model.urlText)
+            .focused($focused)
+            .textFieldStyle(.plain)
+            .font(.system(size: 12))
+            .foregroundStyle(theme.textPrimary)
+            .accessibilityLabel("Search or enter address")
+            .onSubmit { model.loadCurrentText() }
+            .padding(.horizontal, 9)
+            .frame(height: 28)
+            .background(RoundedRectangle(cornerRadius: 7).fill(theme.surface))
+            .overlay {
+                RoundedRectangle(cornerRadius: 7)
+                    .strokeBorder(focused ? theme.textSecondary : theme.surfaceBorder)
+                    .allowsHitTesting(false)
+            }
+    }
+}
+
 struct BrowserPaneView: View {
     @ObservedObject var model: BrowserModel
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.appThemeID) private var appThemeID
 
+    @State private var compact = false
+
     var body: some View {
         let theme = Theme.current(for: colorScheme, themeID: appThemeID)
         VStack(spacing: 0) {
             HStack(spacing: PanelMetrics.iconGap) {
-                Button(action: model.goBack) {
-                    Image(systemName: "chevron.left")
+                if !compact {
+                    BrowserNavigationButtons(model: model)
                 }
-                .buttonStyle(PanelIconStyle())
-                .focusEffectDisabled()
-                .help("Back")
-                .accessibilityLabel("Back")
-                .disabled(!model.canGoBack)
 
-                Button(action: model.goForward) {
-                    Image(systemName: "chevron.right")
+                BrowserAddressField(model: model, theme: theme)
+
+                if !compact {
+                    Button(action: model.goHome) {
+                        Image(systemName: "house")
+                    }
+                    .buttonStyle(PanelIconStyle())
+                    .focusEffectDisabled()
+                    .help("Home")
+                    .accessibilityLabel("Home")
+                } else {
+                    Menu {
+                        CompactBrowserCommands(model: model)
+                        Button("Home", action: model.goHome)
+                    } label: {
+                        Image(systemName: "ellipsis.circle")
+                    }
+                    .menuStyle(.button)
+                    .menuIndicator(.hidden)
+                    .buttonStyle(PanelIconStyle())
+                    .accessibilityLabel("Browser actions")
                 }
-                .buttonStyle(PanelIconStyle())
-                .focusEffectDisabled()
-                .help("Forward")
-                .accessibilityLabel("Forward")
-                .disabled(!model.canGoForward)
-
-                Button {
-                    model.isLoading ? model.stop() : model.reload()
-                } label: {
-                    Image(systemName: model.isLoading ? "xmark" : "arrow.clockwise")
-                }
-                .buttonStyle(PanelIconStyle())
-                .focusEffectDisabled()
-                .help(model.isLoading ? "Stop loading" : "Reload")
-                .accessibilityLabel(model.isLoading ? "Stop loading" : "Reload")
-
-                TextField("Search or enter address", text: $model.urlText)
-                    .textFieldStyle(.plain)
-                    .font(.system(size: 12))
-                    .onSubmit { model.loadCurrentText() }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .background(Capsule().fill(theme.surface))
-                    .overlay(Capsule().strokeBorder(theme.surfaceBorder))
-
-                Button(action: model.goHome) {
-                    Image(systemName: "house")
-                }
-                .buttonStyle(PanelIconStyle())
-                .focusEffectDisabled()
-                .help("Home")
-                .accessibilityLabel("Home")
 
                 PopOutButton()
             }
@@ -608,9 +616,10 @@ struct BrowserPaneView: View {
 
             FadedDivider()
 
-            WebViewRepresentable(webView: model.webView)
+            BrowserPanelContent(browser: model, theme: theme)
         }
         .background(theme.background)
+        .onGeometryChange(for: Bool.self) { $0.size.width < 270 } action: { compact = $0 }
     }
 }
 
@@ -698,7 +707,7 @@ struct BrowserPanelView: View {
                 FadedDivider()
                 BrowserPanelContent(browser: active, theme: theme)
             } else {
-                BrowserEmptyState(theme: theme)
+                BrowserEmptyState(theme: theme, newTab: { model.newTab() })
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
@@ -710,7 +719,7 @@ struct BrowserPanelView: View {
             SelectedTabScroll(selected: model.active?.id) {
                 HStack(spacing: 6) {
                     ForEach(model.pinnedTabs) { tab in
-                        chip(for: tab)
+                        chip(for: tab).id(tab.id)
                     }
                     // A rule where the pinned tabs end, when there are tabs on both sides of it.
                     if !model.pinned.isEmpty, model.pinned.count < model.tabs.count {
@@ -719,7 +728,7 @@ struct BrowserPanelView: View {
                             .frame(width: 1, height: 14)
                     }
                     ForEach(model.unpinnedTabs) { tab in
-                        chip(for: tab)
+                        chip(for: tab).id(tab.id)
                     }
                 }
             }
@@ -804,66 +813,35 @@ private struct BrowserNavigationRow: View {
     @State private var showConsole = false
     @State private var showNetwork = false
 
+    @State private var compact = false
+
     var body: some View {
         let theme = Theme.current(for: colorScheme, themeID: appThemeID)
-        HStack(spacing: 8) {
-            Button(action: model.goBack) {
-                Image(systemName: "arrow.left")
+        HStack(spacing: PanelMetrics.iconGap) {
+            if !compact {
+                BrowserNavigationButtons(model: model)
             }
-            .buttonStyle(PanelIconStyle())
-            .focusEffectDisabled()
-            .disabled(!model.canGoBack)
-            .accessibilityLabel("Back")
-            .help("Back")
 
-            Button(action: model.goForward) {
-                Image(systemName: "arrow.right")
-            }
-            .buttonStyle(PanelIconStyle())
-            .focusEffectDisabled()
-            .disabled(!model.canGoForward)
-            .accessibilityLabel("Forward")
-            .help("Forward")
+            BrowserAddressField(model: model, theme: theme)
 
-            Button {
-                model.isLoading ? model.stop() : model.reload()
-            } label: {
-                Image(systemName: model.isLoading ? "xmark" : "arrow.clockwise")
-            }
-            .buttonStyle(PanelIconStyle())
-            .focusEffectDisabled()
-            .accessibilityLabel(model.isLoading ? "Stop loading" : "Reload")
-            .help(model.isLoading ? "Stop loading" : "Reload")
-
-            TextField("Enter a URL", text: $model.urlText)
-                .textFieldStyle(.plain)
-                .font(.system(size: 12))
-                .onSubmit { model.loadCurrentText() }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 5)
-                .background(
-                    RoundedRectangle(cornerRadius: 7, style: .continuous).fill(theme.surface)
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 7, style: .continuous)
-                        .strokeBorder(theme.surfaceBorder)
-                )
-
-            Button {
-                if let url = BrowserModel.url(fromUserInput: model.urlText) {
-                    NSWorkspace.shared.open(url)
+            if !compact {
+                Button(action: openExternally) {
+                    Image(systemName: "arrow.up.right")
                 }
-            } label: {
-                Image(systemName: "arrow.up.right")
+                .buttonStyle(PanelIconStyle())
+                .focusEffectDisabled()
+                .disabled(model.urlText.isEmpty)
+                .help("Open in your default browser")
+                .accessibilityLabel("Open in your default browser")
             }
-            .buttonStyle(PanelIconStyle())
-            .focusEffectDisabled()
-            .disabled(model.urlText.isEmpty)
-            .help("Open in your default browser")
-            .accessibilityLabel("Open in your default browser")
 
             Menu {
-                Button("Reload", action: model.reload)
+                if compact {
+                    CompactBrowserCommands(model: model)
+                } else {
+                    Button("Reload", action: model.reload)
+                        .disabled(!model.hasNavigated)
+                }
                 Button("Home", action: model.goHome)
 
                 Divider()
@@ -882,12 +860,8 @@ private struct BrowserNavigationRow: View {
                 Divider()
 
                 Button("Print…") { model.printPage() }
-                Button("Open in Default Browser") {
-                    if let url = BrowserModel.url(fromUserInput: model.urlText) {
-                        NSWorkspace.shared.open(url)
-                    }
-                }
-                .disabled(model.urlText.isEmpty)
+                Button("Open in Default Browser", action: openExternally)
+                    .disabled(model.urlText.isEmpty)
                 Button("Copy Address") {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(model.urlText, forType: .string)
@@ -923,13 +897,17 @@ private struct BrowserNavigationRow: View {
             } label: {
                 Image(systemName: "ellipsis")
             }
-            .menuStyle(.borderlessButton)
+            .menuStyle(.button)
+            .buttonStyle(PanelIconStyle())
             .menuIndicator(.hidden)
             .fixedSize()
+            .accessibilityLabel("Browser actions")
+            .help("Browser actions")
         }
         .foregroundStyle(theme.textSecondary)
         .padding(.horizontal, 10)
         .padding(.vertical, 7)
+        .onGeometryChange(for: Bool.self) { $0.size.width < 270 } action: { compact = $0 }
         .sheet(isPresented: $showSource) { BrowserSourceSheet(model: model).dismissOnOutsideClick() }
         .sheet(isPresented: $showConsole) { BrowserConsoleSheet(model: model).dismissOnOutsideClick() }
         .sheet(isPresented: $showNetwork) { BrowserNetworkSheet(model: model).dismissOnOutsideClick() }
@@ -939,7 +917,7 @@ private struct BrowserNavigationRow: View {
             isPresented: $confirmClearData,
             titleVisibility: .visible
         ) {
-            Button("Clear", role: .destructive) {
+            Button("Clear Browsing Data", role: .destructive) {
                 model.clearBrowsingData {}
             }
             Button("Cancel", role: .cancel) {}
@@ -947,25 +925,96 @@ private struct BrowserNavigationRow: View {
             Text("Removes cookies, caches and local storage for every site in this app's browser. Safari and other browsers are untouched.")
         }
     }
+
+    private func openExternally() {
+        if let url = BrowserModel.url(fromUserInput: model.urlText) {
+            NSWorkspace.shared.open(url)
+        }
+    }
+}
+
+private struct BrowserNavigationButtons: View {
+    @ObservedObject var model: BrowserModel
+
+    var body: some View {
+        Button(action: model.goBack) {
+            Image(systemName: "chevron.left")
+        }
+        .buttonStyle(PanelIconStyle())
+        .focusEffectDisabled()
+        .disabled(!model.canGoBack)
+        .accessibilityLabel("Back")
+        .help("Back")
+
+        Button(action: model.goForward) {
+            Image(systemName: "chevron.right")
+        }
+        .buttonStyle(PanelIconStyle())
+        .focusEffectDisabled()
+        .disabled(!model.canGoForward)
+        .accessibilityLabel("Forward")
+        .help("Forward")
+
+        Button {
+            model.isLoading ? model.stop() : model.reload()
+        } label: {
+            Image(systemName: model.isLoading ? "xmark" : "arrow.clockwise")
+        }
+        .buttonStyle(PanelIconStyle())
+        .focusEffectDisabled()
+        .accessibilityLabel(model.isLoading ? "Stop loading" : "Reload")
+        .help(model.isLoading ? "Stop loading" : "Reload")
+        .disabled(!model.hasNavigated && !model.isLoading)
+    }
+}
+
+private struct CompactBrowserCommands: View {
+    @ObservedObject var model: BrowserModel
+
+    var body: some View {
+        Button("Back", action: model.goBack).disabled(!model.canGoBack)
+        Button("Forward", action: model.goForward).disabled(!model.canGoForward)
+        Button(model.isLoading ? "Stop Loading" : "Reload") {
+            model.isLoading ? model.stop() : model.reload()
+        }
+        .disabled(!model.hasNavigated && !model.isLoading)
+    }
 }
 
 private struct BrowserEmptyState: View {
     let theme: Theme
+    var newTab: (() -> Void)? = nil
 
     var body: some View {
-        VStack(spacing: 8) {
-            Spacer()
-            Image(systemName: "globe")
-                .font(.system(size: 30, weight: .light))
-                .foregroundStyle(theme.textSecondary)
-            Text("Start browsing")
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(theme.textPrimary)
-            Text("Enter a URL to open a page")
-                .font(.system(size: 12))
-                .foregroundStyle(theme.textSecondary)
-            Spacer()
+        ViewThatFits(in: .vertical) {
+            VStack(spacing: 8) {
+                Image(systemName: "globe")
+                    .font(.system(size: 30, weight: .light))
+                    .foregroundStyle(theme.textSecondary)
+                Text("Start browsing")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(theme.textPrimary)
+                if let newTab {
+                    openButton(newTab)
+                } else {
+                    Text("Search or enter a URL above")
+                        .font(.system(size: 12))
+                        .foregroundStyle(theme.textSecondary)
+                        .multilineTextAlignment(.center)
+                }
+            }
+            .padding(8)
+            if let newTab {
+                openButton(newTab)
+            } else {
+                Color.clear
+            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private func openButton(_ action: @escaping () -> Void) -> some View {
+        Button("Open a new tab", action: action)
+            .buttonStyle(PanelActionStyle())
     }
 }

@@ -136,6 +136,8 @@ struct PopOutButton: View {
                 PoppedPanes.shared.popOut(node)
             } label: {
                 Image(systemName: "arrow.up.right.square")
+                    .frame(width: PanelMetrics.denseTarget, height: PanelMetrics.denseTarget)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .help("Open in its own window")
