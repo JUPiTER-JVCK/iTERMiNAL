@@ -146,45 +146,78 @@ struct PopOutButton: View {
     }
 }
 
-/// A terminal has no toolbar, so its button appears in the corner while the
-/// pointer is there.
+/// A terminal has no toolbar, so its button sits in the pane's top corner: a
+/// faint arrow until the pointer is on it, then a bordered tile that follows the
+/// curve it sits in.
 struct TerminalPopOutCorner: View {
     let node: PaneNode
     @ObservedObject var session: TerminalSession
+    /// The tab's only pane, which has no card of its own.
+    let isSolo: Bool
     @State private var hovering = false
+    @EnvironmentObject private var store: WorkspaceStore
+    @EnvironmentObject private var settings: AppSettings
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.appThemeID) private var appThemeID
+
+    /// The radius of the corner the button is in: the pane card's in a split,
+    /// the window's content card's for a lone pane, and none for a lone pane
+    /// with the panels beside it, whose corner there is square.
+    private var outerRadius: CGFloat {
+        if !isSolo { return PaneCard.cornerRadius(frameRadius: settings.frameCornerRadius) }
+        return store.rightRegionOpen ? 0 : CGFloat(settings.frameCornerRadius)
+    }
 
     var body: some View {
         let theme = Theme.current(for: colorScheme, themeID: appThemeID)
         // Not while the session's banner is up: its Reconnect and Restart
         // buttons are in this corner and must not be covered.
         if session.statusNote == nil {
-            ZStack {
-                Color.clear
-                if hovering {
-                    Button {
-                        PoppedPanes.shared.popOut(node)
-                    } label: {
-                        Image(systemName: "arrow.up.right.square")
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(theme.textSecondary)
-                            .frame(width: 22, height: 22)
-                            .background(Circle().fill(theme.surface.opacity(0.92)))
-                            .overlay(Circle().strokeBorder(theme.surfaceBorder))
-                    }
-                    .buttonStyle(.plain)
-                    .help("Open in its own window")
-                    .accessibilityLabel("Open in its own window")
-                }
+            Button {
+                PoppedPanes.shared.popOut(node)
+            } label: {
+                CornerTileFace(outerRadius: outerRadius, lit: hovering,
+                               ink: theme.textPrimary, fill: theme.surface, rim: theme.textSecondary)
             }
-            .frame(width: 36, height: 36)
-            .contentShape(Rectangle())
+            .buttonStyle(.plain)
             .onHover { hovering = $0 }
             .animation(Motion.hover, value: hovering)
-            .padding(.top, 4)
-            .padding(.trailing, 4)
+            .padding([.top, .trailing], CornerTileFace.inset)
+            .help("Open in its own window")
+            .accessibilityLabel("Open in its own window")
         }
+    }
+}
+
+/// A square button's face for a top trailing corner. Its own top trailing corner
+/// runs parallel to the one outside it.
+struct CornerTileFace: View {
+    static let side: CGFloat = 36
+    /// The room between the tile and the edges it sits against.
+    static let inset: CGFloat = 3
+    private static let innerRadius: CGFloat = 9
+
+    let outerRadius: CGFloat
+    let lit: Bool
+    let ink: Color
+    let fill: Color
+    let rim: Color
+
+    var body: some View {
+        let shape = UnevenRoundedRectangle(
+            topLeadingRadius: Self.innerRadius,
+            bottomLeadingRadius: Self.innerRadius,
+            bottomTrailingRadius: Self.innerRadius,
+            topTrailingRadius: max(outerRadius - Self.inset, Self.innerRadius),
+            style: .continuous
+        )
+        Image(systemName: "arrow.up.right.square")
+            .font(.system(size: 15, weight: .medium))
+            .foregroundStyle(ink.opacity(lit ? 1 : 0.28))
+            .frame(width: Self.side, height: Self.side)
+            .background(shape.fill(fill.opacity(lit ? 0.92 : 0)))
+            .overlay(shape.strokeBorder(rim.opacity(lit ? 0.45 : 0)))
+            .contentShape(shape)
     }
 }
 

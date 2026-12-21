@@ -43,7 +43,7 @@ struct PaneTreeView: View {
             switch node.content {
             case .terminal(let session):
                 TerminalPaneView(session: session, isSolo: isSolo)
-                    .overlay(alignment: .topTrailing) { TerminalPopOutCorner(node: node, session: session) }
+                    .overlay(alignment: .topTrailing) { TerminalPopOutCorner(node: node, session: session, isSolo: isSolo) }
             case .browser(let model):
                 BrowserPaneView(model: model)
                     .environment(\.hostPaneNode, node)
