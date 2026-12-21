@@ -102,9 +102,21 @@ private final class TrafficLightPositioner {
 
     private weak var window: NSWindow?
     private var observers: [NSObjectProtocol] = []
+    private var transparency: NSKeyValueObservation?
 
     private init(window: NSWindow) {
         self.window = window
+        // SwiftUI puts the opaque system title bar back when a window changes
+        // between light and dark, over the top of the content, and none of the
+        // notifications below say so.
+        transparency = window.observe(\.titlebarAppearsTransparent) { [weak self] window, _ in
+            guard !window.titlebarAppearsTransparent else { return }
+            DispatchQueue.main.async {
+                WindowChrome.apply(to: window)
+                // As below: the title bar is laid out after this.
+                DispatchQueue.main.async { self?.place() }
+            }
+        }
         let center = NotificationCenter.default
         let names: [Notification.Name] = [
             NSWindow.didResizeNotification,
