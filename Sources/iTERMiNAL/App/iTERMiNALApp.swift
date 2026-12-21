@@ -132,6 +132,13 @@ struct ITerminalApp: App {
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // The command tables take a moment to read the first time, and whatever asks
+        // first waits for them: Command Studio, or Tab in the composer. Read them now,
+        // off the main thread.
+        DispatchQueue.global(qos: .utility).async {
+            CommandSpecs.warmUp()
+            _ = CommandCenterCurated.library
+        }
         // NSApp exists by now, which it does not when AppSettings is first
         // constructed — so the stored choice is applied here rather than in
         // the initialiser that loads it.

@@ -41,12 +41,16 @@ struct CommandCenterView: View {
     @State private var rowHeight: CGFloat = 28
     /// With room for one column: the program's page rather than the list.
     @State private var reading = false
+    /// The program whose page is built. A click sets it at once. The arrow keys and the
+    /// search set it a moment after the choice, so that running down the list, or typing,
+    /// builds only the page it stops on.
+    @State private var shownProgram: String?
+    @State private var pageStamp = PageStamp()
 
     /// The flag's own column, and the arrow's: the descriptions and the subcommands line up on them.
     private static let flagColumn: CGFloat = 190
     private static let chevronColumn: CGFloat = 16
     private static let blueprintWidth: CGFloat = 380
-    private static let detailTop = "command-center-detail-top"
 
     private var fit: PanelFit.Studio { PanelFit.studio(width: Double(width)) }
     /// Wide enough for the Blueprint to have a column. When not, the draft offers it as a mode.
@@ -122,9 +126,22 @@ struct CommandCenterView: View {
             commandCenter.pageAsked = false
             searchFocused = !fit.oneColumn
         }
-        .onChange(of: commandCenter.selectedProgram) { _, _ in
+        .task(id: commandCenter.selectedProgram) {
+            // Long enough for a held arrow key to move on; longer while searching, when the
+            // best match can change with every letter.
+            // None on first opening: there is nothing to wait out.
+            if shownProgram != nil {
+                try? await Task.sleep(for: .milliseconds(commandCenter.isSearching ? 150 : 100))
+            }
+            guard !Task.isCancelled else { return }
+            shownProgram = commandCenter.selectedProgram
+        }
+        .onChange(of: shownProgram) { _, name in
             showAllExamples = false
             expandedSubcommands = []
+            // A manual already opened shows at once when its program is chosen again,
+            // and one that could not be read is tried again.
+            if let name, manualOpen.contains(name) { commandCenter.loadManual(name) }
         }
         // Shown before anything is sent: where it goes, and every character of it.
         .sheet(isPresented: Binding(
@@ -534,6 +551,8 @@ struct CommandCenterView: View {
         let selected = commandCenter.selectedProgram == row.name
         return Button {
             commandCenter.selectedProgram = row.name
+            // A click is one choice: its page is built with the list, in one pass.
+            shownProgram = row.name
             if fit.oneColumn { openPage() }
         } label: {
             HStack(spacing: 8) {
@@ -565,30 +584,21 @@ struct CommandCenterView: View {
 
     @ViewBuilder
     private func detail(theme: Theme) -> some View {
-        if let program = commandCenter.selection {
-            ScrollViewReader { proxy in
-                ScrollView {
-                    // Lazy, because a page can have hundreds of examples (git has
-                    // more than eight hundred) and only the ones on screen need building.
-                    LazyVStack(alignment: .leading, spacing: 24) {
-                        programHeader(program, theme: theme)
-                            .id(Self.detailTop)
-                        if let spec = CommandSpecs.spec(named: program.name) {
-                            flags(spec, theme: theme)
-                        }
-                        manual(of: program, theme: theme)
-                        examples(of: program, theme: theme)
-                        footer(for: program, theme: theme)
-                    }
-                    .padding(.horizontal, 28)
-                    .padding(.vertical, 22)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                // Another program's page starts at its top, not wherever the last one was left.
-                .onChange(of: commandCenter.selectedProgram) { _, _ in
-                    proxy.scrollTo(Self.detailTop, anchor: .top)
-                }
+        if fit.oneColumn, shownProgram != commandCenter.selectedProgram {
+            // The page has just taken the list's place: not the last program's, even briefly.
+            Color.clear
+        } else if let program = commandCenter.program(named: shownProgram) {
+            // Another program has been chosen and this page is about to go: it is left
+            // as it is drawn, not built once more first.
+            HeldPage(stamp: pageStamp.next(holding: shownProgram != commandCenter.selectedProgram)) {
+                programPage(program, theme: theme)
             }
+            .equatable()
+            // Each program has a page of its own, which starts at its top. Building it
+            // afresh is quicker than turning the last program's page into it.
+            .id(program.name)
+        } else if commandCenter.selectedProgram != nil {
+            Color.clear
         } else {
             VStack(spacing: 8) {
                 Spacer()
@@ -610,6 +620,28 @@ struct CommandCenterView: View {
                 Spacer()
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    private func programPage(_ program: CommandCenterProgram, theme: Theme) -> some View {
+        // The reader is for the arrow keys in a flag list, which keep their row in view.
+        ScrollViewReader { page in
+            ScrollView {
+                // Lazy, because a page can have dozens of examples and flags, and only
+                // the ones on screen need building.
+                LazyVStack(alignment: .leading, spacing: 24) {
+                    programHeader(program, theme: theme)
+                    if let spec = CommandSpecs.spec(named: program.name) {
+                        flags(spec, theme: theme, page: page)
+                    }
+                    manual(of: program, theme: theme)
+                    examples(of: program, theme: theme)
+                    footer(for: program, theme: theme)
+                }
+                .padding(.horizontal, 28)
+                .padding(.vertical, 22)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
         }
     }
 
@@ -654,7 +686,7 @@ struct CommandCenterView: View {
             .textCase(.uppercase)
     }
 
-    private func flags(_ spec: CommandSpec, theme: Theme) -> some View {
+    private func flags(_ spec: CommandSpec, theme: Theme, page: ScrollViewProxy) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             sectionTitle(spec.hasSubcommands ? "Flags and subcommands" : "Flags", theme: theme)
             Text("The same table the composer completes from when you press Tab.")
@@ -663,44 +695,69 @@ struct CommandCenterView: View {
             // Lazy: some programs have a hundred flags, and building them all holds up
             // the panel as it opens.
             if !spec.options.isEmpty {
-                LazyVStack(alignment: .leading, spacing: 2) {
-                    ForEach(spec.options, id: \.display) { entry in
-                        flagRow(entry, theme: theme, program: spec.name, inset: spec.hasSubcommands ? Self.chevronColumn : 0)
-                    }
+                FlagList(rows: spec.options.map { FlagListRow(id: "flag \($0.display)", entry: $0) },
+                         accent: settings.accentColor, page: page,
+                         press: { press($0, of: spec) }) { row in
+                    flagRow(row, of: spec, theme: theme, inset: spec.hasSubcommands ? Self.chevronColumn : 0)
                 }
             }
             if spec.hasSubcommands {
-                LazyVStack(alignment: .leading, spacing: 2) {
-                    ForEach(spec.subcommands, id: \.display) { subcommand in
-                        subcommandRow(subcommand, of: spec, theme: theme)
+                FlagList(rows: subcommandRows(of: spec), accent: settings.accentColor, page: page,
+                         press: { press($0, of: spec) }) { row in
+                    if row.isSubcommand {
+                        subcommandRow(row, of: spec, theme: theme)
+                    } else {
+                        flagRow(row, of: spec, theme: theme, inset: Self.chevronColumn + 8)
                     }
                 }
             }
         }
     }
 
-    /// A flag's row. With a `program` it is a button: pressing it adds the flag to the Workbench's
-    /// command, or takes it out again, and a flag already in the command is lit.
-    @ViewBuilder
-    private func flagRow(_ entry: SpecEntry, theme: Theme, program: String? = nil, subcommand: String? = nil, inset: CGFloat = 0) -> some View {
-        if let program {
-            let active = workbench.isActive(program: program, flag: entry, subcommand: subcommand)
-            Button {
-                workbench.toggle(program: program, flag: entry, subcommand: subcommand)
-            } label: {
-                flagRowBody(entry, theme: theme)
-                    .padding(.leading, inset)
-                    .padding(.horizontal, 6).padding(.vertical, 3)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        .fill(active ? settings.accentColor.opacity(0.18) : Color.clear))
-                    .contentShape(Rectangle())
+    /// The subcommands, each one that is open followed by its flags.
+    private func subcommandRows(of spec: CommandSpec) -> [FlagListRow] {
+        spec.subcommands.flatMap { subcommand -> [FlagListRow] in
+            let key = subcommand.names[0]
+            var rows = [FlagListRow(id: "sub \(subcommand.display)", entry: subcommand, isSubcommand: true)]
+            if expandedSubcommands.contains(key) {
+                rows += (spec.subcommandOptions[key] ?? []).map {
+                    FlagListRow(id: "sub \(key) \($0.display)", entry: $0, under: key)
+                }
+                if rows.count > 1 { rows[rows.count - 1].endsGroup = true }
             }
-            .buttonStyle(.plain)
-            .help(active ? "Take this out of the draft" : "Add this to the draft")
-        } else {
-            flagRowBody(entry, theme: theme)
+            return rows
         }
+    }
+
+    /// What a click on a row does, and Space or Return on it. A flag is added to the
+    /// Workbench's command, or taken out again. A subcommand with flags of its own opens and
+    /// closes, and is put in the command as it opens; one without is put in by the press.
+    private func press(_ row: FlagListRow, of spec: CommandSpec) {
+        guard row.isSubcommand else {
+            workbench.toggle(program: spec.name, flag: row.entry, subcommand: row.under)
+            return
+        }
+        let key = row.entry.names[0]
+        if (spec.subcommandOptions[key] ?? []).isEmpty {
+            workbench.useSubcommand(program: spec.name, subcommand: key)
+        } else {
+            let open = expandedSubcommands.contains(key)
+            setExpanded(key, !open)
+            if !open { workbench.useSubcommand(program: spec.name, subcommand: key) }
+        }
+    }
+
+    /// A flag's row, all of it a button. A flag already in the command is lit.
+    private func flagRow(_ row: FlagListRow, of spec: CommandSpec, theme: Theme, inset: CGFloat) -> some View {
+        let active = workbench.isActive(program: spec.name, flag: row.entry, subcommand: row.under)
+        return flagRowBody(row.entry, theme: theme)
+            .padding(.leading, inset)
+            .padding(.horizontal, 6).padding(.vertical, 3)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .fill(active ? settings.accentColor.opacity(0.18) : Color.clear))
+            .modifier(StudioAction { press(row, of: spec) })
+            .help(active ? "Take this out of the draft" : "Add this to the draft")
     }
 
     /// A flag and what it does, side by side. A flag too long for its column (`sips -z <height> <width>,
@@ -739,54 +796,31 @@ struct CommandCenterView: View {
         return fits
     }
 
-    /// A subcommand is one row, all of it a button, like a flag's. One with flags of its own opens
-    /// and closes on a click, and is put in the Workbench command as it opens; one without
-    /// is put in by the click. Either takes the place of any subcommand the command had, and
-    /// the one the command has is lit, as a flag is.
-    @ViewBuilder
-    private func subcommandRow(_ subcommand: SpecEntry, of spec: CommandSpec, theme: Theme) -> some View {
-        let key = subcommand.names[0]
+    /// A subcommand is one row, all of it a button, like a flag's. It takes the place of
+    /// any subcommand the command had, and the one the command has is lit, as a flag is.
+    private func subcommandRow(_ row: FlagListRow, of spec: CommandSpec, theme: Theme) -> some View {
+        let key = row.entry.names[0]
         let options = spec.subcommandOptions[key] ?? []
         let open = expandedSubcommands.contains(key)
         let active = workbench.isActive(program: spec.name, subcommand: key)
-        VStack(alignment: .leading, spacing: 2) {
-            Button {
-                if options.isEmpty {
-                    workbench.useSubcommand(program: spec.name, subcommand: key)
-                } else {
-                    setExpanded(key, !open)
-                    if !open { workbench.useSubcommand(program: spec.name, subcommand: key) }
-                }
-            } label: {
-                HStack(alignment: .firstTextBaseline, spacing: 0) {
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 9, weight: .semibold))
-                        .foregroundStyle(theme.textSecondary)
-                        .rotationEffect(.degrees(open ? 90 : 0))
-                        .frame(width: Self.chevronColumn, alignment: .leading)
-                        .opacity(options.isEmpty ? 0 : 1)
-                    flagRowBody(subcommand, theme: theme)
-                }
-                .padding(.horizontal, 6).padding(.vertical, 3)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .fill(active ? settings.accentColor.opacity(0.18) : Color.clear))
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .help(options.isEmpty ? "Put this subcommand in the draft"
-                                  : (open ? "Hide this subcommand's flags" : "Show this subcommand's flags, and put it in the draft"))
-            .accessibilityAddTraits(options.isEmpty ? [] : .isButton)
-            .accessibilityValue(options.isEmpty ? "" : (open ? "expanded" : "collapsed"))
-            if open, !options.isEmpty {
-                VStack(alignment: .leading, spacing: 2) {
-                    ForEach(options, id: \.display) { entry in
-                        flagRow(entry, theme: theme, program: spec.name, subcommand: key, inset: Self.chevronColumn + 8)
-                    }
-                }
-                .padding(.bottom, 4)
-            }
+        return HStack(alignment: .firstTextBaseline, spacing: 0) {
+            Image(systemName: "chevron.right")
+                .font(.system(size: 9, weight: .semibold))
+                .foregroundStyle(theme.textSecondary)
+                .rotationEffect(.degrees(open ? 90 : 0))
+                .frame(width: Self.chevronColumn, alignment: .leading)
+                .opacity(options.isEmpty ? 0 : 1)
+                .accessibilityHidden(true)
+            flagRowBody(row.entry, theme: theme)
         }
+        .padding(.horizontal, 6).padding(.vertical, 3)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 6, style: .continuous)
+            .fill(active ? settings.accentColor.opacity(0.18) : Color.clear))
+        .modifier(StudioAction { press(row, of: spec) })
+        .help(options.isEmpty ? "Put this subcommand in the draft"
+                              : (open ? "Hide this subcommand's flags" : "Show this subcommand's flags, and put it in the draft"))
+        .accessibilityValue(options.isEmpty ? "" : (open ? "expanded" : "collapsed"))
     }
 
     // MARK: Manual
@@ -807,10 +841,6 @@ struct CommandCenterView: View {
             } label: {
                 sectionTitle("Manual (from this Mac)", theme: theme)
             }
-        }
-        .onChange(of: commandCenter.selectedProgram) { _, _ in
-            // A program already opened shows its page at once when it is chosen again.
-            if manualOpen.contains(name) { commandCenter.loadManual(name) }
         }
     }
 
@@ -926,7 +956,7 @@ struct CommandCenterView: View {
             }
         }
 
-        let hits = commandCenter.hitsInSelection
+        let hits = commandCenter.hits(in: program.name)
         if hits.isEmpty {
             addAll(title: "Examples")
         } else {
@@ -941,7 +971,7 @@ struct CommandCenterView: View {
 
     @ViewBuilder
     private func examples(of program: CommandCenterProgram, theme: Theme) -> some View {
-        let hits = commandCenter.hitsInSelection
+        let hits = commandCenter.hits(in: program.name)
         LazyVStack(alignment: .leading, spacing: 12) {
             ForEach(exampleItems(of: program)) { item in
                 switch item.kind {
@@ -1046,6 +1076,117 @@ struct CommandCenterView: View {
             }
             if run.isMatch { piece = piece.bold() }
             return partial + piece
+        }
+    }
+}
+
+/// Counts the times the program's page is to be drawn again.
+private final class PageStamp {
+    private var value = 0
+
+    /// The same number as last time while `holding`, and a new one otherwise.
+    func next(holding: Bool) -> Int {
+        if !holding { value &+= 1 }
+        return value
+    }
+}
+
+/// A page that is drawn again only when its stamp changes.
+private struct HeldPage<Content: View>: View, Equatable {
+    let stamp: Int
+    @ViewBuilder let content: () -> Content
+
+    static func == (a: Self, b: Self) -> Bool { a.stamp == b.stamp }
+
+    var body: some View { content() }
+}
+
+/// Makes a row act as a button without being a `Button`. A page can have a hundred flags, and
+/// with a `Button` for each, scrolling stalled as they came on screen. A click runs it, and
+/// VoiceOver reads it as a button; the keyboard reaches it through its `FlagList`.
+private struct StudioAction: ViewModifier {
+    let action: () -> Void
+
+    init(_ action: @escaping () -> Void) { self.action = action }
+
+    func body(content: Content) -> some View {
+        content
+            .contentShape(Rectangle())
+            .onTapGesture(perform: action)
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { action() }
+    }
+}
+
+/// One row of a `FlagList`: a flag, or a subcommand.
+private struct FlagListRow: Identifiable {
+    let id: String
+    let entry: SpecEntry
+    /// The subcommand this is a flag of.
+    var under: String? = nil
+    var isSubcommand = false
+    /// The last flag of an open subcommand, which has a little room under it.
+    var endsGroup = false
+}
+
+/// Rows to press that are one stop for the Tab key: the arrows move between them, and Space or
+/// Return presses the one they are on. Keyboard focus on every row was the larger part of what
+/// a `Button` for each cost, so the list has it and the rows do not.
+private struct FlagList<Content: View>: View {
+    let rows: [FlagListRow]
+    let accent: Color
+    /// The page's scroll view, to keep the arrows' row in sight.
+    let page: ScrollViewProxy
+    let press: (FlagListRow) -> Void
+    @ViewBuilder let content: (FlagListRow) -> Content
+
+    @FocusState private var focused: Bool
+    /// The row the arrows are on; the first until they move.
+    @State private var cursor: String?
+
+    private var current: Int { rows.firstIndex { $0.id == cursor } ?? 0 }
+
+    var body: some View {
+        let marked = focused && !rows.isEmpty ? rows[current].id : nil
+        LazyVStack(alignment: .leading, spacing: 2) {
+            ForEach(rows) { row in
+                content(row)
+                    .overlay {
+                        if row.id == marked {
+                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                .strokeBorder(accent, lineWidth: 2)
+                                .allowsHitTesting(false)
+                        }
+                    }
+                    .padding(.bottom, row.endsGroup ? 4 : 0)
+            }
+        }
+        // Only Keyboard Navigation brings the keyboard here, as with a button.
+        .focusable(interactions: .activate)
+        .focused($focused)
+        // The row has the ring, not the whole list.
+        .focusEffectDisabled()
+        .onChange(of: focused) { _, now in
+            if now, !rows.isEmpty { page.scrollTo(rows[current].id) }
+        }
+        .onKeyPress(keys: [.upArrow, .downArrow], phases: [.down, .repeat]) { key in
+            guard key.modifiers.isDisjoint(with: [.command, .option, .control]), !rows.isEmpty
+            else { return .ignored }
+            let at = min(max(current + (key.key == .upArrow ? -1 : 1), 0), rows.count - 1)
+            cursor = rows[at].id
+            page.scrollTo(rows[at].id)
+            // The keyboard's row is not VoiceOver's, so it is said.
+            if NSWorkspace.shared.isVoiceOverEnabled {
+                AccessibilityNotification.Announcement("\(rows[at].entry.display), \(rows[at].entry.detail)").post()
+            }
+            return .handled
+        }
+        .onKeyPress(keys: [.space, .return]) { key in
+            guard key.modifiers.isDisjoint(with: [.command, .option, .control]), !rows.isEmpty
+            else { return .ignored }
+            press(rows[current])
+            return .handled
         }
     }
 }

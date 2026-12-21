@@ -332,6 +332,18 @@ enum CommandSpecs {
 
     private static let table = parse(text)
 
+    /// Reads the table now if nothing has, so that the first thing to ask for a
+    /// program does not wait on it. Safe to call off the main thread.
+    static func warmUp() { _ = table }
+
+    /// One for the whole table: making one for each dated `variant` line was most
+    /// of the time the table took to read.
+    private static let verifiedDateFormatter: ISO8601DateFormatter = {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withFullDate]
+        return formatter
+    }()
+
     static let maxDetailLength = 64
     static let maxGroupLength = 24
 
@@ -610,8 +622,7 @@ enum CommandSpecs {
                     return nil
                 }
                 if key == "verified" {
-                    let formatter = ISO8601DateFormatter()
-                    formatter.formatOptions = [.withFullDate]
+                    let formatter = verifiedDateFormatter
                     guard let date = formatter.date(from: value), formatter.string(from: date) == value else {
                         problem("a verification date uses YYYY-MM-DD")
                         return nil
