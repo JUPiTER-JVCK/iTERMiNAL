@@ -32,14 +32,9 @@ struct SidebarComposerSection: View {
         let shellShown = shellMatches()
         if store.composerHasRun, let session = store.composerSession, shellShown || !commands.isEmpty {
             SidebarSectionHeader(title: "Composer", searching: !query.isEmpty, isExpanded: $isExpanded, showsDot: false) {
-                Button {
+                SidebarHeaderButton(icon: "xmark.circle", help: "End the composer's shell") {
                     store.resetComposerSession()
-                } label: {
-                    Image(systemName: "xmark.circle")
-                        .font(.system(size: 10))
                 }
-                .buttonStyle(.plain)
-                .help("End the composer's shell")
             }
 
             if isExpanded || !query.isEmpty {
@@ -211,15 +206,10 @@ struct SidebarAISection: View {
         let entries = conversations()
         if !entries.isEmpty {
             SidebarSectionHeader(title: "AI", searching: !query.isEmpty, isExpanded: $isExpanded, showsDot: false) {
-                Button {
+                SidebarHeaderButton(icon: "sparkles", help: "Ask the AI in this space") {
                     store.openComposer(on: .assistant)
                     onDone()
-                } label: {
-                    Image(systemName: "sparkles")
-                        .font(.system(size: 10))
                 }
-                .buttonStyle(.plain)
-                .help("Ask the AI in this space")
             }
 
             if isExpanded || !query.isEmpty {

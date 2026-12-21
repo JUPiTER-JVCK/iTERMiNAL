@@ -24346,6 +24346,13 @@ func checkVisualDesignMetrics() {
           "regular preserves the established sidebar row rhythm")
     check(compact.actionRowHeight < regular.actionRowHeight && compact.workspaceRowHeight < regular.workspaceRowHeight,
           "compact reduces chrome height")
+    let large = InterfaceDensity.large
+    check(large.actionRowHeight > regular.actionRowHeight && large.actionTarget > regular.actionTarget,
+          "large gives rows and their buttons more room")
+    for density in InterfaceDensity.allCases {
+        check(density.headerGlyph < density.actionTarget && density.rowGlyph < density.actionTarget,
+              "icons fit inside their buttons")
+    }
     for density in InterfaceDensity.allCases {
         check(density.actionTarget >= 22 && density.actionTarget <= density.workspaceRowHeight,
               "row actions remain usable and stay within the row")
