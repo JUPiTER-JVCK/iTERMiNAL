@@ -107,6 +107,23 @@ final class KeyboardNavigation: ObservableObject {
     }
 }
 
+extension View {
+    /// For the content of a popover menu. macOS focuses the first control as a
+    /// popover opens and rings it, though nobody chose it; this holds the ring
+    /// back until Tab is pressed. Focus itself is left where it is.
+    func focusRingOnlyByKeyboard() -> some View {
+        modifier(KeyboardOnlyFocusRing())
+    }
+}
+
+private struct KeyboardOnlyFocusRing: ViewModifier {
+    @ObservedObject private var keyboard = KeyboardNavigation.shared
+
+    func body(content: Content) -> some View {
+        content.focusEffectDisabled(!keyboard.active)
+    }
+}
+
 /// A square icon action: nothing at rest, a face under the pointer, a deeper one
 /// while held, and a ring for keyboard focus.
 struct PanelIconStyle: ButtonStyle {

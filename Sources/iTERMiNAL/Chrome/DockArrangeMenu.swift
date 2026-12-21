@@ -28,6 +28,7 @@ struct DockArrangeMenuButton: View {
         .accessibilityLabel("Move and arrange \(panel.title)")
         .popover(isPresented: $isOpen, arrowEdge: .bottom) {
             DockArrangeMenuContent(panel: panel, dismiss: { isOpen = false })
+                .focusRingOnlyByKeyboard()
                 .environmentObject(store)
         }
     }

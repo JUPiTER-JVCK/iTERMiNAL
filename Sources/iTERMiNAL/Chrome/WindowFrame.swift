@@ -298,6 +298,7 @@ struct SidebarRail: View {
             }
             .popover(isPresented: $moreOpen, arrowEdge: .trailing) {
                 RailMoreMenu(dismiss: { moreOpen = false })
+                    .focusRingOnlyByKeyboard()
                     .environmentObject(store)
                     .environmentObject(settings)
             }

@@ -836,6 +836,7 @@ struct ComposerBar: View {
                 )
                 .environmentObject(store)
                 .environmentObject(settings)
+                .focusRingOnlyByKeyboard()
             }
 
             // Shows and hides the tray under the card, which holds the
