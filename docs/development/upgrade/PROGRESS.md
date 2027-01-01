@@ -12,13 +12,13 @@ One block for each task, in the order of work.
 - Notes for the next agent: After this merge, open the running draft pull request from upgrade/all-tasks to main and leave it a draft. Next task is Z2, which needs the owner's Mac.
 
 ### Z2 · Record a baseline
-- Status: not started
+- Status: in progress
 - Where it runs: Mac only
-- Branch and pull request: 
-- Steps done, and the next one: 
+- Branch and pull request: upgrade/z2-baseline
+- Steps done, and the next one: Branch started from upgrade/all-tasks. Next: add scripts/measure-cpu.sh.
 - Checks run, with results:
 - Try on the Mac:
-- Notes for the next agent:
+- Notes for the next agent: upgrade/all-tasks was restored on origin at 3118f39 after #237 merged and the remote branch was deleted. Same tree as Z1.
 
 ### A15 · Measure top, btop and superfile
 - Status: not started
