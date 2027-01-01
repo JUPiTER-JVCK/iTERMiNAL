@@ -9,25 +9,25 @@ One block for each task, in the order of work.
 - Steps done, and the next one: Agent rules, plan, progress and handoff are in place. Next: wait for checks, then merge into upgrade/all-tasks.
 - Checks run, with results: Docs only. No build. CI runs on the pull request.
 - Try on the Mac:
-- Notes for the next agent: After this merge, open the running draft pull request from upgrade/all-tasks to main and leave it a draft. Next task is Z2, which needs the owner's Mac.
+- Notes for the next agent: After this merge, open the running draft pull request from upgrade/all-tasks to main and leave it a draft. Z2 and A15 are held until last. Next cloud task is A1.
 
 ### Z2 · Record a baseline
 - Status: not started
 - Where it runs: Mac only
 - Branch and pull request: 
-- Steps done, and the next one: 
+- Steps done, and the next one: Held until last, by the owner on 1 January 2027.
 - Checks run, with results:
 - Try on the Mac:
-- Notes for the next agent:
+- Notes for the next agent: Do not start this until the owner asks. Cloud tasks go first.
 
 ### A15 · Measure top, btop and superfile
 - Status: not started
 - Where it runs: Mac only
 - Branch and pull request: 
-- Steps done, and the next one: 
+- Steps done, and the next one: Held until last, by the owner on 1 January 2027.
 - Checks run, with results:
 - Try on the Mac:
-- Notes for the next agent:
+- Notes for the next agent: Do not start this until the owner asks. Cloud tasks go first.
 
 ### A1 · Name the two sets of figures
 - Status: not started

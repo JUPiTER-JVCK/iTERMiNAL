@@ -9,3 +9,4 @@
 - 1 January 2027 · Additions B to F join the plan as phases 8 to 11.
 - 1 January 2027 · The Skills panel goes. Saved commands stay, in Command Studio.
 - 1 January 2027 · Agents may use a remote Mac. Measuring stays on Gotti's own Mac.
+- 1 January 2027 · Hold those tests until last. Z2 and A15 wait until the end. Cloud tasks go first.
