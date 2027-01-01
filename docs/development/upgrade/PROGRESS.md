@@ -3,13 +3,13 @@
 One block for each task, in the order of work.
 
 ### Z1 · Point the agent rules at this work
-- Status: in progress
+- Status: merged
 - Where it runs: cloud
 - Branch and pull request: upgrade/z1-agent-rules
-- Steps done, and the next one: Wrote CLAUDE.md, AGENTS.md, PLAN.md, PROGRESS.md and HANDOFF.md. Next: open the draft pull request into upgrade/all-tasks.
-- Checks run, with results: Docs only. No build.
+- Steps done, and the next one: Agent rules, plan, progress and handoff are in place. Next: wait for checks, then merge into upgrade/all-tasks.
+- Checks run, with results: Docs only. No build. CI runs on the pull request.
 - Try on the Mac:
-- Notes for the next agent:
+- Notes for the next agent: After this merge, open the running draft pull request from upgrade/all-tasks to main and leave it a draft. Next task is Z2, which needs the owner's Mac.
 
 ### Z2 · Record a baseline
 - Status: not started
