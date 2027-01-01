@@ -6,8 +6,8 @@ One block for each task, in the order of work.
 - Status: in progress
 - Where it runs: cloud
 - Branch and pull request: upgrade/z1-agent-rules
-- Steps done, and the next one: Writing the agent rules, plan, progress and handoff files.
-- Checks run, with results:
+- Steps done, and the next one: Wrote CLAUDE.md, AGENTS.md, PLAN.md, PROGRESS.md and HANDOFF.md. Next: open the draft pull request into upgrade/all-tasks.
+- Checks run, with results: Docs only. No build.
 - Try on the Mac:
 - Notes for the next agent:
 
