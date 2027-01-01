@@ -15,8 +15,8 @@ One block for each task, in the order of work.
 - Status: in progress
 - Where it runs: Mac only
 - Branch and pull request: upgrade/z2-baseline · https://github.com/JUPiTER-JVCK/iTERMiNAL/pull/239
-- Steps done, and the next one: Installed-app idle GPU-on measured: 2.10%, 0.48%, 0.45% of one core, 198 MB. Middle 0.48%. Next: minimised, typing, yes, less, 20 tabs, GPU off, Release build of 108f351, pictures, BASELINE.md.
-- Checks run, with results: bash -n scripts/measure-cpu.sh; scripts/measure-cpu.sh 1 sleep printed 0.00% and 1 MB. Installed idle: scripts/measure-cpu.sh 60 iTERMiNAL three times.
+- Steps done, and the next one: Installed idle GPU-on, window in front after activate: 0.82%, 0.62%, 0.73% of one core, 197 MB. Middle 0.73%. Earlier restored-workspace run was 2.10%, 0.48%, 0.45%. Window still 1852×1152, Command Studio and Skills open. Release build of 108f351 succeeded (uiqa, 6.7.5). Next: 1440×900, one shell, remaining states, GPU off, Release measurements, pictures, BASELINE.md.
+- Checks run, with results: bash -n scripts/measure-cpu.sh; scripts/measure-cpu.sh 1 sleep printed 0.00% and 1 MB. Installed idle after activate: scripts/measure-cpu.sh 60 iTERMiNAL three times. Release: xcodebuild -project iTERMiNAL.xcodeproj -scheme iTERMiNAL -configuration Release -destination 'platform=macOS' ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO build → BUILD SUCCEEDED.
 - Try on the Mac:
 - Notes for the next agent: upgrade/all-tasks was restored on origin at 3118f39 after #237 merged and the remote branch was deleted. Same tree as Z1. App sources at 108f351 and 3118f39 match.
 
