@@ -14,11 +14,11 @@ One block for each task, in the order of work.
 ### Z2 · Record a baseline
 - Status: in progress
 - Where it runs: Mac only
-- Branch and pull request: upgrade/z2-baseline
-- Steps done, and the next one: Branch started from upgrade/all-tasks. Next: add scripts/measure-cpu.sh.
-- Checks run, with results:
+- Branch and pull request: upgrade/z2-baseline · https://github.com/JUPiTER-JVCK/iTERMiNAL/pull/239
+- Steps done, and the next one: scripts/measure-cpu.sh is in. Next: measure the installed app and a Release build of 108f351, then write BASELINE.md.
+- Checks run, with results: bash -n scripts/measure-cpu.sh; scripts/measure-cpu.sh 1 sleep printed 0.00% and 1 MB.
 - Try on the Mac:
-- Notes for the next agent: upgrade/all-tasks was restored on origin at 3118f39 after #237 merged and the remote branch was deleted. Same tree as Z1.
+- Notes for the next agent: upgrade/all-tasks was restored on origin at 3118f39 after #237 merged and the remote branch was deleted. Same tree as Z1. App sources at 108f351 and 3118f39 match.
 
 ### A15 · Measure top, btop and superfile
 - Status: not started
