@@ -116,7 +116,7 @@ struct SidebarView: View {
     // MARK: Header
 
     private func header(theme: Theme) -> some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 4) {
             Text("Spaces")
                 .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(theme.textPrimary)
@@ -124,40 +124,33 @@ struct SidebarView: View {
 
             Spacer()
 
-            Button {
+            SidebarHeaderButton(
+                icon: "magnifyingglass",
+                help: searchVisible ? "Close search" : "Search",
+                label: searchVisible ? "Close search" : "Search sidebar"
+            ) {
                 if searchVisible { closeSearch() }
                 else { withAnimation(Motion.disclosure) { searchVisible = true } }
-            } label: {
-                Image(systemName: "magnifyingglass")
-                    .font(.system(size: 12))
-                    .frame(width: 22, height: 22)
-                    .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
-            .help(searchVisible ? "Close search" : "Search")
-            .accessibilityLabel(searchVisible ? "Close search" : "Search sidebar")
 
             // Pinned: docked beside the content and stays. Unpinned: floats
             // over it, and goes away when you pick something or click off.
-            Button {
+            SidebarHeaderButton(
+                icon: settings.railPanelPinned ? "pin.fill" : "pin",
+                help: settings.railPanelPinned ? "Unpin — float over the content" : "Pin — keep beside the content",
+                label: settings.railPanelPinned ? "Unpin spaces panel" : "Pin spaces panel",
+                isActive: settings.railPanelPinned,
+                bounce: settings.railPanelPinned
+            ) {
                 withAnimation(Motion.panel) { settings.railPanelPinned.toggle() }
-            } label: {
-                Image(systemName: settings.railPanelPinned ? "pin.fill" : "pin")
-                    .font(.system(size: 12))
-                    .foregroundStyle(settings.railPanelPinned ? theme.textPrimary : theme.textSecondary)
-                    .symbolBounce(on: settings.railPanelPinned, reduceMotion: reduceMotion)
-                    .frame(width: 22, height: 22)
-                    .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
-            .help(settings.railPanelPinned ? "Unpin — float over the content" : "Pin — keep beside the content")
-            .accessibilityLabel(settings.railPanelPinned ? "Unpin spaces panel" : "Pin spaces panel")
         }
         .foregroundStyle(theme.textSecondary)
-        // The title on the panel's content edge; the buttons' 22pt frames at
-        // 12 from the far side put their glyphs at about the same 17.
+        // The title on the panel's content edge; the heading icon, not its
+        // tile, sits 17 pt from the far side, as the section buttons do.
         .padding(.leading, WindowChrome.sidebarContentInset)
-        .padding(.trailing, 12)
+        .padding(.trailing, WindowChrome.sidebarContentInset
+                 - (settings.interfaceDensity.headerTarget - settings.interfaceDensity.headerGlyph) / 2)
         .frame(height: 44)
     }
 
@@ -202,17 +195,15 @@ struct SidebarView: View {
                 .onExitCommand { closeSearch() }
                 .frame(minHeight: 22)
             if !query.isEmpty {
-                Button {
+                SidebarHeaderButton(
+                    icon: "xmark.circle.fill",
+                    help: "Clear search",
+                    label: "Clear search",
+                    showsHelp: false
+                ) {
                     query = ""
                     searchFocused = true
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .foregroundStyle(theme.textSecondary)
-                        .frame(width: 22, height: 22)
-                        .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Clear search")
             }
         }
         .padding(.horizontal, 9)
@@ -575,7 +566,7 @@ struct SidebarSectionHeader<Accessory: View>: View {
             } label: {
                 HStack(spacing: 4) {
                     Text(title)
-                        .font(.system(size: 12, weight: .medium))
+                        .font(.system(size: settings.interfaceDensity.headerTitle, weight: .medium))
                     Image(systemName: "chevron.right")
                         .font(.system(size: 8, weight: .semibold))
                         .rotationEffect(.degrees(isExpanded ? 90 : 0))
@@ -598,7 +589,10 @@ struct SidebarSectionHeader<Accessory: View>: View {
         }
         .animation(Motion.hover, value: hovering)
         .foregroundStyle(theme.textSecondary)
-        .padding(.horizontal, WindowChrome.sidebarContentInset)
+        .padding(.leading, WindowChrome.sidebarContentInset)
+        // The icon, not its tile, sits 17 pt from the edge, in line with the rows.
+        .padding(.trailing, WindowChrome.sidebarContentInset
+                 - (settings.interfaceDensity.headerTarget - settings.interfaceDensity.headerGlyph) / 2)
         .padding(.top, 13)
         .padding(.bottom, 2)
         .onHover { hovering = $0 }
@@ -1281,9 +1275,18 @@ struct RowIconButton: View {
     let theme: Theme
     /// The icon's size, where it is not a row's own.
     var glyph: CGFloat? = nil
+    /// The tile's size, where it is not a row's own.
+    var target: CGFloat? = nil
+    /// Filled pin and other on-state buttons stay primary, like the heading pin.
+    var isActive: Bool = false
+    /// Bounce the glyph when this turns true. Nil leaves the icon still.
+    var bounce: Bool? = nil
+    /// Clear-search has a spoken name and no tooltip today.
+    var showsHelp: Bool = true
     let action: () -> Void
 
     @EnvironmentObject private var settings: AppSettings
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hovering = false
 
     var body: some View {
@@ -1291,8 +1294,10 @@ struct RowIconButton: View {
             Image(systemName: ChromeSymbol.available(icon, fallback: "circle"))
                 .font(.system(size: glyph ?? settings.interfaceDensity.rowGlyph,
                               weight: glyph == nil ? .semibold : .medium))
-                .foregroundStyle(hovering ? theme.textPrimary : theme.textSecondary)
-                .frame(width: settings.interfaceDensity.actionTarget, height: settings.interfaceDensity.actionTarget)
+                .foregroundStyle(isActive || hovering ? theme.textPrimary : theme.textSecondary)
+                .symbolBounce(on: bounce ?? false, reduceMotion: reduceMotion)
+                .frame(width: target ?? settings.interfaceDensity.actionTarget,
+                       height: target ?? settings.interfaceDensity.actionTarget)
                 .background(
                     RoundedRectangle(cornerRadius: ChromeCorner.button, style: .continuous)
                         .fill(theme.surfaceHover.opacity(hovering ? 1 : 0))
@@ -1302,8 +1307,21 @@ struct RowIconButton: View {
         .buttonStyle(.plain)
         .animation(Motion.hover, value: hovering)
         .onHover { hovering = $0 }
-        .help(help)
+        .modifier(OptionalHelp(text: showsHelp ? help : nil))
         .accessibilityLabel(label ?? help)
+    }
+}
+
+/// Apply a tooltip only when the control already had one.
+private struct OptionalHelp: ViewModifier {
+    let text: String?
+
+    func body(content: Content) -> some View {
+        if let text {
+            content.help(text)
+        } else {
+            content
+        }
     }
 }
 
@@ -1311,6 +1329,10 @@ struct RowIconButton: View {
 struct SidebarHeaderButton: View {
     let icon: String
     let help: String
+    var label: String? = nil
+    var isActive: Bool = false
+    var bounce: Bool? = nil
+    var showsHelp: Bool = true
     let action: () -> Void
 
     @EnvironmentObject private var settings: AppSettings
@@ -1319,8 +1341,13 @@ struct SidebarHeaderButton: View {
 
     var body: some View {
         RowIconButton(icon: icon, help: help,
+                      label: label,
                       theme: Theme.current(for: colorScheme, themeID: appThemeID),
                       glyph: settings.interfaceDensity.headerGlyph,
+                      target: settings.interfaceDensity.headerTarget,
+                      isActive: isActive,
+                      bounce: bounce,
+                      showsHelp: showsHelp,
                       action: action)
     }
 }
@@ -1396,24 +1423,27 @@ private struct SidebarStatusRow: View {
                             .help(apiStatus)
                             .accessibilityLabel(apiStatus)
 
-                        ViewThatFits(in: .horizontal) {
-                            HStack(spacing: 8) {
-                                MetricReadout(label: "CPU", value: metrics.cpuText, theme: theme)
-                                MetricReadout(label: "RAM", value: metrics.memoryText, theme: theme)
-                            }
-                            .fixedSize()
-                            Text("\(metrics.cpuText) · \(metrics.memoryText)")
-                                .font(.system(size: 10, weight: .medium))
-                                .foregroundStyle(theme.textSecondary)
-                                .monospacedDigit()
+                        if settings.showAppMetrics {
+                            ViewThatFits(in: .horizontal) {
+                                HStack(spacing: 8) {
+                                    MetricGroupLabel(title: "APP", theme: theme)
+                                    MetricReadout(label: "CPU", value: metrics.cpuText, theme: theme)
+                                    MetricReadout(label: "RAM", value: metrics.memoryText, theme: theme)
+                                }
                                 .fixedSize()
-                                .accessibilityLabel("CPU \(metrics.cpuText), RAM \(metrics.memoryText)")
-                            Image(systemName: "gauge")
-                                .font(.system(size: 10))
-                                .foregroundStyle(theme.textSecondary)
-                                .accessibilityLabel("CPU \(metrics.cpuText), RAM \(metrics.memoryText)")
+                                Text("APP \(metrics.cpuText) · \(metrics.memoryText)")
+                                    .font(.system(size: 10, weight: .medium))
+                                    .foregroundStyle(theme.textSecondary)
+                                    .monospacedDigit()
+                                    .fixedSize()
+                                Image(systemName: "gauge")
+                                    .font(.system(size: 10))
+                                    .foregroundStyle(theme.textSecondary)
+                            }
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel("iTERMiNAL CPU \(spokenMetricValue(metrics.cpuText)), RAM \(metrics.memoryText)")
+                            .help("iTERMiNAL is using CPU \(metrics.cpuText) · RAM \(metrics.memoryText)")
                         }
-                        .help("iTERMiNAL CPU \(metrics.cpuText) · RAM \(metrics.memoryText)")
                     }
                     .frame(minHeight: PanelMetrics.iconTarget)
                     .contentShape(Rectangle())
@@ -1423,25 +1453,50 @@ private struct SidebarStatusRow: View {
 
                 Spacer(minLength: 6)
 
-                Button {
+                SidebarHeaderButton(
+                    icon: "questionmark.circle",
+                    help: ShortcutCatalog.tooltip("Keyboard shortcuts", shortcut: "shortcuts.open"),
+                    label: "Keyboard shortcuts"
+                ) {
                     store.showShortcuts()
-                } label: {
-                    Image(systemName: "questionmark.circle")
-                        .font(.system(size: 13))
-                        .frame(width: PanelMetrics.iconTarget, height: PanelMetrics.iconTarget)
-                        .contentShape(Rectangle())
-                        .foregroundStyle(theme.textSecondary)
                 }
-                .buttonStyle(.plain)
-                .help(ShortcutCatalog.tooltip("Keyboard shortcuts", shortcut: "shortcuts.open"))
-                .accessibilityLabel("Keyboard shortcuts")
             }
-            .padding(.horizontal, WindowChrome.sidebarContentInset)
+            .padding(.leading, WindowChrome.sidebarContentInset)
+            .padding(.trailing, WindowChrome.sidebarContentInset
+                     - (settings.interfaceDensity.headerTarget - settings.interfaceDensity.headerGlyph) / 2)
             // The detail column's bottom strip is the same height, so the two
             // seams above them run across the card as one line.
             .frame(height: WindowChrome.bottomStripHeight)
         }
     }
+}
+
+/// Group name for one set of figures: APP in the sidebar, MAC in the strip.
+/// 9 pt semibold in the secondary text colour, then a short border line, so
+/// the numbers stay the brightest thing in the row.
+struct MetricGroupLabel: View {
+    let title: String
+    let theme: Theme
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Text(title)
+                .font(.system(size: 9, weight: .semibold))
+                .foregroundStyle(theme.textSecondary)
+            Rectangle()
+                .fill(theme.surfaceBorder)
+                .frame(width: 1, height: 10)
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+/// Spoken form of a metric value: "4%" becomes "4 percent".
+func spokenMetricValue(_ text: String) -> String {
+    if text.hasSuffix("%") {
+        return String(text.dropLast()) + " percent"
+    }
+    return text
 }
 
 /// One footer statistic: a muted label and a monospaced-digit value, so the
