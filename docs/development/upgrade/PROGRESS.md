@@ -24,7 +24,7 @@ One block for each task, in the order of work.
 - Status: in progress
 - Where it runs: Mac only
 - Branch and pull request: upgrade/a15-measure-tools · https://github.com/JUPiTER-JVCK/iTERMiNAL/pull/243
-- Steps done, and the next one: No panel open, GPU off: iTERMiNAL 0.53% · 104 MB. btop showing: iTERMiNAL 5.30% · 141 MB, btop 0.73% · 19 MB. btop hidden: iTERMiNAL 0.87% · 160 MB, btop 0.85% · 30 MB. superfile showing: iTERMiNAL 0.38% · 173 MB, spf 0.00% · 23 MB. superfile hidden: `pgrep -lx spf` still found pid 70487; iTERMiNAL 0.35% · 176 MB, spf 0.00% · 23 MB (0.37 / 0.35 / 0.35; spf 0.00 / 0.00 / 0.00). Next: close superfile, run `top -s 2` in a normal tab.
+- Steps done, and the next one: GPU-off rows done through `top -s 2`: iTERMiNAL 1.60% · 181 MB, top 6.23% · 12 MB (iTERMiNAL 1.60 / 1.55 / 1.63; top 5.77 / 6.23 / 6.28). Next: quit top, turn GPU rendering on, measure btop showing.
 - Checks run, with results: Window 1440×900, mains, GPU off. scripts/measure-cpu.sh 60 iTERMiNAL btop spf top three times after a 60-second settle; middle kept. Raw runs in ~/Pictures/iTERMiNAL-A15/measurements.txt.
 - Try on the Mac:
 - Notes for the next agent: Do not merge main into this branch. main holds the undo of #237, which removes the plan files. Installed iTERMiNAL pid 66311, btop pid 67059, GPU pref currently off. First six rows are GPU off so the last row can turn GPU on.
