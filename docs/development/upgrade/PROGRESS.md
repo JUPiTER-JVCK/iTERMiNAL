@@ -57,13 +57,13 @@ One block for each task, in the order of work.
 - Notes for the next agent: actionTarget, rowGlyph, actionRowHeight, workspaceRowHeight and the 40 pt rail icons were left alone. Next is A4, which can be written in the cloud.
 
 ### A4 · Use one button style across the sidebar
-- Status: not started
+- Status: in progress
 - Where it runs: cloud, then a look on the Mac
-- Branch and pull request: 
-- Steps done, and the next one: 
+- Branch and pull request: upgrade/a4-sidebar-button-style
+- Steps done, and the next one: A3 is merged. Card checked: search, pin and clear-search are still 12 pt in a 22 pt frame with no hover face. Next: draw them with SidebarHeaderButton.
 - Checks run, with results:
 - Try on the Mac:
-- Notes for the next agent:
+- Notes for the next agent: Keep the search tooltip and accessibility label exactly as they are today. Linux cannot build or look.
 
 ### A5 · Right rail, part 1: the rules
 - Status: not started
