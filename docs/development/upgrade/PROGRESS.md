@@ -24,8 +24,8 @@ One block for each task, in the order of work.
 - Status: in progress
 - Where it runs: Mac only
 - Branch and pull request: upgrade/a15-measure-tools · https://github.com/JUPiTER-JVCK/iTERMiNAL/pull/243
-- Steps done, and the next one: Draft pull request is open. Next: measure the seven states with scripts/measure-cpu.sh.
-- Checks run, with results:
+- Steps done, and the next one: No panel open, GPU off: iTERMiNAL 0.53% · 104 MB (0.53 / 0.58 / 0.52). Next: btop showing.
+- Checks run, with results: scripts/measure-cpu.sh 60 iTERMiNAL btop spf top three times; middle kept.
 - Try on the Mac:
 - Notes for the next agent: Do not merge main into this branch. main holds the undo of #237, which removes the plan files.
 
