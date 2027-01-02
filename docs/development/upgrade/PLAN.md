@@ -567,7 +567,7 @@ after    ● APP  CPU 4%  RAM 412 MB   │   MAC  CPU 18%  RAM 61%  GPU 7%  NET 
 - [ ] Add the setting above "System monitor" and call it "App monitor". Rename nothing else.
 - [ ] Show the APP group in `SidebarStatusRow` when it is on.
 - [ ] Show the APP group in `DetailBottomStrip`, before the MAC group, only when `railPanelOpen` is false or the panel floats (`railPanelPinned` is false).
-- [ ] Add `showAppMetrics` to the test in `DetailView` that removes the strip when everything on it is off.
+- [ ] Add `(showAppMetrics && (!railPanelOpen || !railPanelPinned))` to the test in `DetailView` that removes the strip when everything on it is off. The strip must not stay when App monitor is the only item on and the sidebar already shows APP.
 - [ ] `ProcessMetrics` counts its viewers. Call `start()` and `stop()` once from the strip, as the system figures do, and stop the call in `MainWindowView.onAppear` when the switch is off.
 
 - [ ] When the switch is off, leave the "iTERMiNAL itself" line out of the MAC tooltip, because nothing updates it.

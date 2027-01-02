@@ -288,7 +288,7 @@ struct DetailView: View {
             // Gone altogether once everything on it is switched off under
             // Appearance → Status, rather than leaving an empty line.
             if settings.showStatusBar || settings.showSystemMetrics
-                || settings.showAppMetrics
+                || (settings.showAppMetrics && (!settings.railPanelOpen || !settings.railPanelPinned))
                 || settings.showConnectButton || settings.showComposerButton
                 || settings.showRemotePorts {
                 FadedDivider()
