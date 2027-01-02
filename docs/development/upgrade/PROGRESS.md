@@ -30,13 +30,13 @@ One block for each task, in the order of work.
 - Notes for the next agent:
 
 ### A1 · Name the two sets of figures
-- Status: not started
+- Status: in progress
 - Where it runs: cloud, then a look on the Mac
-- Branch and pull request: 
-- Steps done, and the next one: 
+- Branch and pull request: upgrade/a1-metric-labels
+- Steps done, and the next one: Card checked against the code: SidebarStatusRow, MetricReadout and SystemMetricsReadout still say CPU and RAM with no group name. Next: add MetricGroupLabel and the APP and MAC names.
 - Checks run, with results:
 - Try on the Mac:
-- Notes for the next agent:
+- Notes for the next agent: Do not touch A15. Linux cannot build or look; CI and the Mac do that.
 
 ### A2 · Give the app's figures a switch, and keep them when the sidebar is closed
 - Status: not started
