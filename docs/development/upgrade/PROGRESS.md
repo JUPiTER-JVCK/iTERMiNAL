@@ -12,13 +12,13 @@ One block for each task, in the order of work.
 - Notes for the next agent: After this merge, open the running draft pull request from upgrade/all-tasks to main and leave it a draft. Next task is Z2, which needs the owner's Mac.
 
 ### Z2 · Record a baseline
-- Status: not started
+- Status: merged
 - Where it runs: Mac only
-- Branch and pull request: 
-- Steps done, and the next one: 
-- Checks run, with results:
-- Try on the Mac:
-- Notes for the next agent:
+- Branch and pull request: upgrade/z2-baseline · https://github.com/JUPiTER-JVCK/iTERMiNAL/pull/239
+- Steps done, and the next one: Script, hardware, installed and Release measurements, before pictures, and BASELINE.md are done. Brought the branch up to date with upgrade/all-tasks after Z0. Next: wait for checks on this last push, then squash-merge into upgrade/all-tasks.
+- Checks run, with results: bash -n scripts/measure-cpu.sh; scripts/measure-cpu.sh 1 sleep printed 0.00% and 1 MB. Each state: scripts/measure-cpu.sh 60 iTERMiNAL three times, middle kept. Release: xcodebuild -project iTERMiNAL.xcodeproj -scheme iTERMiNAL -configuration Release -destination 'platform=macOS' ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO build → BUILD SUCCEEDED. CI on 62c4072: Build btop (arm64 and x86_64), Checks (macOS), Command variants (Linux), Native XCTest (macOS) and Resolve version succeeded; Build slice jobs were still running when that push was superseded.
+- Try on the Mac: Open BASELINE.md. Repeat idle and typing with scripts/measure-cpu.sh 60 iTERMiNAL. Look at the pictures in ~/Pictures/iTERMiNAL-Z2-baseline/.
+- Notes for the next agent: Pictures stay on the Mac in ~/Pictures/iTERMiNAL-Z2-baseline/. Comparison build is Release of 108f351. Window pictures still show the leftover `less` session. Next task is A15, Mac only.
 
 ### A15 · Measure top, btop and superfile
 - Status: not started
