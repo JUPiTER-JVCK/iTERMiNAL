@@ -13,6 +13,7 @@ struct MainWindowView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.openWindow) private var openWindow
     private let process = ProcessMetrics.shared
+    @State private var processMetricsHeld = false
 
     var body: some View {
         let theme = Theme.current(for: colorScheme, themeID: appThemeID)
@@ -62,12 +63,15 @@ struct MainWindowView: View {
                 .dismissOnOutsideClick()
         }
         .onAppear {
-            process.start()
+            holdProcessMetrics(settings.showAppMetrics)
             // Keep the launch focus decision in effect while split and dock
             // views mount, then allow deliberately opened tools to request focus.
             DispatchQueue.main.async { store.finishRestoringFocus() }
         }
-        .onDisappear { process.stop() }
+        .onDisappear { holdProcessMetrics(false) }
+        .onChange(of: settings.showAppMetrics) { _, shown in
+            holdProcessMetrics(shown)
+        }
         // A remote desktop asks for its window here, from wherever it was
         // started: Settings and the sidebar cannot open a window themselves.
         .onReceive(NotificationCenter.default.publisher(for: .openRemoteDesktop)) { note in
@@ -86,6 +90,18 @@ struct MainWindowView: View {
             if let raw = note.userInfo?["panel"] as? String {
                 openWindow(value: PoppedPanelID(panel: raw))
             }
+        }
+    }
+
+    /// Pair every `ProcessMetrics.start()` with one `stop()`, so a toggle and
+    /// a disappearing window cannot drop the subscriber count twice.
+    private func holdProcessMetrics(_ hold: Bool) {
+        if hold && !processMetricsHeld {
+            process.start()
+            processMetricsHeld = true
+        } else if !hold && processMetricsHeld {
+            process.stop()
+            processMetricsHeld = false
         }
     }
 
@@ -272,6 +288,7 @@ struct DetailView: View {
             // Gone altogether once everything on it is switched off under
             // Appearance → Status, rather than leaving an empty line.
             if settings.showStatusBar || settings.showSystemMetrics
+                || (settings.showAppMetrics && (!settings.railPanelOpen || !settings.railPanelPinned))
                 || settings.showConnectButton || settings.showComposerButton
                 || settings.showRemotePorts {
                 FadedDivider()
@@ -374,17 +391,26 @@ private struct DetailBottomStrip: View {
     let showMetrics: Bool
     let showComposerButton: Bool
 
+    @EnvironmentObject private var settings: AppSettings
+    @State private var processMetricsHeld = false
+
+    /// The APP group lives in the sidebar while that panel is open and pinned.
+    /// Closed or floating, the figures move here so they stay on screen.
+    private var showAppInStrip: Bool {
+        settings.showAppMetrics && (!settings.railPanelOpen || !settings.railPanelPinned)
+    }
+
     var body: some View {
         HStack(spacing: 14) {
             // Where the globe used to be: what the focused terminal is doing.
             // It places the figures too, and gives them up before a warning.
             if showStatus {
-                StatusBarReadout(trailing: showMetrics ? AnyView(SystemMetricsReadout()) : nil)
+                StatusBarReadout(trailing: trailingMetrics)
                     .layoutPriority(1)
             } else {
                 Spacer(minLength: 12)
-                if showMetrics {
-                    SystemMetricsReadout()
+                if let trailingMetrics {
+                    trailingMetrics
                 }
             }
             // Beside the globe, in the bottom-right corner: it hides the
@@ -399,11 +425,64 @@ private struct DetailBottomStrip: View {
         .frame(height: WindowChrome.bottomStripHeight)
         // Sampled here, not by the figures: a narrow strip swaps them out and
         // back, and each leaving copy would stop the clock for the next.
-        .onAppear { if showMetrics { SystemMetrics.shared.start() } }
-        .onDisappear { SystemMetrics.shared.stop() }
+        .onAppear {
+            if showMetrics { SystemMetrics.shared.start() }
+            holdProcessMetrics(settings.showAppMetrics)
+        }
+        .onDisappear {
+            SystemMetrics.shared.stop()
+            holdProcessMetrics(false)
+        }
         .onChange(of: showMetrics) { _, shown in
             shown ? SystemMetrics.shared.start() : SystemMetrics.shared.stop()
         }
+        .onChange(of: settings.showAppMetrics) { _, shown in
+            holdProcessMetrics(shown)
+        }
+    }
+
+    private func holdProcessMetrics(_ hold: Bool) {
+        if hold && !processMetricsHeld {
+            ProcessMetrics.shared.start()
+            processMetricsHeld = true
+        } else if !hold && processMetricsHeld {
+            ProcessMetrics.shared.stop()
+            processMetricsHeld = false
+        }
+    }
+
+    private var trailingMetrics: AnyView? {
+        guard showAppInStrip || showMetrics else { return nil }
+        return AnyView(
+            HStack(spacing: 14) {
+                if showAppInStrip {
+                    AppMetricsReadout()
+                }
+                if showMetrics {
+                    SystemMetricsReadout()
+                }
+            }
+        )
+    }
+}
+
+/// The app's own CPU and memory, shown in the strip when the sidebar is not
+/// holding them.
+private struct AppMetricsReadout: View {
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.appThemeID) private var appThemeID
+    @ObservedObject private var metrics = ProcessMetrics.shared
+
+    var body: some View {
+        let theme = Theme.current(for: colorScheme, themeID: appThemeID)
+        HStack(spacing: 8) {
+            MetricGroupLabel(title: "APP", theme: theme)
+            MetricReadout(label: "CPU", value: metrics.cpuText, theme: theme)
+            MetricReadout(label: "RAM", value: metrics.memoryText, theme: theme)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("iTERMiNAL CPU \(spokenMetricValue(metrics.cpuText)), RAM \(metrics.memoryText)")
+        .help("iTERMiNAL is using CPU \(metrics.cpuText) · RAM \(metrics.memoryText)")
     }
 }
 
@@ -443,6 +522,7 @@ private struct ComposerToggleButton: View {
 private struct SystemMetricsReadout: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.appThemeID) private var appThemeID
+    @EnvironmentObject private var settings: AppSettings
     @ObservedObject private var system = SystemMetrics.shared
     @ObservedObject private var process = ProcessMetrics.shared
 
@@ -467,12 +547,19 @@ private struct SystemMetricsReadout: View {
     /// The detail four figures have no room for — including the app's own
     /// footprint, which is what stops two different numbers both reading "CPU".
     private var tooltip: String {
-        """
-        This Mac is using
-        \(system.detailText)
+        if settings.showAppMetrics {
+            """
+            This Mac is using
+            \(system.detailText)
 
-        iTERMiNAL itself  \(process.cpuText) CPU · \(process.memoryText)
-        """
+            iTERMiNAL itself  \(process.cpuText) CPU · \(process.memoryText)
+            """
+        } else {
+            """
+            This Mac is using
+            \(system.detailText)
+            """
+        }
     }
 
     private var accessibilityLabel: String {
