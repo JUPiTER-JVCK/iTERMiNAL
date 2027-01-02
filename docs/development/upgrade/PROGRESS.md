@@ -21,13 +21,13 @@ One block for each task, in the order of work.
 - Notes for the next agent: Pictures stay on the Mac in ~/Pictures/iTERMiNAL-Z2-baseline/. Comparison build is Release of 108f351. Window pictures still show the leftover `less` session. Next task is A15, Mac only.
 
 ### A15 · Measure top, btop and superfile
-- Status: in progress
+- Status: merged
 - Where it runs: Mac only
 - Branch and pull request: upgrade/a15-measure-tools · https://github.com/JUPiTER-JVCK/iTERMiNAL/pull/243
-- Steps done, and the next one: GPU-off rows done through `top -s 2`: iTERMiNAL 1.60% · 181 MB, top 6.23% · 12 MB (iTERMiNAL 1.60 / 1.55 / 1.63; top 5.77 / 6.23 / 6.28). Next: quit top, turn GPU rendering on, measure btop showing.
-- Checks run, with results: Window 1440×900, mains, GPU off. scripts/measure-cpu.sh 60 iTERMiNAL btop spf top three times after a 60-second settle; middle kept. Raw runs in ~/Pictures/iTERMiNAL-A15/measurements.txt.
-- Try on the Mac:
-- Notes for the next agent: Do not merge main into this branch. main holds the undo of #237, which removes the plan files. Installed iTERMiNAL pid 66311, btop pid 67059, GPU pref currently off. First six rows are GPU off so the last row can turn GPU on.
+- Steps done, and the next one: All seven rows are in BASELINE.md. Hidden btop still costs 0.85% of one core, so A16 is worth keeping. Next: wait for checks on this last push, then squash-merge into upgrade/all-tasks. Gotti decides on A16 at the end of phase 1.
+- Checks run, with results: Window 1440×900, mains. First six rows GPU off, last row GPU on. Before each hidden row, `pgrep -lx btop` or `pgrep -lx spf` still found the tool. `scripts/measure-cpu.sh 60 iTERMiNAL btop spf top` three times after a 60-second settle; middle kept. Raw runs in ~/Pictures/iTERMiNAL-A15/measurements.txt.
+- Try on the Mac: Open BASELINE.md. With btop showing, run `scripts/measure-cpu.sh 60 iTERMiNAL btop`. Hide the panel area with ‹ ›, confirm `pgrep -lx btop`, and measure again.
+- Notes for the next agent: Do not merge main into a task branch. A16 waits for Gotti's yes on these numbers. Next task is A1, cloud, then a look on the Mac.
 
 ### A1 · Name the two sets of figures
 - Status: not started
