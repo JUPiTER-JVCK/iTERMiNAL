@@ -32,7 +32,7 @@ One block for each task, in the order of work.
 ### A1 · Name the two sets of figures
 - Status: in progress
 - Where it runs: cloud, then a look on the Mac
-- Branch and pull request: upgrade/a1-metric-labels
+- Branch and pull request: upgrade/a1-metric-labels · https://github.com/JUPiTER-JVCK/iTERMiNAL/pull/244
 - Steps done, and the next one: Card checked against the code: SidebarStatusRow, MetricReadout and SystemMetricsReadout still say CPU and RAM with no group name. Next: add MetricGroupLabel and the APP and MAC names.
 - Checks run, with results:
 - Try on the Mac:

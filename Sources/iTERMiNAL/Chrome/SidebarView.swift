@@ -1444,6 +1444,34 @@ private struct SidebarStatusRow: View {
     }
 }
 
+/// Group name for one set of figures: APP in the sidebar, MAC in the strip.
+/// 9 pt semibold in the secondary text colour, then a short border line, so
+/// the numbers stay the brightest thing in the row.
+struct MetricGroupLabel: View {
+    let title: String
+    let theme: Theme
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Text(title)
+                .font(.system(size: 9, weight: .semibold))
+                .foregroundStyle(theme.textSecondary)
+            Rectangle()
+                .fill(theme.surfaceBorder)
+                .frame(width: 1, height: 10)
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+/// Spoken form of a metric value: "4%" becomes "4 percent".
+func spokenMetricValue(_ text: String) -> String {
+    if text.hasSuffix("%") {
+        return String(text.dropLast()) + " percent"
+    }
+    return text
+}
+
 /// One footer statistic: a muted label and a monospaced-digit value, so the
 /// row doesn't jitter as the numbers change width.
 ///
