@@ -449,6 +449,7 @@ private struct SystemMetricsReadout: View {
     var body: some View {
         let theme = Theme.current(for: colorScheme, themeID: appThemeID)
         HStack(spacing: 14) {
+            MetricGroupLabel(title: "MAC", theme: theme)
             MetricReadout(label: "CPU", value: system.cpuText, theme: theme)
             MetricReadout(label: "RAM", value: system.memoryText, theme: theme)
             // Dropped rather than shown as 0% when no accelerator is
@@ -458,6 +459,8 @@ private struct SystemMetricsReadout: View {
             }
             MetricReadout(label: "NET", value: system.networkText, theme: theme)
         }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(accessibilityLabel)
         .help(tooltip)
     }
 
@@ -465,10 +468,23 @@ private struct SystemMetricsReadout: View {
     /// footprint, which is what stops two different numbers both reading "CPU".
     private var tooltip: String {
         """
+        This Mac is using
         \(system.detailText)
 
         iTERMiNAL itself  \(process.cpuText) CPU · \(process.memoryText)
         """
+    }
+
+    private var accessibilityLabel: String {
+        var parts = [
+            "This Mac CPU \(spokenMetricValue(system.cpuText))",
+            "RAM \(system.memoryText)",
+        ]
+        if let gpu = system.gpuText {
+            parts.append("GPU \(spokenMetricValue(gpu))")
+        }
+        parts.append("NET \(system.networkText)")
+        return parts.joined(separator: ", ")
     }
 }
 
