@@ -24,10 +24,10 @@ One block for each task, in the order of work.
 - Status: merged
 - Where it runs: Mac only
 - Branch and pull request: upgrade/a15-measure-tools · https://github.com/JUPiTER-JVCK/iTERMiNAL/pull/243
-- Steps done, and the next one: All seven rows are in BASELINE.md. Hidden btop still costs 0.85% of one core, so A16 is worth keeping. Brought the branch up to date with upgrade/all-tasks after A3 merged. Next: wait for checks on this last push, then squash-merge into upgrade/all-tasks. Gotti decides on A16 at the end of phase 1.
+- Steps done, and the next one: All seven rows are in BASELINE.md. Hidden btop still costs 0.85% of one core, so A16 is worth keeping. Brought the branch up to date with upgrade/all-tasks after A4 merged. Next: wait for checks on this last push, then squash-merge into upgrade/all-tasks. Gotti decides on A16 at the end of phase 1.
 - Checks run, with results: Window 1440×900, mains. First six rows GPU off, last row GPU on. Before each hidden row, `pgrep -lx btop` or `pgrep -lx spf` still found the tool. `scripts/measure-cpu.sh 60 iTERMiNAL btop spf top` three times after a 60-second settle; middle kept. Raw runs in ~/Pictures/iTERMiNAL-A15/measurements.txt.
 - Try on the Mac: Open BASELINE.md. With btop showing, run `scripts/measure-cpu.sh 60 iTERMiNAL btop`. Hide the panel area with ‹ ›, confirm `pgrep -lx btop`, and measure again.
-- Notes for the next agent: Do not merge main into a task branch. A16 waits for Gotti's yes on these numbers. A1, A2 and A3 are already merged. A4 draft pull request #247 is already open on upgrade/a4-sidebar-button-style. Next task is A4 if that pull request is still open, otherwise the next unfinished phase-1 task. A4 runs in the cloud, then a look on the Mac.
+- Notes for the next agent: Do not merge main into a task branch. A16 waits for Gotti's yes on these numbers. A1, A2, A3 and A4 are already merged. Phase 1 ends after A4. Next: Gotti tries phase 1 on the Mac and decides on A16. Do not start phase 2 until Gotti says so.
 
 ### A1 · Name the two sets of figures
 - Status: merged
