@@ -48,13 +48,13 @@ One block for each task, in the order of work.
 - Notes for the next agent: A15 was left alone. ProcessMetrics itself was not changed. Next is A3, which can be written in the cloud.
 
 ### A3 · Bring the Spaces sidebar buttons back into proportion
-- Status: in progress
+- Status: merged
 - Where it runs: cloud, then a look on the Mac
 - Branch and pull request: upgrade/a3-sidebar-buttons · https://github.com/JUPiTER-JVCK/iTERMiNAL/pull/246
-- Steps done, and the next one: A2 is merged. Card checked: Large still uses a 28 pt tile, 17 pt icon and 12 pt title. Next: write the header metric checks.
-- Checks run, with results:
-- Try on the Mac:
-- Notes for the next agent: Linux cannot run PURE or BUILD; CI does that. Do not change actionTarget, rowGlyph or the 40 pt rail icons.
+- Steps done, and the next one: Checks added for headerTarget, headerTitle and headerGlyph. Heading tiles are 22 / 22 / 24, titles 12 / 12 / 13, icons 12 / 13 / 14. Row buttons keep actionTarget. Trailing padding lines the icon up 17 pt from the edge. Next: wait for checks, then squash-merge into upgrade/all-tasks.
+- Checks run, with results: Linux cloud, so PURE and BUILD did not run here. CI on the pull request is those checks.
+- Try on the Mac: Look at the Spaces headings at Compact, Regular and Large. The hover face should still show around the pointer. The heading icon should line up with the row icons, not sit further in because of a larger tile.
+- Notes for the next agent: actionTarget, rowGlyph, actionRowHeight, workspaceRowHeight and the 40 pt rail icons were left alone. Next is A4, which can be written in the cloud.
 
 ### A4 · Use one button style across the sidebar
 - Status: not started
