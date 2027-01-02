@@ -15,7 +15,7 @@ One block for each task, in the order of work.
 - Status: in progress
 - Where it runs: Mac only
 - Branch and pull request: upgrade/z2-baseline · https://github.com/JUPiTER-JVCK/iTERMiNAL/pull/239
-- Steps done, and the next one: Installed complete. Pictures taken. Release GPU-off complete. Release GPU-on idle middle 1.63%, minimised middle 0.65%, typing middle 34.07%, yes 66.63/66.27/66.95% middle 66.63%. Next: Release GPU-on less, 20 tabs, BASELINE.md.
+- Steps done, and the next one: Installed complete. Pictures taken. Release GPU-off complete. Release GPU-on idle middle 1.63%, minimised middle 0.65%, typing middle 34.07%, yes middle 66.63%, less 24.33/24.28/18.90% middle 24.28%. Next: Release GPU-on 20 tabs, BASELINE.md.
 - Checks run, with results: bash -n scripts/measure-cpu.sh; scripts/measure-cpu.sh 1 sleep printed 0.00% and 1 MB. Installed idle 1440×900: scripts/measure-cpu.sh 60 iTERMiNAL three times. Release: xcodebuild -project iTERMiNAL.xcodeproj -scheme iTERMiNAL -configuration Release -destination 'platform=macOS' ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO build → BUILD SUCCEEDED.
 - Try on the Mac:
 - Notes for the next agent: upgrade/all-tasks was restored on origin at 3118f39 after #237 merged and the remote branch was deleted. Same tree as Z1. App sources at 108f351 and 3118f39 match.
