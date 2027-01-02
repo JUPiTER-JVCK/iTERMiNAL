@@ -252,8 +252,12 @@ enum InterfaceDensity: String, CaseIterable {
     var workspaceRowHeight: CGFloat { pick(26, 30, 36) }
     var actionTarget: CGFloat { pick(22, 24, 28) }
     var rowSpacing: CGFloat { pick(4, 6, 8) }
+    /// The tile of a section heading's button: new space, new note, clear recents.
+    var headerTarget: CGFloat { pick(22, 22, 24) }
+    /// The title beside that button.
+    var headerTitle: CGFloat { pick(12, 12, 13) }
     /// The icon on a section heading's button: new space, new note, clear recents.
-    var headerGlyph: CGFloat { pick(13, 15, 17) }
+    var headerGlyph: CGFloat { pick(12, 13, 14) }
     /// The icon on a row's own buttons: pin and close.
     var rowGlyph: CGFloat { pick(9, 9, 11) }
 
