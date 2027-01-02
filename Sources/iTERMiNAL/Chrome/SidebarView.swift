@@ -1398,22 +1398,23 @@ private struct SidebarStatusRow: View {
 
                         ViewThatFits(in: .horizontal) {
                             HStack(spacing: 8) {
+                                MetricGroupLabel(title: "APP", theme: theme)
                                 MetricReadout(label: "CPU", value: metrics.cpuText, theme: theme)
                                 MetricReadout(label: "RAM", value: metrics.memoryText, theme: theme)
                             }
                             .fixedSize()
-                            Text("\(metrics.cpuText) · \(metrics.memoryText)")
+                            Text("APP \(metrics.cpuText) · \(metrics.memoryText)")
                                 .font(.system(size: 10, weight: .medium))
                                 .foregroundStyle(theme.textSecondary)
                                 .monospacedDigit()
                                 .fixedSize()
-                                .accessibilityLabel("CPU \(metrics.cpuText), RAM \(metrics.memoryText)")
                             Image(systemName: "gauge")
                                 .font(.system(size: 10))
                                 .foregroundStyle(theme.textSecondary)
-                                .accessibilityLabel("CPU \(metrics.cpuText), RAM \(metrics.memoryText)")
                         }
-                        .help("iTERMiNAL CPU \(metrics.cpuText) · RAM \(metrics.memoryText)")
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel("iTERMiNAL CPU \(spokenMetricValue(metrics.cpuText)), RAM \(metrics.memoryText)")
+                        .help("iTERMiNAL is using CPU \(metrics.cpuText) · RAM \(metrics.memoryText)")
                     }
                     .frame(minHeight: PanelMetrics.iconTarget)
                     .contentShape(Rectangle())
