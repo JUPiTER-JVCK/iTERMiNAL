@@ -27,7 +27,7 @@ One block for each task, in the order of work.
 - Steps done, and the next one: All seven rows are in BASELINE.md. Hidden btop still costs 0.85% of one core, so A16 is worth keeping. Next: wait for checks on this last push, then squash-merge into upgrade/all-tasks. Gotti decides on A16 at the end of phase 1.
 - Checks run, with results: Window 1440×900, mains. First six rows GPU off, last row GPU on. Before each hidden row, `pgrep -lx btop` or `pgrep -lx spf` still found the tool. `scripts/measure-cpu.sh 60 iTERMiNAL btop spf top` three times after a 60-second settle; middle kept. Raw runs in ~/Pictures/iTERMiNAL-A15/measurements.txt.
 - Try on the Mac: Open BASELINE.md. With btop showing, run `scripts/measure-cpu.sh 60 iTERMiNAL btop`. Hide the panel area with ‹ ›, confirm `pgrep -lx btop`, and measure again.
-- Notes for the next agent: Do not merge main into a task branch. A16 waits for Gotti's yes on these numbers. Next task is A1, cloud, then a look on the Mac.
+- Notes for the next agent: Do not merge main into a task branch. A16 waits for Gotti's yes on these numbers. A1 is already merged. Next task is A2, cloud, then a look on the Mac.
 
 ### A1 · Name the two sets of figures
 - Status: merged
