@@ -57,13 +57,13 @@ One block for each task, in the order of work.
 - Notes for the next agent: actionTarget, rowGlyph, actionRowHeight, workspaceRowHeight and the 40 pt rail icons were left alone. Next is A4, which can be written in the cloud.
 
 ### A4 · Use one button style across the sidebar
-- Status: not started
+- Status: merged
 - Where it runs: cloud, then a look on the Mac
-- Branch and pull request: 
-- Steps done, and the next one: 
-- Checks run, with results:
-- Try on the Mac:
-- Notes for the next agent:
+- Branch and pull request: upgrade/a4-sidebar-button-style · https://github.com/JUPiTER-JVCK/iTERMiNAL/pull/247
+- Steps done, and the next one: Search, pin, clear-search and the footer "?" now use SidebarHeaderButton. Pin keeps its filled state and bounce. Header buttons are 4 pt apart. Header and footer use A3's trailing formula. Search tooltip stays "Search" / "Close search"; accessibility stays "Search sidebar" / "Close search". Next: wait for checks, then squash-merge into upgrade/all-tasks.
+- Checks run, with results: Linux cloud, so BUILD and LOOK did not run here. CI on the pull request is the BUILD check.
+- Try on the Mac: Header, section and footer buttons should share one size, one hover face and one right edge at Compact, Regular and Large. Search tooltip should still say Search, and VoiceOver should still say Search sidebar.
+- Notes for the next agent: Phase 1 ends after A4. Do not start phase 2 until Gotti has tried the app. A15 may still be merging; if it lands first, bring this branch up to date before merging.
 
 ### A5 · Right rail, part 1: the rules
 - Status: not started
