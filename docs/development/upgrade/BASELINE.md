@@ -131,3 +131,39 @@ Dark pictures used Midnight while this Mac was in Dark appearance (Settings → 
 | Settings Advanced | `dark-settings-advanced.png` · `light-settings-advanced.png` |
 
 Raw runs are in `measurements.txt` in the same folder. That folder is on this Mac only.
+
+## A15 · top, btop and superfile
+
+Recorded on 1 January 2027 on the same Mac, installed iTERMiNAL 7.3.3 (942). Window in front at 1440 × 900, on mains. One minute to settle, then 60 seconds three times. The table keeps the middle value. Hidden means the `‹` / `›` button put the panel area away; `pgrep` still found the tool afterwards.
+
+The first six rows used GPU rendering off. The last row turned it on.
+
+```bash
+scripts/measure-cpu.sh 60 iTERMiNAL btop spf top
+```
+
+| State | iTERMiNAL | btop | spf | top |
+| --- | --- | --- | --- | --- |
+| No panel open | 0.53% · 104 MB | n/a | n/a | n/a |
+| btop showing | 5.30% · 141 MB | 0.73% · 19 MB | n/a | n/a |
+| btop, area hidden with ‹ › | 0.87% · 160 MB | 0.85% · 30 MB | n/a | n/a |
+| superfile showing, untouched | 0.38% · 173 MB | n/a | 0.00% · 23 MB | n/a |
+| superfile, area hidden with ‹ › | 0.35% · 176 MB | n/a | 0.00% · 23 MB | n/a |
+| `top -s 2` in a normal tab | 1.60% · 181 MB | n/a | n/a | 6.23% · 12 MB |
+| btop showing, GPU rendering on | 3.73% · 165 MB | 0.83% · 20 MB | n/a | n/a |
+
+Three runs, no panel: 0.53 / 0.58 / 0.52.
+
+Three runs, btop showing, GPU off: iTERMiNAL 5.92 / 5.15 / 5.30; btop 0.87 / 0.73 / 0.72.
+
+Three runs, btop hidden: iTERMiNAL 0.83 / 1.20 / 0.87; btop 0.85 / 0.80 / 0.85.
+
+Three runs, superfile showing: iTERMiNAL 0.38 / 0.37 / 0.42; spf 0.00 / 0.00 / 0.00.
+
+Three runs, superfile hidden: iTERMiNAL 0.37 / 0.35 / 0.35; spf 0.00 / 0.00 / 0.00.
+
+Three runs, `top -s 2`: iTERMiNAL 1.60 / 1.55 / 1.63; top 5.77 / 6.23 / 6.28.
+
+Three runs, btop showing, GPU on: iTERMiNAL 3.82 / 3.73 / 3.70; btop 0.85 / 0.83 / 0.83.
+
+A16 is worth keeping: hiding the panel area drops iTERMiNAL from 5.30% to 0.87%, but btop itself still uses 0.85% of one core, about the same as when it is showing. Superfile stayed at 0.00% either way. Raw runs are in `~/Pictures/iTERMiNAL-A15/measurements.txt`.
