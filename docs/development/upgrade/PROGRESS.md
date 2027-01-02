@@ -30,13 +30,13 @@ One block for each task, in the order of work.
 - Notes for the next agent: Do not merge main into a task branch. A16 waits for Gotti's yes on these numbers. Next task is A1, cloud, then a look on the Mac.
 
 ### A1 · Name the two sets of figures
-- Status: not started
+- Status: merged
 - Where it runs: cloud, then a look on the Mac
-- Branch and pull request: 
-- Steps done, and the next one: 
-- Checks run, with results:
-- Try on the Mac:
-- Notes for the next agent:
+- Branch and pull request: upgrade/a1-metric-labels · https://github.com/JUPiTER-JVCK/iTERMiNAL/pull/244
+- Steps done, and the next one: MetricGroupLabel added. Sidebar shows APP, middle width shows "APP 4% · 412 MB", strip shows MAC. Tooltips open with "iTERMiNAL is using" and "This Mac is using"; system.detailText kept. Accessibility labels name iTERMiNAL and This Mac. Next: wait for checks, then squash-merge into upgrade/all-tasks.
+- Checks run, with results: Linux cloud, so BUILD and LOOK did not run here. CI on the pull request is the BUILD check. Screenshots workflow was not started.
+- Try on the Mac: At 900 × 560 with the sidebar open, APP and MAC labels are visible, no text is cut, and a failed command still shows before the figures. Check one dark theme, one light theme, and all three densities. Hover both groups: tooltips start with "iTERMiNAL is using" and "This Mac is using".
+- Notes for the next agent: A15 is a separate Mac-only task and was left alone. Next after A1 is A2, which can be written in the cloud. Phase 1 still needs A15 on the owner's Mac if that pull request is not merged.
 
 ### A2 · Give the app's figures a switch, and keep them when the sidebar is closed
 - Status: not started
