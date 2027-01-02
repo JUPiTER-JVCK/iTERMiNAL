@@ -575,7 +575,7 @@ struct SidebarSectionHeader<Accessory: View>: View {
             } label: {
                 HStack(spacing: 4) {
                     Text(title)
-                        .font(.system(size: 12, weight: .medium))
+                        .font(.system(size: settings.interfaceDensity.headerTitle, weight: .medium))
                     Image(systemName: "chevron.right")
                         .font(.system(size: 8, weight: .semibold))
                         .rotationEffect(.degrees(isExpanded ? 90 : 0))
@@ -598,7 +598,10 @@ struct SidebarSectionHeader<Accessory: View>: View {
         }
         .animation(Motion.hover, value: hovering)
         .foregroundStyle(theme.textSecondary)
-        .padding(.horizontal, WindowChrome.sidebarContentInset)
+        .padding(.leading, WindowChrome.sidebarContentInset)
+        // The icon, not its tile, sits 17 pt from the edge, in line with the rows.
+        .padding(.trailing, WindowChrome.sidebarContentInset
+                 - (settings.interfaceDensity.headerTarget - settings.interfaceDensity.headerGlyph) / 2)
         .padding(.top, 13)
         .padding(.bottom, 2)
         .onHover { hovering = $0 }
@@ -1281,6 +1284,8 @@ struct RowIconButton: View {
     let theme: Theme
     /// The icon's size, where it is not a row's own.
     var glyph: CGFloat? = nil
+    /// The tile's size, where it is not a row's own.
+    var target: CGFloat? = nil
     let action: () -> Void
 
     @EnvironmentObject private var settings: AppSettings
@@ -1292,7 +1297,8 @@ struct RowIconButton: View {
                 .font(.system(size: glyph ?? settings.interfaceDensity.rowGlyph,
                               weight: glyph == nil ? .semibold : .medium))
                 .foregroundStyle(hovering ? theme.textPrimary : theme.textSecondary)
-                .frame(width: settings.interfaceDensity.actionTarget, height: settings.interfaceDensity.actionTarget)
+                .frame(width: target ?? settings.interfaceDensity.actionTarget,
+                       height: target ?? settings.interfaceDensity.actionTarget)
                 .background(
                     RoundedRectangle(cornerRadius: ChromeCorner.button, style: .continuous)
                         .fill(theme.surfaceHover.opacity(hovering ? 1 : 0))
@@ -1321,6 +1327,7 @@ struct SidebarHeaderButton: View {
         RowIconButton(icon: icon, help: help,
                       theme: Theme.current(for: colorScheme, themeID: appThemeID),
                       glyph: settings.interfaceDensity.headerGlyph,
+                      target: settings.interfaceDensity.headerTarget,
                       action: action)
     }
 }
