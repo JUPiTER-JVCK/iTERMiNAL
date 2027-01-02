@@ -101,7 +101,7 @@ Three runs, Release GPU on: idle 1.63 / 1.58 / 1.80; minimised 0.65 / 0.45 / 1.2
 
 Folder: `~/Pictures/iTERMiNAL-Z2-baseline/`
 
-Dark theme is Midnight with Appearance Dark. Light theme is Midnight with Appearance Light. Sidebar pictures show the Spaces sidebar pinned open. Status-bar pictures are the same window as the Regular sidebar. Rail pictures show the panels-and-tools list.
+Dark pictures used Midnight while this Mac was in Dark appearance (Settings → Appearance was System). Light pictures used Midnight with Appearance Light. Sidebar pictures show the Spaces sidebar pinned open. Status-bar pictures are the same window as the Regular sidebar. Rail pictures show the panels-and-tools list. The window pictures were taken after the `less` measurement, so the terminal still shows that `less` session.
 
 | Picture | File |
 | --- | --- |
