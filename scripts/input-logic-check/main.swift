@@ -24352,6 +24352,15 @@ func checkVisualDesignMetrics() {
     for density in InterfaceDensity.allCases {
         check(density.headerGlyph < density.actionTarget && density.rowGlyph < density.actionTarget,
               "icons fit inside their buttons")
+        check(density.headerTarget >= 22,
+              "heading buttons stay large enough to hit")
+        check(density.headerTarget <= density.actionTarget,
+              "heading buttons are no larger than row actions")
+        check(density.headerGlyph / density.headerTitle >= 1.0
+                && density.headerGlyph / density.headerTitle <= 1.15,
+              "heading icons stay in proportion with the title")
+        check(density.headerGlyph >= 12,
+              "heading icons stay large enough to see around the pointer")
     }
     for density in InterfaceDensity.allCases {
         check(density.actionTarget >= 22 && density.actionTarget <= density.workspaceRowHeight,

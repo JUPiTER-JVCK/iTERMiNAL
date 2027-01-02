@@ -50,7 +50,7 @@ One block for each task, in the order of work.
 ### A3 · Bring the Spaces sidebar buttons back into proportion
 - Status: in progress
 - Where it runs: cloud, then a look on the Mac
-- Branch and pull request: upgrade/a3-sidebar-buttons
+- Branch and pull request: upgrade/a3-sidebar-buttons · https://github.com/JUPiTER-JVCK/iTERMiNAL/pull/246
 - Steps done, and the next one: A2 is merged. Card checked: Large still uses a 28 pt tile, 17 pt icon and 12 pt title. Next: write the header metric checks.
 - Checks run, with results:
 - Try on the Mac:
