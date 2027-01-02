@@ -1396,25 +1396,27 @@ private struct SidebarStatusRow: View {
                             .help(apiStatus)
                             .accessibilityLabel(apiStatus)
 
-                        ViewThatFits(in: .horizontal) {
-                            HStack(spacing: 8) {
-                                MetricGroupLabel(title: "APP", theme: theme)
-                                MetricReadout(label: "CPU", value: metrics.cpuText, theme: theme)
-                                MetricReadout(label: "RAM", value: metrics.memoryText, theme: theme)
-                            }
-                            .fixedSize()
-                            Text("APP \(metrics.cpuText) · \(metrics.memoryText)")
-                                .font(.system(size: 10, weight: .medium))
-                                .foregroundStyle(theme.textSecondary)
-                                .monospacedDigit()
+                        if settings.showAppMetrics {
+                            ViewThatFits(in: .horizontal) {
+                                HStack(spacing: 8) {
+                                    MetricGroupLabel(title: "APP", theme: theme)
+                                    MetricReadout(label: "CPU", value: metrics.cpuText, theme: theme)
+                                    MetricReadout(label: "RAM", value: metrics.memoryText, theme: theme)
+                                }
                                 .fixedSize()
-                            Image(systemName: "gauge")
-                                .font(.system(size: 10))
-                                .foregroundStyle(theme.textSecondary)
+                                Text("APP \(metrics.cpuText) · \(metrics.memoryText)")
+                                    .font(.system(size: 10, weight: .medium))
+                                    .foregroundStyle(theme.textSecondary)
+                                    .monospacedDigit()
+                                    .fixedSize()
+                                Image(systemName: "gauge")
+                                    .font(.system(size: 10))
+                                    .foregroundStyle(theme.textSecondary)
+                            }
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel("iTERMiNAL CPU \(spokenMetricValue(metrics.cpuText)), RAM \(metrics.memoryText)")
+                            .help("iTERMiNAL is using CPU \(metrics.cpuText) · RAM \(metrics.memoryText)")
                         }
-                        .accessibilityElement(children: .ignore)
-                        .accessibilityLabel("iTERMiNAL CPU \(spokenMetricValue(metrics.cpuText)), RAM \(metrics.memoryText)")
-                        .help("iTERMiNAL is using CPU \(metrics.cpuText) · RAM \(metrics.memoryText)")
                     }
                     .frame(minHeight: PanelMetrics.iconTarget)
                     .contentShape(Rectangle())
