@@ -24,10 +24,10 @@ One block for each task, in the order of work.
 - Status: in progress
 - Where it runs: Mac only
 - Branch and pull request: upgrade/a15-measure-tools · https://github.com/JUPiTER-JVCK/iTERMiNAL/pull/243
-- Steps done, and the next one: No panel open, GPU off: iTERMiNAL 0.53% · 104 MB. btop showing: iTERMiNAL 5.30% · 141 MB, btop 0.73% · 19 MB. Next: hide btop with ‹ ›.
-- Checks run, with results: scripts/measure-cpu.sh 60 iTERMiNAL btop spf top three times; middle kept.
+- Steps done, and the next one: No panel open, GPU off: iTERMiNAL 0.53% · 104 MB (0.53 / 0.58 / 0.52). btop showing, GPU off: iTERMiNAL 5.30% · 141 MB, btop 0.73% · 19 MB (iTERMiNAL 5.92 / 5.15 / 5.30; btop 0.87 / 0.73 / 0.72). Stopped because the Mac locked, so the ‹ › hide click could not be sent. Next: unlock, confirm `pgrep -lx btop`, hide with ‹ ›, then measure the remaining rows.
+- Checks run, with results: Window 1440×900, mains, GPU off. scripts/measure-cpu.sh 60 iTERMiNAL btop spf top three times after a 60-second settle; middle kept. Raw runs in ~/Pictures/iTERMiNAL-A15/measurements.txt.
 - Try on the Mac:
-- Notes for the next agent: Do not merge main into this branch. main holds the undo of #237, which removes the plan files.
+- Notes for the next agent: Do not merge main into this branch. main holds the undo of #237, which removes the plan files. Installed iTERMiNAL pid 66311, btop pid 67059, GPU pref currently off. First six rows are GPU off so the last row can turn GPU on.
 
 ### A1 · Name the two sets of figures
 - Status: not started
