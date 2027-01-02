@@ -85,9 +85,14 @@ final class AppSettings: ObservableObject {
     /// The reference app draws a flat sidebar; macOS vibrancy is offered as
     /// an opt-in for people who prefer the native translucent look.
     @Published var sidebarTranslucent: Bool { didSet { defaults.set(sidebarTranslucent, forKey: "sidebarTranslucent") } }
+    /// The app's own CPU and memory from `ProcessMetrics`, in the sidebar
+    /// footer or, when that panel is closed or floating, in the bottom strip.
+    ///
+    /// Off also stops the sampling — someone who does not want the numbers does
+    /// not want a timer taking them either.
+    @Published var showAppMetrics: Bool { didSet { defaults.set(showAppMetrics, forKey: "showAppMetrics") } }
     /// The strip along the window's bottom right reports the machine's CPU,
-    /// memory, GPU and network. Not the sidebar status row, which goes on
-    /// showing the app's own figures from `ProcessMetrics` either way.
+    /// memory, GPU and network.
     ///
     /// Off also stops the sampling — someone who does not want the numbers does
     /// not want a timer taking them either.
@@ -556,6 +561,7 @@ final class AppSettings: ObservableObject {
         accentID = defaults.string(forKey: "accentID") ?? Accents.defaultID
         backgroundOpacity = defaults.object(forKey: "backgroundOpacity") as? Double ?? 1.0
         sidebarTranslucent = defaults.bool(forKey: "sidebarTranslucent")
+        showAppMetrics = defaults.object(forKey: "showAppMetrics") as? Bool ?? true
         showSystemMetrics = defaults.object(forKey: "showSystemMetrics") as? Bool ?? true
 
         frameTintSource = FrameTintSource(rawValue: defaults.string(forKey: "frameTintSource") ?? "") ?? .none
@@ -994,6 +1000,7 @@ final class AppSettings: ObservableObject {
         railPinnedItems = RailPins.encode(RailItem.defaultPinned)
         railPanelOpen = true
         railPanelPinned = true
+        showAppMetrics = true
         showSystemMetrics = true
         terminalFontName = ""
         terminalFontSize = 13

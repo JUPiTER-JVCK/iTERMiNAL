@@ -41,7 +41,7 @@ One block for each task, in the order of work.
 ### A2 · Give the app's figures a switch, and keep them when the sidebar is closed
 - Status: in progress
 - Where it runs: cloud, then a look on the Mac
-- Branch and pull request: upgrade/a2-app-monitor-switch
+- Branch and pull request: upgrade/a2-app-monitor-switch · https://github.com/JUPiTER-JVCK/iTERMiNAL/pull/245
 - Steps done, and the next one: A1 is merged. Card checked: there is no App monitor switch, and the APP figures vanish when the Spaces panel closes. Next: add showAppMetrics and the App monitor setting.
 - Checks run, with results:
 - Try on the Mac:
