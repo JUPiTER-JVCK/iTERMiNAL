@@ -39,13 +39,13 @@ One block for each task, in the order of work.
 - Notes for the next agent: A15 is a separate Mac-only task and was left alone. Next after A1 is A2, which can be written in the cloud. Phase 1 still needs A15 on the owner's Mac if that pull request is not merged.
 
 ### A2 · Give the app's figures a switch, and keep them when the sidebar is closed
-- Status: not started
+- Status: in progress
 - Where it runs: cloud, then a look on the Mac
-- Branch and pull request: 
-- Steps done, and the next one: 
+- Branch and pull request: upgrade/a2-app-monitor-switch
+- Steps done, and the next one: A1 is merged. Card checked: there is no App monitor switch, and the APP figures vanish when the Spaces panel closes. Next: add showAppMetrics and the App monitor setting.
 - Checks run, with results:
 - Try on the Mac:
-- Notes for the next agent:
+- Notes for the next agent: Do not touch A15. Linux cannot build or look; CI and the Mac do that.
 
 ### A3 · Bring the Spaces sidebar buttons back into proportion
 - Status: not started
