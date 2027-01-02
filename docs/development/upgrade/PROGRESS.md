@@ -23,8 +23,8 @@ One block for each task, in the order of work.
 ### A15 · Measure top, btop and superfile
 - Status: in progress
 - Where it runs: Mac only
-- Branch and pull request: upgrade/a15-measure-tools
-- Steps done, and the next one: Branch started from origin/upgrade/all-tasks at db22b14. Next: measure the seven states with scripts/measure-cpu.sh.
+- Branch and pull request: upgrade/a15-measure-tools · https://github.com/JUPiTER-JVCK/iTERMiNAL/pull/243
+- Steps done, and the next one: Draft pull request is open. Next: measure the seven states with scripts/measure-cpu.sh.
 - Checks run, with results:
 - Try on the Mac:
 - Notes for the next agent: Do not merge main into this branch. main holds the undo of #237, which removes the plan files.
