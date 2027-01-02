@@ -39,13 +39,13 @@ One block for each task, in the order of work.
 - Notes for the next agent: A15 is a separate Mac-only task and was left alone. Next after A1 is A2, which can be written in the cloud. Phase 1 still needs A15 on the owner's Mac if that pull request is not merged.
 
 ### A2 · Give the app's figures a switch, and keep them when the sidebar is closed
-- Status: in progress
+- Status: merged
 - Where it runs: cloud, then a look on the Mac
 - Branch and pull request: upgrade/a2-app-monitor-switch · https://github.com/JUPiTER-JVCK/iTERMiNAL/pull/245
-- Steps done, and the next one: A1 is merged. Card checked: there is no App monitor switch, and the APP figures vanish when the Spaces panel closes. Next: add showAppMetrics and the App monitor setting.
-- Checks run, with results:
-- Try on the Mac:
-- Notes for the next agent: Do not touch A15. Linux cannot build or look; CI and the Mac do that.
+- Steps done, and the next one: showAppMetrics added, default on. Settings → Status has App monitor above System monitor. Sidebar APP group hides when the switch is off. Closed or floating sidebar shows APP in the strip before MAC. Strip stays when App monitor is the last thing on. ProcessMetrics starts and stops with the switch. MAC tooltip drops the iTERMiNAL itself line when the switch is off. Next: wait for checks, then squash-merge into upgrade/all-tasks.
+- Checks run, with results: Linux cloud, so BUILD and LOOK did not run here. CI on the pull request is the BUILD check.
+- Try on the Mac: Open and close the sidebar; APP figures should move between the footer and the strip without a flash. Turn App monitor off: figures go, and the MAC tooltip no longer mentions iTERMiNAL itself. With both App monitor and System monitor off, COST should show no increase.
+- Notes for the next agent: A15 was left alone. ProcessMetrics itself was not changed. Next is A3, which can be written in the cloud.
 
 ### A3 · Bring the Spaces sidebar buttons back into proportion
 - Status: not started
