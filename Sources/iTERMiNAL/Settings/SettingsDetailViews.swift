@@ -241,6 +241,11 @@ struct AppearanceSettingsView: View {
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
 
+                Toggle("App monitor", isOn: $settings.showAppMetrics)
+                Text("Live CPU and memory for iTERMiNAL, in the sidebar footer or, when that panel is closed or floating, in the strip along the bottom of the window. Off stops the sampling as well as hiding the figures.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+
                 Toggle("System monitor", isOn: $settings.showSystemMetrics)
                 Text("Live CPU, memory, GPU and network for this Mac, in a strip along the bottom right of the window. Hover the numbers for detail. Off stops the sampling as well as hiding the strip.")
                     .font(.subheadline)
