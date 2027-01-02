@@ -21,13 +21,13 @@ One block for each task, in the order of work.
 - Notes for the next agent: Pictures stay on the Mac in ~/Pictures/iTERMiNAL-Z2-baseline/. Comparison build is Release of 108f351. Window pictures still show the leftover `less` session. Next task is A15, Mac only.
 
 ### A15 · Measure top, btop and superfile
-- Status: not started
+- Status: in progress
 - Where it runs: Mac only
-- Branch and pull request: 
-- Steps done, and the next one: 
+- Branch and pull request: upgrade/a15-measure-tools
+- Steps done, and the next one: Branch started from origin/upgrade/all-tasks at db22b14. Next: measure the seven states with scripts/measure-cpu.sh.
 - Checks run, with results:
 - Try on the Mac:
-- Notes for the next agent:
+- Notes for the next agent: Do not merge main into this branch. main holds the undo of #237, which removes the plan files.
 
 ### A1 · Name the two sets of figures
 - Status: not started
