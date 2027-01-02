@@ -59,7 +59,7 @@ One block for each task, in the order of work.
 ### A4 · Use one button style across the sidebar
 - Status: in progress
 - Where it runs: cloud, then a look on the Mac
-- Branch and pull request: upgrade/a4-sidebar-button-style
+- Branch and pull request: upgrade/a4-sidebar-button-style · https://github.com/JUPiTER-JVCK/iTERMiNAL/pull/247
 - Steps done, and the next one: A3 is merged. Card checked: search, pin and clear-search are still 12 pt in a 22 pt frame with no hover face. Next: draw them with SidebarHeaderButton.
 - Checks run, with results:
 - Try on the Mac:
